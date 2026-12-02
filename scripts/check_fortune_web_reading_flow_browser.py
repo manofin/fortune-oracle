@@ -161,7 +161,15 @@ def main():
             expect(page.locator("#read-cta-free")).to_be_visible()
             for width, height, name in ((320, 640, "320"), (390, 844, "390")):
                 page.set_viewport_size({"width": width, "height": height})
-                page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+                # Park the report's last line just above the fixed bar, the position where
+                # a fixed CTA would hide it, and keep the bottom padding as the escape hatch.
+                page.evaluate("""() => {
+                  const chapters = document.querySelectorAll(".reading-chapter");
+                  const last = chapters[chapters.length - 1];
+                  const bar = document.getElementById("read-cta").getBoundingClientRect().height;
+                  const box = last.getBoundingClientRect();
+                  window.scrollBy(0, box.bottom - (innerHeight - bar - 24));
+                }""")
                 page.wait_for_timeout(400)
                 bar = page.locator("#read-cta").bounding_box()
                 last = page.locator(".reading-chapter").last.bounding_box()
@@ -183,6 +191,7 @@ def main():
                 page.locator("#integrated-page-next").click()
                 page.wait_for_timeout(150)
             assert page.evaluate("window.reportInk.some(t => t.includes('내 사주로 시작하기'))")
+            page.screenshot(path=str(args.output / "390-share-last-page.png"))
             page.locator("#close-integrated-share").click()
             page.locator('[data-view="today"]').click()
             expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
