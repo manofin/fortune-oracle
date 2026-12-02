@@ -1,10 +1,12 @@
 "use strict";
 // Paginate the already displayed report. This module never receives a birth profile.
 window.FortuneIntegratedCard = Object.freeze({
-  async render(text, isCurrent = () => true) {
+  async render(text, isCurrent = () => true, home = "") {
     if (typeof text !== "string" || !text.trim() || text.length > 100000) {
       throw new Error("이미지로 만들 결과 원문을 확인하지 못했습니다.");
     }
+    const homeLabel = typeof home === "string" && home.length <= 80
+      ? home.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
     const check = () => { if (!isCurrent()) throw new DOMException("취소됨", "AbortError"); };
     await Promise.all([document.fonts.load("38px Pretendard", text), document.fonts.load("38px FortuneKorean", text)]);
     check();
@@ -63,6 +65,10 @@ window.FortuneIntegratedCard = Object.freeze({
       ctx.font = "26px Pretendard, FortuneKorean, sans-serif"; ctx.fillStyle = "#5d6170";
       ctx.fillText("출생 성향 리포트 · 결과 원문", 80, 1288);
       ctx.textAlign = "right"; ctx.fillText(`${page + 1} / ${pageCount}`, 1000, 1288);
+      if (page + 1 === pageCount && homeLabel) {
+        ctx.textAlign = "left"; ctx.font = "24px Pretendard, FortuneKorean, sans-serif"; ctx.fillStyle = "#8c6b2f";
+        ctx.fillText(`내 사주로 시작하기 · ${homeLabel}`, 80, 1318);
+      }
       const blob = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value)
         : reject(new Error("이미지를 만들지 못했습니다. 다시 시도해 주세요.")), "image/png"));
       check();

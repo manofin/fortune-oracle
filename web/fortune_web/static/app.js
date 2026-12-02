@@ -122,6 +122,7 @@ function clearIntegrated(resetReport = true) {
   integratedUrls.forEach(url => URL.revokeObjectURL(url)); integratedUrls.clear();
   if (resetReport) {
     integratedReport = null; $("integrated-result").hidden = true;
+    window.FortuneReadingFlow?.detach();
     ["integrated-methods", "integrated-summary", "integrated-themes", "integrated-evidence", "integrated-limitations", "integrated-text"].forEach(id => $(id).replaceChildren());
     $("integrated-title").textContent = "여러 관점으로 읽는 나";
     $("open-integrated-share").disabled = true;
@@ -308,7 +309,7 @@ function drawDaily(result, view) {
   drawDailySections(result);
   $("score").textContent = String(Math.round(reading.score));
   $("daily-result").hidden = false;
-  shareSource = {date:result.date, keywords, score:reading.score, view};
+  shareSource = {date:result.date, keywords, score:reading.score, view, home:location.origin + "/"};
   measure("reading_viewed", view); showPremiumInterest();
 }
 function validDailySections(sections) {
@@ -458,7 +459,44 @@ function drawIntegrated(result) {
   ]));
   $("integrated-limitations").replaceChildren(...result.limitations.map(text => reportElement("li", "", text)));
   $("integrated-text").textContent = result.text; integratedReport = result.text;
+  const story = validStory(result);
+  if (story && window.FortuneReadingFlow) {
+    window.FortuneReadingFlow.attach(result, {onPrimary: () => {
+      showPremiumInterest();
+      const section = $("premium-interest");
+      if (!section || section.hidden) return;
+      section.scrollIntoView({block: "start", behavior: "smooth"});
+      section.querySelector("button[data-premium-interest]")?.focus({preventScroll: true});
+    }});
+  } else {
+    window.FortuneReadingFlow?.detach();
+  }
   $("integrated-result").hidden = false; measure("reading_viewed", "integrated"); showPremiumInterest();
+}
+function validStory(result) {
+  // The reading flow receives already validated report fields; chapters are optional
+  // so an older server can still render the previous list layout.
+  const strings = value => Array.isArray(value) && value.every(item => typeof item === "string");
+  const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!object(result.lead) || typeof result.lead.conclusion !== "string" || typeof result.lead.analogy !== "string"
+      || !Array.isArray(result.lead.boundary) || result.lead.boundary.length !== 3
+      || !result.lead.boundary.every(item => object(item) && typeof item.label === "string" && typeof item.text === "string")) return false;
+  if (!Array.isArray(result.chapters) || result.chapters.length < 6 || result.chapters.length > 8) return false;
+  const ids = new Set();
+  for (const chapter of result.chapters) {
+    if (!object(chapter) || typeof chapter.id !== "string" || ids.has(chapter.id)
+        || !Number.isInteger(chapter.number) || typeof chapter.title !== "string"
+        || typeof chapter.question !== "string" || typeof chapter.basis !== "string"
+        || !strings(chapter.paragraphs) || typeof chapter.scene !== "string"
+        || typeof chapter.practice !== "string" || typeof chapter.closing !== "string"
+        || !object(chapter.why) || !strings(chapter.why.positions) || !strings(chapter.why.rules)
+        || typeof chapter.why.period !== "string" || typeof chapter.why.scope !== "string") return false;
+    ids.add(chapter.id);
+  }
+  if (!Array.isArray(result.glossary) || result.glossary.length !== 12
+      || !result.glossary.every(item => object(item) && typeof item.term === "string"
+        && typeof item.one_line === "string" && typeof item.detail === "string")) return false;
+  return true;
 }
 const PILLAR_LABELS = {year:"년주", month:"월주", day:"일주", time:"시주"};
 const MARKER_LABELS = {
@@ -737,7 +775,8 @@ $("confirm-delete").addEventListener("click", async () => {
     await api("/api/profile", {method:"DELETE", signal:null});
     notifyBrowserState();
     if (mine !== generation) return;
-    profile = null; formStartedDay = ""; empty(); $("birth-form").reset(); $("birth-time").disabled = true;
+    profile = null; formStartedDay = ""; empty(); window.FortuneReadingFlow?.forget();
+    $("birth-form").reset(); $("birth-time").disabled = true;
     $("delete-dialog").close(); await bootstrap(); $("status").textContent = "출생정보를 삭제했습니다.";
   } catch (err) {
     notifyBrowserState();
@@ -847,7 +886,8 @@ $("open-integrated-share").addEventListener("click", async () => {
   $("integrated-share-status").textContent = "결과 원문을 이미지로 만들고 있습니다…";
   $("integrated-share-dialog").showModal();
   try {
-    const pages = await FortuneIntegratedCard.render(text, () => version === integratedShareVersion && $("integrated-share-dialog").open);
+    const pages = await FortuneIntegratedCard.render(text,
+      () => version === integratedShareVersion && $("integrated-share-dialog").open, location.origin + "/");
     if (version !== integratedShareVersion || !$("integrated-share-dialog").open) return;
     integratedPages = pages; await showIntegratedPage(version);
   } catch (error) { integratedImageError(error, version); }
