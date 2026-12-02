@@ -201,6 +201,19 @@ def main():
             assert page.evaluate("document.fonts.check('700 16px Pretendard')")
             passed.append("both web fonts load subset files under 200KB")
 
+            # --- an older server without the story still renders the list layout ---
+            legacy = {key: value for key, value in data.items() if key not in {"chapters", "lead", "glossary"}}
+            page.route("**/api/readings/integrated", lambda route: route.fulfill(json=legacy))
+            page.locator('[data-view="today"]').click()
+            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            page.locator('[data-view="integrated"]').click()
+            expect(page.locator("#integrated-result")).to_be_visible(timeout=20000)
+            expect(page.locator("#integrated-themes")).to_be_visible()
+            expect(page.locator("#reading-toc")).to_be_hidden()
+            assert page.locator("#integrated-themes .integrated-theme").count() == 4
+            page.unroute("**/api/readings/integrated")
+            passed.append("an older response without chapters falls back to the list layout")
+
             # --- privacy --------------------------------------------------------
             for private in (PROFILE["display_name"], PROFILE["birth_date"], PROFILE["birth_time"]):
                 assert private not in json.dumps(data, ensure_ascii=False)
