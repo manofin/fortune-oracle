@@ -72,6 +72,18 @@ function showPremiumInterest() {
   if (!profile || deleting) return;
   refreshPremiumDay(); updatePremiumButtons(); $("premium-interest").hidden = false;
 }
+// The paid outline's free chapter is the chapter the reader already has. Point the
+// label at that real chapter and keep its title, or hide the outline when the
+// server returned no story instead of linking to an area that is not rendered.
+function syncPremiumOutline(result) {
+  const outline = $("premium-outline"), link = $("premium-free-chapter");
+  if (!outline || !link) return;
+  const first = result && Array.isArray(result.chapters) ? result.chapters[0] : null;
+  outline.hidden = !first;
+  if (!first) { link.removeAttribute("href"); return; }
+  link.setAttribute("href", `#chapter-${first.id}`);
+  link.textContent = `01 · 서장, ${first.title}`;
+}
 async function recordPremiumInterest(button) {
   const theme = button.dataset.premiumInterest;
   if (!PREMIUM_THEMES.has(theme) || !profile || !csrf || deleting || $("premium-interest").hidden) return;
@@ -123,6 +135,7 @@ function clearIntegrated(resetReport = true) {
   if (resetReport) {
     integratedReport = null; $("integrated-result").hidden = true;
     window.FortuneReadingFlow?.detach();
+    syncPremiumOutline(null);
     ["integrated-methods", "integrated-summary", "integrated-themes", "integrated-evidence", "integrated-limitations", "integrated-text"].forEach(id => $(id).replaceChildren());
     $("integrated-title").textContent = "여러 관점으로 읽는 나";
     $("open-integrated-share").disabled = true;
@@ -467,6 +480,7 @@ function drawIntegrated(result) {
   $("integrated-limitations").replaceChildren(...result.limitations.map(text => reportElement("li", "", text)));
   $("integrated-text").textContent = result.text; integratedReport = result.text;
   const story = validStory(result);
+  syncPremiumOutline(story ? result : null);
   // Show the report before the reading flow measures it: a hidden element reports
   // every position as 0, which would restore to the wrong chapter.
   $("integrated-result").hidden = false;

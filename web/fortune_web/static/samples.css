@@ -57,9 +57,16 @@ main{max-width:1120px;margin:auto;padding:0 40px}
 .sample-card h2{font-size:28px;line-height:1.4;letter-spacing:-.035em;margin:0 0 14px;font-weight:650;text-wrap:balance}
 .sample-tagline{max-width:40ch;font-size:15px;color:var(--muted);margin:0}
 .toc-label{font-size:12px;font-weight:700;color:var(--green);margin:0 0 12px;letter-spacing:.02em}
-.toc-preview{list-style:none;padding:0;margin:0 0 20px;display:grid;gap:9px;font-size:14px;color:var(--ink)}
-.toc-preview li{padding-left:15px;position:relative}
-.toc-preview li::before{content:"—";position:absolute;left:0;color:var(--muted);font-size:10px;top:3px}
+.toc-preview{list-style:none;padding:0;margin:0 0 20px;display:grid;gap:0;font-size:14px;color:var(--ink)}
+.toc-preview li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.toc-preview li:first-child{padding-top:0}
+.toc-item-title{min-width:0;line-height:1.6}
+.toc-state{justify-self:end;border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:12px;font-weight:700;white-space:nowrap;color:var(--muted);background:var(--paper)}
+.toc-state.is-free{color:var(--green);background:var(--soft);border-color:var(--green)}
+.toc-state.is-locked{border-style:dashed;border-color:var(--muted)}
+.toc-legend{font-size:12px;line-height:1.7;color:var(--muted);margin:-6px 0 16px}
+.price-terms{font-size:12px;line-height:1.9;color:var(--muted);margin:0 0 16px}
+.price-terms a{color:var(--green);font-weight:650;text-decoration:underline;text-underline-offset:4px;padding:4px 0}
 .price-line{font-size:13px;color:var(--muted);margin:0 0 16px;line-height:1.6}
 .price-line strong{font-size:24px;font-weight:650;color:var(--ink);margin-left:6px;font-variant-numeric:tabular-nums;letter-spacing:-.035em}
 .price-note{display:inline-block;margin-left:10px;font-size:12px;color:var(--muted)}
@@ -80,6 +87,18 @@ main{max-width:1120px;margin:auto;padding:0 40px}
 .report-kicker{font-size:12px;color:var(--muted);margin:0 0 28px}
 .report-body h3{font-size:18px;line-height:1.5;margin:32px 0 12px;font-weight:650;color:var(--green);letter-spacing:-.025em}
 .report-body h3:first-of-type{margin-top:0}
+/* Issue #13: the first chapter is real text, then one boundary label, then locked titles. */
+.sample-chapter{margin:0}
+.chapter-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.chapter-head h3{margin:32px 0 12px}
+.sample-chapter.is-free .chapter-head h3{margin-top:0}
+.sample-chapter.is-locked{color:var(--muted)}
+.sample-chapter.is-locked .chapter-head h3{color:var(--muted)}
+.chapter-subtitle{font-size:14px;font-weight:650;color:var(--green);margin:0 0 10px;letter-spacing:.01em}
+.chapter-preview{font-size:14px;line-height:1.7;color:var(--muted);margin:0 0 4px;padding:10px 0 10px 14px;border-left:2px solid var(--line)}
+.free-boundary{display:grid;gap:6px;margin:20px 0 8px;padding:14px 16px;border:1px solid var(--accent);border-radius:8px;background:var(--paper)}
+.free-boundary-label{font-size:13px;font-weight:700;color:var(--accent)}
+.free-boundary-note{font-size:13px;line-height:1.7;color:var(--muted)}
 .report-body p{margin-bottom:16px}
 .report-body blockquote{margin:20px 0;padding:12px 0 12px 20px;border-left:2px solid var(--accent);font-size:16px;color:var(--green);line-height:1.75}
 .phrase-list{padding:0 0 0 20px;margin:0 0 18px;display:grid;gap:14px}
@@ -121,6 +140,18 @@ main{max-width:1120px;margin:auto;padding:0 40px}
 .sample-footer-notes p{margin:0}
 .delete-link{justify-self:start;min-height:44px;padding:10px 0;border:0;border-bottom:1px solid var(--muted);border-radius:0;background:transparent;color:var(--muted);font-size:13px}
 .delete-link:hover{color:var(--danger);border-color:var(--danger)}
+/* Shared headings for the public sale/refund/business/privacy notice. */
+.section-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;margin:0 0 12px}
+.small-label{font-size:12px;font-weight:650;color:var(--accent);white-space:nowrap}
+.legal{padding:0 40px 48px;max-width:1120px;margin:auto}
+.legal .intro{padding-top:56px}
+.legal-section{max-width:76ch;padding:32px 0;border-top:1px solid var(--line)}
+.legal-section h2{font-size:22px;line-height:1.4;margin:0;font-weight:650;letter-spacing:-.03em}
+.legal-subtitle{font-size:15px;font-weight:650;color:var(--green);margin:24px 0 8px}
+.legal-list{margin:0 0 4px;padding-left:20px;display:grid;gap:10px;font-size:15px;line-height:1.75;color:var(--ink)}
+.legal-list li::marker{color:var(--accent)}
+.legal-note{font-size:13px;line-height:1.75;color:var(--muted);border-left:2px solid var(--line);padding-left:14px;margin:16px 0 0}
+.legal .report-note{max-width:76ch;margin-top:32px}
 footer{max-width:1120px;margin:40px auto 0;padding:24px 40px 36px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:24px;font-size:12px;color:var(--muted)}
 footer>span{white-space:nowrap;letter-spacing:.08em;font-weight:650}
 footer p{margin:0}
@@ -135,6 +166,7 @@ dialog p{font-size:14px;color:var(--muted);line-height:1.7}
 
 @media(max-width:800px){
   .topbar{padding:18px 24px}main{padding:0 24px}.intro{padding-top:40px}
+  .legal{padding:0 24px 40px}.legal .intro{padding-top:40px}
   .intro-context{grid-template-columns:1fr;gap:22px}.intro-copy{max-width:62ch}
   .intro-notes{border-left:2px solid var(--line);padding-left:18px;gap:6px}
   .sample-card{gap:24px 32px}.sample-card h2{font-size:26px}

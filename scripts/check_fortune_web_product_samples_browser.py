@@ -130,6 +130,52 @@ def main():
                 report.screenshot(path=str(args.output / f"{product}-{width}.png"))
             page.set_viewport_size({"width": 390, "height": 844})
 
+        def inspect_boundary(product):
+            """Issue #13: chapter one is real text, then one free boundary, then locked titles."""
+            article = page.locator(f'article[data-product="{product}"]')
+            states = article.locator(".toc-preview li").evaluate_all(
+                "items => items.map(item => item.dataset.tocState)")
+            assert states == ["free", "locked", "locked", "locked"], (product, states)
+            assert article.locator(".toc-state.is-locked").count() >= 4
+            assert article.locator(".toc-state.is-free").first.inner_text() == "무료"
+            report = page.locator(f"#sp-report-{product}")
+            free = report.locator('.sample-chapter[data-chapter-state="free"]')
+            expect(free).to_be_visible()
+            assert len(free.inner_text().strip()) > 120
+            boundary = report.locator(".free-boundary")
+            expect(boundary).to_be_visible()
+            assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
+            locked = report.locator('.sample-chapter[data-chapter-state="locked"]')
+            assert locked.count() == 3
+            for index in range(3):
+                expect(locked.nth(index).locator("h3")).to_be_visible()
+                assert "잠김" in locked.nth(index).inner_text()
+                assert locked.nth(index).locator("blockquote").count() == 0
+            assert report.evaluate("""el => {
+                const free = el.querySelector('.sample-chapter[data-chapter-state="free"]');
+                const boundary = el.querySelector('.free-boundary');
+                const locked = el.querySelector('.sample-chapter[data-chapter-state="locked"]');
+                return free.getBoundingClientRect().top < boundary.getBoundingClientRect().top
+                  && boundary.getBoundingClientRect().top < locked.getBoundingClientRect().top;
+            }""")
+            price = article.locator(".price-line")
+            expect(price).to_be_visible()
+            assert "가설 가격" in price.inner_text() and "판매 준비 중" in price.inner_text()
+            expect(article.locator(f'[data-sample-interest="{product}"]')).to_be_visible()
+            assert article.locator(".price-terms a").evaluate_all(
+                "links => links.map(link => link.getAttribute('href'))") == [
+                "/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy"]
+            text = article.inner_text()
+            for forbidden in ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지"):
+                assert forbidden not in text, (product, forbidden)
+            assert article.locator("[class*=countdown],[id*=countdown],[id*=timer],timer").count() == 0
+            article.locator(".sample-outline").screenshot(
+                path=str(args.output / f"{product}-outline-390.png"), animations="disabled")
+            report.screenshot(path=str(args.output / f"{product}-free-boundary-390.png"), animations="disabled")
+            if product == PRODUCTS[0]:
+                passed.append("Every sample outline marks 1장 무료 and 2-4장 잠김 with titles kept, reads chapter one as "
+                              "real text, ends it with 여기까지 무료, prices its own interest button and links the four notices")
+
         for width, height in ((320, 640), (390, 844), (1280, 960)):
             page.set_viewport_size({"width": width, "height": height})
             page.evaluate("document.fonts.ready")
@@ -162,6 +208,7 @@ def main():
         state.update(event=INTEREST, mode="pass")
         open_sample(first)
         inspect_report(first)
+        inspect_boundary(first)
         view_count = len(matching(VIEWED, first))
         close_first.focus()
         page.keyboard.press("Enter")
@@ -174,7 +221,7 @@ def main():
         expect(opener(first)).to_have_attribute("aria-expanded", "true")
         assert len(matching(VIEWED, first)) == view_count
         expect(opener(first)).to_have_accessible_name("내 사용설명서 · 샘플 닫기")
-        passed.append("View failure preserves readable body; keyboard open/close keeps focus and reopening adds no duplicate view")
+        passed.append("View failure preserves the readable free chapter; keyboard open/close keeps focus and reopening adds no duplicate view")
         expect(button(first)).to_be_disabled()
         adult(first).check()
         expect(button(first)).to_be_enabled()
@@ -207,6 +254,7 @@ def main():
         # A successful sample view is necessary for an honest interest response.
         open_sample(second)
         inspect_report(second)
+        inspect_boundary(second)
         adult(second).check()
         for mode in ("failure", "wrong_status", "false_ack", "bad_json"):
             state["mode"] = mode
@@ -223,6 +271,7 @@ def main():
 
         open_sample(third)
         inspect_report(third)
+        inspect_boundary(third)
         adult(third).check()
         state["mode"] = "expired"
         button(third).click()
@@ -370,12 +419,15 @@ def main():
         for product in PRODUCTS:
             report = plain.locator(f"#sp-report-{product}")
             report.locator("summary").click()
+            expect(report.locator('.sample-chapter[data-chapter-state="free"]')).to_be_visible()
+            expect(report.locator(".free-boundary")).to_be_visible()
+            assert report.locator('.sample-chapter[data-chapter-state="locked"]').count() == 3
             expect(report.locator(".report-review")).to_be_visible()
             expect(report.locator("[data-sample-close]")).to_be_hidden()
         assert not plain_context.cookies()
         assert not [path for path in plain_requests if path.startswith("/api/")]
         plain_context.close()
-        passed.append("All complete examples and review prompts remain readable without JavaScript, API calls or cookies")
+        passed.append("Every free chapter, the 여기까지 무료 boundary, locked titles and review prompts remain readable without JavaScript, API calls or cookies")
 
         assert all(set(e) == {"event", "view"} and e["event"] in {VIEWED, INTEREST}
                    and e["view"] in PRODUCTS for e in events)
