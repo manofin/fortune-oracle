@@ -1,35 +1,65 @@
-"""Loopback-only contracts for contact-free premium theme interest.
+"""Loopback-only contracts for the premium interest cards and the issue #13 boundary.
 
-Uses invented profiles in the temporary preview and intercepts only failure
-responses. No real launch notifications, payments or third-party requests.
+Starts the preview app in this process with the integrated report enabled,
+registers an invented profile (1992-08-14 10:30, 홍길동) and intercepts only
+failure responses. It verifies the 무료/잠김 outline, the real free chapter and
+the `여기까지 무료` boundary, the price/interest card and the four linked notices,
+then the contact-free interest receipts. No launch notifications, payments or
+third-party requests.
+
+    python3 scripts/check_fortune_web_premium_interest_browser.py --output qa-out/issue13
 """
 import argparse
 import json
 from pathlib import Path
+import secrets
+import sys
+import tempfile
+import threading
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Error, expect, sync_playwright
+from werkzeug.serving import make_server
 
+REPO = Path(__file__).resolve().parents[1]
+for folder in ("plugins", "web"):
+    sys.path.insert(0, str(REPO / folder))
+from fortune_web import create_app  # noqa: E402
 
 THEMES = ("relationships", "resources", "career", "study", "western", "ziwei")
 CONFIRMED = "관심을 기록했어요. 알림은 발송되지 않아요."
+NOTICE_LINKS = ["/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy"]
+NOTICE_LABELS = ["환불 조건", "이용약관", "사업자 정보", "개인정보 처리"]
+
+
+def start_preview():
+    temporary = tempfile.TemporaryDirectory(prefix="fortune-premium-preview-")
+    app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+                      "WEB_STORE": str(Path(temporary.name) / "preview.sqlite3"),
+                      "COOKIE_SECURE": False, "VERSION": "local-preview",
+                      "INTEGRATED_ENABLED": True, "BIRTH_LOCATION_ENABLED": True,
+                      "START_CLEANUP": False})
+    server = make_server("127.0.0.1", 0, app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread, temporary
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default="http://127.0.0.1:49127")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--headed", action="store_true")
     args = parser.parse_args()
-    base = args.url.rstrip("/")
+    server, thread, temporary = start_preview()
+    base = f"http://127.0.0.1:{server.server_port}"
     origin = urlsplit(base)
-    assert origin.scheme == "http" and origin.hostname in {"127.0.0.1", "localhost"}
-    assert not origin.username and not origin.password and not origin.query and not origin.fragment
+    assert origin.scheme == "http" and origin.hostname == "127.0.0.1"
     args.output.mkdir(parents=True, exist_ok=True)
     passed, errors, external, events, geometry = [], [], [], [], []
     state = {"mode": "pass", "held": []}
 
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(headless=not args.headed)
         context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
 
         def only_local(route):
@@ -132,6 +162,82 @@ def main():
             page.screenshot(path=str(args.output / f"{label}-full-page.png"), full_page=True, animations="disabled")
         page.set_viewport_size({"width": 390, "height": 844})
         passed.append("320/390/1280px layouts fit; small phone has one column and all six controls have at least44px targets")
+
+        # Issue #13: the free/paid boundary on the reader's own integrated report.
+        page.locator('[data-view="integrated"]').click()
+        expect(page.locator("#integrated-result")).to_be_visible(timeout=90000)
+        expect(page.locator("#reading-toc a[data-chapter]").first).to_be_visible(timeout=90000)
+        expect(page.locator("#premium-outline")).to_be_visible(timeout=20000)
+        # The free report states that it is free in every chapter, so its outline
+        # cannot be read as the paid 무료/잠김 scale.
+        expect(page.locator("#reading-toc-note")).to_be_visible()
+        assert "전 장 무료" in page.locator("#reading-toc-note").inner_text()
+        toc = page.locator("#premium-outline .premium-toc-item")
+        assert toc.evaluate_all("items => items.map(item => item.dataset.premiumState)") == [
+            "free", "locked", "locked", "locked", "locked"]
+        titles = toc.evaluate_all(
+            "items => items.map(item => item.querySelector('.premium-toc-title').textContent.trim())")
+        assert len(titles) == 5 and all(len(title) > 4 for title in titles), titles
+        assert page.locator("#premium-outline .toc-state.is-locked").count() == 4
+        assert page.locator("#premium-outline .toc-state.is-locked").first.inner_text() == "잠김"
+        assert page.locator("#premium-outline .toc-state.is-free").inner_text() == "무료"
+        # The free chapter is the chapter the reader already has, with its real body.
+        free_link = page.locator("#premium-free-chapter")
+        free_href = free_link.get_attribute("href")
+        assert free_href == page.locator("#reading-toc a[data-chapter]").first.get_attribute("href")
+        assert free_href.startswith("#chapter-"), free_href
+        assert "서장" in free_link.inner_text()
+        expect(page.locator(free_href)).to_be_visible()
+        assert len(page.locator(free_href).inner_text().strip()) > 120
+        boundary = page.locator("#premium-free-boundary")
+        expect(boundary).to_be_visible()
+        assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
+        assert page.evaluate("""() => {
+            const section = document.querySelector('#premium-interest');
+            const link = section.querySelector('#premium-free-chapter');
+            const chapter = document.querySelector(link.getAttribute('href'));
+            const boundary = section.querySelector('#premium-free-boundary');
+            return chapter.getBoundingClientRect().top < link.getBoundingClientRect().bottom + 2
+              && link.getBoundingClientRect().top < boundary.getBoundingClientRect().top;
+        }""")
+        # Every price shares its card with the interest button it belongs to.
+        cards = page.locator("#premium-interest article.premium-card")
+        assert cards.count() == 6
+        for index in range(cards.count()):
+            card = cards.nth(index)
+            expect(card.locator(".premium-price")).to_be_visible()
+            assert "9,900원" in card.locator(".premium-price").inner_text()
+            assert "가설 가격" in card.locator(".premium-price").inner_text()
+            expect(card.locator("[data-premium-interest]")).to_be_visible()
+        # Refund, terms, business and privacy notices in one place, linked.
+        assert page.locator("#premium-interest .premium-terms-list a").evaluate_all(
+            "links => links.map(link => link.getAttribute('href'))") == NOTICE_LINKS
+        assert page.locator("#premium-interest .premium-terms-list a").all_text_contents() == NOTICE_LABELS
+        notice_page = context.request.get(base + "/terms")
+        assert notice_page.status == 200
+        notice_html = notice_page.text()
+        for anchor in ('id="refund"', 'id="terms"', 'id="business"', 'id="privacy"'):
+            assert anchor in notice_html, anchor
+        section_text = section.inner_text()
+        for forbidden in ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지"):
+            assert forbidden not in section_text, forbidden
+        assert page.locator("#premium-interest [class*=countdown],#premium-interest [id*=countdown],"
+                            "#premium-interest [id*=timer],#premium-interest timer").count() == 0
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.evaluate("document.fonts.ready")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator("#premium-outline").screenshot(
+            path=str(args.output / "390-premium-outline-free-boundary.png"), animations="disabled")
+        page.locator(".premium-terms").screenshot(
+            path=str(args.output / "390-premium-price-and-notices.png"), animations="disabled")
+        page.locator(free_href).screenshot(path=str(args.output / "390-free-chapter.png"), animations="disabled")
+        passed.append("Integrated report: every outline item has 무료/잠김 with its title, the free item links to the "
+                      "rendered first chapter, 여기까지 무료 sits at its end, each card prices its own button and the "
+                      "four notices link to /terms; no countdown, stars or certainty wording")
+        # The interest-receipt contracts below use the daily view.
+        page.locator('[data-view="today"]').click()
+        expect(page.locator("#daily-result")).to_be_visible(timeout=30000)
+        expect(section).to_be_visible()
 
         def button(theme):
             return page.locator(f'[data-premium-interest="{theme}"]')
@@ -270,9 +376,13 @@ def main():
 
     result = {"passed": passed, "page_errors": errors, "external_requests": external,
               "premium_event_count": len(captured), "theme_labels": list(THEMES), "geometry": geometry,
-              "scope": "Local Chromium with synthetic profile, real local ACKs and intercepted error/delay responses. No production data or notifications."}
+              "scope": "Local Chromium with a synthetic profile, real local ACKs and intercepted error/delay responses. No production data, payments or notifications.",
+              "issue13": {"notice_links": NOTICE_LINKS, "outline_states": ["free", "locked", "locked", "locked", "locked"]}}
     (args.output / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
+    server.shutdown()
+    thread.join(timeout=10)
+    temporary.cleanup()
 
 
 if __name__ == "__main__":

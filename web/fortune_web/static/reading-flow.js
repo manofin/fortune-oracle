@@ -237,6 +237,10 @@ window.FortuneReadingFlow = (() => {
       }
     });
     nav.hidden = false;
+    // The free report says so itself, so a `무료` mark on the paid outline is not
+    // mistaken for a lock on this one.
+    const note = $("reading-toc-note");
+    if (note) note.hidden = false;
   }
 
   function leadMarkup(result) {
@@ -509,7 +513,7 @@ window.FortuneReadingFlow = (() => {
     hideBar();
     const status = $("read-cta-status");
     if (status) status.textContent = "";
-    ["reading-lead", "reading-toc", "integrated-chapters", "reading-glossary", "reading-progress"].forEach(id => {
+    ["reading-lead", "reading-toc", "reading-toc-note", "integrated-chapters", "reading-glossary", "reading-progress"].forEach(id => {
       const node = $(id);
       if (node) node.hidden = true;
     });

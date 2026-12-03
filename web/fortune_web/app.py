@@ -197,6 +197,12 @@ def create_app(config=None):
         # Public editorial examples: no session lookup, calculation, or profile.
         return send_file(static / "samples.html")
 
+    @app.get("/terms")
+    @app.get("/terms/")
+    def terms():
+        # Public sale/refund/business/privacy notice: no session, no calculation.
+        return send_file(static / "terms.html")
+
     @app.get("/healthz")
     def health():
         return jsonify(status="ok", version=app.config["VERSION"])
