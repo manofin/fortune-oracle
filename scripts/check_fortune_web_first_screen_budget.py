@@ -2,7 +2,11 @@
 """Measure the first screen of the fortune web app against the issue #12 budget.
 
 First screen means everything the browser must fetch to draw the input screen
-and be ready to show a reading, with the transfer encoding a static host uses:
+and be ready to show a reading, with the transfer encoding a static host uses.
+This is a static estimate of the assets, not a measurement of a running server:
+scripts/check_fortune_web_reading_flow_browser.py reads the browser's own
+``encodedBodySize`` for the same files. The 300 KiB ceiling is 300 KiB plus a
+2.5% rounding allowance agreed as "300KB 안팎".
 
 * the HTML document (the Jinja template, since both flags only add markup),
 * the stylesheet and the four deferred scripts,

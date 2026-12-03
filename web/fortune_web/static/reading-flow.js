@@ -5,9 +5,12 @@
 window.FortuneReadingFlow = (() => {
   const POSITION_KEY = "fortune:integrated:read-position";
   const POSITION_TTL_MS = 90 * 24 * 60 * 60 * 1000;   // same 90-day window as the profile
+  const STATUS_MS = 10000;                            // how long a bar answer stays on screen
   const $ = id => document.getElementById(id);
-  let state = null;            // {result, chapters, elements, usedTerms, groups}
-  let frame = 0, saveTimer = 0, ro = null, dismissed = false;
+  let state = null;            // {result, chapters, elements, usedTerms, groups, current, structure}
+  let frame = 0, saveTimer = 0, statusTimer = 0, ro = null;
+  let dismissed = false;       // a choice was made for this report: the bar stays away
+  let restoring = false;       // no autosave while the saved position is being applied
 
   const storage = (() => {
     try {
@@ -17,7 +20,10 @@ window.FortuneReadingFlow = (() => {
     } catch (_) { return null; }   // private mode or blocked storage: flow still works, memory only
   })();
 
-  function readStored() {
+  // A position belongs to one report shape. Another profile (or a changed report
+  // structure) never restores a chapter from this one; the key holds no birth data,
+  // only the chapter ids that were on screen.
+  function readStored(structure) {
     if (!storage) return null;
     try {
       const record = JSON.parse(storage.getItem(POSITION_KEY) || "null");
@@ -25,6 +31,7 @@ window.FortuneReadingFlow = (() => {
       if (Date.now() - record.at > POSITION_TTL_MS || Date.now() < record.at - 86400000) {
         storage.removeItem(POSITION_KEY); return null;
       }
+      if (structure && record.structure !== structure) return null;
       return record;
     } catch (_) { return null; }
   }
@@ -36,6 +43,9 @@ window.FortuneReadingFlow = (() => {
   }
 
   function forgetPosition() {
+    clearTimeout(statusTimer); statusTimer = 0;
+    const status = $("read-cta-status");
+    if (status) status.textContent = "";
     if (!storage) return;
     try { storage.removeItem(POSITION_KEY); } catch (_) { /* already gone */ }
   }
@@ -45,6 +55,7 @@ window.FortuneReadingFlow = (() => {
     section.className = "reading-chapter";
     section.id = `chapter-${chapter.id}`;
     section.dataset.chapter = chapter.id;
+    section.tabIndex = -1;          // focus target after a bar choice, never a tab stop
     const heading = document.createElement("h3");
     heading.className = "chapter-question";
     heading.id = `chapter-title-${chapter.id}`;
@@ -206,8 +217,9 @@ window.FortuneReadingFlow = (() => {
                     document.createTextNode(chapter.title));
         link.addEventListener("click", () => {
           state.current = chapter.id;
-          setCurrent(chapter.id, false);
+          setCurrent(chapter.id);
           savePosition(chapter.id);
+          maybeShowBar();
         });
         item.append(link);
         list.append(item);
@@ -271,33 +283,64 @@ window.FortuneReadingFlow = (() => {
     box.hidden = false;
   }
 
-  function setCurrent(id, scroll) {
+  function setCurrent(id) {
     const nav = $("reading-toc");
+    if (!nav) return;
     nav.querySelectorAll("a[data-chapter]").forEach(link => {
       if (link.dataset.chapter === id) link.setAttribute("aria-current", "location");
       else link.removeAttribute("aria-current");
     });
   }
 
-  function updateProgress() {
-    const bar = $("reading-progress");
-    if (!bar || !state) return;
-    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
-    const ratio = scrollable > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollable)) : 1;
-    const percent = Math.round(ratio * 100);
-    $("reading-progress-fill").style.width = `${percent}%`;
-    bar.setAttribute("aria-valuenow", String(percent));
+  // Another tab hides #integrated-result without detaching this flow; a hidden
+  // element reports every rect as 0, so nothing may be measured or saved then.
+  function isHidden() {
+    const panel = $("integrated-result");
+    return !panel || panel.hidden;
+  }
+
+  // Progress runs from the first chapter to the last one, not over the whole
+  // document: the form, header and footer are not part of the report.
+  function reportRange() {
+    const first = state.elements.get(state.chapters[0].id);
+    const last = state.elements.get(state.chapters[state.chapters.length - 1].id);
+    if (!first || !last) return null;
+    return {
+      start: first.getBoundingClientRect().top + window.scrollY - 16,
+      end: last.getBoundingClientRect().bottom + window.scrollY - window.innerHeight + 16,
+    };
+  }
+
+  function currentChapterId() {
     const top = window.scrollY + 140;
-    let current = state.chapters[0]?.id || "";
+    let current = state.chapters[0].id;
     for (const chapter of state.chapters) {
       const element = state.elements.get(chapter.id);
       if (element && element.getBoundingClientRect().top + window.scrollY <= top) current = chapter.id;
     }
+    return current;
+  }
+
+  function updateProgress() {
+    const bar = $("reading-progress");
+    if (!bar || !state || isHidden()) return;
+    const range = reportRange();
+    let percent = 0;
+    if (range) {
+      percent = range.end > range.start
+        ? Math.round(Math.min(1, Math.max(0, (window.scrollY - range.start) / (range.end - range.start))) * 100)
+        : 100;                                  // the whole report fits on one screen
+    }
+    const fill = $("reading-progress-fill");
+    if (fill) fill.style.width = `${percent}%`;
+    bar.setAttribute("aria-valuenow", String(percent));
+    const current = currentChapterId();
     if (current && current !== state.current) {
       state.current = current;
-      setCurrent(current, false);
-      savePosition(current, true);
+      setCurrent(current);
+      if (!restoring) savePosition(current, true);
     }
+    maybeShowBar();
   }
 
   function onScroll() {
@@ -306,27 +349,58 @@ window.FortuneReadingFlow = (() => {
   }
 
   function savePosition(chapterId, debounce = false) {
-    if (!state) return;
+    if (!state || restoring) return;
     const save = () => {
-      if (!state) return;
-      writeStored({chapter: chapterId || state.current, at: Date.now(), groups: state.groups});
+      if (!state || restoring) return;
+      writeStored({chapter: chapterId || state.current, at: Date.now(), groups: state.groups,
+                   structure: state.structure});
     };
     clearTimeout(saveTimer);
     if (debounce) saveTimer = setTimeout(save, 400);
     else save();
   }
 
-  function restorePosition() {
-    const record = readStored();
-    if (!record || !state) return;
-    state.groups = Object.assign(state.groups, record.groups || {});
+  function announce(text) {
+    const status = $("read-cta-status");
+    if (!status) return;
+    status.textContent = text;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { if (status.textContent === text) status.textContent = ""; }, STATUS_MS);
+  }
+
+  function focusCurrent() {
+    const element = state && state.elements.get(state.current);
+    if (!element) return;
+    element.setAttribute("tabindex", "-1");
+    element.focus({preventScroll: true});
+  }
+
+  // The saved chapter is applied before anything is measured or saved, so the
+  // first progress pass cannot overwrite it with the top of the page.
+  function restorePosition(record) {
+    if (!state || !record) return false;
     const chapter = state.chapters.find(item => item.id === record.chapter);
     const element = chapter && state.elements.get(chapter.id);
-    if (!element) return;
+    if (!element) return false;
     state.current = chapter.id;
-    setCurrent(chapter.id, false);
-    // The bar and web font settle after first paint; scroll once they have.
-    requestAnimationFrame(() => element.scrollIntoView({block: "start", behavior: "auto"}));
+    setCurrent(chapter.id);
+    element.scrollIntoView({block: "start", behavior: "auto"});
+    return true;
+  }
+
+  // The web font can change line heights after first paint; re-anchor the saved
+  // chapter only while the reader has not scrolled away from it.
+  function settleAfterFonts(anchorY) {
+    if (anchorY === null || !document.fonts || typeof document.fonts.ready?.then !== "function") return;
+    document.fonts.ready.then(() => {
+      if (!state || isHidden() || Math.abs(window.scrollY - anchorY) > 8) return;
+      const element = state.elements.get(state.current);
+      if (!element) return;
+      restoring = true;
+      element.scrollIntoView({block: "start", behavior: "auto"});
+      updateProgress();
+      restoring = false;
+    });
   }
 
   function showBar() {
@@ -335,6 +409,9 @@ window.FortuneReadingFlow = (() => {
     bar.hidden = false;
     document.body.classList.add("has-read-cta");
     const apply = () => {
+      // A resize callback can still arrive after the bar was hidden; a hidden
+      // element measures 0, which would reserve space for nothing.
+      if (bar.hidden) return;
       const height = bar.getBoundingClientRect().height;
       document.documentElement.style.setProperty("--read-cta-space", `${Math.ceil(height + 12)}px`);
     };
@@ -348,22 +425,36 @@ window.FortuneReadingFlow = (() => {
   function hideBar() {
     const bar = $("read-cta");
     if (bar) bar.hidden = true;
+    if (ro) { ro.disconnect(); ro = null; }
     document.body.classList.remove("has-read-cta");
     document.documentElement.style.setProperty("--read-cta-space", "0px");
-    if (ro) { ro.disconnect(); ro = null; }
   }
 
-  function wireBar(onPrimary) {
+  // The bar is a choice about what to read next, not a wall in front of the
+  // report: the whole report is already on screen and free, so the bar waits
+  // until the last theme (and only appears while the report is being read).
+  function maybeShowBar() {
+    if (!state || dismissed || isHidden()) return;
+    const index = state.chapters.findIndex(chapter => chapter.id === state.current);
+    if (index >= state.chapters.length - 3) showBar();
+  }
+
+  function wireBar(options) {
     const primary = $("read-cta-primary");
     const free = $("read-cta-free");
+    if (options.primaryLabel) primary.textContent = options.primaryLabel;
+    // A button that would silently do nothing is not shown.
+    primary.hidden = typeof options.onPrimary !== "function";
     primary.onclick = () => {
+      if (typeof options.onPrimary !== "function") return;
       dismissed = true; hideBar();
-      if (typeof onPrimary === "function") onPrimary();
+      options.onPrimary();
     };
     free.onclick = () => {
       dismissed = true; hideBar();
-      $("read-cta-status").textContent = "남은 부분은 그대로 무료로 읽을 수 있습니다.";
+      announce("이 리포트는 마지막 장까지 무료로 볼 수 있습니다. 읽던 자리는 이 브라우저에 기억해 둡니다.");
       savePosition(state?.current);
+      focusCurrent();
     };
   }
 
@@ -372,9 +463,11 @@ window.FortuneReadingFlow = (() => {
     if (!result || !Array.isArray(result.chapters) || !result.chapters.length) return false;
     const glossary = Array.isArray(result.glossary) ? result.glossary.filter(item =>
       item && typeof item.term === "string" && typeof item.one_line === "string" && typeof item.detail === "string") : [];
+    const structure = result.chapters.map(chapter => chapter.id).join(",");
     state = {result, chapters: result.chapters, elements: new Map(), usedTerms: new Set(),
-             groups: {}, current: result.chapters[0].id};
-    const stored = readStored();
+             groups: {}, current: result.chapters[0].id, structure};
+    dismissed = false;
+    const stored = readStored(structure);
     if (stored && stored.groups) state.groups = Object.assign({}, stored.groups);
     leadMarkup(result);
     const host = $("integrated-chapters");
@@ -389,13 +482,21 @@ window.FortuneReadingFlow = (() => {
     $("integrated-themes").hidden = true;
     tocMarkup(result.chapters);
     glossaryMarkup(glossary);
+    // The report must be laid out before any position is measured or restored.
+    const panel = $("integrated-result");
+    if (panel) panel.hidden = false;
     $("reading-progress").hidden = false;
-    wireBar(options.onPrimary);
-    if (!dismissed) showBar();
+    wireBar(options);
     window.addEventListener("scroll", onScroll, {passive: true});
     window.addEventListener("resize", onScroll, {passive: true});
+    const restored = restorePosition(stored);
+    const anchorY = restored ? window.scrollY : null;
+    restoring = true;
     updateProgress();
-    restorePosition();
+    setCurrent(state.current);      // the first chapter is marked even before any scroll
+    restoring = false;
+    maybeShowBar();
+    settleAfterFonts(anchorY);
     return true;
   }
 
@@ -403,8 +504,11 @@ window.FortuneReadingFlow = (() => {
     window.removeEventListener("scroll", onScroll);
     window.removeEventListener("resize", onScroll);
     clearTimeout(saveTimer);
+    clearTimeout(statusTimer); statusTimer = 0;
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
     hideBar();
+    const status = $("read-cta-status");
+    if (status) status.textContent = "";
     ["reading-lead", "reading-toc", "integrated-chapters", "reading-glossary", "reading-progress"].forEach(id => {
       const node = $(id);
       if (node) node.hidden = true;
@@ -413,9 +517,10 @@ window.FortuneReadingFlow = (() => {
     const summary = $("integrated-summary-section");
     if (summary) summary.removeAttribute("hidden");
     $("integrated-themes")?.removeAttribute("hidden");
+    dismissed = false;
+    restoring = false;
     state = null;
   }
 
-  return Object.freeze({attach, detach, forget: forgetPosition,
-    _debug: () => state && {current: state.current, chapters: state.chapters.map(c => c.id)}});
+  return Object.freeze({attach, detach, forget: forgetPosition});
 })();

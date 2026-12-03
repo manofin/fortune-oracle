@@ -6,6 +6,7 @@ a folded "why" block, one non-repeating closing per chapter and no certainty
 words. Fixtures are a synthetic chart only — no real birth information.
 """
 from copy import deepcopy
+import json
 
 import pytest
 
@@ -34,6 +35,43 @@ def four_cards():
         card("vedic", {"graha_positions": [{"name": n, "rashi": "Mithuna", "degree": 5.0}
                                            for n in ("Moon", "Venus", "Mercury", "Saturn")]}),
     ]
+
+
+def mixed_cards():
+    """Bazi reads structure; ziwei and western read adaptation in the same theme."""
+    return [
+        card("bazi", {"eight_char": {"year": "甲子", "month": "甲寅", "day": "庚辰", "time": "己巳"},
+                      "elements": {"목(木)": 3, "화(火)": 1, "토(土)": 2, "금(金)": 2}}),
+        card("ziwei", {"ming_gong": {"index": 0, "branch": "子"}, "stars": {"0": ["天機", "破軍"]},
+                       "sihua": {"權": {"star": "天機"}}}),
+        card("western", {"planet_positions": [{"name": "Sun", "longitude": 65.0}]}),
+    ]
+
+
+def tie_cards():
+    """One claim per side: 사주 says structure, 자미두수 says connection."""
+    return [
+        card("bazi", {"eight_char": {"year": "庚午", "month": "辛巳", "day": "庚辰", "time": "庚辰"},
+                      "elements": {"금(金)": 4, "화(火)": 2, "토(土)": 2}}),
+        card("ziwei", {"ming_gong": {"index": 0, "branch": "子"}, "stars": {"0": ["太陽"]},
+                       "sihua": {"權": {"star": "天機"}}}),
+    ]
+
+
+def two_pole_cards():
+    """Ziwei alone reads two poles in one theme; the other systems agree with one."""
+    return [
+        card("bazi", {"eight_char": {"year": "甲子", "month": "甲寅", "day": "庚辰", "time": "己巳"},
+                      "elements": {"목(木)": 3, "화(火)": 1, "토(土)": 2, "금(金)": 2}}),
+        card("ziwei", {"ming_gong": {"index": 0, "branch": "子"}, "stars": {"0": ["太陽", "天機"]},
+                       "sihua": {"權": {"star": "天機"}}}),
+        card("western", {"planet_positions": [{"name": "Sun", "longitude": 65.0}]}),
+    ]
+
+
+def build(monkeypatch, cards, profile=PROFILE):
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: cards)
+    return report.build_integrated_report(dict(profile))
 
 
 @pytest.fixture
@@ -133,12 +171,26 @@ def test_glossary_has_twelve_findable_terms(full_report):
 
 
 def test_unknown_birth_time_keeps_the_story_without_inventing_a_hour_pillar(monkeypatch):
-    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: four_cards()[:1])
-    result = report.build_integrated_report({**PROFILE, "birth_time": ""})
+    # A synthetic card that really has no hour pillar: three pillars, six characters.
+    cards = [card("bazi", {"eight_char": {"year": "甲子", "month": "甲寅", "day": "甲寅"}})]
+    assert "time" not in cards[0].facts["eight_char"]
+    result = build(monkeypatch, cards, {**PROFILE, "birth_time": ""})
     assert result["computed"]
     assert len(result["chapters"]) == 7
     assert result["lead"]["conclusion"]
-    assert "시주" not in result["text"] or "제외" in result["text"]
+    text = result["text"]
+    # The stated scope follows the six characters that were actually calculated.
+    assert "6글자(시주 제외)" in text
+    assert "8글자" not in text and "여덟 글자" not in text
+    for chapter in result["chapters"]:
+        assert "8글자" not in chapter["basis"] and "8글자" not in chapter["why"]["scope"]
+    temperament = next(chapter for chapter in result["chapters"] if chapter["id"] == "temperament")
+    assert "6글자(시주 제외)" in temperament["basis"]
+    assert "6글자(시주 제외)" in temperament["why"]["scope"]
+    assert "여섯 글자" in json.dumps(result["glossary"], ensure_ascii=False)
+    for entry in result["glossary"]:
+        assert "8글자" not in entry["one_line"] + entry["detail"]
+        assert "여덟 글자" not in entry["one_line"] + entry["detail"]
 
 
 def test_uncomputed_report_has_neutral_lead_and_no_invented_scene(monkeypatch):
@@ -152,10 +204,119 @@ def test_uncomputed_report_has_neutral_lead_and_no_invented_scene(monkeypatch):
             assert "계산된 근거가 없어" in chapter["paragraphs"][0]
 
 
-def test_story_is_deterministic_and_does_not_mutate_claims(monkeypatch):
-    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: four_cards())
+def test_story_is_deterministic_and_does_not_mutate_its_inputs(monkeypatch):
+    cards = four_cards()
+    facts_before = deepcopy([entry.facts for entry in cards])
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: cards)
     first = report.build_integrated_report(deepcopy(PROFILE))
     claims_before = deepcopy(first["themes"])
+    # The arrangement step alone must leave the claims, evidence and methods it was handed untouched.
+    themes, evidence = deepcopy(first["themes"]), deepcopy(first["evidence"])
+    methods = deepcopy(first["methods"])
+    story.build_chapters(themes, methods, evidence, deepcopy(first["limitations"]), report.METHODS)
+    assert themes == claims_before and evidence == first["evidence"] and methods == first["methods"]
     second = report.build_integrated_report(deepcopy(PROFILE))
     assert first == second
     assert first["themes"] == claims_before
+    assert [entry.facts for entry in cards] == facts_before
+
+
+def test_particles_follow_the_final_syllable(monkeypatch):
+    # 사주/자미두수 end without a batchim, both 점성술 names end with one.
+    assert story._topic_particle("사주") == "는"
+    assert story._topic_particle("서양 점성술") == "은"
+    assert story._topic_particle("‘일관성과 안정’") == "은"
+    assert story._and_particle("‘교류와 조율’") == "과"
+    assert story._and_particle("‘표현과 새로운 시도’") == "와"
+    assert story._subject_particle("‘일관성과 안정’과 ‘교류와 조율’") == "이"
+    result = build(monkeypatch, mixed_cards())
+    text = result["text"]
+    for wrong in ("점성술는", "점성술와", "안정’와", "조율’와", "시도’과"):
+        assert wrong not in text
+    # The comparison line names each system once with a correct particle.
+    differences = next(theme for theme in result["themes"] if theme["id"] == "temperament")["differences"]
+    assert differences and "서양 점성술은 ‘학습과 유연한 전환’" in differences[0]["text"]
+    # Two poles from one system are joined with 과/와 by the final syllable.
+    two = build(monkeypatch, two_pole_cards())
+    joined = next(theme for theme in two["themes"] if theme["id"] == "temperament")["differences"]
+    assert any("자미두수는 ‘교류와 조율’과 ‘학습과 유연한 전환’" in item["text"] for item in joined)
+
+
+def test_theme_opening_names_only_the_systems_that_read_the_leading_pole(monkeypatch):
+    result = build(monkeypatch, mixed_cards())
+    chapter = next(chapter for chapter in result["chapters"] if chapter["id"] == "temperament")
+    opening = chapter["paragraphs"][0]
+    assert opening.startswith("자미두수·서양 점성술은")
+    assert "‘학습과 유연한 전환’" in opening
+    assert "사주" not in opening                      # 사주 did not read this pole
+    later = " ".join(chapter["paragraphs"][1:])
+    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 읽었습니다." in later
+    # Every system that took part in the theme appears somewhere in the body.
+    for label in ("사주", "자미두수", "서양 점성술"):
+        assert label in " ".join(chapter["paragraphs"])
+
+
+def test_each_differing_pole_is_kept_including_two_poles_from_one_system(monkeypatch):
+    result = build(monkeypatch, two_pole_cards())
+    chapter = next(chapter for chapter in result["chapters"] if chapter["id"] == "temperament")
+    body = " ".join(chapter["paragraphs"])
+    assert "자미두수·서양 점성술은" in chapter["paragraphs"][0]
+    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 읽었습니다." in body
+    # The second pole 자미두수 read for the same theme is not dropped either.
+    assert "자미두수는 이 주제를 ‘교류와 조율’ 쪽에서도 읽었습니다." in body
+
+
+def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
+    claims = [{"id": "a", "method": "bazi", "pole": "structure"},
+              {"id": "b", "method": "ziwei", "pole": "connection"}]
+    assert story.dominant_poles(claims) == ["structure", "connection"]
+    assert story.dominant_pole(claims) is None
+    lead = story.build_lead(claims)
+    assert lead["pole"] is None and lead["poles"] == ["structure", "connection"]
+    assert "‘일관성과 안정’과 ‘교류와 조율’이 비슷한 횟수로" in lead["conclusion"]
+    assert lead["analogy"] == story.TIE_LEAD["analogy"]
+    chapters = story.build_theme_chapters([{"id": "temperament", "title": "기질", "claims": claims}],
+                                          [], report.METHODS)
+    chapter = chapters[0]
+    assert "한쪽을 대표로 고르지 않았습니다" in chapter["paragraphs"][0]
+    body = " ".join(chapter["paragraphs"])
+    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 읽었습니다." in body
+    assert "자미두수는 이 주제를 ‘교류와 조율’ 쪽으로 읽었습니다." in body
+    # A tied theme still gets its own scene and one action, not an empty page.
+    assert chapter["scene"].startswith("혹시 요즘") and chapter["practice"]
+
+
+def test_single_dominant_pole_uses_that_poles_lead(monkeypatch):
+    result = build(monkeypatch, four_cards())
+    assert result["lead"]["pole"] == "adaptation"
+    assert result["lead"]["poles"] == ["adaptation"]
+    assert result["lead"]["conclusion"] == story.POLE_LEAD["adaptation"]["conclusion"]
+    assert not result["lead"]["conclusion"].startswith("당신은")
+
+
+def test_scene_and_practice_change_with_the_computed_pole(monkeypatch):
+    adaptation = build(monkeypatch, four_cards())
+    tied = build(monkeypatch, tie_cards())
+    def page(report_data, theme_id="work"):
+        chapter = next(chapter for chapter in report_data["chapters"] if chapter["id"] == theme_id)
+        return chapter["scene"], chapter["practice"]
+    # A tie in work is not a single pole, so it must not borrow the pole's page either.
+    assert page(adaptation) != page(tied)
+    for report_data in (adaptation, tied):
+        scene, practice = page(report_data)
+        assert scene.startswith("혹시 요즘") and practice
+    # The four themes no longer share one fixed pair of sentences.
+    scenes = {chapter["scene"] for chapter in adaptation["chapters"] if chapter["scene"]}
+    practices = {chapter["practice"] for chapter in adaptation["chapters"] if chapter["practice"]}
+    assert len(scenes) >= 3 and len(practices) >= 3
+
+
+def test_no_unfounded_verdict_or_new_causal_claim_in_the_copy(monkeypatch):
+    result = build(monkeypatch, four_cards())
+    text = result["text"]
+    for phrase in ("강점이 있는 쪽", "중심에는 흔들리지 않으려는 기준",
+                   "회복하는 시간을 확보해야 다음 지출이 줄어드는"):
+        assert phrase not in text
+    for chapter in result["chapters"]:
+        for paragraph in chapter["paragraphs"]:
+            assert not paragraph.startswith("당신은 ")

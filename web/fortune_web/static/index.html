@@ -24,7 +24,7 @@
   <meta name="twitter:image" content="{{ public_origin }}/assets/share/fortune-oracle-og.png">
   <link rel="stylesheet" href="/assets/style.css"><script src="/assets/share-card.js" defer></script>{% if integrated_enabled %}<script src="/assets/integrated-card.js" defer></script><script src="/assets/reading-flow.js" defer></script>{% endif %}<script src="/assets/app.js" defer></script>
 </head>
-<body data-integrated-enabled="{{ 'true' if integrated_enabled else 'false' }}" data-birth-location-enabled="{{ 'true' if birth_location_enabled else 'false' }}">
+<body data-integrated-enabled="{{ 'true' if integrated_enabled else 'false' }}" data-birth-location-enabled="{{ 'true' if birth_location_enabled else 'false' }}" data-public-origin="{{ public_origin }}">
   <a class="skip skip-input" href="#birth-form">출생정보 입력으로 이동</a>
   <a class="skip skip-reading" href="#reading-title">나의 풀이로 이동</a>
   <header class="hero">
@@ -203,14 +203,14 @@
   <footer><span>FORTUNE ORACLE</span><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다.</p></footer>
   <div id="read-cta" class="read-cta" role="region" aria-label="이어 읽기 선택" hidden>
     <div class="read-cta-inner">
-      <p class="read-cta-copy"><strong>여기까지 읽으셨나요?</strong><span>정밀 풀이는 한 주제를 더 깊게 살펴봅니다.</span></p>
+      <p class="read-cta-copy"><strong>마지막 장까지 왔어요</strong><span>더 깊은 주제는 정밀 풀이를 준비하고 있습니다.</span></p>
       <div class="read-cta-actions">
-        <button id="read-cta-primary" class="read-cta-primary" type="button">정밀 풀이 살펴보기</button>
-        <button id="read-cta-free" class="read-cta-free" type="button">남은 부분 무료로 읽기</button>
+        <button id="read-cta-primary" class="read-cta-primary" type="button">정밀 풀이 준비 상황 보기</button>
+        <button id="read-cta-free" class="read-cta-free" type="button">계속 읽기</button>
       </div>
-      <p id="read-cta-status" class="field-note read-cta-status" role="status" aria-live="polite"></p>
     </div>
   </div>
+  <p id="read-cta-status" class="reading-status" role="status" aria-live="polite" aria-atomic="true"></p>
   <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">출생정보를 삭제할까요?</h2><p>저장한 출생정보와 이 브라우저의 이용 기록을 삭제합니다. 삭제 후에는 다시 입력해야 합니다.</p><div class="dialog-actions"><button id="cancel-delete" type="button">돌아가기</button><button id="confirm-delete" class="danger" type="button">모두 삭제</button></div></dialog>
   <dialog id="share-dialog" aria-labelledby="share-title" data-native-share="false">
     <header class="share-header"><div><h2 id="share-title">마음에 남은 세 단어</h2></div><button id="close-share" type="button" aria-label="공유 카드 닫기">닫기</button></header>

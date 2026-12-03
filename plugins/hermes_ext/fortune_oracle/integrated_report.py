@@ -18,7 +18,8 @@ from .oracle_input import from_profile
 from .oracle_method_adapters import adapt_all
 from .oracle_method_card import OracleMethodCard
 from .oracle_renderer import is_calculated_card
-from .reading_narrative import GLOSSARY, build_chapters, build_lead, render_story
+from .reading_narrative import (build_chapters, build_lead, glossary_for, render_story, scopes_for,
+                                _topic_particle, _join_with_and)
 
 METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
 THEMES = {"temperament": "기질", "relationships": "관계", "work": "일·학습", "resources": "자원 관리"}
@@ -243,11 +244,14 @@ def _compare(claims):
     differences = []
     if len(groups) >= 2 and len({c["method"] for c in claims}) >= 2:
         # Name each system once, even when it reads two poles for one theme.
+        # Particles follow the final syllable: "서양 점성술은", "‘조율’과 …".
         by_method = []
         for method in METHODS:
             poles = [pole for pole in groups if any(c["method"] == method for c in groups[pole])]
             if poles:
-                by_method.append(f"{METHODS[method]}는 " + "와 ".join(f"‘{POLES[pole]}’" for pole in poles))
+                label = METHODS[method]
+                by_method.append(f"{label}{_topic_particle(label)} "
+                                 + _join_with_and([f"‘{POLES[pole]}’" for pole in poles]))
         differences.append({"text": "강조점이 다릅니다: " + ", ".join(by_method) + ". 어느 한쪽이 정답이라는 뜻은 아닙니다.",
                             "methods": [m for m in METHODS if any(c["method"] == m for c in claims)],
                             "claim_ids": [c["id"] for c in claims]})
@@ -262,6 +266,14 @@ def _input_exclusion(method, inp):
     if method == "ziwei" and inp.gender not in {"male", "female"}:
         return "전통 계산에 사용할 성별이 지정되지 않아 제외했습니다."
     return None
+
+
+def _bazi_pillar_count(facts):
+    """How many pillars the adapter actually computed (three when the hour is unknown)."""
+    pillars = facts.get("eight_char") if isinstance(facts, dict) else None
+    if not isinstance(pillars, dict):
+        return None
+    return sum(1 for key in ("year", "month", "day", "time") if _valid_pillar(pillars.get(key)))
 
 
 def build_integrated_report(profile=None):
@@ -286,6 +298,7 @@ def build_integrated_report(profile=None):
                  and isinstance(c.method, str) and c.method in METHODS}
     findings = _Findings()
     methods = []
+    bazi_pillars = None
     for method, label in METHODS.items():
         card = by_method.get(method)
         staged = _Findings()
@@ -297,6 +310,7 @@ def build_integrated_report(profile=None):
         if calculated:
             try:
                 if method == "bazi":
+                    bazi_pillars = _bazi_pillar_count(card.facts)
                     _bazi(card.facts, staged, time_known=time_known)
                 elif method == "ziwei":
                     _ziwei(card.facts, staged)
@@ -342,7 +356,8 @@ def build_integrated_report(profile=None):
     if any(m["used_in_reading"] and m["method"] == "ziwei" for m in methods):
         limitations.append("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 사용합니다. 진태양시 보정이나 다른 시간대로의 날짜 이동을 적용하지 않습니다.")
     lead = build_lead([claim for theme in themes for claim in theme["claims"]])
-    chapters = build_chapters(themes, methods, list(findings.evidence.values()), limitations, METHODS)
+    scopes = scopes_for(bazi_pillars)
+    chapters = build_chapters(themes, methods, list(findings.evidence.values()), limitations, METHODS, scopes)
     summary = [lead["conclusion"]]
     for theme in themes:
         if theme["agreements"]:
@@ -353,7 +368,7 @@ def build_integrated_report(profile=None):
         summary.append("공통 해석을 억지로 만들지 않고, 확인된 관점과 제한사항을 함께 보여드립니다.")
     report = {"ok": used_count > 0, "computed": used_count > 0, "kind": "integrated", "schema_version": 1,
               "rule_version": RULE_VERSION, "scope": "natal", "title": "네 관점으로 읽는 나의 성향",
-              "summary": summary, "lead": lead, "chapters": chapters, "glossary": [dict(item) for item in GLOSSARY],
+              "summary": summary, "lead": lead, "chapters": chapters, "glossary": glossary_for(bazi_pillars),
               "methods": methods, "themes": themes,
               "evidence": list(findings.evidence.values()), "limitations": limitations}
     report["text"] = render_story(report)

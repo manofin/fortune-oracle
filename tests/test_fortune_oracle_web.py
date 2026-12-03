@@ -175,3 +175,18 @@ def test_public_origin_rejects_unsafe_configuration(tmp_path, origin):
     with pytest.raises(RuntimeError):
         create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                     "WEB_STORE": str(tmp_path / "web.sqlite3"), "PUBLIC_ORIGIN": origin})
+
+
+def test_share_home_uses_the_configured_public_origin_not_the_request_host(tmp_path):
+    app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+                      "WEB_STORE": str(tmp_path / "web.sqlite3"),
+                      "PUBLIC_ORIGIN": "https://fortune.example.test"})
+    page = app.test_client().get("/", base_url="http://fortune.example.test").get_data(as_text=True)
+    # The share card prints this value, so a tunnel or 127.0.0.1 must never win here.
+    assert 'data-public-origin="https://fortune.example.test"' in page
+    assert 'href="https://fortune.example.test/"' in page
+
+
+def test_share_home_falls_back_to_the_request_origin_when_none_is_configured(app):
+    page = app.test_client().get("/", base_url="http://127.0.0.1:8766").get_data(as_text=True)
+    assert 'data-public-origin="http://127.0.0.1:8766"' in page

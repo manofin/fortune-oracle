@@ -583,8 +583,16 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .read-cta-actions button { min-height: 46px; padding: 10px 16px; border-radius: 8px; font-size: 15px; font-weight: 650; }
 .read-cta-primary { border: 1px solid var(--green); background: var(--green); color: var(--on-green); }
 .read-cta-free { border: 1px solid var(--line); background: var(--white); color: var(--ink); }
-.read-cta-status { flex-basis: 100%; margin: 0; font-size: 12px !important; }
-.read-cta-status:empty { display: none; }
+/* The answer to a bar choice lives outside the bar: a fixed, dismissable note.
+   It sits at the top of the viewport so it never covers the line being read. */
+.reading-status {
+  position: fixed; z-index: 9; inset-inline: 0; top: calc(env(safe-area-inset-top, 0px) + 12px);
+  width: min(92vw, 34rem); margin-inline: auto; margin-block: 0; padding: 12px 16px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--white);
+  box-shadow: 0 8px 24px rgb(25 47 41 / 18%); font-size: 14px !important; line-height: 1.5;
+  color: var(--ink); text-align: center; pointer-events: none;
+}
+.reading-status:empty { display: none; }
 
 @media (max-width: 620px) {
   .reading-progress { margin: -20px -20px 18px; }

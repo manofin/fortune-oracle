@@ -65,3 +65,41 @@ def test_font_faces_swap_and_declare_the_subset_files():
     assert "font-display: swap" in css
     assert "/assets/fonts/pretendard-variable.woff2" in css
     assert "/assets/fonts/fortune-korean.woff2" in css
+
+
+def load_build_script():
+    import importlib.util
+    path = Path(repo_path("scripts/build_fortune_web_font.py"))
+    spec = importlib.util.spec_from_file_location("build_fortune_web_font", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_build_never_subsets_an_already_subset_file(tmp_path):
+    """A missing original must not narrow the checked-in font any further."""
+    module = load_build_script()
+    target = tmp_path / "pretendard-variable.woff2"
+    target.write_bytes(PRETENDARD.read_bytes())
+    before = target.read_bytes()
+    assert module.resolve_pretendard_source(tmp_path / "no-source-fonts") is None
+    assert module.build_pretendard({0x20}, tmp_path / "no-source-fonts", target) == "skipped"
+    assert target.read_bytes() == before
+
+
+def test_rebuilding_from_the_original_keeps_characters_added_later(tmp_path):
+    """Two builds from the same original: a word added in between must still be covered."""
+    module = load_build_script()
+    original = Path(repo_path("plugins/hermes_ext/fortune_oracle/fonts/NotoSansCJKkr-Regular.otf"))
+    if not original.exists():
+        pytest.skip("the OFL Noto source font is not in this checkout")
+    source = tmp_path / "src"
+    source.mkdir()
+    # The Noto file stands in for an original: what matters is that the build reads an
+    # unsliced font, not the file it wrote on the previous run.
+    (source / "PretendardVariable.ttf").write_bytes(original.read_bytes())
+    target = tmp_path / "pretendard-variable.woff2"
+    module.build_pretendard({ord("가")}, source, target)
+    assert ord("나") not in set(TTFont(str(target)).getBestCmap())
+    module.build_pretendard({ord("가"), ord("나")}, source, target)
+    assert {ord("가"), ord("나")} <= set(TTFont(str(target)).getBestCmap())
