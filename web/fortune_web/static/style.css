@@ -230,8 +230,8 @@ summary::marker { color: var(--green); }
 .error { color: var(--accent); border-inline-start: 3px solid; padding: .75rem; margin-block: .5rem; background: var(--white); white-space: pre-line; }
 footer { display: flex; justify-content: space-between; gap: 1rem; padding-block: 1.4rem 2rem; border-top: 1px solid var(--line); }
 footer > span { flex: none; font-size: .75rem; font-weight: 700; letter-spacing: .08em; }
-footer .footer-link { color: var(--green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-footer .footer-link:hover { color: var(--accent); }
+footer a { color: var(--green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+footer a:hover { color: var(--accent); }
 dialog { width: min(28rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.7rem; border: 1px solid var(--control); border-radius: .6rem; background: var(--white); color: var(--ink); }
 dialog::backdrop { background: #10241cca; }
 dialog p { color: var(--muted); font-size: 1rem; }

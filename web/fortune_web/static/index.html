@@ -217,13 +217,13 @@
           </fieldset>
           <p id="form-error" class="error" role="alert" hidden></p>
           <button class="primary" id="save-button" type="submit" disabled>저장하고 오늘의 풀이 보기 <span aria-hidden="true">↗</span></button>
-          <p class="privacy-note">같은 브라우저에서 90일간 다시 볼 수 있습니다. 다른 기기에서는 이어볼 수 없으며, 언제든 삭제할 수 있습니다.</p>
+          <p class="privacy-note">출생정보는 이 브라우저 쿠키와 연결된 서버에 저장됩니다. 세션 생성일부터 기본 최대 90일간 이용하며, 첫 저장이나 수정으로 기간이 늘어나지 않습니다.</p>
           <p class="privacy-note">이용 단계별 횟수만 자체 집계합니다. 통계에는 이름·출생정보·풀이 본문을 넣지 않으며, 삭제 후에는 개인과 연결되지 않는 날짜별 합계만 남습니다.</p>
         </form>
       </section>
     </aside>
   </main>
-  <footer><span>FORTUNE ORACLE</span><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a class="footer-link" href="/terms">판매·환불·사업자·개인정보 안내</a></p></footer>
+  <footer><span>FORTUNE ORACLE</span><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a href="/terms">판매·환불·사업자·개인정보 안내</a> · <a href="/privacy">개인정보 처리방침</a></p></footer>
   <div id="read-cta" class="read-cta" role="region" aria-label="이어 읽기 선택" hidden>
     <div class="read-cta-inner">
       <p class="read-cta-copy"><strong>마지막 장까지 왔어요</strong><span>더 깊은 주제는 정밀 풀이를 준비하고 있습니다.</span></p>
@@ -234,7 +234,7 @@
     </div>
   </div>
   <p id="read-cta-status" class="reading-status" role="status" aria-live="polite" aria-atomic="true"></p>
-  <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">출생정보를 삭제할까요?</h2><p>저장한 출생정보와 이 브라우저의 이용 기록을 삭제합니다. 삭제 후에는 다시 입력해야 합니다.</p><div class="dialog-actions"><button id="cancel-delete" type="button">돌아가기</button><button id="confirm-delete" class="danger" type="button">모두 삭제</button></div></dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">출생정보를 삭제할까요?</h2><p>서버의 출생정보와 이 브라우저의 이용 기록을 삭제합니다. 날짜별 합계는 남으며, 다시 이용하려면 입력해야 합니다.</p><div class="dialog-actions"><button id="cancel-delete" type="button">돌아가기</button><button id="confirm-delete" class="danger" type="button">모두 삭제</button></div></dialog>
   <dialog id="share-dialog" aria-labelledby="share-title" data-native-share="false">
     <header class="share-header"><div><h2 id="share-title">마음에 남은 세 단어</h2></div><button id="close-share" type="button" aria-label="공유 카드 닫기">닫기</button></header>
     <div class="share-body">

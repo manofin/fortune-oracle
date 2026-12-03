@@ -155,3 +155,17 @@ FORTUNE_WEB_INTEGRATED_ENABLED=1 FORTUNE_WEB_BIRTH_LOCATION_ENABLED=1 \
 등록·재방문·삭제 격리, 응답 유실·늦은 응답, PNG 형식·한글 표시와 계측 입력 경계를 검증한다. 네이티브 공유·클립보드는 대역이므로 실제 모바일 앱 게시나 공개 배포까지 검증했다는 뜻은 아니다.
 
 웹 글꼴은 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. `scripts/build_fortune_web_font.py` 재생성에는 fonttools·brotli가 필요하다. 공통 OG 이미지 재생성은 `scripts/build_fortune_web_og_image.py`와 Playwright를 사용한다. 제3자 고지·출처를 유지하고, 생성된 정적 자료를 사용하더라도 루트 라이선스 선택이나 선택적 계산 의존성의 권리 문제를 해결한 것으로 간주하지 않는다.
+
+## 개인정보 처리방침과 운영자 정보
+
+공개 페이지 `/privacy`, `/privacy/`는 세션이나 이용 계측 없이 표시합니다.
+다음 환경변수로 운영 정보를 입력합니다. 빈 값은 “미기재 — 운영 전 입력 예정”으로 표시하며 HTML은 이스케이프합니다.
+
+- `FORTUNE_WEB_OPERATOR_NAME`: 운영자 이름
+- `FORTUNE_WEB_OPERATOR_BUSINESS_INFO`: 상호·대표자·사업자등록번호·주소 (하나의 자유 형식 문자열)
+- `FORTUNE_WEB_PRIVACY_OFFICER`: 개인정보 보호책임자
+- `FORTUNE_WEB_PRIVACY_CONTACT`: 권리 요청·문의 연락처
+- `FORTUNE_WEB_HOSTING_INFO`: 호스팅·CDN 업체와 서버 국가
+- `FORTUNE_WEB_PRIVACY_EFFECTIVE_DATE`: 시행일 (실제 날짜인 YYYY-MM-DD만 허용, 잘못된 값은 무시)
+
+공개 전 법률 검토와 운영 정보 입력, 구제 기관 연락처 재확인이 필요합니다.

@@ -1,0 +1,10 @@
+.privacy{max-width:900px;padding:32px 20px}
+.privacy h1{font-size:2rem;line-height:1.4}
+.privacy h2{margin-top:2.5rem;font-size:1.3rem}
+.privacy dd{margin:0 0 1rem;white-space:pre-wrap}
+.privacy dt{font-weight:700}
+.privacy .table-scroll{overflow-x:auto}
+.privacy table{border-collapse:collapse;min-width:560px;width:100%}
+.privacy th,.privacy td{border:1px solid var(--line);padding:12px;text-align:left;vertical-align:top}
+.privacy caption{text-align:left;margin-bottom:12px}
+@media(min-width:700px){.privacy{padding:48px 40px}}
