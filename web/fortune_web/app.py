@@ -1,5 +1,6 @@
 """Same-origin mobile web API. All user data lives outside the Telegram store."""
 from functools import wraps
+from datetime import date
 import hashlib
 import hmac
 import os
@@ -31,7 +32,16 @@ def create_app(config=None):
         INTEGRATED_ENABLED=os.environ.get("FORTUNE_WEB_INTEGRATED_ENABLED", "") == "1",
         BIRTH_LOCATION_ENABLED=os.environ.get("FORTUNE_WEB_BIRTH_LOCATION_ENABLED", "") == "1",
     )
+    privacy_keys = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
+                    "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
+    app.config.update({key: os.environ.get("FORTUNE_WEB_" + key, "") for key in privacy_keys})
     app.config.update(config or {})
+    effective = app.config["PRIVACY_EFFECTIVE_DATE"]
+    try:
+        if date.fromisoformat(effective).isoformat() != effective:
+            raise ValueError
+    except (ValueError, TypeError):
+        app.config["PRIVACY_EFFECTIVE_DATE"] = ""
     # Environment opt-in is exactly "1"; Python callers must supply actual True.
     # A non-empty string such as "false" must never publish a reserved feature.
     for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED"):
@@ -202,6 +212,18 @@ def create_app(config=None):
     def terms():
         # Public sale/refund/business/privacy notice: no session, no calculation.
         return send_file(static / "terms.html")
+
+    @app.get("/privacy")
+    @app.get("/privacy/")
+    def privacy():
+        # Public privacy policy: no session lookup, no calculation, no metrics.
+        return render_template_string(
+            (static / "privacy.html").read_text(encoding="utf-8"),
+            privacy={key: app.config[key] or "미기재 — 운영 전 입력 예정" for key in privacy_keys},
+            retention_days=(lambda days: int(days) if days.is_integer() else round(days, 2))(
+                app.config["SESSION_LIFETIME"] / 86400),
+            rate_window=app.config["RATE_LIMIT_WINDOW"],
+        )
 
     @app.get("/healthz")
     def health():
