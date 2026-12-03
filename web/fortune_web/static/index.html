@@ -22,9 +22,9 @@
   <meta name="twitter:title" content="오늘의 나에게, 작은 힌트 하나. — Fortune Oracle">
   <meta name="twitter:description" content="계산 근거와 해석을 구분하는 자기성찰용 풀이">
   <meta name="twitter:image" content="{{ public_origin }}/assets/share/fortune-oracle-og.png">
-  <link rel="stylesheet" href="/assets/style.css"><script src="/assets/share-card.js" defer></script>{% if integrated_enabled %}<script src="/assets/integrated-card.js" defer></script>{% endif %}<script src="/assets/app.js" defer></script>
+  <link rel="stylesheet" href="/assets/style.css"><script src="/assets/share-card.js" defer></script>{% if integrated_enabled %}<script src="/assets/integrated-card.js" defer></script><script src="/assets/reading-flow.js" defer></script>{% endif %}<script src="/assets/app.js" defer></script>
 </head>
-<body data-integrated-enabled="{{ 'true' if integrated_enabled else 'false' }}" data-birth-location-enabled="{{ 'true' if birth_location_enabled else 'false' }}">
+<body data-integrated-enabled="{{ 'true' if integrated_enabled else 'false' }}" data-birth-location-enabled="{{ 'true' if birth_location_enabled else 'false' }}" data-public-origin="{{ public_origin }}">
   <a class="skip skip-input" href="#birth-form">출생정보 입력으로 이동</a>
   <a class="skip skip-reading" href="#reading-title">나의 풀이로 이동</a>
   <header class="hero">
@@ -88,9 +88,14 @@
         </article>
         <article id="month-result" class="result-card" hidden><span class="badge">일진 기반 해석 지수 · 예측 확률 아님</span><h3>이번 달의 흐름</h3><div id="kline-chart"></div><details class="full-reading"><summary>월간 근거와 해석 읽기</summary><p id="month-text" class="preserve-lines"></p></details></article>
         <article id="integrated-result" class="integrated-result" hidden aria-labelledby="integrated-title">
+          <div id="reading-progress" class="reading-progress" role="progressbar" aria-label="읽기 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span id="reading-progress-fill" class="reading-progress-fill"></span></div>
           <header class="integrated-intro"><h3 id="integrated-title">여러 관점으로 읽는 나</h3><p>출생 성향을 주제별로 살펴봅니다. 비슷한 해석과 다른 관점을 함께 읽고, 각 문장의 계산 근거를 확인해 보세요.</p><p class="field-note">오늘의 운세나 예측 정확도를 뜻하지 않습니다.</p></header>
+          <section id="reading-lead" class="reading-lead" aria-label="한 줄 결론" hidden></section>
+          <nav id="reading-toc" class="reading-toc" aria-label="리포트 목차" hidden></nav>
+          <div id="integrated-chapters" class="reading-chapters" hidden></div>
+          <details id="reading-glossary" class="reading-glossary" hidden><summary>자주 나오는 말 12가지</summary><dl id="glossary-list"></dl></details>
           <section aria-labelledby="integrated-methods-title" class="integrated-methods-section"><h4 id="integrated-methods-title">이번 풀이에 사용한 체계</h4><div id="integrated-methods" class="integrated-methods"></div></section>
-          <section class="integrated-summary-section" aria-labelledby="integrated-summary-title"><h4 id="integrated-summary-title">나를 살펴보는 실마리</h4><ul id="integrated-summary"></ul></section>
+          <section id="integrated-summary-section" class="integrated-summary-section" aria-labelledby="integrated-summary-title"><h4 id="integrated-summary-title">나를 살펴보는 실마리</h4><ul id="integrated-summary"></ul></section>
           <div id="integrated-themes" class="integrated-themes"></div>
           <details class="integrated-evidence"><summary>계산 근거 전체 보기</summary><dl id="integrated-evidence"></dl></details>
           <section class="integrated-limits" aria-labelledby="integrated-limits-title"><h4 id="integrated-limits-title">이번 풀이의 범위</h4><ul id="integrated-limitations"></ul></section>
@@ -196,6 +201,16 @@
     </aside>
   </main>
   <footer><span>FORTUNE ORACLE</span><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다.</p></footer>
+  <div id="read-cta" class="read-cta" role="region" aria-label="이어 읽기 선택" hidden>
+    <div class="read-cta-inner">
+      <p class="read-cta-copy"><strong>마지막 장까지 왔어요</strong><span>더 깊은 주제는 정밀 풀이를 준비하고 있습니다.</span></p>
+      <div class="read-cta-actions">
+        <button id="read-cta-primary" class="read-cta-primary" type="button">정밀 풀이 준비 상황 보기</button>
+        <button id="read-cta-free" class="read-cta-free" type="button">계속 읽기</button>
+      </div>
+    </div>
+  </div>
+  <p id="read-cta-status" class="reading-status" role="status" aria-live="polite" aria-atomic="true"></p>
   <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">출생정보를 삭제할까요?</h2><p>저장한 출생정보와 이 브라우저의 이용 기록을 삭제합니다. 삭제 후에는 다시 입력해야 합니다.</p><div class="dialog-actions"><button id="cancel-delete" type="button">돌아가기</button><button id="confirm-delete" class="danger" type="button">모두 삭제</button></div></dialog>
   <dialog id="share-dialog" aria-labelledby="share-title" data-native-share="false">
     <header class="share-header"><div><h2 id="share-title">마음에 남은 세 단어</h2></div><button id="close-share" type="button" aria-label="공유 카드 닫기">닫기</button></header>

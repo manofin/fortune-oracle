@@ -1,0 +1,343 @@
+"""Loopback checks for issues #11/#12 in a real browser (320px and 390px).
+
+Starts the preview app in this process with the integrated report explicitly
+enabled, registers a synthetic chart (1992-08-14 10:30, 홍길동) and verifies the
+reading flow: folding table of contents, progress bar, aria-current, the saved
+position across reloads and tab switches, inline glossary terms, the bottom
+choice bar (shown only near the end, with its answer visible outside the bar),
+the share-card home address and the first-screen font weight.
+
+Every request stays on 127.0.0.1; screenshots are written to --output.
+
+    python3 scripts/check_fortune_web_reading_flow_browser.py --output qa-out/issue12
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import secrets
+import sys
+import tempfile
+import threading
+import time
+from urllib.parse import urlparse
+
+from playwright.sync_api import expect, sync_playwright
+from werkzeug.serving import make_server
+
+REPO = Path(__file__).resolve().parents[1]
+for folder in ("plugins", "web"):
+    sys.path.insert(0, str(REPO / folder))
+from fortune_web import create_app  # noqa: E402
+
+PROFILE = {"birth_date": "1992-08-14", "birth_time": "10:30", "gender": "male", "display_name": "홍길동"}
+PUBLIC_ORIGIN = "https://fortune.example.test"
+POSITION_KEY = "fortune:integrated:read-position"
+
+
+def start_preview():
+    temporary = tempfile.TemporaryDirectory(prefix="fortune-flow-preview-")
+    app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+                      "WEB_STORE": str(Path(temporary.name) / "preview.sqlite3"),
+                      "COOKIE_SECURE": False, "VERSION": "local-preview",
+                      "INTEGRATED_ENABLED": True, "BIRTH_LOCATION_ENABLED": True,
+                      "START_CLEANUP": False})
+    server = make_server("127.0.0.1", 0, app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread, temporary
+
+
+def chapter_top(page, chapter):
+    return page.locator(f"#chapter-{chapter}").bounding_box()["y"]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--headed", action="store_true")
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    base = None
+    server, thread, temporary = start_preview()
+    base = f"http://127.0.0.1:{server.server_port}"
+    origin = urlparse(base)
+    errors, external, passed = [], [], []
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=not args.headed)
+            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True,
+                                          has_touch=True, locale="ko-KR")
+            context.add_init_script("""
+              window.reportInk = []; window.reportFonts = {};
+              const fill = CanvasRenderingContext2D.prototype.fillText;
+              CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...rest) {
+                window.reportInk.push(String(text)); window.reportFonts[String(text)] = this.font;
+                return fill.call(this, text, x, y, ...rest);
+              };
+            """)
+
+            def only_local(route):
+                target = urlparse(route.request.url)
+                if target.netloc != origin.netloc:
+                    external.append(target.netloc)
+                    route.abort()
+                    return
+                route.continue_()
+
+            context.route("**/*", only_local)
+            page = context.new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(base)
+            assert page.evaluate("fetch('/healthz').then(r=>r.json()).then(r=>r.version)") == "local-preview"
+
+            # --- register a synthetic chart -------------------------------------
+            page.locator("#display-name").fill(PROFILE["display_name"])
+            page.locator("#birth-date").fill(PROFILE["birth_date"])
+            page.locator("#unknown-time").uncheck()
+            page.locator("#birth-time").fill(PROFILE["birth_time"])
+            page.locator("#gender").select_option(PROFILE["gender"])
+            page.locator("#save-button").click()
+            expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
+            page.locator('[data-view="integrated"]').click()
+            expect(page.locator("#chapter-temperament")).to_be_visible(timeout=40000)
+            passed.append("real integrated report renders with chapters")
+
+            data = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
+            assert data["computed"] and len(data["chapters"]) == 7
+            assert page.locator(".reading-chapter").count() == 7
+            assert page.locator(".lead-conclusion").text_content() == data["lead"]["conclusion"]
+            assert page.locator(".lead-analogy").text_content() == data["lead"]["analogy"]
+            assert page.locator(".chapter-question").first.text_content().strip().startswith("01")
+            # The bar is a choice about what comes next, not a wall at the start.
+            expect(page.locator("#read-cta")).to_be_hidden()
+            assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--read-cta-space').trim()") == "0px"
+            passed.append("issue #11 lead block and seven question chapters render without the bottom bar")
+
+            # --- folding table of contents --------------------------------------
+            assert page.locator(".toc-group").count() == 3
+            assert page.locator(".toc-list a").count() == 7
+            second = page.locator(".toc-toggle").nth(1)
+            second.click()
+            expect(page.locator("#toc-list-themes")).to_be_hidden()
+            assert second.get_attribute("aria-expanded") == "false"
+            second.click()
+            expect(page.locator("#toc-list-themes")).to_be_visible()
+            assert second.get_attribute("aria-expanded") == "true"
+            passed.append("folding TOC groups collapse and expand")
+
+            # --- the bar waits for the last theme -------------------------------
+            page.evaluate("document.getElementById('chapter-work').scrollIntoView({block:'start'})")
+            page.wait_for_timeout(400)
+            expect(page.locator("#read-cta")).to_be_hidden()      # still in the theme chapters
+            page.evaluate("document.getElementById('chapter-resources').scrollIntoView({block:'start'})")
+            expect(page.locator("#read-cta")).to_be_visible(timeout=10000)
+            expect(page.locator("#read-cta-free")).to_be_visible()
+            assert "마지막 장" in page.locator(".read-cta-copy").text_content()
+            passed.append("the choice bar stays hidden until the last theme, then appears")
+
+            # --- progress runs over the report, not the whole document ----------
+            page.evaluate("window.scrollTo(0, 0)")
+            page.wait_for_timeout(400)
+            before = int(page.locator("#reading-progress").get_attribute("aria-valuenow"))
+            page.evaluate("document.getElementById('chapter-relationships').scrollIntoView({block:'start'})")
+            page.wait_for_timeout(400)
+            middle = int(page.locator("#reading-progress").get_attribute("aria-valuenow"))
+            page.evaluate("document.getElementById('chapter-resources').scrollIntoView({block:'start'})")
+            page.wait_for_timeout(400)
+            after = int(page.locator("#reading-progress").get_attribute("aria-valuenow"))
+            assert before <= middle < after, (before, middle, after)
+            assert after < 100, after            # the last chapter is still ahead
+            current = page.locator('.toc-list a[aria-current="location"]')
+            assert current.count() == 1
+            assert current.get_attribute("data-chapter") == "resources"
+            assert page.evaluate("getComputedStyle(document.getElementById('reading-progress-fill')).width") != "0px"
+            page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+            page.wait_for_timeout(400)
+            assert int(page.locator("#reading-progress").get_attribute("aria-valuenow")) == 100
+            passed.append("progress bar follows the report (start 0, last chapter 100) and one TOC entry is aria-current")
+
+            # --- inline glossary term -------------------------------------------
+            term = page.locator(".term").first
+            term.click()
+            assert term.get_attribute("aria-expanded") == "true"
+            note = page.locator(".term-note").first
+            expect(note).to_be_visible()
+            assert note.text_content().strip()
+            page.screenshot(path=str(args.output / "390-term-expanded.png"), full_page=False)
+            term.click()
+            expect(note).to_be_hidden()
+            page.locator("#reading-glossary summary").click()
+            assert page.locator("#glossary-list dt").count() == 12
+            passed.append("first mention expands and the 12-term glossary is present")
+
+            # --- saved position survives a reload and a wait --------------------
+            page.evaluate("document.getElementById('chapter-work').scrollIntoView({block:'start'})")
+            page.wait_for_timeout(700)
+            stored = page.evaluate(f"JSON.parse(localStorage.getItem('{POSITION_KEY}'))")
+            assert stored and stored["chapter"] == "work" and time.time() * 1000 - stored["at"] < 300000
+            assert stored["structure"] == ",".join(chapter["id"] for chapter in data["chapters"])
+            page.reload()
+            expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
+            page.locator('[data-view="integrated"]').click()
+            expect(page.locator("#chapter-work")).to_be_visible(timeout=40000)
+            page.wait_for_timeout(600)
+            assert -80 <= chapter_top(page, "work") <= 240, chapter_top(page, "work")
+            # Nothing may overwrite the restored chapter while the page settles.
+            page.wait_for_timeout(1500)
+            settled = page.evaluate(f"JSON.parse(localStorage.getItem('{POSITION_KEY}'))['chapter']")
+            assert settled == "work", settled
+            page.reload()
+            expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
+            page.locator('[data-view="integrated"]').click()
+            expect(page.locator("#chapter-work")).to_be_visible(timeout=40000)
+            page.wait_for_timeout(600)
+            assert -80 <= chapter_top(page, "work") <= 240, chapter_top(page, "work")
+            assert page.evaluate(f"JSON.parse(localStorage.getItem('{POSITION_KEY}'))['chapter']") == "work"
+            passed.append("last read chapter is restored, survives a wait and a second reload")
+
+            # --- another tab must not move or save the reading position ---------
+            kept = page.evaluate(f"localStorage.getItem('{POSITION_KEY}')")
+            page.locator('[data-view="today"]').click()
+            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            expect(page.locator("#integrated-result")).to_be_hidden()
+            expect(page.locator("#read-cta")).to_be_hidden()
+            expect(page.locator("#reading-progress")).to_be_hidden()
+            page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            page.wait_for_timeout(700)
+            assert page.evaluate(f"localStorage.getItem('{POSITION_KEY}')") == kept
+            page.locator('[data-view="integrated"]').click()
+            expect(page.locator("#chapter-work")).to_be_visible(timeout=40000)
+            page.wait_for_timeout(600)
+            assert -80 <= chapter_top(page, "work") <= 240, chapter_top(page, "work")
+            passed.append("scrolling another tab keeps the stored chapter and leaves no bar or progress behind")
+
+            # --- bottom choice bar must not cover the last line ------------------
+            page.evaluate("document.getElementById('chapter-resources').scrollIntoView({block:'start'})")
+            page.locator("#read-cta").wait_for(state="visible", timeout=10000)
+            for width, height, name in ((320, 640, "320"), (390, 844, "390")):
+                page.set_viewport_size({"width": width, "height": height})
+                # Park the report's last line just above the fixed bar, the position where
+                # a fixed CTA would hide it, and keep the bottom padding as the escape hatch.
+                page.evaluate("""() => {
+                  const chapters = document.querySelectorAll(".reading-chapter");
+                  const last = chapters[chapters.length - 1];
+                  const bar = document.getElementById("read-cta").getBoundingClientRect().height;
+                  const box = last.getBoundingClientRect();
+                  window.scrollBy(0, box.bottom - (innerHeight - bar - 24));
+                }""")
+                page.wait_for_timeout(400)
+                bar = page.locator("#read-cta").bounding_box()
+                last = page.locator(".reading-chapter").last.bounding_box()
+                assert last["y"] + last["height"] <= bar["y"] - 2, (width, last, bar)
+                space = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--read-cta-space')")
+                assert space.strip() not in ("", "0px")
+                page.screenshot(path=str(args.output / f"{name}-bottom-choice.png"))
+            page.locator("#read-cta-free").click()
+            expect(page.locator("#read-cta")).to_be_hidden()
+            # The answer is visible outside the bar it answers, and reading continues in place.
+            status = page.locator("#read-cta-status")
+            expect(status).to_be_visible()
+            assert "무료로 볼 수 있습니다" in status.text_content()
+            space_after = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--read-cta-space')")
+            assert space_after.strip() == "0px", (space_after, page.evaluate("document.documentElement.style.getPropertyValue('--read-cta-space')"))
+            assert page.evaluate("document.activeElement.classList.contains('reading-chapter')")
+            page.screenshot(path=str(args.output / "390-bar-answered.png"))
+            passed.append("bottom CTA keeps clear of the last line at 320/390 and its answer is visibly announced")
+
+            # --- share cards carry the public home address ----------------------
+            page.evaluate(f"document.body.dataset.publicOrigin = '{PUBLIC_ORIGIN}'")
+            page.locator("#open-integrated-share").click()
+            expect(page.locator("#integrated-share-canvas")).to_be_visible(timeout=40000)
+            assert page.evaluate("window.reportInk.some(t => t.includes('내 사주로 시작하기 · fortune.example.test'))")
+            assert not page.evaluate("window.reportInk.some(t => t.includes('127.0.0.1'))")
+            while not page.locator("#integrated-page-next").is_disabled():
+                page.locator("#integrated-page-next").click()
+                page.wait_for_timeout(150)
+            label = page.evaluate("window.reportInk.filter(t => t.startsWith('내 사주로 시작하기')).pop()")
+            assert label and "fortune.example.test" in label
+            width = page.evaluate("""label => {
+              const ctx = document.createElement('canvas').getContext('2d');
+              ctx.font = window.reportFonts[label];        // the size the card actually drew with
+              return {width: ctx.measureText(label).width, font: window.reportFonts[label]}; }""", label)
+            assert width["width"] <= 920, width
+            page.screenshot(path=str(args.output / "390-share-last-page.png"))
+            # A long address is measured, shortened and marked, never left to overflow.
+            long_home = "https://" + "가" * 71 + "/"      # 80 characters, far wider than the column
+            assert len(long_home) == 80
+            long_label = page.evaluate("""async home => {
+              window.reportInk = []; window.reportFonts = {};
+              await FortuneIntegratedCard.render('짧은 결과 원문입니다.\\n', () => true, home);
+              return window.reportInk.filter(t => t.startsWith('내 사주로 시작하기')).pop(); }""", long_home)
+            assert long_label and "…" in long_label
+            long_width = page.evaluate("""label => {
+              const ctx = document.createElement('canvas').getContext('2d');
+              ctx.font = window.reportFonts[label];
+              return ctx.measureText(label).width; }""", long_label)
+            assert long_width <= 920, long_width
+            page.locator("#close-integrated-share").click()
+            page.locator('[data-view="today"]').click()
+            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            page.locator("#open-share").click()
+            expect(page.locator("#share-canvas")).to_be_visible(timeout=30000)
+            assert page.evaluate("window.reportInk.some(t => t.startsWith('내 사주로 시작하기'))")
+            assert not page.evaluate("window.reportInk.some(t => t.includes('127.0.0.1'))")
+            page.locator("#close-share").click()
+            passed.append("both share cards end with the configured public address, measured to fit")
+            print("checks so far:", len(passed), flush=True)
+
+            # --- first-screen weight and fonts ----------------------------------
+            entries = page.evaluate("performance.getEntriesByType('resource').map(e => ({name:e.name, size:e.transferSize, encoded:e.encodedBodySize}))")
+            fonts = {Path(urlparse(entry["name"]).path).name: entry for entry in entries if entry["name"].endswith(".woff2")}
+            assert set(fonts) == {"pretendard-variable.woff2", "fortune-korean.woff2"}, fonts.keys()
+            assert all(entry["encoded"] < 200 * 1024 for entry in fonts.values()), fonts
+            assert page.evaluate("document.fonts.check('700 16px Pretendard')")
+            passed.append("both web fonts load subset files under 200KB")
+
+            # --- an older server without the story still renders the list layout ---
+            legacy = {key: value for key, value in data.items() if key not in {"chapters", "lead", "glossary"}}
+            page.route("**/api/readings/integrated", lambda route: route.fulfill(json=legacy))
+            page.locator('[data-view="today"]').click()
+            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            page.locator('[data-view="integrated"]').click()
+            expect(page.locator("#integrated-result")).to_be_visible(timeout=20000)
+            expect(page.locator("#integrated-themes")).to_be_visible()
+            expect(page.locator("#reading-toc")).to_be_hidden()
+            expect(page.locator("#read-cta")).to_be_hidden()
+            assert page.locator("#integrated-themes .integrated-theme").count() == 4
+            page.unroute("**/api/readings/integrated")
+            passed.append("an older response without chapters falls back to the list layout")
+
+            # --- privacy --------------------------------------------------------
+            for private in (PROFILE["display_name"], PROFILE["birth_date"], PROFILE["birth_time"]):
+                assert private not in json.dumps(data, ensure_ascii=False)
+            assert not external, external
+            assert not errors, errors
+
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.locator('[data-view="integrated"]').click()
+            expect(page.locator("#chapter-temperament")).to_be_visible(timeout=40000)
+            page.locator("#chapter-temperament").scroll_into_view_if_needed()
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(args.output / "390-chapter.png"))
+            page.locator("#reading-toc").scroll_into_view_if_needed()
+            page.screenshot(path=str(args.output / "390-toc.png"))
+            page.set_viewport_size({"width": 320, "height": 640})
+            page.locator("#reading-lead").scroll_into_view_if_needed()
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(args.output / "320-lead.png"))
+            browser.close()
+    finally:
+        server.shutdown()
+        thread.join(timeout=10)
+        temporary.cleanup()
+
+    summary = {"ok": True, "checks": passed, "screenshots": sorted(p.name for p in args.output.glob("*.png")),
+               "url": base}
+    (args.output / "result.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,12 +1,15 @@
 "use strict";
 // This renderer accepts a small projection, never a profile, natal chart or reading text.
 window.FortuneShareCard = Object.freeze({
-  async render(canvas, {date, keywords, score}) {
+  async render(canvas, {date, keywords, score, home}) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(score) || score < 0 || score > 100
         || !Array.isArray(keywords) || keywords.length !== 3
         || keywords.some(word => typeof word !== "string" || word.length > 20 || !word.trim())) {
       throw new Error("공유할 계산 결과를 확인하지 못했습니다.");
     }
+    // A short same-origin home hint for whoever receives the image. Never the reading.
+    const homeLabel = typeof home === "string" && home.length <= 80
+      ? home.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
     await Promise.all([document.fonts.load("40px Pretendard", "하루의키워드"), document.fonts.load("40px FortuneKorean", "하루의키워드")]);
     canvas.width = 1080; canvas.height = 1350;
     const ctx = canvas.getContext("2d");
@@ -58,7 +61,8 @@ window.FortuneShareCard = Object.freeze({
     text("/ 100", 1008, 1138, 28, colors.muted, "right");
     line(72, 1198, 1008, colors.rule);
     text("내 하루에 비춰 보고, 선택은 내 방식으로.", 72, 1263, 30);
-    text("사주·일진 기반 해석 · 오락과 자기성찰을 위한 참고", 72, 1310, 24, colors.muted);
+    text(homeLabel ? `내 사주로 시작하기 · ${homeLabel}` : "내 사주로 시작하기", 72, 1296, 26, colors.ink);
+    text("오락과 자기성찰을 위한 참고 · 결과 예측 아님", 72, 1324, 22, colors.muted);
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob)
       : reject(new Error("이미지를 만들지 못했습니다. 다시 시도해 주세요.")), "image/png"));
   },

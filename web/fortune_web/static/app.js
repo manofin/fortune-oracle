@@ -122,6 +122,7 @@ function clearIntegrated(resetReport = true) {
   integratedUrls.forEach(url => URL.revokeObjectURL(url)); integratedUrls.clear();
   if (resetReport) {
     integratedReport = null; $("integrated-result").hidden = true;
+    window.FortuneReadingFlow?.detach();
     ["integrated-methods", "integrated-summary", "integrated-themes", "integrated-evidence", "integrated-limitations", "integrated-text"].forEach(id => $(id).replaceChildren());
     $("integrated-title").textContent = "여러 관점으로 읽는 나";
     $("open-integrated-share").disabled = true;
@@ -308,7 +309,7 @@ function drawDaily(result, view) {
   drawDailySections(result);
   $("score").textContent = String(Math.round(reading.score));
   $("daily-result").hidden = false;
-  shareSource = {date:result.date, keywords, score:reading.score, view};
+  shareSource = {date:result.date, keywords, score:reading.score, view, home:publicHomeAddress()};
   measure("reading_viewed", view); showPremiumInterest();
 }
 function validDailySections(sections) {
@@ -384,6 +385,13 @@ function reportElement(tag, className, text) {
   const node = document.createElement(tag); if (className) node.className = className;
   if (text !== undefined) node.textContent = text; return node;
 }
+function publicHomeAddress() {
+  // The template's PUBLIC_ORIGIN, not the address this browser happens to use:
+  // a tunnel, preview host or 127.0.0.1 must never be printed into a shared card.
+  const configured = document.body.dataset.publicOrigin;
+  if (typeof configured === "string" && /^https?:\/\//.test(configured)) return configured.replace(/\/$/, "") + "/";
+  return location.origin + "/";
+}
 function drawIntegrated(result) {
   const methods = new Set(["bazi", "ziwei", "western", "vedic"]);
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -458,7 +466,64 @@ function drawIntegrated(result) {
   ]));
   $("integrated-limitations").replaceChildren(...result.limitations.map(text => reportElement("li", "", text)));
   $("integrated-text").textContent = result.text; integratedReport = result.text;
-  $("integrated-result").hidden = false; measure("reading_viewed", "integrated"); showPremiumInterest();
+  const story = validStory(result);
+  // Show the report before the reading flow measures it: a hidden element reports
+  // every position as 0, which would restore to the wrong chapter.
+  $("integrated-result").hidden = false;
+  if (story && window.FortuneReadingFlow) {
+    const attached = window.FortuneReadingFlow.attach(result, {
+      primaryLabel: "정밀 풀이 준비 상황 보기",
+      onPrimary: () => {
+        showPremiumInterest();
+        const section = $("premium-interest");
+        if (!section || section.hidden) return;
+        section.scrollIntoView({block: "start", behavior: "smooth"});
+        section.querySelector("button[data-premium-interest]")?.focus({preventScroll: true});
+      }});
+    if (!attached) window.FortuneReadingFlow.detach();
+  } else {
+    window.FortuneReadingFlow?.detach();
+  }
+  measure("reading_viewed", "integrated"); showPremiumInterest();
+}
+function validStory(result) {
+  // The reading flow receives already validated report fields; chapters are optional
+  // so an older server can still render the previous list layout.
+  const strings = value => Array.isArray(value) && value.every(item => typeof item === "string");
+  const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!object(result.lead) || typeof result.lead.conclusion !== "string" || typeof result.lead.analogy !== "string"
+      || !Array.isArray(result.lead.boundary) || result.lead.boundary.length !== 3
+      || !result.lead.boundary.every(item => object(item) && typeof item.label === "string" && typeof item.text === "string")) return false;
+  if (!Array.isArray(result.chapters) || result.chapters.length < 6 || result.chapters.length > 8) return false;
+  const ids = new Set();
+  const groups = new Set(["start", "themes", "close"]);
+  let expected = 1;
+  for (const chapter of result.chapters) {
+    // The table of contents is built from group and the heading from number, so a
+    // value the renderer cannot place must send the page to the list layout.
+    if (!object(chapter) || typeof chapter.id !== "string" || !chapter.id.trim() || ids.has(chapter.id)
+        || chapter.number !== expected || !groups.has(chapter.group)
+        || typeof chapter.title !== "string" || !chapter.title.trim()
+        || typeof chapter.question !== "string" || !chapter.question.trim()
+        || typeof chapter.basis !== "string"
+        || !strings(chapter.paragraphs) || typeof chapter.scene !== "string"
+        || typeof chapter.practice !== "string" || typeof chapter.closing !== "string"
+        || !strings(chapter.claim_ids)
+        || !object(chapter.why) || !strings(chapter.why.positions) || !strings(chapter.why.rules)
+        || typeof chapter.why.period !== "string" || typeof chapter.why.scope !== "string") return false;
+    ids.add(chapter.id);
+    expected += 1;
+  }
+  if (!Array.isArray(result.glossary) || result.glossary.length !== 12) return false;
+  const terms = new Set();
+  for (const entry of result.glossary) {
+    // An empty or repeated term would decorate the text with a blank or duplicate button.
+    if (!object(entry) || typeof entry.term !== "string" || !entry.term.trim() || terms.has(entry.term)
+        || typeof entry.one_line !== "string" || !entry.one_line.trim()
+        || typeof entry.detail !== "string" || !entry.detail.trim()) return false;
+    terms.add(entry.term);
+  }
+  return true;
 }
 const PILLAR_LABELS = {year:"년주", month:"월주", day:"일주", time:"시주"};
 const MARKER_LABELS = {
@@ -685,6 +750,8 @@ $("birth-form").addEventListener("submit", async event => {
     notifyBrowserState();
     if (mine !== generation || saveOperation !== operation) return;
     profile = result.profile;
+    // A saved profile starts a new report: the previous report's chapter must not be restored.
+    window.FortuneReadingFlow?.forget();
     setReadingWindow(result.reading_window);
     $("status").textContent = "출생정보를 저장했습니다.";
     await loadView("today");
@@ -737,7 +804,8 @@ $("confirm-delete").addEventListener("click", async () => {
     await api("/api/profile", {method:"DELETE", signal:null});
     notifyBrowserState();
     if (mine !== generation) return;
-    profile = null; formStartedDay = ""; empty(); $("birth-form").reset(); $("birth-time").disabled = true;
+    profile = null; formStartedDay = ""; empty(); window.FortuneReadingFlow?.forget();
+    $("birth-form").reset(); $("birth-time").disabled = true;
     $("delete-dialog").close(); await bootstrap(); $("status").textContent = "출생정보를 삭제했습니다.";
   } catch (err) {
     notifyBrowserState();
@@ -847,7 +915,9 @@ $("open-integrated-share").addEventListener("click", async () => {
   $("integrated-share-status").textContent = "결과 원문을 이미지로 만들고 있습니다…";
   $("integrated-share-dialog").showModal();
   try {
-    const pages = await FortuneIntegratedCard.render(text, () => version === integratedShareVersion && $("integrated-share-dialog").open);
+    const pages = await FortuneIntegratedCard.render(text,
+      () => version === integratedShareVersion && $("integrated-share-dialog").open,
+      publicHomeAddress());
     if (version !== integratedShareVersion || !$("integrated-share-dialog").open) return;
     integratedPages = pages; await showIntegratedPage(version);
   } catch (error) { integratedImageError(error, version); }

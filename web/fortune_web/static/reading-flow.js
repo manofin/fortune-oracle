@@ -1,0 +1,526 @@
+"use strict";
+// Issue #12: long-report reading flow. This module only arranges what the server
+// already rendered: it never computes a chart, never reads a profile and never
+// sends the reading anywhere. Everything it remembers stays in this browser.
+window.FortuneReadingFlow = (() => {
+  const POSITION_KEY = "fortune:integrated:read-position";
+  const POSITION_TTL_MS = 90 * 24 * 60 * 60 * 1000;   // same 90-day window as the profile
+  const STATUS_MS = 10000;                            // how long a bar answer stays on screen
+  const $ = id => document.getElementById(id);
+  let state = null;            // {result, chapters, elements, usedTerms, groups, current, structure}
+  let frame = 0, saveTimer = 0, statusTimer = 0, ro = null;
+  let dismissed = false;       // a choice was made for this report: the bar stays away
+  let restoring = false;       // no autosave while the saved position is being applied
+
+  const storage = (() => {
+    try {
+      const probe = "__fortune_probe__";
+      localStorage.setItem(probe, "1"); localStorage.removeItem(probe);
+      return localStorage;
+    } catch (_) { return null; }   // private mode or blocked storage: flow still works, memory only
+  })();
+
+  // A position belongs to one report shape. Another profile (or a changed report
+  // structure) never restores a chapter from this one; the key holds no birth data,
+  // only the chapter ids that were on screen.
+  function readStored(structure) {
+    if (!storage) return null;
+    try {
+      const record = JSON.parse(storage.getItem(POSITION_KEY) || "null");
+      if (!record || typeof record !== "object" || typeof record.at !== "number") return null;
+      if (Date.now() - record.at > POSITION_TTL_MS || Date.now() < record.at - 86400000) {
+        storage.removeItem(POSITION_KEY); return null;
+      }
+      if (structure && record.structure !== structure) return null;
+      return record;
+    } catch (_) { return null; }
+  }
+
+  function writeStored(record) {
+    if (!storage) return;
+    try { storage.setItem(POSITION_KEY, JSON.stringify(record)); }
+    catch (_) { /* storage full or blocked: restoring is optional */ }
+  }
+
+  function forgetPosition() {
+    clearTimeout(statusTimer); statusTimer = 0;
+    const status = $("read-cta-status");
+    if (status) status.textContent = "";
+    if (!storage) return;
+    try { storage.removeItem(POSITION_KEY); } catch (_) { /* already gone */ }
+  }
+
+  function chapterMarkup(chapter, glossary) {
+    const section = document.createElement("section");
+    section.className = "reading-chapter";
+    section.id = `chapter-${chapter.id}`;
+    section.dataset.chapter = chapter.id;
+    section.tabIndex = -1;          // focus target after a bar choice, never a tab stop
+    const heading = document.createElement("h3");
+    heading.className = "chapter-question";
+    heading.id = `chapter-title-${chapter.id}`;
+    heading.append(numberBadge(chapter.number), document.createTextNode(chapter.question));
+    section.setAttribute("aria-labelledby", heading.id);
+    section.append(heading);
+    const body = document.createElement("div");
+    body.className = "chapter-body";
+    if (chapter.basis) body.append(labeled("원국 근거", chapter.basis, "chapter-basis", glossary));
+    chapter.paragraphs.forEach(text => body.append(paragraph(text, glossary)));
+    if (chapter.scene) body.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", glossary));
+    if (chapter.practice) body.append(labeled("해볼 일", chapter.practice, "chapter-practice", glossary));
+    if (chapter.closing) {
+      const closing = document.createElement("p");
+      closing.className = "chapter-closing";
+      closing.append(...decorate(chapter.closing, glossary));
+      body.append(closing);
+    }
+    section.append(body);
+    // Only a chapter with real positions or rules gets the folded evidence block.
+    if (chapter.why && (chapter.why.positions.length || chapter.why.rules.length)) {
+      const details = document.createElement("details");
+      details.className = "chapter-why";
+      const summary = document.createElement("summary");
+      summary.textContent = "왜 이렇게 읽었나요?";
+      details.append(summary);
+      if (chapter.why.positions.length) {
+        const list = document.createElement("ul");
+        chapter.why.positions.forEach(item => list.append(itemNode(item)));
+        details.append(list);
+      }
+      if (chapter.why.rules.length) {
+        const list = document.createElement("ul");
+        list.className = "chapter-rules";
+        chapter.why.rules.forEach(item => list.append(itemNode(`적용 규칙 ${item}`)));
+        details.append(list);
+      }
+      const period = document.createElement("p");
+      period.className = "field-note";
+      period.textContent = [chapter.why.period, chapter.why.scope].filter(Boolean).join(" ");
+      details.append(period);
+      section.append(details);
+    }
+    return section;
+  }
+
+  function numberBadge(number) {
+    const badge = document.createElement("span");
+    badge.className = "chapter-number";
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = String(number).padStart(2, "0");
+    return badge;
+  }
+
+  function itemNode(text) {
+    const item = document.createElement("li");
+    item.textContent = text;
+    return item;
+  }
+
+  function paragraph(text, glossary) {
+    const node = document.createElement("p");
+    node.append(...decorate(text, glossary));
+    return node;
+  }
+
+  function labeled(label, text, className, glossary) {
+    const node = document.createElement("p");
+    node.className = className;
+    const tag = document.createElement("span");
+    tag.className = "label-tag";
+    tag.textContent = label;
+    node.append(tag, ...decorate(text, glossary));
+    return node;
+  }
+
+  // First mention of a glossary term becomes a small expanding button. Later
+  // mentions stay plain text so the paragraph does not turn into a link farm.
+  function decorate(text, glossary) {
+    const nodes = [];
+    let rest = String(text);
+    while (rest) {
+      let match = null;
+      for (const entry of glossary) {
+        if (state.usedTerms.has(entry.term)) continue;
+        const index = rest.indexOf(entry.term);
+        if (index >= 0 && (match === null || index < match.index ||
+            (index === match.index && entry.term.length > match.entry.term.length))) {
+          match = {index, entry};
+        }
+      }
+      if (!match) { nodes.push(document.createTextNode(rest)); break; }
+      if (match.index > 0) nodes.push(document.createTextNode(rest.slice(0, match.index)));
+      nodes.push(termButton(match.entry));
+      state.usedTerms.add(match.entry.term);
+      rest = rest.slice(match.index + match.entry.term.length);
+    }
+    return nodes;
+  }
+
+  function termButton(entry) {
+    const wrap = document.createElement("span");
+    wrap.className = "term-wrap";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "term";
+    button.dataset.term = entry.term;
+    button.setAttribute("aria-expanded", "false");
+    button.append(document.createTextNode(entry.term),
+                  Object.assign(document.createElement("span"), {className: "term-mark", ariaHidden: "true", textContent: "?"}));
+    const note = document.createElement("span");
+    note.className = "term-note";
+    note.id = `term-note-${slug(entry.term)}`;
+    note.hidden = true;
+    note.textContent = entry.one_line;
+    button.setAttribute("aria-controls", note.id);
+    button.addEventListener("click", () => {
+      const open = button.getAttribute("aria-expanded") === "true";
+      button.setAttribute("aria-expanded", String(!open));
+      note.hidden = open;
+    });
+    wrap.append(button, note);
+    return wrap;
+  }
+
+  function slug(term) {
+    return Array.from(term).map(char => char.codePointAt(0).toString(16)).join("-");
+  }
+
+  function tocMarkup(chapters) {
+    const groups = [
+      {id: "start", label: "들어가며"},
+      {id: "themes", label: "성향 네 장"},
+      {id: "close", label: "근거와 범위"},
+    ];
+    const nav = $("reading-toc");
+    nav.replaceChildren();
+    groups.forEach(group => {
+      const items = chapters.filter(chapter => chapter.group === group.id);
+      if (!items.length) return;
+      const box = document.createElement("div");
+      box.className = "toc-group";
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "toc-toggle";
+      toggle.setAttribute("aria-expanded", "true");
+      const list = document.createElement("ol");
+      list.id = `toc-list-${group.id}`;
+      list.className = "toc-list";
+      toggle.setAttribute("aria-controls", list.id);
+      toggle.append(document.createTextNode(group.label),
+                    Object.assign(document.createElement("span"), {className: "toc-count", textContent: String(items.length)}));
+      items.forEach(chapter => {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = `#chapter-${chapter.id}`;
+        link.dataset.chapter = chapter.id;
+        link.append(Object.assign(document.createElement("span"), {className: "toc-num", textContent: String(chapter.number).padStart(2, "0")}),
+                    document.createTextNode(chapter.title));
+        link.addEventListener("click", () => {
+          state.current = chapter.id;
+          setCurrent(chapter.id);
+          savePosition(chapter.id);
+          maybeShowBar();
+        });
+        item.append(link);
+        list.append(item);
+      });
+      toggle.addEventListener("click", () => {
+        const open = toggle.getAttribute("aria-expanded") === "true";
+        toggle.setAttribute("aria-expanded", String(!open));
+        list.hidden = open;
+        if (state) { state.groups[group.id] = !open; savePosition(state.current); }
+      });
+      box.append(toggle, list);
+      nav.append(box);
+      if (state && state.groups[group.id] === false) {
+        toggle.setAttribute("aria-expanded", "false"); list.hidden = true;
+      }
+    });
+    nav.hidden = false;
+  }
+
+  function leadMarkup(result) {
+    const box = $("reading-lead");
+    box.replaceChildren();
+    const lead = result.lead;
+    const conclusion = document.createElement("p");
+    conclusion.className = "lead-conclusion";
+    conclusion.append(document.createTextNode(lead.conclusion));
+    const analogy = document.createElement("p");
+    analogy.className = "lead-analogy";
+    analogy.append(document.createTextNode(lead.analogy));
+    box.append(conclusion, analogy);
+    const boundaries = document.createElement("dl");
+    boundaries.className = "lead-boundary";
+    lead.boundary.forEach(item => {
+      const dt = document.createElement("dt");
+      dt.textContent = item.label;
+      const dd = document.createElement("dd");
+      dd.textContent = item.text;
+      boundaries.append(dt, dd);
+    });
+    box.append(boundaries);
+    box.hidden = false;
+  }
+
+  function glossaryMarkup(glossary) {
+    const box = $("reading-glossary");
+    const list = $("glossary-list");
+    list.replaceChildren();
+    glossary.forEach(entry => {
+      const dt = document.createElement("dt");
+      dt.textContent = entry.term;
+      const dd = document.createElement("dd");
+      const one = document.createElement("span");
+      one.className = "glossary-one-line";
+      one.textContent = entry.one_line;
+      const detail = document.createElement("span");
+      detail.className = "glossary-detail";
+      detail.textContent = entry.detail;
+      dd.append(one, detail);
+      list.append(dt, dd);
+    });
+    box.hidden = false;
+  }
+
+  function setCurrent(id) {
+    const nav = $("reading-toc");
+    if (!nav) return;
+    nav.querySelectorAll("a[data-chapter]").forEach(link => {
+      if (link.dataset.chapter === id) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    });
+  }
+
+  // Another tab hides #integrated-result without detaching this flow; a hidden
+  // element reports every rect as 0, so nothing may be measured or saved then.
+  function isHidden() {
+    const panel = $("integrated-result");
+    return !panel || panel.hidden;
+  }
+
+  // Progress runs from the first chapter to the last one, not over the whole
+  // document: the form, header and footer are not part of the report.
+  function reportRange() {
+    const first = state.elements.get(state.chapters[0].id);
+    const last = state.elements.get(state.chapters[state.chapters.length - 1].id);
+    if (!first || !last) return null;
+    return {
+      start: first.getBoundingClientRect().top + window.scrollY - 16,
+      end: last.getBoundingClientRect().bottom + window.scrollY - window.innerHeight + 16,
+    };
+  }
+
+  function currentChapterId() {
+    const top = window.scrollY + 140;
+    let current = state.chapters[0].id;
+    for (const chapter of state.chapters) {
+      const element = state.elements.get(chapter.id);
+      if (element && element.getBoundingClientRect().top + window.scrollY <= top) current = chapter.id;
+    }
+    return current;
+  }
+
+  function updateProgress() {
+    const bar = $("reading-progress");
+    if (!bar || !state || isHidden()) return;
+    const range = reportRange();
+    let percent = 0;
+    if (range) {
+      percent = range.end > range.start
+        ? Math.round(Math.min(1, Math.max(0, (window.scrollY - range.start) / (range.end - range.start))) * 100)
+        : 100;                                  // the whole report fits on one screen
+    }
+    const fill = $("reading-progress-fill");
+    if (fill) fill.style.width = `${percent}%`;
+    bar.setAttribute("aria-valuenow", String(percent));
+    const current = currentChapterId();
+    if (current && current !== state.current) {
+      state.current = current;
+      setCurrent(current);
+      if (!restoring) savePosition(current, true);
+    }
+    maybeShowBar();
+  }
+
+  function onScroll() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => { frame = 0; updateProgress(); });
+  }
+
+  function savePosition(chapterId, debounce = false) {
+    if (!state || restoring) return;
+    const save = () => {
+      if (!state || restoring) return;
+      writeStored({chapter: chapterId || state.current, at: Date.now(), groups: state.groups,
+                   structure: state.structure});
+    };
+    clearTimeout(saveTimer);
+    if (debounce) saveTimer = setTimeout(save, 400);
+    else save();
+  }
+
+  function announce(text) {
+    const status = $("read-cta-status");
+    if (!status) return;
+    status.textContent = text;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { if (status.textContent === text) status.textContent = ""; }, STATUS_MS);
+  }
+
+  function focusCurrent() {
+    const element = state && state.elements.get(state.current);
+    if (!element) return;
+    element.setAttribute("tabindex", "-1");
+    element.focus({preventScroll: true});
+  }
+
+  // The saved chapter is applied before anything is measured or saved, so the
+  // first progress pass cannot overwrite it with the top of the page.
+  function restorePosition(record) {
+    if (!state || !record) return false;
+    const chapter = state.chapters.find(item => item.id === record.chapter);
+    const element = chapter && state.elements.get(chapter.id);
+    if (!element) return false;
+    state.current = chapter.id;
+    setCurrent(chapter.id);
+    element.scrollIntoView({block: "start", behavior: "auto"});
+    return true;
+  }
+
+  // The web font can change line heights after first paint; re-anchor the saved
+  // chapter only while the reader has not scrolled away from it.
+  function settleAfterFonts(anchorY) {
+    if (anchorY === null || !document.fonts || typeof document.fonts.ready?.then !== "function") return;
+    document.fonts.ready.then(() => {
+      if (!state || isHidden() || Math.abs(window.scrollY - anchorY) > 8) return;
+      const element = state.elements.get(state.current);
+      if (!element) return;
+      restoring = true;
+      element.scrollIntoView({block: "start", behavior: "auto"});
+      updateProgress();
+      restoring = false;
+    });
+  }
+
+  function showBar() {
+    const bar = $("read-cta");
+    if (!bar || dismissed) return;
+    bar.hidden = false;
+    document.body.classList.add("has-read-cta");
+    const apply = () => {
+      // A resize callback can still arrive after the bar was hidden; a hidden
+      // element measures 0, which would reserve space for nothing.
+      if (bar.hidden) return;
+      const height = bar.getBoundingClientRect().height;
+      document.documentElement.style.setProperty("--read-cta-space", `${Math.ceil(height + 12)}px`);
+    };
+    apply();
+    if (window.ResizeObserver) {
+      ro = new ResizeObserver(apply);
+      ro.observe(bar);
+    }
+  }
+
+  function hideBar() {
+    const bar = $("read-cta");
+    if (bar) bar.hidden = true;
+    if (ro) { ro.disconnect(); ro = null; }
+    document.body.classList.remove("has-read-cta");
+    document.documentElement.style.setProperty("--read-cta-space", "0px");
+  }
+
+  // The bar is a choice about what to read next, not a wall in front of the
+  // report: the whole report is already on screen and free, so the bar waits
+  // until the last theme (and only appears while the report is being read).
+  function maybeShowBar() {
+    if (!state || dismissed || isHidden()) return;
+    const index = state.chapters.findIndex(chapter => chapter.id === state.current);
+    if (index >= state.chapters.length - 3) showBar();
+  }
+
+  function wireBar(options) {
+    const primary = $("read-cta-primary");
+    const free = $("read-cta-free");
+    if (options.primaryLabel) primary.textContent = options.primaryLabel;
+    // A button that would silently do nothing is not shown.
+    primary.hidden = typeof options.onPrimary !== "function";
+    primary.onclick = () => {
+      if (typeof options.onPrimary !== "function") return;
+      dismissed = true; hideBar();
+      options.onPrimary();
+    };
+    free.onclick = () => {
+      dismissed = true; hideBar();
+      announce("이 리포트는 마지막 장까지 무료로 볼 수 있습니다. 읽던 자리는 이 브라우저에 기억해 둡니다.");
+      savePosition(state?.current);
+      focusCurrent();
+    };
+  }
+
+  function attach(result, options = {}) {
+    detach();
+    if (!result || !Array.isArray(result.chapters) || !result.chapters.length) return false;
+    const glossary = Array.isArray(result.glossary) ? result.glossary.filter(item =>
+      item && typeof item.term === "string" && typeof item.one_line === "string" && typeof item.detail === "string") : [];
+    const structure = result.chapters.map(chapter => chapter.id).join(",");
+    state = {result, chapters: result.chapters, elements: new Map(), usedTerms: new Set(),
+             groups: {}, current: result.chapters[0].id, structure};
+    dismissed = false;
+    const stored = readStored(structure);
+    if (stored && stored.groups) state.groups = Object.assign({}, stored.groups);
+    leadMarkup(result);
+    const host = $("integrated-chapters");
+    host.replaceChildren();
+    result.chapters.forEach(chapter => {
+      const section = chapterMarkup(chapter, glossary);
+      host.append(section);
+      state.elements.set(chapter.id, section);
+    });
+    host.hidden = false;
+    $("integrated-summary-section")?.setAttribute("hidden", "");
+    $("integrated-themes").hidden = true;
+    tocMarkup(result.chapters);
+    glossaryMarkup(glossary);
+    // The report must be laid out before any position is measured or restored.
+    const panel = $("integrated-result");
+    if (panel) panel.hidden = false;
+    $("reading-progress").hidden = false;
+    wireBar(options);
+    window.addEventListener("scroll", onScroll, {passive: true});
+    window.addEventListener("resize", onScroll, {passive: true});
+    const restored = restorePosition(stored);
+    const anchorY = restored ? window.scrollY : null;
+    restoring = true;
+    updateProgress();
+    setCurrent(state.current);      // the first chapter is marked even before any scroll
+    restoring = false;
+    maybeShowBar();
+    settleAfterFonts(anchorY);
+    return true;
+  }
+
+  function detach() {
+    window.removeEventListener("scroll", onScroll);
+    window.removeEventListener("resize", onScroll);
+    clearTimeout(saveTimer);
+    clearTimeout(statusTimer); statusTimer = 0;
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    hideBar();
+    const status = $("read-cta-status");
+    if (status) status.textContent = "";
+    ["reading-lead", "reading-toc", "integrated-chapters", "reading-glossary", "reading-progress"].forEach(id => {
+      const node = $(id);
+      if (node) node.hidden = true;
+    });
+    ["reading-lead", "reading-toc", "integrated-chapters", "glossary-list"].forEach(id => $(id)?.replaceChildren());
+    const summary = $("integrated-summary-section");
+    if (summary) summary.removeAttribute("hidden");
+    $("integrated-themes")?.removeAttribute("hidden");
+    dismissed = false;
+    restoring = false;
+    state = null;
+  }
+
+  return Object.freeze({attach, detach, forget: forgetPosition});
+})();

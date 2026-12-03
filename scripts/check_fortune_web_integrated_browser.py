@@ -72,8 +72,9 @@ def main():
         assert page.locator("#integrated-text").text_content() == actual["text"]
         for private in ("가상<나>", "1996-04-18", "09:30"):
             assert private not in actual["text"]
-        page.locator(".theme-evidence").first.locator("summary").click()
-        expect(page.locator(".theme-claims").first).to_be_visible()
+        why = page.locator("#chapter-temperament .chapter-why")
+        why.locator("summary").click()
+        expect(why.locator("ul").first).to_be_visible()
         passed.append("real integrated API shows four statuses, sourced natal themes and unchanged report text")
 
         for width, height, name in ((320, 640, "small-phone"), (390, 844, "mobile"), (1280, 900, "desktop")):
@@ -134,11 +135,12 @@ def main():
         # Partial data and text containing markup must render as text, never HTML.
         fixture = copy.deepcopy(actual)
         fixture["summary"] = ["가상 <img src=x onerror=alert(1)> 성찰 문장"]
+        fixture["chapters"][1]["paragraphs"] = ["가상 <img src=x onerror=alert(1)> 성찰 문장"]
         fixture["methods"][3].update(status="unavailable", used_in_reading=False, reason="가상 천체력 미설치")
         page.route("**/api/readings/integrated", lambda route: route.fulfill(json=fixture))
         page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible()
-        expect(page.locator("#integrated-summary")).to_contain_text("<img src=x")
-        assert page.locator("#integrated-summary img").count() == 0
+        expect(page.locator("#chapter-temperament")).to_contain_text("<img src=x")
+        assert page.locator("#integrated-result img").count() == 0
         expect(page.locator(".integrated-method").nth(3)).to_contain_text("풀이에서 제외")
         page.unroute("**/api/readings/integrated")
         passed.append("partial system availability remains explicit and all interpretation text is escaped")
