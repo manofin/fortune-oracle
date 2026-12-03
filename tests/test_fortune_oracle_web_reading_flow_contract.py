@@ -92,6 +92,12 @@ def test_the_bar_answer_is_announced_outside_the_hidden_bar():
 def test_the_bar_waits_for_the_end_of_the_report():
     flow = read("reading-flow.js")
     assert "function maybeShowBar" in flow and "chapters.length - 3" in flow
+    # Moving back before the last chapters puts the bar away (issue #17), and a
+    # bar that is already shown does not stack another size observer.
+    decide = flow[flow.index("function maybeShowBar"):flow.index("function wireBar")]
+    assert "else if" in decide and "hideBar()" in decide and "dismissed = true" not in decide
+    show = flow[flow.index("function showBar"):flow.index("function hideBar")]
+    assert "if (!bar.hidden && ro) return;" in show
     assert "isHidden()" in flow          # another tab must not measure or save
     assert 'primary.hidden = typeof options.onPrimary !== "function"' in flow
     # The report is shown before it is measured, and the flow holds no debug hook.

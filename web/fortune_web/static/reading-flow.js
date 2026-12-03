@@ -410,6 +410,8 @@ window.FortuneReadingFlow = (() => {
   function showBar() {
     const bar = $("read-cta");
     if (!bar || dismissed) return;
+    // Every scroll asks again; one shown bar keeps one size observer.
+    if (!bar.hidden && ro) return;
     bar.hidden = false;
     document.body.classList.add("has-read-cta");
     const apply = () => {
@@ -437,10 +439,15 @@ window.FortuneReadingFlow = (() => {
   // The bar is a choice about what to read next, not a wall in front of the
   // report: the whole report is already on screen and free, so the bar waits
   // until the last theme (and only appears while the report is being read).
+  // Reading back before those chapters puts it away again without counting as
+  // a choice, so it can return; only the two buttons dismiss it for good.
   function maybeShowBar() {
     if (!state || dismissed || isHidden()) return;
     const index = state.chapters.findIndex(chapter => chapter.id === state.current);
-    if (index >= state.chapters.length - 3) showBar();
+    // Below the report (including the profile form), current still names the last chapter.
+    const last = state.elements.get(state.chapters[state.chapters.length - 1].id);
+    if (index >= state.chapters.length - 3 && last.getBoundingClientRect().bottom > 0) showBar();
+    else if (!$("read-cta")?.hidden) hideBar();
   }
 
   function wireBar(options) {
