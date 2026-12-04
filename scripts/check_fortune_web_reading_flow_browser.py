@@ -53,6 +53,54 @@ def chapter_top(page, chapter):
     return page.locator(f"#chapter-{chapter}").bounding_box()["y"]
 
 
+def check_edit_cycles(page, output):
+    failures = []
+    bar, save = page.locator("#read-cta"), page.locator("#save-button")
+    chapter = page.locator("#chapter-resources")
+    for width, height, reduced in ((320, 640, 360), (390, 844, 480)):
+        for action in ("abandon", "save"):
+            page.set_viewport_size({"width": width, "height": height})
+            chapter.evaluate("el => el.scrollIntoView({block:'start'})")
+            expect(bar).to_be_visible()
+            page.locator('.profile-actions a[href="#birth-form"]').click()
+            expect(bar).to_be_hidden()
+            name = page.locator("#display-name")
+            name.fill(f"QA-{width}")
+            # Resize with an input focused to simulate the keyboard's viewport cost.
+            for viewport in (height, reduced):
+                page.set_viewport_size({"width": width, "height": viewport})
+                # Align the whole button at the lower edge, where a fixed bar could intercept it.
+                save.evaluate("el => el.scrollIntoView({block:'end', behavior:'instant'})")
+                page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                hit = save.evaluate("""el => {
+                  const b = el.getBoundingClientRect();
+                  return b.top >= 0 && b.bottom <= innerHeight + 1 &&
+                    el.contains(document.elementFromPoint(b.x+b.width/2, b.y+b.height/2));
+                }""")
+                if action == "abandon":
+                    page.screenshot(path=output / f"edit-{width}x{viewport}.png",
+                                    mask=[page.locator("#birth-form input, #birth-form select")])
+                if not hit or bar.is_visible():
+                    failures.append((width, viewport, action, hit, bar.is_visible()))
+            if action == "abandon":
+                # There is no cancel control: leave the edit without submitting and resume reading.
+                page.go_back()
+                chapter.evaluate("el => el.scrollIntoView({block:'start'})")
+                expect(bar).to_be_visible()
+            elif not failures:
+                with page.expect_response(lambda res: res.url.endswith("/api/profile") and
+                                          res.request.method == "PUT") as saved:
+                    save.tap()
+                assert saved.value.ok and saved.value.json()["profile"]["display_name"] == f"QA-{width}"
+                expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
+                expect(bar).to_be_hidden()
+                page.locator('[data-view="integrated"]').click()
+                expect(chapter).to_be_visible(timeout=40000)
+            else:
+                page.go_back()
+    assert not failures, f"(width, height, action, save hit, CTA visible): {failures}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -136,6 +184,14 @@ def main():
             expect(page.locator("#read-cta-free")).to_be_visible()
             assert "마지막 장" in page.locator(".read-cta-copy").text_content()
             passed.append("the choice bar stays hidden until the last theme, then appears")
+
+            # --- leaving the last chapters hides the bar again (issue #17) ------
+            page.evaluate("document.getElementById('chapter-work').scrollIntoView({block:'start'})")
+            expect(page.locator("#read-cta")).to_be_hidden(timeout=10000)
+            assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--read-cta-space').trim()") == "0px"
+            page.evaluate("document.getElementById('chapter-resources').scrollIntoView({block:'start'})")
+            expect(page.locator("#read-cta")).to_be_visible(timeout=10000)   # not dismissed, so it returns
+            passed.append("the choice bar hides when reading moves back before the last chapters")
 
             # --- progress runs over the report, not the whole document ----------
             page.evaluate("window.scrollTo(0, 0)")
@@ -327,6 +383,8 @@ def main():
             page.locator("#reading-lead").scroll_into_view_if_needed()
             page.wait_for_timeout(300)
             page.screenshot(path=str(args.output / "320-lead.png"))
+            check_edit_cycles(page, args.output)
+            passed.append("Save receives taps during mobile edits; leaving without saving restores the reading CTA")
             browser.close()
     finally:
         server.shutdown()
