@@ -62,7 +62,7 @@ def check_edit_cycles(page, output):
             page.set_viewport_size({"width": width, "height": height})
             chapter.evaluate("el => el.scrollIntoView({block:'start'})")
             expect(bar).to_be_visible()
-            page.locator('.profile-actions a[href="#birth-form"]').click()
+            page.locator('.profile-actions a[href="#form-card"]').click()
             expect(bar).to_be_hidden()
             name = page.locator("#display-name")
             name.fill(f"QA-{width}")

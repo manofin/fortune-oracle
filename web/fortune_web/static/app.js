@@ -726,13 +726,29 @@ async function loadView(view) {
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }
   finally { if (mine === generation) busy(false); }
 }
-$("unknown-time").addEventListener("change", () => { $("birth-time").disabled = $("unknown-time").checked; if ($("unknown-time").checked) $("birth-time").value = ""; });
+document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventListener("click", () => {
+  // Keep native hash navigation and history, including repeated anchor clicks.
+  requestAnimationFrame(() => $("display-name").focus({preventScroll:true}));
+}));
+function clearBirthTimeError() {
+  showError("birth-time-error", "");
+  $("birth-time").removeAttribute("aria-invalid");
+}
+$("birth-time").addEventListener("input", clearBirthTimeError);
+$("unknown-time").addEventListener("change", () => { clearBirthTimeError(); $("birth-time").disabled = $("unknown-time").checked; if ($("unknown-time").checked) $("birth-time").value = ""; });
 $("birth-form").addEventListener("input", () => {
   const day = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
   if (csrf && formStartedDay !== day) { formStartedDay = day; measure("form_started", "entry"); }
 });
 $("birth-form").addEventListener("submit", async event => {
   event.preventDefault(); if (deleting || saving) return;
+  if (!$("unknown-time").checked && !$("birth-time").value) {
+    showError("birth-time-error", "출생시각을 입력하거나 ‘시각을 몰라요’를 선택해 주세요.");
+    $("birth-time").setAttribute("aria-invalid", "true");
+    $("birth-time").focus();
+    return;
+  }
+  clearBirthTimeError();
   const data = Object.fromEntries(new FormData(event.currentTarget));
   data.birth_leap_month = $("birth-calendar").value === "lunar" && $("birth-leap-month").checked;
   data.birth_time = $("unknown-time").checked ? "" : $("birth-time").value;
@@ -764,6 +780,7 @@ $("birth-form").addEventListener("submit", async event => {
     notifyBrowserState();
     if (mine !== generation || saveOperation !== operation) return;
     profile = result.profile;
+    fillForm(profile);
     // A saved profile starts a new report: the previous report's chapter must not be restored.
     window.FortuneReadingFlow?.forget();
     setReadingWindow(result.reading_window);
