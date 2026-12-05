@@ -88,3 +88,54 @@ def test_source_metrics_reject_identifiers_and_unknown_values(app, event):
     client = app.test_client(); header = session(client)
     assert client.post("/api/events", json=event, headers=header).status_code == 400
     assert b"PRIVATE_CANARY" not in Path(app.config["WEB_STORE"]).read_bytes()
+
+
+@pytest.mark.parametrize("channel", ["naver", "kakao", "insta", "friend"])
+def test_channel_visit_daily_and_private(app, channel):
+    from datetime import timedelta
+    client = app.test_client(); header = session(client)
+    event = {"event": "channel_visit", "view": channel}
+    for day in range(2):
+        for _ in range(2):
+            assert client.post("/api/events", json=event, headers={
+                **header, "Referer": "https://private.example/PRIVATE_CANARY"
+            }).status_code == 202
+        app.config["NOW"] += timedelta(days=1)
+    for field in ("url", "referrer", "sender"):
+        assert client.post("/api/events", json={**event, field: "PRIVATE_CANARY"}, headers=header).status_code == 400
+    assert client.post("/api/events", json={"event": "channel_visit", "view": "PRIVATE_CANARY"}, headers=header).status_code == 400
+    with app.extensions["fortune_store"].connect() as db:
+        assert [r[0] for r in db.execute("SELECT count FROM metric_counts WHERE event='channel_visit'")] == [1, 1]
+        assert "PRIVATE_CANARY" not in "\n".join(db.iterdump())
+    assert b"PRIVATE_CANARY" not in Path(app.config["WEB_STORE"]).read_bytes()
+
+
+@pytest.mark.parametrize("query,channel,shared", [
+    ("?c=" + c, c, False) for c in ("naver", "kakao", "insta", "friend")
+] + [
+    ("?c=unknown&secret=PRIVATE_CANARY", None, False),
+    ("?c=naver&c=kakao", None, False),
+    ("?from=card", None, True),
+    ("?from=card&c=friend&secret=PRIVATE_CANARY", "friend", True),
+])
+def test_entry_marker_client_filter(query, channel, shared):
+    import json
+    import subprocess
+    source = Path("web/fortune_web/static/app.js").read_text()
+    prefix = source.split('let csrf =')[0]
+    script = """
+const document = {body:{dataset:{}}};
+const location = {search:QUERY, pathname:"/", hash:"#entry"};
+let cleaned;
+const history = {state:null, replaceState:(_s,_t,url)=>{cleaned=url;}};
+""" .replace("QUERY", json.dumps(query))
+    dispatch = '\n'.join(line for line in source.splitlines()
+                         if 'if (sharedEntry &&' in line or 'if (channelEntry &&' in line)
+    script += 'const events = []; const measure = (event, view) => events.push({event, view});\n'
+    script += prefix + '\n' + dispatch + '\n' + dispatch
+    script += '\nconsole.log(JSON.stringify({channel:channelEntry, shared:sharedEntry, cleaned, events}));'
+    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    events = [{"event": "shared_link_visit", "view": "card"}] if shared else []
+    if channel:
+        events.append({"event": "channel_visit", "view": channel})
+    assert json.loads(result.stdout) == {"channel": channel, "shared": shared, "cleaned": "/#entry", "events": events}
