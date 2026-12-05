@@ -85,8 +85,8 @@ def create_app(config=None):
         app.extensions["fortune_cleanup"] = (stop, worker)
     calculations = threading.BoundedSemaphore(4)
 
-    def error(code, text, status):
-        return jsonify(ok=False, computed=False, error=code, text=text), status
+    def error(code, text, status, field=None):
+        return jsonify(ok=False, computed=False, error=code, text=text, **({"field": field} if field else {})), status
 
     def csrf(token):
         return hmac.new(app.config["SECRET_KEY"].encode(), token.encode(), hashlib.sha256).hexdigest()
@@ -252,7 +252,7 @@ def create_app(config=None):
                 request.get_json(silent=True), allow_location=app.config["BIRTH_LOCATION_ENABLED"],
             )
         except service.InvalidProfile as exc:
-            return error("invalid_profile", str(exc), 400)
+            return error("invalid_profile", str(exc), 400, exc.field)
         if not app.config["BIRTH_LOCATION_ENABLED"] and g.record["profile"]:
             # Hidden fields cannot be edited while collection is disabled. Keep
             # earlier values until the owner explicitly deletes their profile.
