@@ -197,15 +197,20 @@
           <label id="birth-leap-label" class="check" hidden><input id="birth-leap-month" type="checkbox" disabled> 윤달에 태어났어요</label>
           <p id="birth-calendar-note" class="field-note" hidden>한국 음력 1900-01-01~2050-11-18 지원. YYYY-MM-DD로 입력하세요. 미래 출생일은 저장할 수 없습니다. 출생시각과 시간대는 그대로 사용합니다.</p>
           <label for="birth-date">생년월일</label>
-          <input id="birth-date" name="birth_date" type="date" min="1800-01-01" required autocomplete="bday">
+          <input aria-describedby="birth-date-error" id="birth-date" name="birth_date" type="date" min="1800-01-01" required autocomplete="bday">
+          <p class="error" id="birth-date-error" role="alert" hidden></p>
           <div class="field-row"><label for="birth-time">출생시각</label><label class="check"><input id="unknown-time" type="checkbox" checked> 시각을 몰라요</label></div>
           <input aria-describedby="birth-time-note birth-time-error" id="birth-time" name="birth_time" type="time" disabled>
           <p class="error" id="birth-time-error" role="alert" hidden></p>
           <p class="field-note" id="birth-time-note">출생시각을 모르면 시주와 대운은 계산하지 않아요.</p>
           <label for="birth-zone">출생지 시간대</label>
-          <input aria-describedby="birth-zone-note" id="birth-zone" name="timezone" value="한국 시간" list="timezones" required maxlength="64" autocomplete="off">
-          <p class="field-note" id="birth-zone-note">목록에서 고르거나 다른 지역의 IANA 시간대를 입력하세요.</p>
-          <datalist id="timezones"><option value="한국 시간" label="한국 (서울)"><option value="일본 시간" label="일본 (도쿄)"><option value="미국 동부 시간" label="미국 동부 (뉴욕)"><option value="미국 서부 시간" label="미국 서부 (로스앤젤레스)"><option value="영국 시간" label="영국 (런던)"></datalist>
+          <select aria-describedby="birth-zone-note birth-zone-error" id="birth-zone" name="timezone" required>
+            <option value="한국 시간" selected>한국 시간</option><option value="일본 시간">일본 시간</option><option value="미국 동부 시간">미국 동부 시간</option><option value="미국 서부 시간">미국 서부 시간</option><option value="영국 시간">영국 시간</option><option value="custom">기타(직접 입력)</option>
+          </select>
+          <label id="birth-zone-custom-label" for="birth-zone-custom" hidden>IANA 시간대</label>
+          <input id="birth-zone-custom" aria-describedby="birth-zone-note birth-zone-error" placeholder="America/New_York" maxlength="64" autocomplete="off" hidden disabled>
+          <p class="field-note" id="birth-zone-note">다른 지역은 기타를 선택해 IANA 시간대를 입력하세요.</p>
+          <p class="error" id="birth-zone-error" role="alert" hidden></p>
           {% if birth_location_enabled %}<details class="birth-location"><summary>출생지 추가 <span class="optional">선택 · 상승점 계산에 사용</span></summary>
             <label for="birthplace-text">출생 도시</label><input id="birthplace-text" name="birthplace_text" maxlength="80" placeholder="예: 서울" autocomplete="off">
             <div class="coordinate-fields"><div><label for="birth-latitude">위도</label><input id="birth-latitude" name="latitude" type="number" min="-90" max="90" step="any" placeholder="예: 37.5665"></div><div><label for="birth-longitude">경도</label><input id="birth-longitude" name="longitude" type="number" min="-180" max="180" step="any" placeholder="예: 126.9780"></div></div>

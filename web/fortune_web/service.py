@@ -38,7 +38,9 @@ SCENARIOS = {
 
 
 class InvalidProfile(ValueError):
-    pass
+    def __init__(self, message, field=None):
+        super().__init__(message)
+        self.field = field
 
 
 def validate_birth(payload, *, allow_location=False):
@@ -58,14 +60,22 @@ def validate_birth(payload, *, allow_location=False):
         raise InvalidProfile("입력값의 문자를 확인해 주세요.") from None
     clock = payload.get("birth_time", "").strip()
     if clock and not re.fullmatch(r"[0-9]{2}:[0-9]{2}", clock):
-        raise InvalidProfile("출생시각은 숫자 HH:MM 형식으로 입력해 주세요.")
+        raise InvalidProfile("출생시각은 숫자 HH:MM 형식으로 입력해 주세요.", "birth_time")
     profile = {field: payload.get(field, "").strip() for field in FIELDS}
-    if (len(profile["display_name"]) > 30 or len(profile["timezone"]) > 64
-            or len(profile["birth_date"]) != 10 or len(profile["birth_time"]) not in (0, 5)):
+    if len(profile["display_name"]) > 30:
         raise InvalidProfile("날짜·시각·별명의 길이를 확인해 주세요.")
     if any(ord(ch) < 32 for ch in profile["display_name"]):
         raise InvalidProfile("별명에는 줄바꿈이나 제어 문자를 사용할 수 없습니다.")
     profile["timezone"] = ZONE_VALUES.get(profile["timezone"], profile["timezone"]) or "Asia/Seoul"
+    from zoneinfo import ZoneInfo
+    try:
+        if len(profile["timezone"]) > 64:
+            raise ValueError
+        ZoneInfo(profile["timezone"])
+    except (ValueError, KeyError):
+        raise InvalidProfile("올바른 IANA 시간대를 입력해 주세요.", "timezone") from None
+    if clock and (int(clock[:2]) > 23 or int(clock[3:]) > 59):
+        raise InvalidProfile("올바른 출생시각을 입력해 주세요.", "birth_time")
     profile["gender"] = profile["gender"] or "unknown"
     if profile["gender"] not in ("male", "female", "unknown"):
         raise InvalidProfile("성별 항목을 다시 선택해 주세요.")
@@ -74,25 +84,31 @@ def validate_birth(payload, *, allow_location=False):
     calendar = payload.get("birth_calendar", "solar")
     leap = payload.get("birth_leap_month", False)
     if calendar not in ("solar", "lunar") or type(leap) is not bool or (calendar == "solar" and leap):
-        raise InvalidProfile("양력·음력과 윤달 여부를 확인해 주세요.")
+        raise InvalidProfile("양력·음력과 윤달 여부를 확인해 주세요.", "birth_date")
     original = profile["birth_date"]
     if calendar == "lunar":
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", original):
-            raise InvalidProfile("음력 날짜는 YYYY-MM-DD 형식으로 입력해 주세요.")
+            raise InvalidProfile("음력 날짜는 YYYY-MM-DD 형식으로 입력해 주세요.", "birth_date")
         year, month, day = map(int, original.split("-"))
         converter = KoreanLunarCalendar()
         if not 1900 <= year <= 2050 or not converter.setLunarDate(year, month, day, leap):
-            raise InvalidProfile("지원하는 한국 음력 날짜(1900-01-01~2050-11-18)와 실제 윤달을 입력해 주세요.")
+            raise InvalidProfile("지원하는 한국 음력 날짜(1900-01-01~2050-11-18)와 실제 윤달을 입력해 주세요.", "birth_date")
         if (converter.lunarYear, converter.lunarMonth, converter.lunarDay, converter.isIntercalation) != (year, month, day, leap):
-            raise InvalidProfile("음력 날짜나 윤달이 일치하지 않습니다.")
+            raise InvalidProfile("음력 날짜나 윤달이 일치하지 않습니다.", "birth_date")
         profile["birth_date"] = converter.SolarIsoFormat()
+    try:
+        parsed_date = date.fromisoformat(profile["birth_date"])
+        if len(profile["birth_date"]) != 10 or not 1800 <= parsed_date.year <= 2100:
+            raise ValueError
+    except ValueError:
+        raise InvalidProfile("실제 달력에 있는 날짜를 입력해 주세요.", "birth_date") from None
     profile.update(birth_calendar=calendar, birth_leap_month=leap, birth_date_input=original)
     error = BaziInput(birth_date=profile["birth_date"], birth_time=profile["birth_time"],
                       timezone=profile["timezone"], gender=profile["gender"]).validate()
     if error:
-        raise InvalidProfile("실제 달력에 있는 날짜·올바른 출생시각과 시간대를 입력해 주세요.")
+        raise InvalidProfile("해당 시간대에서 유효한 출생시각을 입력해 주세요.", "birth_time")
     if date.fromisoformat(profile["birth_date"]) > date.today():
-        raise InvalidProfile("출생일은 오늘 이전 날짜로 입력해 주세요.")
+        raise InvalidProfile("출생일은 오늘 이전 날짜로 입력해 주세요.", "birth_date")
     place = payload.get("birthplace_text", "").strip()
     if len(place) > 80 or any(ord(ch) < 32 for ch in place):
         raise InvalidProfile("출생지는 줄바꿈 없이 80자 이내로 입력해 주세요.")
