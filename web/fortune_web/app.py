@@ -288,7 +288,7 @@ def create_app(config=None):
             if result not in {"inserted", "duplicate"}:
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
             return jsonify(ok=True), 202
-        if name not in {"form_started", "shared_link_visit"} and not g.record["profile"]:
+        if name not in {"form_started", "shared_link_visit", "channel_visit"} and not g.record["profile"]:
             return error("profile_required", "출생정보를 먼저 등록해 주세요.", 409)
         if name == "premium_interest":
             # This explicit user action needs an honest acknowledgement. Other

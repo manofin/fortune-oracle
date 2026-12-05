@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 
 READING_VIEWS = {"today", "tomorrow", "month", "dday", "compat", "integrated"}
+ENTRY_CHANNELS = {"naver", "kakao", "insta", "friend"}
 SHARE_VIEWS = {"today", "tomorrow", "dday"}
 PREMIUM_THEMES = {"relationships", "resources", "career", "study", "western", "ziwei"}
 # v1 identifies the editorial sample and its unvalidated price hypothesis together.
@@ -13,6 +14,7 @@ CLIENT_EVENTS = {
     "form_started": {"entry"},
     # A fixed link marker, not a sender ID or proof of a social-network share.
     "shared_link_visit": {"card"},
+    "channel_visit": ENTRY_CHANNELS,
     "reading_viewed": READING_VIEWS,
     # Theme interest only: no contact details or promise of a launch notification.
     "premium_interest": PREMIUM_THEMES,

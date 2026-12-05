@@ -5,7 +5,10 @@ const birthLocationEnabled = document.body.dataset.birthLocationEnabled === "tru
 // Read only an allowlisted marker. Never send/store the full URL or referrer.
 const entryMarkers = new URLSearchParams(location.search).getAll("from");
 const sharedEntry = entryMarkers.length === 1 && entryMarkers[0] === "card";
-let entryMeasured = false;
+// Mirror metrics.ENTRY_CHANNELS; ambiguous or unknown markers are ignored.
+const channelMarkers = new URLSearchParams(location.search).getAll("c");
+const channelEntry = channelMarkers.length === 1 && ["naver", "kakao", "insta", "friend"].includes(channelMarkers[0]) ? channelMarkers[0] : null;
+let entryMeasured = false, channelMeasured = false;
 if (location.search) history.replaceState(history.state, "", location.pathname + location.hash);
 let csrf = "", profile = null, generation = 0, pending = new AbortController(), deleting = false;
 let sessionReady = false, sessionInitialization = null, saving = false, busyState = false;
@@ -273,6 +276,7 @@ async function bootstrap() {
     csrf = data.csrf; profile = data.profile;
     sessionReady = true;
     if (sharedEntry && !entryMeasured) { entryMeasured = true; measure("shared_link_visit", "card"); }
+    if (channelEntry && !channelMeasured) { channelMeasured = true; measure("channel_visit", channelEntry); }
     setReadingWindow(data.reading_window);
     if (profile) { fillForm(profile); await loadView("today"); } else empty();
   })();

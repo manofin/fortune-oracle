@@ -71,6 +71,7 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 | 이벤트 | 의미와 한계 |
 | --- | --- |
 | `visit` | 서버 세션 조회/생성. 최초 유입 코호트가 아니다. |
+| `channel_visit` / `naver·kakao·insta·friend` | 채널 표식(`?c=`) 유입. 실제 유입처를 보장하지 않으며 URL·referrer·다른 매개변수는 저장하지 않는다. 허용 목록은 `metrics.ENTRY_CHANNELS`에서 관리하며 클라이언트에도 반영한다. |
 | `shared_link_visit` / `card` | 고정 표식 링크로 방문한 세션. 게시·발신자·SNS·이미지 열람은 알 수 없다. |
 | `form_started`, `profile_saved` | 입력 첫 변경과 저장 성공. 계산 성공과 구분한다. |
 | `reading_viewed` | today/tomorrow/month/dday/compat 결과 표시. |
