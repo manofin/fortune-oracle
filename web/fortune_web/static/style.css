@@ -140,7 +140,7 @@ input[type=checkbox] { accent-color: var(--green); width: 1.125rem; height: 1.12
 .field-note, .privacy-note { margin-top: .45rem; line-height: 1.6; }
 form .primary, form .secondary { margin-top: 1.25rem; }
 .privacy-note { line-height: 1.55; }
-#birth-form { scroll-margin-top: 1rem; }
+#form-card { scroll-margin-top: 20px; }
 .birth-location { margin-block: .75rem 0; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
 .birth-location > summary { padding-block: .65rem; }
 .coordinate-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
