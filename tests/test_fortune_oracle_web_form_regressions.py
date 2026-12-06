@@ -59,3 +59,31 @@ if (!error || !focused) throw Error("Missing field feedback");
     assert result.returncode == 0, result.stderr
     assert 'profile = result.profile;\n    fillForm(profile);' in source
     assert 'id="birth-time-error"' in (STATIC / "index.html").read_text()
+
+
+def test_timezone_select_and_saved_custom_zone():
+    source = (STATIC / "app.js").read_text()
+    html = (STATIC / "index.html").read_text()
+    assert '<select aria-describedby="birth-zone-note birth-zone-error" id="birth-zone"' in html
+    assert '<option value="한국 시간" selected>' in html
+    assert '기타(직접 입력)' in html
+    start = source.index("function setBirthZone")
+    end = source.index("function fillForm", start)
+    result = subprocess.run(["node", "-e", """
+const elements = {};
+const $ = id => elements[id] ||= {value:"", hidden:false, disabled:false, required:false, setAttribute(k,v) {this[k]=v;}, focus() {this.focused=true;}};
+const showError = (id, message) => { $(id).message = message; };
+const TZ_LABEL = {"Asia/Seoul":"한국 시간"};
+""" + source[start:end] + """
+setBirthZone("Asia/Seoul");
+if ($("birth-zone").value !== "한국 시간" || !$("birth-zone-custom").disabled) throw Error("default");
+setBirthZone("Europe/Paris");
+if ($("birth-zone").value !== "custom" || $("birth-zone-custom").value !== "Europe/Paris" || $("birth-zone-custom").disabled) throw Error("custom refill");
+showProfileError({field:"timezone", message:"invalid"});
+if ($("birth-zone-custom")["aria-invalid"] !== "true" || !$("birth-zone-custom").focused || $("birth-zone-error").message !== "invalid") throw Error("field feedback");
+for (const field of ["birth_date", "birth_time"]) {
+ showProfileError({field, message:"invalid"});
+ if ($(field.replace("_", "-"))["aria-invalid"] !== "true") throw Error(field);
+}
+"""], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
