@@ -11,6 +11,7 @@ from hermes_ext.fortune_oracle.daily_fortune_engine import (
 from hermes_ext.fortune_oracle.compatibility import build_compatibility
 from hermes_ext.fortune_oracle.dayun_report import build_dayun_report
 from hermes_ext.fortune_oracle.localization import local_today, reading_zone
+from hermes_ext.fortune_oracle.seun_report import build_seun_report
 from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 
 
@@ -145,7 +146,8 @@ def daily(profile, day, now=None):
 
 
 def chart(profile, now=None):
-    result = calculate_bazi_from_profile(profile)
+    today = local_today(profile, now=now)
+    result = calculate_bazi_from_profile(profile, reference_date=today.isoformat())
     if result.ok is not True or not result.eight_char or not result.elements:
         return {"ok": False, "computed": False, "text": "계산 결과가 아님\n팔자 계산을 완료하지 못했습니다. 출생정보를 확인해 주세요."}
     return {"ok": True, "computed": True, "pillars": result.eight_char,
@@ -153,7 +155,8 @@ def chart(profile, now=None):
             "natal_markers": evaluate_natal_markers(result.eight_char),
             "dayun": build_dayun_report(result.eight_char, result.dayun,
                                         profile.get("birth_date"), profile.get("gender"),
-                                        current_year=local_today(profile, now=now).year),
+                                        current_year=today.year),
+            "seun": build_seun_report(result.eight_char, result.seun, today.isoformat()),
             "text": "간지는 출생정보로 계산했습니다. 성향과 조언은 전통적 해석입니다."}
 
 
