@@ -32,7 +32,14 @@ SOURCES = (
     "web/fortune_web/static/style.css",
     "scripts/check_fortune_web_natal_markers_browser.py",
 )
-LABELS = ["두 기둥의 지지 조합", "년지 기준", "일지 기준", "간이 기준 · 자·오·묘·유"]
+LABELS = ["두 기둥의 지지 조합", "년지 기준", "일지 기준", "간이 기준 · 자·오·묘·유",
+          "겁살", "재살", "천살", "지살", "연살(도화)", "월살", "망신살",
+          "장성살", "반안살", "역마살", "육해살", "화개살"]
+# 년지 午(寅午戌) 기준 십이신살 자리와 화면 표기. The module table is checked by
+# tests; this list keeps the rendering check readable.
+SPIRIT_TARGETS = (("亥", "해"), ("子", "자"), ("丑", "축"), ("寅", "인"),
+                  ("卯", "묘"), ("辰", "진"), ("巳", "사"), ("午", "오"),
+                  ("未", "미"), ("申", "신"), ("酉", "유"), ("戌", "술"))
 
 
 def fingerprints():
@@ -47,6 +54,18 @@ def inspect_complete_reading(page, panel):
         "조건에 맞는 자리 없음",
         "조건에 맞음 · 년주 오(午)",
         "조건에 맞음 · 년주 오(午)",
+        "조건에 맞는 자리 없음",   # 겁살
+        "조건에 맞는 자리 없음",   # 재살
+        "조건에 맞음 · 일주 축(丑)",  # 천살
+        "조건에 맞는 자리 없음",   # 지살
+        "조건에 맞는 자리 없음",   # 연살
+        "조건에 맞음 · 시주 진(辰)",  # 월살
+        "조건에 맞음 · 월주 사(巳)",  # 망신살
+        "조건에 맞음 · 년주 오(午)",  # 장성살
+        "조건에 맞는 자리 없음",   # 반안살
+        "조건에 맞는 자리 없음",   # 역마살
+        "조건에 맞는 자리 없음",   # 육해살
+        "조건에 맞는 자리 없음",   # 화개살
     ]
     # Direct text includes the status span and matched positions; the separate
     # small element is the criterion below them, not part of the result line.
@@ -58,6 +77,8 @@ def inspect_complete_reading(page, panel):
     assert criteria.all_text_contents() == [
         "년주 오(午) 기준으로 묘(卯) 자리를 찾습니다.",
         "일주 축(丑) 기준으로 오(午) 자리를 찾습니다.",
+        *[f"년주 오(午) 기준으로 {korean}({hanja}) 자리를 찾습니다."
+          for hanja, korean in SPIRIT_TARGETS],
     ]
     criterion_layout = criteria.evaluate_all("""elements => elements.map(el => ({
         display: getComputedStyle(el).display,
@@ -68,13 +89,14 @@ def inspect_complete_reading(page, panel):
     assert all(item["display"] == "block" and item["belowStatus"]
                and item["fontSize"] >= 12 for item in criterion_layout), criterion_layout
     reflections = page.locator(".marker-reflection").all_text_contents()
-    assert len(reflections) == 2
+    assert len(reflections) == 3
     assert "마음에 걸리는 말이 있다면" in reflections[0]
     assert "모임을 앞두고 있다면" in reflections[1]
+    assert "십이신살을 성격이나 운의 길흉을 판정하는 값이 아니라" in reflections[2]
     assert all(word not in panel.inner_text() for word in ("강도", "상위", "성공 확률"))
-    return {"case": "actual_chart_complete", "passed": True, "rules": 4,
+    return {"case": "actual_chart_complete", "passed": True, "rules": 16,
             "visible_results": visible_results, "criteria": criteria.all_text_contents(),
-            "criterion_layout": criterion_layout, "conditional_reflections": 2}
+            "criterion_layout": criterion_layout, "conditional_reflections": 3}
 
 
 def measure_panel(panel):
@@ -152,7 +174,7 @@ def main():
             if not panel.evaluate("el => el.open"):
                 panel.locator("summary").click()
             expect(page.locator("#natal-marker-results")).to_be_visible()
-            assert page.locator("#natal-marker-results h4").all_text_contents() == ["원진", "도화"]
+            assert page.locator("#natal-marker-results h4").all_text_contents() == ["원진", "도화", "십이신살"]
             assert page.locator("#natal-marker-results dt").all_text_contents() == LABELS
 
         def save(birth, clock):
@@ -208,10 +230,15 @@ def main():
 
         unknown = save("1988-03-02", "")
         assert unknown["natal_markers"]["coverage"]["missing_positions"] == ["time"]
-        assert all(rule["status"] == "insufficient_input" for rule in unknown["natal_markers"]["rules"])
-        assert page.locator(".marker-reflection").count() == 0
+        unknown_rules = unknown["natal_markers"]["rules"]
+        assert all(rule["status"] == "insufficient_input" for rule in unknown_rules[:4])
+        assert [rule["id"] for rule in unknown_rules[4:] if rule["status"] == "detected"] == [
+            "spirit_yeokma", "spirit_hwagae"]
+        assert page.locator(".marker-reflection").count() == 1
+        unknown_texts = page.locator("#natal-marker-results dd").all_text_contents()
         assert all("입력 부족" in text and "조건에 맞는 자리 없음" not in text
-                   for text in page.locator("#natal-marker-results dd").all_text_contents())
+                   for text in unknown_texts[:4])
+        assert sum("조건에 맞음" in text for text in unknown_texts[4:]) == 2
         expect(page.locator("#natal-coverage")).to_contain_text("확인한 자리 년주·월주·일주.")
         checks.append({"case": "actual_unknown_hour_no_false_negative", "passed": True})
 
@@ -229,7 +256,7 @@ def main():
         month_boundary = save("1990-03-06", "")
         assert month_boundary["natal_markers"]["coverage"]["missing_positions"] == ["month", "time"]
         expect(page.locator("#natal-coverage")).to_contain_text("확인한 자리 년주·일주.")
-        assert page.locator(".marker-reflection").count() == 1
+        assert page.locator(".marker-reflection").count() == 2
         checks.append({"case": "actual_month_boundary_unknown_month_hour", "passed": True})
 
         # Injected chart fixture: every repeated position must survive rendering.

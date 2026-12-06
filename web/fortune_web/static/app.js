@@ -243,7 +243,7 @@ function empty() {
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   clearShare(); clearIntegrated(); hidePremiumInterest(true);
   clearDailySections();
-  clearNatalMarkers();
+  clearNatalMarkers(); clearDayun();
   $("reading-panel").hidden = true; $("empty-state").hidden = false; document.body.dataset.state = "empty";
   $("reading-title").textContent = "나의 하루"; $("reading-date").textContent = ""; $("reading-date").removeAttribute("datetime");
   ["full-text", "month-text", "keywords", "day-relation", "score", "pillars", "element-bars", "day-pillar", "reading-date-label", "reading-timezone", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
@@ -414,7 +414,7 @@ let monthResizeObserver = null;
 function clearResults() {
   clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
-  clearNatalMarkers();
+  clearNatalMarkers(); clearDayun();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
   ["pillars", "element-bars", "day-pillar", "chart-warning", "compat-text", "full-text", "month-text", "reading-timezone"].forEach(id => $(id).replaceChildren());
@@ -570,6 +570,18 @@ const MARKER_LABELS = {
   dohwa_year_triad:"년지 기준",
   dohwa_day_triad:"일지 기준",
   dohwa_broad_branches:"간이 기준 · 자·오·묘·유",
+  spirit_geopsal:"겁살",
+  spirit_jaesal:"재살",
+  spirit_cheonsal:"천살",
+  spirit_jisal:"지살",
+  spirit_yeonsal:"연살(도화)",
+  spirit_wolsal:"월살",
+  spirit_mangsinsal:"망신살",
+  spirit_jangseong:"장성살",
+  spirit_banan:"반안살",
+  spirit_yeokma:"역마살",
+  spirit_yukhae:"육해살",
+  spirit_hwagae:"화개살",
 };
 const MARKER_STATUS = {
   detected:"조건에 맞음", not_detected:"조건에 맞는 자리 없음",
@@ -615,7 +627,7 @@ function markerBasis(rule) {
 }
 function drawNatalMarkers(data) {
   clearNatalMarkers();
-  if (data?.schema_version !== 1 || data.rule_version !== "natal-markers-v1" ||
+  if (data?.schema_version !== 1 || data.rule_version !== "natal-markers-v2" ||
       !Array.isArray(data.coverage?.available_positions) || !Array.isArray(data.rules) ||
       !data.rules.every(validMarkerRule)) return;
   const rules = new Map(data.rules.map(rule => [rule.id, rule]));
@@ -628,6 +640,11 @@ function drawNatalMarkers(data) {
     {title:"도화", ids:["dohwa_year_triad", "dohwa_day_triad", "dohwa_broad_branches"],
       description:"년지와 일지를 출발점으로 삼는 기준을 각각 살펴봅니다. 자·오·묘·유가 한 자리라도 있는지 보는 간이 기준도 따로 표시합니다.",
       reflection:"전통 풀이에서 도화는 자신을 표현하고 사람과 어울리는 일을 돌아보는 소재입니다. 모임을 앞두고 있다면 나누고 싶은 이야기 하나를 떠올려 보세요."},
+    {title:"십이신살", ids:["spirit_geopsal", "spirit_jaesal", "spirit_cheonsal", "spirit_jisal",
+      "spirit_yeonsal", "spirit_wolsal", "spirit_mangsinsal", "spirit_jangseong",
+      "spirit_banan", "spirit_yeokma", "spirit_yukhae", "spirit_hwagae"],
+      description:"년지(띠)가 속한 삼합을 기준으로 나머지 지지에 열두 이름을 붙입니다. 같은 글자도 일지 기준으로 보면 이름이 달라지므로, 이 화면은 년지 기준만 표시합니다.",
+      reflection:"전통 풀이에서는 십이신살을 성격이나 운의 길흉을 판정하는 값이 아니라, 주의를 기울일 장면을 떠올리는 소재로 씁니다. 이름 하나로 사람이나 시기를 단정하지 마세요."},
   ];
   const nodes = sections.map(section => {
     const box = reportElement("section", "natal-marker");
@@ -648,14 +665,87 @@ function drawNatalMarkers(data) {
     return box;
   });
   const available = data.coverage.available_positions.map(key => PILLAR_LABELS[key]).join("·");
-  $("natal-coverage").textContent = `판정 규칙 v1 · 확인한 자리 ${available || "없음"}. ` +
+  $("natal-coverage").textContent = `판정 규칙 v2 · 확인한 자리 ${available || "없음"}. ` +
     (data.coverage.complete ? "" : "빠진 자리를 알게 되면 추가로 맞는 조합이 생길 수 있습니다.");
   $("natal-marker-results").replaceChildren(...nodes);
   $("natal-markers").hidden = false;
 }
+const DAYUN_STATUS = new Set(["ready", "insufficient_input", "unavailable"]);
+const DAYUN_PILLAR = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
+function clearDayun() {
+  $("dayun-details").open = false;
+  $("dayun-details").hidden = true;
+  $("dayun-all").open = false;
+  $("dayun-all").hidden = true;
+  $("dayun-summary-label").textContent = "계산값 · 절기 기반";
+  $("dayun-lede").textContent = "";
+  $("dayun-next").textContent = "";
+  $("dayun-current").replaceChildren();
+  $("dayun-current").hidden = true;
+  $("dayun-timeline").replaceChildren();
+  $("dayun-limits").textContent = "";
+}
+function validDayunCycle(cycle, index) {
+  return cycle && cycle.index === index && DAYUN_PILLAR.test(cycle.pillar) &&
+    Number.isInteger(cycle.start_year) && Number.isInteger(cycle.end_year) &&
+    cycle.end_year >= cycle.start_year && Number.isInteger(cycle.age_from) &&
+    Number.isInteger(cycle.age_to) && typeof cycle.pillar_korean === "string" &&
+    typeof cycle.stem_element === "string" && typeof cycle.branch_element === "string" &&
+    typeof cycle.ten_god === "string" && typeof cycle.is_current === "boolean";
+}
+function drawDayun(data) {
+  clearDayun();
+  if (!data || data.schema_version !== 1 || data.rule_version !== "dayun-display-v1" ||
+      !DAYUN_STATUS.has(data.status)) return;
+  if (data.status !== "ready") {
+    $("dayun-details").hidden = false;
+    $("dayun-summary-label").textContent = "계산 보류";
+    $("dayun-lede").textContent = typeof data.reason === "string" && data.reason ? data.reason : "대운을 표시하지 못했습니다.";
+    return;
+  }
+  if (!Array.isArray(data.cycles) || !data.cycles.length || !data.cycles.every(validDayunCycle) ||
+      !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
+  const currentIndex = data.current_index;
+  if (currentIndex !== null && (!Number.isInteger(currentIndex) || !data.cycles[currentIndex]?.is_current)) return;
+  if (data.cycles.filter(cycle => cycle.is_current).length !== (currentIndex === null ? 0 : 1)) return;
+  $("dayun-details").hidden = false;
+  const current = currentIndex === null ? null : data.cycles[currentIndex];
+  $("dayun-summary-label").textContent = current
+    ? `지금 ${current.pillar} ${current.pillar_korean} · ${current.start_year}~${current.end_year}년`
+    : "표시 구간 밖";
+  $("dayun-lede").textContent = data.summary[0] || "";
+  $("dayun-next").textContent = current ? (data.summary[2] || "") : (data.summary[1] || "");
+  if (current) {
+    const box = $("dayun-current");
+    const top = reportElement("div", "dayun-current-top");
+    top.append(reportElement("span", "dayun-current-label", "지금 지나가는 대운"),
+               reportElement("strong", "dayun-current-pillar", `${current.pillar} ${current.pillar_korean}`));
+    box.append(top,
+      reportElement("p", "dayun-current-period", `${current.start_year}~${current.end_year}년 · 만 ${current.age_from}~${current.age_to}세`),
+      reportElement("p", "dayun-current-god", `${current.ten_god} · 천간 ${current.stem_element} · 지지 ${current.branch_element}`));
+    if (typeof data.interpretation === "string" && data.interpretation)
+      box.append(reportElement("p", "dayun-current-reading", data.interpretation));
+    if (typeof data.reflection === "string" && data.reflection)
+      box.append(reportElement("p", "marker-reflection", data.reflection));
+    box.hidden = false;
+  }
+  const list = $("dayun-timeline");
+  data.cycles.forEach(cycle => {
+    const item = document.createElement("li");
+    item.className = "dayun-cycle";
+    if (cycle.is_current) { item.classList.add("is-current"); item.setAttribute("aria-current", "true"); }
+    item.append(reportElement("span", "dayun-cycle-period", `${cycle.start_year}~${cycle.end_year}`),
+                reportElement("span", "dayun-cycle-age", `만 ${cycle.age_from}~${cycle.age_to}세`),
+                reportElement("span", "dayun-cycle-pillar", `${cycle.pillar} ${cycle.pillar_korean}`),
+                reportElement("span", "dayun-cycle-god", cycle.ten_god || "십성 미상"));
+    list.append(item);
+  });
+  $("dayun-all").hidden = false;
+  $("dayun-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
+}
 function drawChart(result) {
   $("pillars").replaceChildren(); $("element-bars").replaceChildren();
-  if (!result.ok) { clearNatalMarkers(); $("chart-section").hidden = true; return; }
+  if (!result.ok) { clearNatalMarkers(); clearDayun(); $("chart-section").hidden = true; return; }
   const counts = {목:0, 화:0, 토:0, 금:0, 수:0};
   Object.entries(PILLAR_LABELS).forEach(([key, label]) => {
     const cell = document.createElement("div"); cell.className = "pillar";
@@ -680,6 +770,7 @@ function drawChart(result) {
   }
   $("chart-warning").textContent = result.warnings.join(" "); $("chart-section").hidden = false;
   drawNatalMarkers(result.natal_markers);
+  drawDayun(result.dayun);
 }
 function drawMonth(data) {
   monthResizeObserver?.disconnect();

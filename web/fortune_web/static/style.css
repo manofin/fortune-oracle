@@ -208,6 +208,24 @@ summary::marker { color: var(--green); }
 .marker-hit { color: var(--green); font-weight: 650; }
 .marker-criterion { display: block; font-size: var(--small); color: var(--muted); }
 .natal-marker .marker-reflection { margin-top: .7rem; padding: .55rem .8rem; border-inline-start: 2px solid var(--green); background: var(--soft); }
+.dayun { border-top: 1px solid var(--line); margin-top: 1rem; }
+.dayun > summary span { display: block; font-size: var(--small); font-weight: 400; color: var(--muted); }
+.dayun > p { font-size: .875rem; color: var(--muted); }
+.dayun-current { margin-top: .6rem; padding: .9rem 1rem; border: 1px solid var(--line); background: var(--white); }
+.dayun-current-top { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
+.dayun-current-label { font-size: var(--small); color: var(--muted); }
+.dayun-current-pillar { font-family: FortuneKorean, serif; font-size: 1.5rem; letter-spacing: .06em; color: var(--green); }
+.dayun-current-period { margin-top: .15rem; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.dayun-current-god { font-size: var(--small); color: var(--muted); }
+.dayun-current-reading { margin-top: .45rem; line-height: 1.6; }
+.dayun-all { margin-top: .7rem; }
+.dayun-timeline { list-style: none; margin: .4rem 0 0; padding: 0; font-size: var(--small); }
+.dayun-cycle { display: grid; grid-template-columns: 6.2rem 6.5rem 1fr auto; gap: .4rem .6rem; align-items: baseline; padding: .45rem .5rem; border-top: 1px solid var(--line); }
+.dayun-cycle.is-current { background: var(--soft); border-inline-start: 3px solid var(--green); }
+.dayun-cycle-period, .dayun-cycle-age { font-variant-numeric: tabular-nums; color: var(--muted); }
+.dayun-cycle-pillar { font-family: FortuneKorean, serif; color: var(--ink); }
+.dayun-cycle-god { color: var(--green); }
+@media (max-width: 560px) { .dayun-cycle { grid-template-columns: 1fr auto; } }
 .element-bars { display: grid; gap: .4rem; margin-top: 1rem; }
 .element-bars .bar { display: grid; grid-template-columns: 1.5rem 1fr 1.5rem; gap: .5rem; align-items: center; font-size: var(--small); }
 .track { background: var(--soft); }

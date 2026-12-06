@@ -110,11 +110,22 @@
           <div id="element-bars" class="element-bars" aria-label="계산된 사주 글자의 오행 개수"></div>
           <p id="chart-warning" class="field-note"></p>
           <details id="natal-markers" class="natal-markers" hidden>
-            <summary>내 사주에서 보는 원진과 도화</summary>
+            <summary>내 사주에서 보는 신살</summary>
             <p>출생 사주의 각 기둥에서 두 번째 글자(지지)를 살펴봅니다. 아래에는 이 글의 판정 기준과 그 기준에 맞은 자리를 표시합니다.</p>
             <p id="natal-coverage" class="field-note"></p>
             <div id="natal-marker-results"></div>
-            <p class="field-note">여기서 다루는 신살은 원진과 도화 두 가지입니다. 전통적 해석은 성격이나 관계의 결과를 예측하는 척도가 아닙니다.</p>
+            <p class="field-note">여기서 다루는 신살은 원진·도화와, 년지(띠)를 기준으로 붙이는 십이신살입니다. 이름이 붙은 자리는 성격·길흉·사건을 판정하는 값이 아닙니다.</p>
+          </details>
+          <details id="dayun-details" class="dayun" hidden>
+            <summary>대운 흐름 <span id="dayun-summary-label">계산값 · 절기 기반</span></summary>
+            <p id="dayun-lede" class="field-note"></p>
+            <div id="dayun-current" class="dayun-current" hidden></div>
+            <p id="dayun-next" class="field-note"></p>
+            <details id="dayun-all" class="dayun-all" hidden>
+              <summary>대운 12구간 전체 보기</summary>
+              <ol id="dayun-timeline" class="dayun-timeline"></ol>
+            </details>
+            <p id="dayun-limits" class="field-note"></p>
           </details>
         </section>
         <section class="special-readings" aria-labelledby="more-title">
