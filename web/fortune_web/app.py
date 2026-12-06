@@ -328,7 +328,7 @@ def create_app(config=None):
     @app.get("/api/chart")
     @require_profile
     def chart():
-        return jsonify(service.chart(g.record["profile"]))
+        return jsonify(service.chart(g.record["profile"], app.config["NOW"]))
 
     @app.get("/api/kline")
     @require_profile
