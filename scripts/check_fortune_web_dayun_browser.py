@@ -110,7 +110,7 @@ def main():
         expect(current_row.locator(".dayun-cycle-period")).to_have_text(
             f"{current['start_year']}~{current['end_year']}")
         expect(current_row.locator(".dayun-cycle-age")).to_have_text(
-            f"만 {current['age_from']}~{current['age_to']}세")
+            f"연 나이 {current['age_from']}~{current['age_to']}세")
         expect(current_row.locator(".dayun-cycle-god")).to_have_text(current["ten_god"])
         expect(page.locator("#dayun-current")).to_contain_text(current["pillar"])
         expect(page.locator("#dayun-current")).to_contain_text("지금 지나가는 대운")

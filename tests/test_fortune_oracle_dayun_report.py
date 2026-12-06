@@ -8,6 +8,7 @@
 from _fo_paths import repo_path
 
 import json
+import re
 import sys
 
 sys.path.insert(0, repo_path("plugins"))
@@ -66,7 +67,7 @@ def test_precise_timeline_is_ready_and_marks_the_current_cycle():
     }
     assert [cycle["is_current"] for cycle in report["cycles"]] == [False, False, True, False]
     assert report["summary"][-2] == ("지금은 丙寅(병인) 대운 · 2024~2033년 · "
-                                    "만 29~38세입니다.")
+                                    "연 나이 29~38세입니다.")
     assert report["summary"][-1].startswith("다음 대운은 丁卯(정묘)")
     assert "일간 丁(정) 기준 겁재" in report["interpretation"]
     assert report["reflection"].startswith("확인해 볼 일:")
@@ -159,3 +160,18 @@ def test_real_bridge_timeline_uses_the_bridge_start_year_and_ages():
         for cycle in bazi.dayun["cycles"]]
     current = report["cycles"][report["current_index"]]
     assert current["start_year"] <= 2026 <= current["end_year"]
+
+
+def test_start_before_birthday_is_labelled_as_year_age_not_man_age():
+    # 가상: 12월생인데 첫 대운이 그해 3월에 시작한다. 시작일의 실제 만 나이는
+    # 8세지만 연도 단위 구간과 맞춰 연 나이(2004 - 1995 = 9)로 표시한다.
+    base = _report()
+    report = _report(birth_date="1995-12-20")
+    assert report["start_date"] == "2004-03-15" and report["start_age"] == 9
+    assert report["current_index"] == base["current_index"] == 2
+    assert [(c["age_from"], c["age_to"]) for c in report["cycles"]] == \
+        [(c["age_from"], c["age_to"]) for c in base["cycles"]]
+    text = "\n".join(report["summary"] + list(report["limits"]))
+    assert "연 나이 9세" in text and "연 나이 29~38세입니다." in text
+    assert not re.search(r"만 \d", text)
+    assert any("연 나이(해당 연도 − 출생 연도)" in line for line in report["limits"])

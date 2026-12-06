@@ -229,7 +229,7 @@ def format_dayun_for_deep_review(dayun_result: Any) -> str:
     cycles = list(getattr(dayun_result, "cycles", None) or [])
     if precision == "term":
         start_year = getattr(cycles[0], "start_year", None) if cycles else None
-        when = f"{start_year}년 만 {start_age}세부터" if start_year is not None else f"만 {start_age}세부터"
+        when = f"{start_year}년 연 나이 {start_age}세부터" if start_year is not None else f"연 나이 {start_age}세부터"
         lines = [f"대운은 {direction_label} 흐름이며 {when} 첫 대운이 시작되는 것으로 절기 기반 계산에서 확인됩니다."]
     else:
         lines = [f"대운은 {direction_label} 흐름으로 산정되며 시작 나이는 약 {start_age}세인 근사값(절기 정밀 계산 미적용)입니다."]
@@ -241,7 +241,7 @@ def format_dayun_for_deep_review(dayun_result: Any) -> str:
         age_to = getattr(first, "age_to", "")
         first_year = getattr(first, "start_year", None)
         last_year = getattr(first, "end_year", None)
-        period = (f"{first_year}~{last_year}년 · 만 {age_from}~{age_to}세"
+        period = (f"{first_year}~{last_year}년 · 연 나이 {age_from}~{age_to}세"
                   if first_year is not None and last_year is not None
                   else f"{age_from}~{age_to}세")
         if pillar:

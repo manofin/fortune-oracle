@@ -721,7 +721,7 @@ function drawDayun(data) {
     top.append(reportElement("span", "dayun-current-label", "지금 지나가는 대운"),
                reportElement("strong", "dayun-current-pillar", `${current.pillar} ${current.pillar_korean}`));
     box.append(top,
-      reportElement("p", "dayun-current-period", `${current.start_year}~${current.end_year}년 · 만 ${current.age_from}~${current.age_to}세`),
+      reportElement("p", "dayun-current-period", `${current.start_year}~${current.end_year}년 · 연 나이 ${current.age_from}~${current.age_to}세`),
       reportElement("p", "dayun-current-god", `${current.ten_god} · 천간 ${current.stem_element} · 지지 ${current.branch_element}`));
     if (typeof data.interpretation === "string" && data.interpretation)
       box.append(reportElement("p", "dayun-current-reading", data.interpretation));
@@ -735,7 +735,7 @@ function drawDayun(data) {
     item.className = "dayun-cycle";
     if (cycle.is_current) { item.classList.add("is-current"); item.setAttribute("aria-current", "true"); }
     item.append(reportElement("span", "dayun-cycle-period", `${cycle.start_year}~${cycle.end_year}`),
-                reportElement("span", "dayun-cycle-age", `만 ${cycle.age_from}~${cycle.age_to}세`),
+                reportElement("span", "dayun-cycle-age", `연 나이 ${cycle.age_from}~${cycle.age_to}세`),
                 reportElement("span", "dayun-cycle-pillar", `${cycle.pillar} ${cycle.pillar_korean}`),
                 reportElement("span", "dayun-cycle-god", cycle.ten_god || "십성 미상"));
     list.append(item);

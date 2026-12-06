@@ -204,7 +204,7 @@ def test_note_shows_term_period_and_not_approximation():
     note = build_dayun_note(result, current_year=2026, birth_year=1995)
     assert "절기 기반" in note
     assert "2004년 3월" in note
-    assert "2024~2033년 · 만 29~38세" in note
+    assert "2024~2033년 · 연 나이 29~38세" in note
     assert "근사값" not in note
 
 
@@ -232,8 +232,8 @@ def test_deep_review_summary_uses_precise_start():
         _EC_1995, gender="male", birth_year=1995, precise_dayun=_PRECISE_1995,
     )
     summary = format_dayun_for_deep_review(result)
-    assert "2004년 만 9세" in summary
-    assert "2004~2013년 · 만 9~18세" in summary
+    assert "2004년 연 나이 9세" in summary
+    assert "2004~2013년 · 연 나이 9~18세" in summary
     assert "근사값" not in summary
 
 
