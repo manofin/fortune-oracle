@@ -755,7 +755,9 @@ function clearSeun() {
   $("seun-current").replaceChildren();
   $("seun-current").hidden = true;
   $("seun-guide").textContent = "";
-  $("seun-practice").textContent = "";
+  $("seun-next-summary").textContent = "";
+  $("seun-month-practice").textContent = "";
+  $("seun-month-practice").hidden = true;
   $("seun-months").replaceChildren();
   $("seun-limits").textContent = "";
 }
@@ -813,9 +815,11 @@ function drawSeun(data) {
   if (practice.length) box.append(reportElement("p", "seun-practice", practice.join(" ")));
   box.hidden = false;
   const monthLine = `이번 달은 ${current.label}(${seunShortDate(current.start_date)}~${seunShortDate(current.end_date)}) ${current.pillar} ${current.pillar_korean} · ${current.ten_god} · 천간 ${current.stem_element} · 지지 ${current.branch_element}입니다.`;
-  $("seun-guide").textContent = typeof data.month_practice === "string" && data.month_practice
-    ? `${monthLine} ${data.month_practice}` : monthLine;
-  $("seun-practice").textContent = data.summary[2] || "";
+  $("seun-guide").textContent = monthLine;
+  $("seun-next-summary").textContent = data.summary[2] || "";
+  const monthPractice = typeof data.month_practice === "string" ? data.month_practice : "";
+  $("seun-month-practice").textContent = monthPractice ? `이번 달 해볼 일: ${monthPractice}` : "";
+  $("seun-month-practice").hidden = !monthPractice;
 
   const list = $("seun-months");
   data.months.forEach(month => {
