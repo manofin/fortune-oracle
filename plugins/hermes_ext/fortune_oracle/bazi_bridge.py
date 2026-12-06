@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field, asdict
@@ -126,6 +127,11 @@ def _valid_result_schema(data):
         return False
     if not isinstance(data.get("warnings", []), list) or any(not isinstance(v, str) for v in data.get("warnings", [])):
         return False
+    # 세운·월운은 화면용 부가 값이다. 모양 검사는 소비처(seun_report)가 하고,
+    # 여기서는 형식이 dict가 아니면 그 값만 버린다(팔자 계산 자체는 유지).
+    seun = data.get("seun")
+    if seun is not None and not isinstance(seun, dict):
+        data["seun"] = None
     dayun = data.get("dayun")
     if dayun is not None:
         if not isinstance(dayun, dict) or not isinstance(dayun.get("cycles"), list):
@@ -160,6 +166,7 @@ class BaziResult:
     elements: Optional[Dict[str, int]] = None
     zodiac: str = ""
     dayun: Optional[Dict[str, Any]] = None
+    seun: Optional[Dict[str, Any]] = None
     time_basis: Dict[str, Any] = field(default_factory=dict)
     disclaimer: str = "이 결과는 오락과 자기성찰 용도이며 의학, 투자, 법률 결정을 지시하지 않습니다."
     warnings: List[str] = field(default_factory=list)
@@ -181,6 +188,7 @@ class BaziResult:
             elements=d.get("elements"),
             zodiac=d.get("zodiac", ""),
             dayun=d.get("dayun"),
+            seun=d.get("seun") if isinstance(d.get("seun"), dict) else None,
             time_basis=d.get("time_basis") or {},
             disclaimer=d.get("disclaimer", cls.__dataclass_fields__["disclaimer"].default),
             warnings=d.get("warnings", []),
@@ -251,11 +259,13 @@ _NODE_BIN: Optional[str] = _find_node()
 # Core bridge function
 # ---------------------------------------------------------------------------
 
-def calculate_bazi(bazi_input: BaziInput) -> BaziResult:
+def calculate_bazi(bazi_input: BaziInput, reference_date: Optional[str] = None) -> BaziResult:
     """팔자 계산 메인 함수. fail-open: 어떤 오류도 BaziResult로 래핑.
 
     Args:
         bazi_input: BaziInput 인스턴스.
+        reference_date: 세운·월운을 고를 기준 날짜(YYYY-MM-DD, 사용자의 오늘).
+            없으면 bridge가 세운·월운을 계산하지 않는다.
 
     Returns:
         BaziResult. ok=False면 error_code/message 확인.
@@ -293,6 +303,8 @@ def calculate_bazi(bazi_input: BaziInput) -> BaziResult:
     }
     if bazi_input.longitude is not None:
         input_dict["longitude"] = bazi_input.longitude
+    if isinstance(reference_date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", reference_date):
+        input_dict["seun_reference"] = reference_date
     if bazi_input.birth_time_known:
         from datetime import datetime, timedelta, timezone
         from .birth_clock import resolve_wall_time
@@ -377,10 +389,12 @@ def calculate_bazi(bazi_input: BaziInput) -> BaziResult:
     return result
 
 
-def calculate_bazi_from_profile(profile: Dict[str, Any]) -> BaziResult:
+def calculate_bazi_from_profile(profile: Dict[str, Any],
+                                reference_date: Optional[str] = None) -> BaziResult:
     """profile dict에서 BaziInput을 구성해 calculate_bazi 호출.
 
     profile 키: birth_date, birth_time, birth_place, longitude, timezone, gender
+    reference_date: 세운·월운 기준 날짜(YYYY-MM-DD). 없으면 세운·월운을 계산하지 않는다.
     """
     if not profile or not profile.get("birth_date"):
         return BaziResult.error("INVALID_INPUT", "프로필에 생년월일(birth_date)이 없습니다.")
@@ -394,7 +408,7 @@ def calculate_bazi_from_profile(profile: Dict[str, Any]) -> BaziResult:
         gender=str(profile.get("gender", "unknown")),
         birth_time_known=bool(profile.get("birth_time")),
     )
-    return calculate_bazi(bazi_input)
+    return calculate_bazi(bazi_input, reference_date=reference_date)
 
 
 def bridge_available() -> bool:

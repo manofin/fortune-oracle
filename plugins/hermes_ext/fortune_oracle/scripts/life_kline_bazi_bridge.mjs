@@ -129,6 +129,118 @@ function countElements(chars4) {
 }
 
 // ---------------------------------------------------------------------------
+// 세운(歲運)·월운(月運) — 입춘과 절기(節氣) 기준
+// ---------------------------------------------------------------------------
+
+// 절기월의 시작 절기 12개(인월부터 축월까지)와, 라이브러리가 다음 해 절기를
+// 영문 키로 함께 돌려줄 때 쓰는 이름 대응표.
+const JIE_SEQUENCE = ["立春", "惊蛰", "清明", "立夏", "芒种", "小暑",
+                      "立秋", "白露", "寒露", "立冬", "大雪", "小寒"];
+const JIE_ALIASES = {
+  LI_CHUN: "立春", JING_ZHE: "惊蛰", QING_MING: "清明", LI_XIA: "立夏",
+  MANG_ZHONG: "芒种", XIAO_SHU: "小暑", LI_QIU: "立秋", BAI_LU: "白露",
+  HAN_LU: "寒露", LI_DONG: "立冬", DA_XUE: "大雪", XIAO_HAN: "小寒",
+};
+const MONTH_BRANCHES = "寅卯辰巳午未申酉戌亥子丑";
+const PILLAR_RE = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
+
+function solarMs(solar) {
+  return Date.UTC(solar.getYear(), solar.getMonth() - 1, solar.getDay(),
+                  solar.getHour(), solar.getMinute(), solar.getSecond());
+}
+
+function solarAtMs(Solar, ms) {
+  const d = new Date(ms);
+  return Solar.fromYmdHms(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(),
+                          d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds());
+}
+
+function dayBefore(ymd) {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d) - 86400000);
+  return date.toISOString().slice(0, 10);
+}
+
+/** 절기 12개를 시각순으로 돌려준다. 라이브러리 표는 중국 표준시(UTC+8) 날짜다. */
+function jieInstants(Solar, year) {
+  const table = Solar.fromYmd(year, 6, 1).getLunar().getJieQiTable();
+  const seen = new Map();
+  for (const [key, solar] of Object.entries(table)) {
+    const name = JIE_ALIASES[key] || key;
+    if (!JIE_SEQUENCE.includes(name)) continue;
+    const iso = solar.toYmdHms();
+    if (!seen.has(iso)) seen.set(iso, { name, solar, iso });
+  }
+  return [...seen.values()].sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0));
+}
+
+function lichunOf(Solar, year) {
+  return jieInstants(Solar, year).find(entry => entry.name === "立春" && entry.solar.getYear() === year)
+    ?.solar || null;
+}
+
+/**
+ * 기준 날짜가 속한 세운 연도(입춘~다음 입춘 전날)와 그해 12개 절기월을 계산한다.
+ * 간지는 라이브러리의 정밀 년주/월주(getYearInGanZhiExact·getMonthInGanZhiExact)로
+ * 뽑고, 기간은 절기 표의 절입일로 정한다. 계산하지 못하면 null.
+ */
+function buildSeun(Solar, referenceYmd) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(referenceYmd || "");
+  if (!match) return null;
+  const refYear = parseInt(match[1], 10);
+  const thisLichun = lichunOf(Solar, refYear);
+  if (!thisLichun) return null;
+  const seunYear = referenceYmd >= thisLichun.toYmd() ? refYear : refYear - 1;
+  if (seunYear < 1801 || seunYear > 2099) return null;
+
+  const instants = jieInstants(Solar, seunYear);
+  const startIndex = instants.findIndex(entry =>
+    entry.name === "立春" && entry.solar.getYear() === seunYear);
+  if (startIndex < 0) return null;
+  const window = instants.slice(startIndex, startIndex + 13);
+  const expected = [...JIE_SEQUENCE, "立春"].join(",");
+  if (window.length !== 13 || window.map(entry => entry.name).join(",") !== expected) return null;
+
+  const months = [];
+  for (let i = 0; i < 12; i += 1) {
+    const start = window[i].solar, end = window[i + 1].solar;
+    const mid = solarAtMs(Solar, Math.floor((solarMs(start) + solarMs(end)) / 2));
+    const pillar = mid.getLunar().getMonthInGanZhiExact();
+    if (!PILLAR_RE.test(pillar)) return null;
+    months.push({
+      index: i,
+      branch: MONTH_BRANCHES[i],
+      pillar,
+      start_date: start.toYmd(),
+      end_date: dayBefore(end.toYmd()),
+    });
+  }
+
+  const seunStart = window[0].solar.toYmd();
+  const seunEnd = dayBefore(window[12].solar.toYmd());
+  const pillar = solarAtMs(Solar, solarMs(window[0].solar) + 86400000)
+    .getLunar().getYearInGanZhiExact();
+  if (!PILLAR_RE.test(pillar)) return null;
+  const nextPillar = solarAtMs(Solar, solarMs(window[12].solar) + 86400000)
+    .getLunar().getYearInGanZhiExact();
+  if (!PILLAR_RE.test(nextPillar)) return null;
+
+  const current = months.find(month =>
+    month.start_date <= referenceYmd && referenceYmd <= month.end_date);
+  return {
+    basis: "lichun_and_jieqi_utc_plus_8",
+    year: seunYear,
+    pillar,
+    start_date: seunStart,
+    end_date: seunEnd,
+    next_year: seunYear + 1,
+    next_pillar: nextPillar,
+    months,
+    current_month_index: current ? current.index : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -280,6 +392,18 @@ async function main() {
     }
   }
 
+  // 8b. 세운·월운 — 기준 날짜가 있을 때만 계산한다(없으면 웹이 사유를 표시).
+  let seun = null;
+  if (typeof parsed.seun_reference === "string" && parsed.seun_reference) {
+    try {
+      seun = buildSeun(Solar, parsed.seun_reference);
+      if (!seun) warnings.push("세운·월운 계산을 하지 못했습니다 — 기준 날짜나 절기 표를 확인하지 못했습니다.");
+    } catch (e) {
+      dbg("seun error:", e.message);
+      warnings.push("세운·월운 계산을 하지 못했습니다.");
+    }
+  }
+
   // 9. 결과
   const solarTermMode = parsed.term_interval ? !uncertainPillars.length :
     Boolean(parsed.term_reference) || process.env.FORTUNE_BAZI_SOLAR_TERM_MONTH === '1';
@@ -312,6 +436,7 @@ async function main() {
     elements,
     zodiac,
     dayun,
+    seun,
     disclaimer: "이 결과는 오락과 자기성찰 용도이며 의학, 투자, 법률 결정을 지시하지 않습니다.",
     warnings,
   };

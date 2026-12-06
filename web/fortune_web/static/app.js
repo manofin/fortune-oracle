@@ -243,7 +243,7 @@ function empty() {
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   clearShare(); clearIntegrated(); hidePremiumInterest(true);
   clearDailySections();
-  clearNatalMarkers(); clearDayun();
+  clearNatalMarkers(); clearDayun(); clearSeun();
   $("reading-panel").hidden = true; $("empty-state").hidden = false; document.body.dataset.state = "empty";
   $("reading-title").textContent = "나의 하루"; $("reading-date").textContent = ""; $("reading-date").removeAttribute("datetime");
   ["full-text", "month-text", "keywords", "day-relation", "score", "pillars", "element-bars", "day-pillar", "reading-date-label", "reading-timezone", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
@@ -414,7 +414,7 @@ let monthResizeObserver = null;
 function clearResults() {
   clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
-  clearNatalMarkers(); clearDayun();
+  clearNatalMarkers(); clearDayun(); clearSeun();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
   ["pillars", "element-bars", "day-pillar", "chart-warning", "compat-text", "full-text", "month-text", "reading-timezone"].forEach(id => $(id).replaceChildren());
@@ -743,9 +743,99 @@ function drawDayun(data) {
   $("dayun-all").hidden = false;
   $("dayun-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
 }
+const SEUN_STATUS = new Set(["ready", "insufficient_input", "unavailable"]);
+const SEUN_DATE = /^\d{4}-\d{2}-\d{2}$/;
+function clearSeun() {
+  $("seun-details").open = false;
+  $("seun-details").hidden = true;
+  $("seun-all").open = false;
+  $("seun-all").hidden = true;
+  $("seun-summary-label").textContent = "계산값 · 절기 기반";
+  $("seun-lede").textContent = "";
+  $("seun-current").replaceChildren();
+  $("seun-current").hidden = true;
+  $("seun-guide").textContent = "";
+  $("seun-practice").textContent = "";
+  $("seun-months").replaceChildren();
+  $("seun-limits").textContent = "";
+}
+function seunShortDate(value) {
+  return `${Number(value.slice(5, 7))}.${Number(value.slice(8, 10))}`;
+}
+function validSeunMonth(month, index) {
+  return month && month.index === index && month.order === index + 1 &&
+    typeof month.label === "string" && month.label.length > 0 &&
+    DAYUN_PILLAR.test(month.pillar) && typeof month.pillar_korean === "string" &&
+    typeof month.ten_god === "string" && typeof month.stem_element === "string" &&
+    typeof month.branch_element === "string" && SEUN_DATE.test(month.start_date || "") &&
+    SEUN_DATE.test(month.end_date || "") && month.start_date <= month.end_date &&
+    typeof month.is_current === "boolean";
+}
+function drawSeun(data) {
+  clearSeun();
+  if (!data || data.schema_version !== 1 || data.rule_version !== "seun-display-v1" ||
+      !SEUN_STATUS.has(data.status)) return;
+  if (data.status !== "ready") {
+    $("seun-details").hidden = false;
+    $("seun-summary-label").textContent = "계산 보류";
+    $("seun-lede").textContent = typeof data.reason === "string" && data.reason
+      ? data.reason : "세운·월운을 표시하지 못했습니다.";
+    return;
+  }
+  const seun = data.seun, next = data.next_seun;
+  if (!seun || !Number.isInteger(seun.year) || !DAYUN_PILLAR.test(seun.pillar) ||
+      typeof seun.pillar_korean !== "string" || typeof seun.ten_god !== "string" ||
+      typeof seun.stem_element !== "string" || typeof seun.branch_element !== "string" ||
+      !SEUN_DATE.test(seun.start_date || "") || !SEUN_DATE.test(seun.end_date || "") ||
+      seun.start_date > seun.end_date) return;
+  if (!next || !Number.isInteger(next.year) || !DAYUN_PILLAR.test(next.pillar) ||
+      typeof next.pillar_korean !== "string") return;
+  if (!Array.isArray(data.months) || data.months.length !== 12 ||
+      !data.months.every(validSeunMonth)) return;
+  const index = data.current_month_index;
+  if (!Number.isInteger(index) || index < 0 || index > 11 || !data.months[index].is_current) return;
+  if (data.months.filter(month => month.is_current).length !== 1) return;
+  if (!Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
+  const current = data.months[index];
+
+  $("seun-details").hidden = false;
+  $("seun-summary-label").textContent = `올해 ${seun.pillar} ${seun.pillar_korean} · 지금 ${current.label}`;
+  $("seun-lede").textContent = data.summary[0] || "";
+  const box = $("seun-current");
+  const top = reportElement("div", "seun-current-top");
+  top.append(reportElement("span", "seun-current-label", "올해 세운"),
+             reportElement("strong", "seun-current-pillar", `${seun.pillar} ${seun.pillar_korean}`));
+  box.append(top,
+    reportElement("p", "seun-current-period", `${seun.year}년 · ${seun.start_date.replaceAll("-", ".")}~${seun.end_date.replaceAll("-", ".")} · ${seun.ten_god} · 천간 ${seun.stem_element} · 지지 ${seun.branch_element}`));
+  if (typeof data.interpretation === "string" && data.interpretation)
+    box.append(reportElement("p", "seun-current-reading", data.interpretation));
+  const practice = [data.reflection, data.caution].filter(text => typeof text === "string" && text);
+  if (practice.length) box.append(reportElement("p", "seun-practice", practice.join(" ")));
+  box.hidden = false;
+  const monthLine = `이번 달은 ${current.label}(${seunShortDate(current.start_date)}~${seunShortDate(current.end_date)}) ${current.pillar} ${current.pillar_korean} · ${current.ten_god} · 천간 ${current.stem_element} · 지지 ${current.branch_element}입니다.`;
+  $("seun-guide").textContent = typeof data.month_practice === "string" && data.month_practice
+    ? `${monthLine} ${data.month_practice}` : monthLine;
+  $("seun-practice").textContent = data.summary[2] || "";
+
+  const list = $("seun-months");
+  data.months.forEach(month => {
+    const item = document.createElement("li");
+    item.className = "seun-month";
+    if (month.is_current) { item.classList.add("is-current"); item.setAttribute("aria-current", "true"); }
+    item.append(reportElement("span", "seun-month-period",
+                  `${seunShortDate(month.start_date)}~${seunShortDate(month.end_date)}`),
+                reportElement("span", "seun-month-label", month.label),
+                reportElement("span", "seun-month-pillar", `${month.pillar} ${month.pillar_korean}`),
+                reportElement("span", "seun-month-god",
+                  month.ten_god ? `${month.ten_god} · ${month.stem_element}` : "십성 미상"));
+    list.append(item);
+  });
+  $("seun-all").hidden = false;
+  $("seun-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
+}
 function drawChart(result) {
   $("pillars").replaceChildren(); $("element-bars").replaceChildren();
-  if (!result.ok) { clearNatalMarkers(); clearDayun(); $("chart-section").hidden = true; return; }
+  if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); $("chart-section").hidden = true; return; }
   const counts = {목:0, 화:0, 토:0, 금:0, 수:0};
   Object.entries(PILLAR_LABELS).forEach(([key, label]) => {
     const cell = document.createElement("div"); cell.className = "pillar";
@@ -771,6 +861,7 @@ function drawChart(result) {
   $("chart-warning").textContent = result.warnings.join(" "); $("chart-section").hidden = false;
   drawNatalMarkers(result.natal_markers);
   drawDayun(result.dayun);
+  drawSeun(result.seun);
 }
 function drawMonth(data) {
   monthResizeObserver?.disconnect();
