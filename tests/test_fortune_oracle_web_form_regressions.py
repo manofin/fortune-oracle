@@ -28,7 +28,7 @@ for (const click of listeners) {
   if (calls.length || frames.length !== 1) throw Error("Focus must wait for navigation");
   frames.shift()();
   if (JSON.stringify(calls.splice(0)) !== JSON.stringify([
-   ["display-name", {preventScroll:true}]
+   ["birth-date", {preventScroll:true}]
   ])) throw Error("Unexpected focus");
  }
 }
