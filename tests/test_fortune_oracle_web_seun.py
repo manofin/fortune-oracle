@@ -88,5 +88,17 @@ def test_markup_and_script_wire_the_period_to_the_chart_response():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert 'id="seun-details"' in html and 'id="seun-months"' in html
     assert 'id="seun-current"' in html
+    assert 'id="seun-next-summary"' in html and 'id="seun-practice"' not in html
     script = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "drawSeun(result.seun)" in script and "clearSeun()" in script
+    assert '$("seun-next-summary")' in script and '$("seun-practice")' not in script
+
+
+def test_one_action_suggestion_at_a_time_keeps_the_month_practice_inside_the_month_list():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    all_start = html.index('id="seun-all"')
+    practice = html.index('id="seun-month-practice"')
+    months = html.index('id="seun-months"', all_start)
+    assert all_start < practice < months, "이번 달 제안은 12개월 월운 접이식 영역 안에 둔다"
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert '$("seun-month-practice")' in script
