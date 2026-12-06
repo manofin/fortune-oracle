@@ -61,7 +61,7 @@ TEN_GOD_PRACTICE = {
 
 LIMITS = (
     "대운 간지와 시작일·연도 구간은 절기 기반 정밀 계산(lunar-javascript, sect 2) 결과입니다.",
-    "나이 구간은 출생 연도와 대운 시작 연도의 차이로 표시하며, 생일 전후로 실제 만 나이와 1년 차이가 날 수 있습니다.",
+    "나이 구간은 연 나이(해당 연도 − 출생 연도)로 표시합니다. 대운 구간도 연도 단위라 같은 기준을 씁니다.",
     "진태양시·경도 보정은 적용하지 않았습니다.",
     "대운은 사건의 시기나 결과를 예측하지 않습니다. 이 체계에서 읽는 흐름과 확인해 볼 질문만 보여 줍니다.",
 )
@@ -127,7 +127,7 @@ def _summary(cycles: list, current_index: Optional[int], direction_label: str,
     else:
         start_text = f"{first['start_year']}년" if first["start_year"] else ""
     lines = [f"대운은 {direction_label}으로 흐르며, 첫 대운은 {start_text}에 시작되었습니다"
-             f"(만 {start_age}세, 연도 차 기준)."]
+             f"(연 나이 {start_age}세)."]
     if current_index is None:
         if current_year is None:
             lines.append("현재 연도를 확인하지 못해 지금 구간을 표시하지 않습니다.")
@@ -139,12 +139,12 @@ def _summary(cycles: list, current_index: Optional[int], direction_label: str,
         cycle = cycles[current_index]
         lines.append(f"지금은 {cycle['pillar']}({cycle['pillar_korean']}) 대운 · "
                      f"{cycle['start_year']}~{cycle['end_year']}년 · "
-                     f"만 {cycle['age_from']}~{cycle['age_to']}세입니다.")
+                     f"연 나이 {cycle['age_from']}~{cycle['age_to']}세입니다.")
         if current_index + 1 < len(cycles):
             nxt = cycles[current_index + 1]
             lines.append(f"다음 대운은 {nxt['pillar']}({nxt['pillar_korean']}) · "
                          f"{nxt['start_year']}~{nxt['end_year']}년 · "
-                         f"만 {nxt['age_from']}~{nxt['age_to']}세입니다.")
+                         f"연 나이 {nxt['age_from']}~{nxt['age_to']}세입니다.")
     return lines
 
 

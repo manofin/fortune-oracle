@@ -26,7 +26,7 @@ _DISCLAIMER = "이 결과는 오락과 자기성찰용 참고입니다."
 def _period_label(cycle: DayunCycle) -> str:
     """사이클의 연도·나이 구간 표기."""
     if cycle.start_year is not None and cycle.end_year is not None:
-        return f"{cycle.start_year}~{cycle.end_year}년 · 만 {cycle.age_from}~{cycle.age_to}세"
+        return f"{cycle.start_year}~{cycle.end_year}년 · 연 나이 {cycle.age_from}~{cycle.age_to}세"
     return f"{cycle.age_from}~{cycle.age_to}세"
 
 
@@ -35,11 +35,11 @@ def _start_label(result: DayunResult) -> str:
     if result.start_age_precision == "term":
         if result.start_date:
             year_month = f"{result.start_date[:4]}년 {int(result.start_date[5:7])}월"
-            return f"첫 대운 시작 {year_month}, 만 {result.start_age}세 · 절기 기반"
+            return f"첫 대운 시작 {year_month}, 연 나이 {result.start_age}세 · 절기 기반"
         first_year = result.cycles[0].start_year if result.cycles else None
         if first_year is not None:
-            return f"첫 대운 시작 {first_year}년, 만 {result.start_age}세 · 절기 기반"
-        return f"첫 대운 시작 만 {result.start_age}세 · 절기 기반"
+            return f"첫 대운 시작 {first_year}년, 연 나이 {result.start_age}세 · 절기 기반"
+        return f"첫 대운 시작 연 나이 {result.start_age}세 · 절기 기반"
     return f"시작 나이 약 {result.start_age}세 · 근사값(절기 정밀 계산 미적용)"
 
 
