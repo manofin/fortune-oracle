@@ -51,6 +51,7 @@ _bootstrap_paths()
 
 from hermes_ext.fortune_oracle import bazi_bridge as _bazi_bridge  # noqa: E402
 from hermes_ext.fortune_oracle import core as _core  # noqa: E402
+from hermes_ext.fortune_oracle import dayun as _dayun  # noqa: E402
 from hermes_ext.fortune_oracle import deep_review as _deep_review  # noqa: E402
 from hermes_ext.fortune_oracle import kline as _kline  # noqa: E402
 from hermes_ext.fortune_oracle.store import FortuneStore  # noqa: E402
@@ -838,10 +839,10 @@ def _build_deep_fortune_material(profile: Dict[str, Any], *, reason: str = "disa
     from hermes_ext.fortune_oracle.yongshen import calculate_yongshen
     bazi = _calc_bazi(profile)
     eight_char = bazi.eight_char if bazi is not None else None
-    # The legacy skeleton substitutes age seven without a solar-term calculation.
-    # Do not send that estimate to a model as personal calculation evidence.
-    # The K-line summary below already carries the existing calculated cycle.
-    relation = dayun = yongshen = None
+    # 대운은 bazi_bridge의 절기 기반 정밀 결과(start_date·연도 구간)로 만든다.
+    # 근사 자리표시자(7세)는 정밀 결과가 없을 때만 남으며, 그 사실을 결과에 밝힌다.
+    dayun = _dayun.calculate_dayun_from_bazi(bazi) if bazi is not None else None
+    relation = yongshen = None
     if eight_char:
         for name, call in (
             ("relation", lambda: detect_relations(eight_char)),

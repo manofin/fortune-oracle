@@ -225,16 +225,27 @@ def format_dayun_for_deep_review(dayun_result: Any) -> str:
 
     direction_label = "순행" if direction == "forward" else "역행" if direction == "reverse" else "미정"
     start_age = getattr(dayun_result, "start_age", 0)
+    precision = getattr(dayun_result, "start_age_precision", "unknown")
     cycles = list(getattr(dayun_result, "cycles", None) or [])
-    lines = [f"대운은 {direction_label} 흐름으로 산정되며 시작 나이는 약 {start_age}세로 참고합니다."]
+    if precision == "term":
+        start_year = getattr(cycles[0], "start_year", None) if cycles else None
+        when = f"{start_year}년 만 {start_age}세부터" if start_year is not None else f"만 {start_age}세부터"
+        lines = [f"대운은 {direction_label} 흐름이며 {when} 첫 대운이 시작되는 것으로 절기 기반 계산에서 확인됩니다."]
+    else:
+        lines = [f"대운은 {direction_label} 흐름으로 산정되며 시작 나이는 약 {start_age}세인 근사값(절기 정밀 계산 미적용)입니다."]
     if cycles:
         first = cycles[0]
         pillar = _clean_line(getattr(first, "pillar", ""), 20)
         theme = _clean_line(getattr(first, "theme", ""), 120)
         age_from = getattr(first, "age_from", "")
         age_to = getattr(first, "age_to", "")
+        first_year = getattr(first, "start_year", None)
+        last_year = getattr(first, "end_year", None)
+        period = (f"{first_year}~{last_year}년 · 만 {age_from}~{age_to}세"
+                  if first_year is not None and last_year is not None
+                  else f"{age_from}~{age_to}세")
         if pillar:
-            lines.append(f"초기 대운({age_from}~{age_to}세)은 {pillar} 흐름이며, {theme or '기운의 전환을 점검하는 구간'}으로 읽습니다.")
+            lines.append(f"초기 대운({period})은 {pillar} 흐름이며, {theme or '기운의 전환을 점검하는 구간'}으로 읽습니다.")
     lines.append("대운은 확정 예언이 아니라 장기 리듬을 보는 참고 지표입니다.")
     return " ".join(_clean_line(line, 220) for line in lines if _clean_line(line))
 
