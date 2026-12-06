@@ -62,8 +62,11 @@ def check_edit_cycles(page, output):
             page.set_viewport_size({"width": width, "height": height})
             chapter.evaluate("el => el.scrollIntoView({block:'start'})")
             expect(bar).to_be_visible()
-            page.locator('.profile-actions a[href="#birth-form"]').click()
+            page.locator('.profile-actions a[href="#form-card"]').click()
             expect(bar).to_be_hidden()
+            # The jump lands on the one required field, not the optional nickname.
+            expect(page.locator("#birth-date")).to_be_focused()
+            assert page.locator("#form-title").bounding_box()["y"] >= 0
             name = page.locator("#display-name")
             name.fill(f"QA-{width}")
             # Resize with an input focused to simulate the keyboard's viewport cost.

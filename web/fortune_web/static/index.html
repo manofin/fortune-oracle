@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="/assets/style.css"><script src="/assets/share-card.js" defer></script>{% if integrated_enabled %}<script src="/assets/integrated-card.js" defer></script><script src="/assets/reading-flow.js" defer></script>{% endif %}<script src="/assets/app.js" defer></script>
 </head>
 <body data-integrated-enabled="{{ 'true' if integrated_enabled else 'false' }}" data-birth-location-enabled="{{ 'true' if birth_location_enabled else 'false' }}" data-public-origin="{{ public_origin }}">
-  <a class="skip skip-input" href="#birth-form">출생정보 입력으로 이동</a>
+  <a class="skip skip-input" href="#form-card">출생정보 입력으로 이동</a>
   <a class="skip skip-reading" href="#reading-title">나의 풀이로 이동</a>
   <header class="hero">
     <div class="topbar">
@@ -37,7 +37,7 @@
         <p class="edition">오늘의 사주 한 줄</p>
         <h1>오늘의 나에게,<br><em>작은 힌트 하나.</em></h1>
         <p class="intro-copy">내 사주와 오늘의 일진을 세 단어로 읽고,<br>하루에 해볼 일 하나를 찾아보세요.</p>
-        <a class="cta" href="#birth-form">내 사주로 오늘 보기 <span aria-hidden="true">→</span></a>
+        <a class="cta" href="#form-card">내 사주로 오늘 보기 <span aria-hidden="true">→</span></a>
       </div>
       <figure class="hero-sample" aria-label="예시 사주표. 년주 庚午, 월주 辛巳, 일주 庚辰, 시주 庚辰. 실제 내 사주가 아닙니다.">
         <figcaption><strong>사주팔자</strong><span>가상 인물의 명식 예시</span></figcaption>
@@ -61,7 +61,7 @@
         </ol>
       </div>
       <div id="reading-panel" hidden>
-        <div class="reading-heading"><div><h1 id="reading-title" tabindex="-1">나의 하루</h1></div><div class="profile-actions"><a href="#birth-form">정보 수정</a><button class="text-button" id="delete-button" type="button">정보 삭제</button></div></div>
+        <div class="reading-heading"><div><h1 id="reading-title" tabindex="-1">나의 하루</h1></div><div class="profile-actions"><a href="#form-card">정보 수정</a><button class="text-button" id="delete-button" type="button">정보 삭제</button></div></div>
         <nav class="tabs" aria-label="풀이 선택"><button type="button" data-view="today" aria-pressed="true">오늘</button><button type="button" data-view="tomorrow" aria-pressed="false">내일</button><button type="button" data-view="month" aria-pressed="false">이번 달 흐름</button>{% if integrated_enabled %}<button type="button" data-view="integrated" aria-pressed="false">통합 성향</button>{% endif %}</nav>
         <p id="loading" class="loading" role="status" hidden>계산 근거를 확인하고 있습니다…</p>
         <p id="reading-error" class="error prominent" role="alert" hidden></p>
@@ -185,7 +185,7 @@
       <p id="status" class="status" role="status"></p>
     </section>
     <aside class="intro">
-      <section class="form-card" aria-labelledby="form-title">
+      <section id="form-card" class="form-card" aria-labelledby="form-title">
         <div class="section-top"><h2 id="form-title">나의 출생정보</h2><span class="small-label">한 번 입력</span></div>
         <form id="birth-form">
           <fieldset class="input-group"><legend class="sr-only">나를 부르는 이름</legend>
@@ -199,7 +199,8 @@
           <label for="birth-date">생년월일</label>
           <input id="birth-date" name="birth_date" type="date" min="1800-01-01" required autocomplete="bday">
           <div class="field-row"><label for="birth-time">출생시각</label><label class="check"><input id="unknown-time" type="checkbox" checked> 시각을 몰라요</label></div>
-          <input aria-describedby="birth-time-note" id="birth-time" name="birth_time" type="time" disabled>
+          <input aria-describedby="birth-time-note birth-time-error" id="birth-time" name="birth_time" type="time" disabled>
+          <p class="error" id="birth-time-error" role="alert" hidden></p>
           <p class="field-note" id="birth-time-note">출생시각을 모르면 시주와 대운은 계산하지 않아요.</p>
           <label for="birth-zone">출생지 시간대</label>
           <input aria-describedby="birth-zone-note" id="birth-zone" name="timezone" value="한국 시간" list="timezones" required maxlength="64" autocomplete="off">
