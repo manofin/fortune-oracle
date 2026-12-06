@@ -49,7 +49,7 @@ def main():
             page.locator("#birth-date").fill("1990-05-17")
             page.locator("#unknown-time").uncheck()
             page.locator("#birth-time").fill("12:30")
-            page.locator("#birth-zone").fill("Asia/Seoul")
+            page.locator("#birth-zone").select_option("한국 시간")
             page.locator("#gender").select_option("male")
 
         held = []
@@ -146,13 +146,14 @@ def main():
         expect(page.locator("#share-canvas")).to_be_visible()
         expect(page.locator("#download-share")).to_be_enabled()
         page.locator("#close-share").click()
-        page.locator("#birth-zone").fill("Not/A_Real_Zone")
+        page.locator("#birth-zone").select_option("custom")
+        page.locator("#birth-zone-custom").fill("Not/A_Real_Zone")
         with page.expect_response(lambda response: urlsplit(response.url).path == "/api/profile"
                                   and response.request.method == "PUT") as invalid_daily:
             page.locator("#save-button").click()
         assert invalid_daily.value.status == 400
         observations["invalid_save_statuses"].append(invalid_daily.value.status)
-        expect(page.locator("#form-error")).to_be_visible()
+        expect(page.locator("#birth-zone-error")).to_be_visible()
         expect(page.locator("#daily-result")).to_be_visible()
         expect(page.locator("#save-button")).to_be_enabled()
         assert page.evaluate("shareSource !== null")
@@ -182,13 +183,14 @@ def main():
           const svg = document.querySelector('#kline-chart svg');
           return Math.abs(svg.viewBox.baseVal.width - svg.getBoundingClientRect().width) < 1;
         }""")
-        page.locator("#birth-zone").fill("Not/A_Real_Zone")
+        page.locator("#birth-zone").select_option("custom")
+        page.locator("#birth-zone-custom").fill("Not/A_Real_Zone")
         with page.expect_response(lambda response: urlsplit(response.url).path == "/api/profile"
                                   and response.request.method == "PUT") as invalid_month:
             page.locator("#save-button").click()
         assert invalid_month.value.status == 400
         observations["invalid_save_statuses"].append(invalid_month.value.status)
-        expect(page.locator("#form-error")).to_be_visible()
+        expect(page.locator("#birth-zone-error")).to_be_visible()
         expect(page.locator("#month-result")).to_be_visible()
         assert page.evaluate("monthResizeObserver !== null")
         page.set_viewport_size({"width": 320, "height": 844})

@@ -161,7 +161,7 @@ def main():
             page.locator("#unknown-time").set_checked(not clock)
             if clock:
                 page.locator("#birth-time").fill(clock)
-            page.locator("#birth-zone").fill("Asia/Seoul")
+            page.locator("#birth-zone").select_option("한국 시간")
             page.locator("#gender").select_option("unknown")
             with page.expect_response(lambda r: urlsplit(r.url).path == "/api/chart") as response:
                 page.locator("#save-button").click()

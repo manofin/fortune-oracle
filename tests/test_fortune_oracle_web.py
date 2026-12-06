@@ -190,3 +190,10 @@ def test_share_home_uses_the_configured_public_origin_not_the_request_host(tmp_p
 def test_share_home_falls_back_to_the_request_origin_when_none_is_configured(app):
     page = app.test_client().get("/", base_url="http://127.0.0.1:8766").get_data(as_text=True)
     assert 'data-public-origin="http://127.0.0.1:8766"' in page
+
+@pytest.mark.parametrize("field,value", [("timezone", "서울"), ("birth_date", "1990-02-31"), ("birth_time", "25:00")])
+def test_invalid_profile_identifies_field(app, field, value):
+    client = app.test_client()
+    response = client.put("/api/profile", headers=session(client), json={**PROFILE, field: value})
+    assert response.status_code == 400
+    assert response.json["field"] == field

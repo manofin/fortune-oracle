@@ -234,7 +234,7 @@ async function api(path, options = {}) {
     }
     if (!response.ok) {
       const error = new Error(data.text || "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-      error.status = response.status; throw error;
+      error.field = data.field; error.status = response.status; throw error;
     }
     return data;
   }, signal);
@@ -251,6 +251,27 @@ function empty() {
   $("compat-form").reset(); $("partner-time").disabled = true; $("date-form").reset();
   showError("reading-error", "");
 }
+function setBirthZone(value) {
+  const label = TZ_LABEL[value] || value || "한국 시간";
+  $("birth-zone").value = Object.values(TZ_LABEL).includes(label) ? label : "custom";
+  $("birth-zone-custom").value = $("birth-zone").value === "custom" ? value : "";
+  syncBirthZone();
+}
+function syncBirthZone() {
+  const custom = $("birth-zone").value === "custom";
+  $("birth-zone-custom").hidden = !custom;
+  $("birth-zone-custom-label").hidden = !custom;
+  $("birth-zone-custom").disabled = !custom;
+  $("birth-zone-custom").required = custom;
+}
+function showProfileError(error) {
+  const id = {birth_date:"birth-date", birth_time:"birth-time", timezone:"birth-zone"}[error.field];
+  if (!id) { showError("form-error", error.message); return; }
+  const control = id === "birth-zone" && $("birth-zone").value === "custom" ? "birth-zone-custom" : id;
+  showError(id + "-error", error.message);
+  $(control).setAttribute("aria-invalid", "true");
+  $(control).focus();
+}
 function fillForm(value) {
   $("display-name").value = value.display_name || "";
   $("birth-calendar").value = value.birth_calendar || "solar";
@@ -258,7 +279,7 @@ function fillForm(value) {
   $("birth-leap-month").checked = value.birth_leap_month === true;
   $("birth-date").value = value.birth_date_input || value.birth_date;
   $("birth-time").value = value.birth_time || ""; $("unknown-time").checked = !value.birth_time;
-  $("birth-time").disabled = !value.birth_time; $("birth-zone").value = TZ_LABEL[value.timezone] || value.timezone;
+  $("birth-time").disabled = !value.birth_time; setBirthZone(value.timezone);
   $("gender").value = value.gender;
   if (birthLocationEnabled) {
     $("birthplace-text").value = value.birthplace_text || "";
@@ -730,14 +751,32 @@ async function loadView(view) {
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }
   finally { if (mine === generation) busy(false); }
 }
-$("unknown-time").addEventListener("change", () => { $("birth-time").disabled = $("unknown-time").checked; if ($("unknown-time").checked) $("birth-time").value = ""; });
+document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventListener("click", () => {
+  // Keep native hash navigation and history, including repeated anchor clicks.
+  // Focus the one required field; the nickname is optional (#19 folds optional fields).
+  requestAnimationFrame(() => $("birth-date").focus({preventScroll:true}));
+}));
+function clearBirthTimeError() {
+  showError("birth-time-error", "");
+  $("birth-time").removeAttribute("aria-invalid");
+}
+$("birth-time").addEventListener("input", clearBirthTimeError);
+$("unknown-time").addEventListener("change", () => { clearBirthTimeError(); $("birth-time").disabled = $("unknown-time").checked; if ($("unknown-time").checked) $("birth-time").value = ""; });
 $("birth-form").addEventListener("input", () => {
   const day = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
   if (csrf && formStartedDay !== day) { formStartedDay = day; measure("form_started", "entry"); }
 });
 $("birth-form").addEventListener("submit", async event => {
   event.preventDefault(); if (deleting || saving) return;
+  if (!$("unknown-time").checked && !$("birth-time").value) {
+    showError("birth-time-error", "출생시각을 입력하거나 ‘시각을 몰라요’를 선택해 주세요.");
+    $("birth-time").setAttribute("aria-invalid", "true");
+    $("birth-time").focus();
+    return;
+  }
+  clearBirthTimeError();
   const data = Object.fromEntries(new FormData(event.currentTarget));
+  data.timezone = $("birth-zone").value === "custom" ? $("birth-zone-custom").value : $("birth-zone").value;
   data.birth_leap_month = $("birth-calendar").value === "lunar" && $("birth-leap-month").checked;
   data.birth_time = $("unknown-time").checked ? "" : $("birth-time").value;
   const operation = {}; saveOperation = operation;
@@ -768,6 +807,7 @@ $("birth-form").addEventListener("submit", async event => {
     notifyBrowserState();
     if (mine !== generation || saveOperation !== operation) return;
     profile = result.profile;
+    fillForm(profile);
     // A saved profile starts a new report: the previous report's chapter must not be restored.
     window.FortuneReadingFlow?.forget();
     setReadingWindow(result.reading_window);
@@ -778,7 +818,7 @@ $("birth-form").addEventListener("submit", async event => {
     if (window.matchMedia("(max-width: 60rem)").matches) $("reading-panel").scrollIntoView({block:"start", behavior:"auto"});
   } catch (err) {
     if (mine !== null && (!Number.isInteger(err.status) || err.status >= 500)) notifyBrowserState();
-    if (saveOperation === operation && err.name !== "AbortError" && (mine === null || mine === generation)) showError("form-error", err.message);
+    if (saveOperation === operation && err.name !== "AbortError" && (mine === null || mine === generation)) showProfileError(err);
   }
   finally {
     if (saveOperation === operation) {
@@ -1026,3 +1066,13 @@ for (const [prefix, form] of [["birth", "birth-form"], ["partner", "compat-form"
 connectBrowserState();
 bootstrap().catch(err => showError("form-error", err.name === "TimeoutError"
   ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));
+
+$("birth-zone").addEventListener("change", syncBirthZone);
+for (const id of ["birth-date", "birth-zone", "birth-zone-custom"]) {
+  $(id).addEventListener("input", () => {
+    const field = id.startsWith("birth-zone") ? "birth-zone" : id;
+    showError(field + "-error", "");
+    $(field).removeAttribute("aria-invalid");
+    if (field === "birth-zone") $("birth-zone-custom").removeAttribute("aria-invalid");
+  });
+}
