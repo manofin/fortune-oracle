@@ -812,7 +812,7 @@ function drawSeun(data) {
   const practice = [data.reflection, data.caution].filter(text => typeof text === "string" && text);
   if (practice.length) box.append(reportElement("p", "seun-practice", practice.join(" ")));
   box.hidden = false;
-  const monthLine = `이번 달은 ${current.label}(${seunShortDate(current.start_date)}~${seunShortDate(current.end_date)}) ${current.pillar} ${current.pillar_korean} · ${current.ten_god}입니다.`;
+  const monthLine = `이번 달은 ${current.label}(${seunShortDate(current.start_date)}~${seunShortDate(current.end_date)}) ${current.pillar} ${current.pillar_korean} · ${current.ten_god} · 천간 ${current.stem_element} · 지지 ${current.branch_element}입니다.`;
   $("seun-guide").textContent = typeof data.month_practice === "string" && data.month_practice
     ? `${monthLine} ${data.month_practice}` : monthLine;
   $("seun-practice").textContent = data.summary[2] || "";
@@ -826,7 +826,8 @@ function drawSeun(data) {
                   `${seunShortDate(month.start_date)}~${seunShortDate(month.end_date)}`),
                 reportElement("span", "seun-month-label", month.label),
                 reportElement("span", "seun-month-pillar", `${month.pillar} ${month.pillar_korean}`),
-                reportElement("span", "seun-month-god", month.ten_god || "십성 미상"));
+                reportElement("span", "seun-month-god",
+                  month.ten_god ? `${month.ten_god} · ${month.stem_element}` : "십성 미상"));
     list.append(item);
   });
   $("seun-all").hidden = false;

@@ -109,7 +109,8 @@ def main():
         assert page.locator("#seun-months > li[aria-current='true']").count() == 1
         current_row = page.locator("#seun-months > li[aria-current='true']")
         expect(current_row.locator(".seun-month-label")).to_have_text(current["label"])
-        expect(current_row.locator(".seun-month-god")).to_have_text(current["ten_god"])
+        expect(current_row.locator(".seun-month-god")).to_have_text(
+            f"{current['ten_god']} · {current['stem_element']}")
         expect(current_row.locator(".seun-month-period")).to_have_text(
             f"{int(current['start_date'][5:7])}.{int(current['start_date'][8:10])}"
             f"~{int(current['end_date'][5:7])}.{int(current['end_date'][8:10])}")
@@ -118,6 +119,7 @@ def main():
         expect(page.locator("#seun-current .seun-current-reading")).to_contain_text("일간")
         expect(page.locator("#seun-current .seun-practice")).to_contain_text("올해 해볼 일")
         expect(page.locator("#seun-guide")).to_contain_text("이번 달은")
+        expect(page.locator("#seun-guide")).to_contain_text("천간")
         expect(page.locator("#seun-practice")).to_contain_text("다음 세운은")
         limits = page.locator("#seun-limits").inner_text()
         assert "절기 기반 정밀 계산" in limits and "진태양시·경도 보정은 적용하지 않았습니다" in limits
