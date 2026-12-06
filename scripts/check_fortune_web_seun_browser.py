@@ -104,7 +104,7 @@ def main():
         close_panel()
         expect(panel.locator("#seun-summary-label")).to_have_text(
             f"올해 {seun['pillar']} {seun['pillar_korean']} · 지금 {current['label']}")
-        open_panel()
+        open_panel(expand_months=False)
         assert page.locator("#seun-months > li").count() == 12
         assert page.locator("#seun-months > li[aria-current='true']").count() == 1
         current_row = page.locator("#seun-months > li[aria-current='true']")
@@ -120,7 +120,17 @@ def main():
         expect(page.locator("#seun-current .seun-practice")).to_contain_text("올해 해볼 일")
         expect(page.locator("#seun-guide")).to_contain_text("이번 달은")
         expect(page.locator("#seun-guide")).to_contain_text("천간")
-        expect(page.locator("#seun-practice")).to_contain_text("다음 세운은")
+        expect(page.locator("#seun-next-summary")).to_contain_text("다음 세운은")
+        # 한 화면에 행동 제안 하나: 기본 화면은 올해 제안만 보이고, 이번 달 제안은 접힌 월운 목록 안에 있다.
+        expect(page.locator("#seun-guide")).not_to_contain_text(payload["month_practice"])
+        assert not page.locator("#seun-all").evaluate("el => el.open")
+        assert page.locator("#seun-month-practice").is_hidden()
+        assert page.locator("#seun-current .seun-practice").is_visible()
+        assert page.locator("#seun-practice").count() == 0  # 옛 ID(행동 제안과 다른 문장을 보이던 이름)는 남기지 않는다.
+        open_panel()
+        expect(page.locator("#seun-month-practice")).to_be_visible()
+        expect(page.locator("#seun-month-practice")).to_contain_text(payload["month_practice"])
+        expect(page.locator("#seun-month-practice")).to_contain_text("이번 달 해볼 일")
         limits = page.locator("#seun-limits").inner_text()
         assert "절기 기반 정밀 계산" in limits and "진태양시·경도 보정은 적용하지 않았습니다" in limits
         assert "예측하지 않습니다" in limits and "성향 리포트" in limits
