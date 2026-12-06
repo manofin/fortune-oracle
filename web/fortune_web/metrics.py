@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 
 READING_VIEWS = {"today", "tomorrow", "month", "dday", "compat", "integrated"}
-ENTRY_CHANNELS = {"naver", "kakao", "insta", "friend"}
+ENTRY_CHANNELS = {"naver", "kakao", "insta", "friend", "x", "threads"}
 SHARE_VIEWS = {"today", "tomorrow", "dday"}
 PREMIUM_THEMES = {"relationships", "resources", "career", "study", "western", "ziwei"}
 # v1 identifies the editorial sample and its unvalidated price hypothesis together.

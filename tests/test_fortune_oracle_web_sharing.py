@@ -90,7 +90,7 @@ def test_source_metrics_reject_identifiers_and_unknown_values(app, event):
     assert b"PRIVATE_CANARY" not in Path(app.config["WEB_STORE"]).read_bytes()
 
 
-@pytest.mark.parametrize("channel", ["naver", "kakao", "insta", "friend"])
+@pytest.mark.parametrize("channel", ["naver", "kakao", "insta", "friend", "x", "threads"])
 def test_channel_visit_daily_and_private(app, channel):
     from datetime import timedelta
     client = app.test_client(); header = session(client)
@@ -111,7 +111,7 @@ def test_channel_visit_daily_and_private(app, channel):
 
 
 @pytest.mark.parametrize("query,channel,shared", [
-    ("?c=" + c, c, False) for c in ("naver", "kakao", "insta", "friend")
+    ("?c=" + c, c, False) for c in ("naver", "kakao", "insta", "friend", "x", "threads")
 ] + [
     ("?c=unknown&secret=PRIVATE_CANARY", None, False),
     ("?c=naver&c=kakao", None, False),

@@ -7,7 +7,7 @@ const entryMarkers = new URLSearchParams(location.search).getAll("from");
 const sharedEntry = entryMarkers.length === 1 && entryMarkers[0] === "card";
 // Mirror metrics.ENTRY_CHANNELS; ambiguous or unknown markers are ignored.
 const channelMarkers = new URLSearchParams(location.search).getAll("c");
-const channelEntry = channelMarkers.length === 1 && ["naver", "kakao", "insta", "friend"].includes(channelMarkers[0]) ? channelMarkers[0] : null;
+const channelEntry = channelMarkers.length === 1 && ["naver", "kakao", "insta", "friend", "x", "threads"].includes(channelMarkers[0]) ? channelMarkers[0] : null;
 let entryMeasured = false, channelMeasured = false;
 if (location.search) history.replaceState(history.state, "", location.pathname + location.hash);
 let csrf = "", profile = null, generation = 0, pending = new AbortController(), deleting = false;
