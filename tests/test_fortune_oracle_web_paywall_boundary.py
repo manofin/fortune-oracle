@@ -95,13 +95,14 @@ def test_each_premium_card_prices_the_interest_button_it_contains():
     for theme, card in cards:
         assert f'data-premium-interest="{theme}"' in card
         assert "premium-price" in card and "9,900원" in card
-        assert "가설 가격" in card and "판매 준비 중" in card
+        assert "가설 가격 · 시험 중 · 청구되지 않음" in card
         assert f'id="premium-status-{theme}"' in card
 
 
 def test_the_payment_card_links_refund_terms_business_and_privacy():
     premium = index_section(read("index.html"), "premium-interest")
     terms = premium[premium.index('class="premium-terms"'):]
+    assert "주제 1편 · 가설 가격 · 시험 중 · 청구되지 않음" in terms
     for link in NOTICE_LINKS:
         assert f'href="{link}"' in terms
     for label in ("환불 조건", "이용약관", "사업자 정보", "개인정보 처리"):
