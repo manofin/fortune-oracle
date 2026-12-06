@@ -728,7 +728,8 @@ async function loadView(view) {
 }
 document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventListener("click", () => {
   // Keep native hash navigation and history, including repeated anchor clicks.
-  requestAnimationFrame(() => $("display-name").focus({preventScroll:true}));
+  // Focus the one required field; the nickname is optional (#19 folds optional fields).
+  requestAnimationFrame(() => $("birth-date").focus({preventScroll:true}));
 }));
 function clearBirthTimeError() {
   showError("birth-time-error", "");
