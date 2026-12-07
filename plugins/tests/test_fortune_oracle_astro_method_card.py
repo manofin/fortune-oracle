@@ -45,7 +45,7 @@ class TestBlockedFactory:
         card = AstroMethodCard.blocked(
             method="western",
             error_code=ERR_DEPENDENCY_MISSING,
-            message="pyswisseph not installed",
+            message="Skyfield not installed",
         )
         assert card.status == STATUS_BLOCKED
         assert card.confidence == 0.0

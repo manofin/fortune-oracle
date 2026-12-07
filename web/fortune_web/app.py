@@ -59,6 +59,15 @@ def create_app(config=None):
         app.config["TRUSTED_HOSTS"] = [parsed.hostname, "127.0.0.1", "localhost"]
         if not app.config["COOKIE_SECURE"]:
             raise RuntimeError("Public hosting requires secure session cookies")
+        missing_privacy = [
+            f"FORTUNE_WEB_{key}" for key in privacy_keys
+            if not isinstance(app.config[key], str) or not app.config[key].strip()
+        ]
+        if missing_privacy:
+            raise RuntimeError(
+                "FORTUNE_WEB_PUBLIC_ORIGIN requires valid, non-empty privacy settings: "
+                + ", ".join(missing_privacy)
+            )
     limiter = FixedWindowLimiter(
         app.config["RATE_LIMIT_REQUESTS"], app.config["RATE_LIMIT_WINDOW"],
         app.config["RATE_LIMIT_CAPACITY"],

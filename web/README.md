@@ -100,7 +100,7 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 | `conversation_guide_v1` | 싸우기 전에 읽는 대화집 | 12,900원 |
 | `four_perspectives_v1` | 네 관점 교차 리포트 | 19,900원 |
 
-가격은 수요·시장조사 결과가 아닌 실험 가설이다. 결제·예약·출시 알림은 없고 관심 표시도 구매 확정이 아니다. 실제 판매에는 결제·구매 복구와 별도 권한 계약이 필요하다. 네 체계 실제 리포트에는 베딕 라이선스 적용 방식 해결과 계산·해석 검수가 선행돼야 한다.
+가격은 수요·시장조사 결과가 아닌 실험 가설이다. 결제·예약·출시 알림은 없고 관심 표시도 구매 확정이 아니다. 실제 판매에는 결제·구매 복구와 별도 권한 계약이 필요하다. 네 체계 실제 리포트에는 계산·해석 검수가 선행돼야 한다.
 
 정적 HTML 조회는 세션·집계를 만들지 않는다. 샘플을 열면 브라우저 세션을 준비하고 `product_sample_viewed`를 기록한다. 완독 증거는 아니다. `product_sample_interest`는 같은 날 같은 상품의 열람 영수증과 만 19세 이상 자기확인 후 허용한다. 자기확인은 나이 검증이 아니며 생년월일을 추가 수집하지 않는다.
 
@@ -131,7 +131,7 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 
 통합 성향은 사주·자미두수·서양·베딕의 출생 성향을 규칙으로 연결하고 문장별 계산 근거를 제공한다. 계산 불가·부분 계산·실제 사용 여부를 구분하고 기간별 예측이나 적중률을 만들지 않는다. 파생 자료를 익명 정보라고 부르지 않는다. 외부 모델 호출은 없다.
 
-선택 환경은 `web/requirements-integrated.txt`다. **pyswisseph 바인딩과 Swiss Ephemeris의 라이선스 적용 방식·상용 이용은 미해결**이며 Professional 라이선스가 바인딩까지 재허가한다고 가정하지 않는다. 코드 공개, 기능의 공개 서비스 활성화, 실제 판매를 별도 결정으로 다룬다. [의존성 범위](../docs/PUBLIC_SETUP.md)를 먼저 확인한다.
+선택 환경은 `web/requirements-integrated.txt`다. 서양·베딕 차트는 Skyfield와 JPL DE440s를 공유하고, 베딕 차트에는 내장 Lahiri (Chitra Paksha) 보정과 평균 달 교점을 적용한다. 코드 공개, 기능의 공개 서비스 활성화, 실제 판매를 별도 결정으로 다룬다. [의존성 범위](../docs/PUBLIC_SETUP.md)를 먼저 확인한다.
 
 로컬 임시 미리보기에서 선택 기능을 시험하는 예시다. 운영 활성화 지시가 아니다.
 
@@ -155,18 +155,18 @@ FORTUNE_WEB_INTEGRATED_ENABLED=1 FORTUNE_WEB_BIRTH_LOCATION_ENABLED=1 \
 
 등록·재방문·삭제 격리, 응답 유실·늦은 응답, PNG 형식·한글 표시와 계측 입력 경계를 검증한다. 네이티브 공유·클립보드는 대역이므로 실제 모바일 앱 게시나 공개 배포까지 검증했다는 뜻은 아니다.
 
-웹 글꼴은 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. `scripts/build_fortune_web_font.py` 재생성에는 fonttools·brotli가 필요하다. 공통 OG 이미지 재생성은 `scripts/build_fortune_web_og_image.py`와 Playwright를 사용한다. 제3자 고지·출처를 유지하고, 생성된 정적 자료를 사용하더라도 루트 라이선스 선택이나 선택적 계산 의존성의 권리 문제를 해결한 것으로 간주하지 않는다.
+웹 글꼴은 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. `scripts/build_fortune_web_font.py` 재생성에는 fonttools·brotli가 필요하다. 공통 OG 이미지 재생성은 `scripts/build_fortune_web_og_image.py`와 Playwright를 사용한다. 제3자 고지·출처를 유지한다. 프로젝트 자체 자료에는 루트 [LICENSE](../LICENSE)가 적용된다.
 
 ## 개인정보 처리방침과 운영자 정보
 
 공개 페이지 `/privacy`, `/privacy/`는 세션이나 이용 계측 없이 표시합니다.
-다음 환경변수로 운영 정보를 입력합니다. 빈 값은 “미기재 — 운영 전 입력 예정”으로 표시하며 HTML은 이스케이프합니다.
+`FORTUNE_WEB_PUBLIC_ORIGIN`을 설정하면 시작 시 아래 환경변수 6개에 모두 유효한 값이 필요합니다. 누락되거나 공백뿐인 값이 있거나 시행일이 유효하지 않으면 앱 시작이 실패합니다. 공개 origin을 설정하지 않은 환경에서는 빈 값을 “미기재 — 운영 전 입력 예정”으로 표시합니다. 입력값은 HTML에서 이스케이프합니다.
 
 - `FORTUNE_WEB_OPERATOR_NAME`: 운영자 이름
 - `FORTUNE_WEB_OPERATOR_BUSINESS_INFO`: 상호·대표자·사업자등록번호·주소 (하나의 자유 형식 문자열)
 - `FORTUNE_WEB_PRIVACY_OFFICER`: 개인정보 보호책임자
 - `FORTUNE_WEB_PRIVACY_CONTACT`: 권리 요청·문의 연락처
 - `FORTUNE_WEB_HOSTING_INFO`: 호스팅·CDN 업체와 서버 국가
-- `FORTUNE_WEB_PRIVACY_EFFECTIVE_DATE`: 시행일 (실제 날짜인 YYYY-MM-DD만 허용, 잘못된 값은 무시)
+- `FORTUNE_WEB_PRIVACY_EFFECTIVE_DATE`: 시행일 (실제 날짜인 YYYY-MM-DD만 허용)
 
 공개 전 법률 검토와 운영 정보 입력, 구제 기관 연락처 재확인이 필요합니다.

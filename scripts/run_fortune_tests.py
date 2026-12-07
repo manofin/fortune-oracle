@@ -27,7 +27,7 @@ GUARD_FILES = (
     "tests/test_fortune_oracle_secret_scan.py",
 )
 
-# Exact tests requiring Skyfield/DE440s and/or pyswisseph, rather than excluding
+# Exact tests requiring Skyfield/DE440s, rather than excluding
 # whole modules containing useful offline failure, privacy and geometry checks.
 # Collection fails if an entry is renamed or removed: update this inventory
 # deliberately when changing the optional calculation contract.
@@ -43,16 +43,13 @@ ASTRONOMY_TESTS = frozenset({
     "plugins/tests/test_fortune_oracle_ephemeris.py::test_horizon_angles_are_on_ecliptic_and_correct_half_of_horizon",
     "plugins/tests/test_fortune_oracle_ephemeris.py::test_house_systems_use_computed_ascendant",
     "plugins/tests/test_fortune_oracle_ephemeris.py::test_chart_calculation_never_downloads",
-    "plugins/tests/test_fortune_oracle_ephemeris_regression.py::TestBug01SpeedField::test_speed_field_not_daily_motion",
-    "plugins/tests/test_fortune_oracle_ephemeris_regression.py::TestBug01SpeedField::test_daily_motion_must_be_sampled",
-    "plugins/tests/test_fortune_oracle_ephemeris_regression.py::TestBug03HouseSystemComparison::test_asc_mc_not_dependent_on_house_system",
-    "plugins/tests/test_fortune_oracle_ephemeris_regression.py::TestBug03HouseSystemComparison::test_house_cusps_differ_by_system",
+    "plugins/tests/test_fortune_oracle_ephemeris_regression.py::test_sidereal_grahas_and_nodes",
+    "plugins/tests/test_fortune_oracle_ephemeris_regression.py::test_sidereal_daily_motion",
+    "plugins/tests/test_fortune_oracle_ephemeris_regression.py::test_whole_sign_ascendant_and_provenance",
+    "plugins/tests/test_fortune_oracle_ephemeris_regression.py::test_polar_and_absent_coordinates_omit_houses",
     "plugins/tests/test_fortune_oracle_routing_evidence.py::test_astrology_calculation_sources_survive_adapter_and_renderer",
 })
-EXPECTED_CORE_SKIPS = frozenset({
-    # An operator's external Hermes checkout is intentionally never imported.
-    "tests/test_fortune_oracle_plugin_integration.py::test_gateway_files_not_modified",
-})
+EXPECTED_CORE_SKIPS = frozenset()
 
 
 def profile_paths(profile):
@@ -139,13 +136,6 @@ process.stdout.write(JSON.stringify(versions));"""
             raise ValueError("Missing audio test tools: " + ", ".join(missing_media)
                              + ". Install ffmpeg (includes ffprobe); see docs/PUBLIC_SETUP.md")
     if profile == "astronomy":
-        for module in ("skyfield", "swisseph"):
-            try:
-                importlib.import_module(module)
-            except ImportError:
-                raise ValueError("Astronomy profile requires Skyfield and pyswisseph. Install "
-                                 "web/requirements-astronomy-test.txt in a separate Python 3.11 venv; "
-                                 "see docs/PUBLIC_SETUP.md") from None
         from hermes_ext.fortune_oracle import ephemeris
         if ephemeris_path is not None:
             os.environ["FORTUNE_EPHEMERIS_PATH"] = str(ephemeris_path)

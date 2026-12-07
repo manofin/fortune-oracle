@@ -16,8 +16,6 @@ Fortune Oracle Phase 2 — /kline_card PNG 이미지 카드 생성 검증.
 
 from __future__ import annotations
 
-from _fo_paths import repo_plugin_path
-import importlib.util
 import sys
 from pathlib import Path
 from unittest import mock
@@ -31,45 +29,6 @@ from hermes_ext.fortune_oracle.core import render_kline_card
 
 # 가상 테스트 프로필: 실제 인물 정보가 아닙니다. K선은 출생정보 없이 계산하지 않습니다.
 _TEST_PROFILE = {"birth_date": "2000-01-01", "birth_time": "12:00", "gender": "female"}
-
-# ---------------------------------------------------------------------------
-# 요구사항 1: /kline_card plugin handler 응답 (dispatch 경로)
-# ---------------------------------------------------------------------------
-
-@pytest.fixture
-def registered_commands(monkeypatch, tmp_path):
-    monkeypatch.setenv("FORTUNE_ORACLE_STORE", str(tmp_path / "store.json"))
-    monkeypatch.delenv("FORTUNE_ORACLE_PROFILE", raising=False)
-    monkeypatch.delenv("FORTUNE_ORACLE_USER", raising=False)
-    spec = importlib.util.spec_from_file_location("fo_card_test", repo_plugin_path("__init__.py"))
-    plugin = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(plugin)
-    commands = {}
-    class Context:
-        def register_command(self, name, *, handler, description=""):
-            commands[name] = handler
-    plugin.register(Context())
-    return commands
-
-
-def test_kline_card_plugin_handler_registered(registered_commands):
-    """Test repository registration without discovering installed plugins."""
-    assert "kline-card" in registered_commands
-
-
-def test_kline_card_plugin_handler_returns_non_empty(registered_commands):
-    """handler가 호출됐을 때 비어있지 않은 문자열을 반환해야 한다."""
-    result: str = ""
-    try:
-        result = registered_commands["kline-card"]("")
-        assert isinstance(result, str)
-        assert len(result) > 0
-    finally:
-        # 생성된 PNG 정리
-        if result and result.startswith("MEDIA:"):
-            png_path = result.split("\n")[0][len("MEDIA:"):].strip()
-            Path(png_path).unlink(missing_ok=True)
-
 
 # ---------------------------------------------------------------------------
 # 요구사항 2~3: PNG 파일 생성 성공 및 크기 > 0

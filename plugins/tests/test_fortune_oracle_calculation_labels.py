@@ -1,7 +1,5 @@
 """Product boundary: calculated interpretation, unavailable result, general copy."""
 from datetime import datetime, timezone
-import importlib.util
-from pathlib import Path
 
 import pytest
 
@@ -79,47 +77,9 @@ def test_invalid_request_is_not_presented_as_a_result(kwargs):
     assert result['text'].startswith('계산 결과가 아님')
 
 
-@pytest.fixture
-def plugin():
-    # Load the repository entry point, never the installed plugin or production store.
-    path = Path(__file__).resolve().parents[1] / 'fortune_oracle_plugin' / '__init__.py'
-    spec = importlib.util.spec_from_file_location('stage2_fortune_plugin', path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-@pytest.mark.parametrize('handler', ['_handle_today_fortune', '_handle_tomorrow_fortune', '_handle_week_fortune'])
-def test_plugin_unexpected_failure_is_labeled_first(plugin, monkeypatch, handler):
-    def fail(*a, **k):
-        raise RuntimeError('synthetic failure')
-    monkeypatch.setattr(plugin, '_daily', fail)
-    assert getattr(plugin, handler)('').startswith('계산 결과가 아님\n')
-
-
-@pytest.mark.parametrize('handler', ['_handle_today_fortune', '_handle_tomorrow_fortune'])
-def test_plugin_missing_profile_keeps_notice_before_registration_hint(plugin, monkeypatch, handler):
-    monkeypatch.setattr(plugin, '_resolve_profile', lambda: None)
-    text = getattr(plugin, handler)('')
-    assert text.startswith('계산 결과가 아님\n')
-    assert '/register_birth' in text
-
-
-def test_plugin_help_explains_calculation_limits(plugin):
-    text = plugin._handle_help('')
-    assert '계산 결과가 아님' in text
-    assert '경험적 해석' in text
-
-
 @pytest.mark.parametrize('command', ['today_fortune', 'tomorrow_fortune'])
 def test_invalid_birth_date_never_becomes_a_calculated_result(command):
     result = prepare_reading('/' + command, profile={**PROFILE, 'birth_date': 'invalid'}, now=NOW)
     assert not result['ok'] and result['computed'] is False
     assert result['text'].startswith('계산 결과가 아님\n개인화 계산 불가')
     assert 'reading' not in result
-
-
-def test_empty_response_is_labeled_before_registration_hint(plugin, monkeypatch):
-    monkeypatch.setattr(plugin, '_resolve_profile', lambda: None)
-    monkeypatch.setattr(plugin, '_prepare', lambda *a, **k: {'text': ''})
-    assert plugin._handle_tomorrow_fortune('').startswith('계산 결과가 아님\n')

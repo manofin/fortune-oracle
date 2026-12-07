@@ -19,7 +19,7 @@ CERTAINTY_WORDS = ("반드시", "100%", "절대", "틀림없", "확실히", "무
 
 def card(method, facts, mode="computed", status="runnable"):
     backends = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",
-                "western": "skyfield-jpl-de440s", "vedic": "swisseph-moshier"}
+                "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
     return report.OracleMethodCard(method=method, status=status, backend=backends[method],
                                    calculation_mode=mode, facts=facts)
 

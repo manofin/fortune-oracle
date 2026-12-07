@@ -74,10 +74,10 @@ def test_package_presence_is_not_backend_usage():
 def test_astrology_calculation_sources_survive_adapter_and_renderer():
     cards = [adapters.adapt_western(INPUT), adapters.adapt_vedic(INPUT)]
     assert cards[0].calculation_mode == "computed" and cards[0].backend == "skyfield-jpl-de440s"
-    assert cards[1].calculation_mode == "computed" and cards[1].backend == "swisseph-moshier"
+    assert cards[1].calculation_mode == "computed" and cards[1].backend == "skyfield-jpl-de440s-lahiri"
     assert "dasha" not in cards[1].facts
     text = render_final_reading(cards)
-    assert "skyfield-jpl-de440s" in text and "swisseph-moshier" in text
+    assert "skyfield-jpl-de440s" in text and "skyfield-jpl-de440s-lahiri" in text
     assert "builtin-vedic" not in text
 
 

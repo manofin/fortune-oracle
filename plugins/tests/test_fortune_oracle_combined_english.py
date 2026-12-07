@@ -92,7 +92,7 @@ def test_actual_english_four_method_calculation_and_provenance():
     assert methods['bazi']['status'] == 'runnable'
     assert methods['western']['calculation_mode'] == 'computed'
     assert methods['vedic']['calculation_mode'] == 'computed'
-    assert methods['vedic']['backend'] == 'swisseph-moshier'
+    assert methods['vedic']['backend'] == 'skyfield-jpl-de440s-lahiri'
     assert methods['vedic']['used_in_reading'] is True
     assert 'DE440s' in result['text'] and 'Geng-Chen' in result['text']
     assert not re.search(r'[가-힣]', result['text'])

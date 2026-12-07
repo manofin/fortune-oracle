@@ -7,12 +7,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-from _fo_paths import repo_path, repo_plugin_path
+from _fo_paths import repo_path
 
 
-def test_plugin_and_library_come_from_the_same_checkout():
+def test_library_comes_from_this_checkout():
     from hermes_ext.fortune_oracle import store
-    assert Path(repo_plugin_path("__init__.py")).is_file()
     assert Path(store.__file__).resolve().is_relative_to(Path(repo_path("plugins")))
 
 

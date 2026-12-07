@@ -11,7 +11,7 @@ D. life_kline 단위 버그 수정: 12개월 / 12일 아님
 
 from __future__ import annotations
 
-from _fo_paths import hermes_path, repo_path, repo_plugin_path
+from _fo_paths import repo_path
 import os
 import sys
 import struct
@@ -20,7 +20,6 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, repo_path("plugins"))
-sys.path.insert(0, repo_plugin_path())
 
 # ---------------------------------------------------------------------------
 # Phase 8A — design_tokens
@@ -172,114 +171,8 @@ def test_renderer_no_old_dark_bg():
 
 
 # ---------------------------------------------------------------------------
-# Phase 8C — Telegram text UX rhythm
+# Phase 8C — (Telegram adapter text tests removed with the plugin adapter)
 # ---------------------------------------------------------------------------
-
-def _get_plugin():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "fortune_oracle_plugin",
-        repo_plugin_path("__init__.py"),
-    )
-    mod = importlib.util.module_from_spec(spec)
-    # stub ctx
-    class _Ctx:
-        def register_command(self, *a, **kw): pass
-    mod.ctx = _Ctx()
-    try:
-        spec.loader.exec_module(mod)
-    except Exception:
-        pass
-    return mod
-
-
-def test_help_no_heavy_emoji():
-    """Kami-style help에는 과도한 emoji가 없어야 함."""
-    mod = _get_plugin()
-    result = mod._handle_help("")
-    # Kami-style에서 제거된 emoji
-    removed = ["🔮", "📅", "📊", "🖼", "🧬", "🔔", "ℹ️"]
-    for em in removed:
-        assert em not in result, f"Heavy emoji '{em}' should be removed in Kami-style help"
-
-
-def test_help_contains_key_commands():
-    mod = _get_plugin()
-    result = mod._handle_help("")
-    required = [
-        "/today_fortune", "/tomorrow_fortune",
-        "/month_kline", "/life_kline",
-        "/kline_card",
-        "/register_birth", "/show_profile", "/delete_profile",
-        "/voice_fortune", "/daily_on", "/daily_off",
-    ]
-    for cmd in required:
-        assert cmd in result, f"Command '{cmd}' missing from help"
-
-
-def test_help_contains_multiturn_warning():
-    mod = _get_plugin()
-    result = mod._handle_help("")
-    assert "multi-turn" in result
-
-
-def test_help_contains_disclaimer():
-    mod = _get_plugin()
-    result = mod._handle_help("")
-    assert "의학" in result and "투자" in result and "법률" in result
-
-
-def test_help_sections_clean():
-    """Kami-style: Fortune Oracle 타이틀로 시작해야 함."""
-    mod = _get_plugin()
-    result = mod._handle_help("")
-    assert result.startswith("Fortune Oracle")
-
-
-def test_register_guide_no_emoji():
-    """_REGISTER_GUIDE에 과도한 emoji 없음."""
-    mod = _get_plugin()
-    heavy = ["📝", "⚠️", "ℹ️"]
-    for em in heavy:
-        assert em not in mod._REGISTER_GUIDE, f"Emoji '{em}' should be removed from REGISTER_GUIDE"
-
-
-def test_register_guide_multiturn_warning():
-    mod = _get_plugin()
-    assert "multi-turn" in mod._REGISTER_GUIDE
-
-
-def test_register_guide_one_shot_example():
-    mod = _get_plugin()
-    assert "/register_birth" in mod._REGISTER_GUIDE
-    assert "홍길동" in mod._REGISTER_GUIDE
-
-
-def test_show_profile_no_profile_no_heavy_emoji():
-    """미등록 show_profile에 heavy emoji 없음."""
-    mod = _get_plugin()
-    with mock.patch.object(mod, "_resolve_profile", return_value=None):
-        result = mod._handle_show_profile("")
-    heavy = ["📭", "⚠️", "ℹ️"]
-    for em in heavy:
-        assert em not in result, f"Heavy emoji '{em}' in show_profile no-profile"
-
-
-def test_show_profile_no_profile_contains_example():
-    mod = _get_plugin()
-    with mock.patch.object(mod, "_resolve_profile", return_value=None):
-        result = mod._handle_show_profile("")
-    assert "/register_birth" in result
-    assert "multi-turn" in result
-
-
-def test_life_kline_hint_no_heavy_emoji():
-    """미등록 life_kline 힌트에 heavy emoji 없음."""
-    mod = _get_plugin()
-    with mock.patch.object(mod, "_resolve_profile", return_value=None):
-        result = mod._handle_life_kline("")
-    assert "💡" not in result
-    assert "/register_birth" in result
 
 
 # ---------------------------------------------------------------------------
@@ -315,42 +208,9 @@ def test_summarize_kline_unit_param():
     assert "일)" in text2 or "일" in text2
 
 
-def test_bazi_append_not_broken_after_unit_fix():
-    """unit 파라미터 추가 후 life_kline bazi append 경로 회귀 없음."""
-    mod = _get_plugin()
-    fake_profile = {
-        "birth_date": "1990-03-15",
-        "birth_time": "14:00",
-        "birth_place": "Seoul",
-        "timezone": "Asia/Seoul",
-        "display_name": "테스트",
-    }
-    fake_bazi = mock.MagicMock()
-    fake_bazi.ok = False  # bazi 실패해도 base_text 반환
-
-    with mock.patch.object(mod, "_resolve_profile", return_value=fake_profile):
-        with mock.patch(
-            "hermes_ext.fortune_oracle.bazi_bridge.calculate_bazi_from_profile",
-            return_value=fake_bazi,
-        ):
-            result = mod._handle_life_kline("")
-    assert "K선" in result or "개월" in result
-
-
 # ---------------------------------------------------------------------------
 # Scope / Safety guard
 # ---------------------------------------------------------------------------
-
-def test_no_gateway_modification():
-    """gateway/run.py는 수정되지 않아야 함."""
-    import subprocess
-    r = subprocess.run(
-        ["git", "-C", hermes_path("hermes-agent"), "diff", "--name-only"],
-        capture_output=True, text=True,
-    )
-    changed = r.stdout
-    assert "gateway/run.py" not in changed
-    assert "gateway/platforms" not in changed
 
 
 def test_no_external_network_call_in_design_tokens():

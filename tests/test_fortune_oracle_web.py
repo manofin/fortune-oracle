@@ -14,6 +14,14 @@ from fortune_web import create_app
 
 PROFILE = {"birth_date": "1990-05-17", "birth_time": "12:30", "display_name": "가상가",
            "timezone": "Asia/Seoul", "gender": "male"}
+PUBLIC_PRIVACY_CONFIG = {
+    "OPERATOR_NAME": "Test Operator",
+    "OPERATOR_BUSINESS_INFO": "Test Business",
+    "PRIVACY_OFFICER": "Test Privacy Officer",
+    "PRIVACY_CONTACT": "privacy@example.test",
+    "HOSTING_INFO": "Test Hosting",
+    "PRIVACY_EFFECTIVE_DATE": "2026-12-03",
+}
 
 
 @pytest.fixture
@@ -156,7 +164,7 @@ def test_expired_personal_data_is_removed_without_a_new_browser_visit(tmp_path):
 def test_https_proxy_origin_is_explicit_and_forwarded_headers_cannot_override_it(tmp_path):
     app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                       "WEB_STORE": str(tmp_path / "web.sqlite3"),
-                      "PUBLIC_ORIGIN": "https://fortune.test:10000"})
+                      "PUBLIC_ORIGIN": "https://fortune.test:10000", **PUBLIC_PRIVACY_CONFIG})
     client = app.test_client()
     response = client.get("/api/session", base_url="http://fortune.test:10000")
     headers = {"X-CSRF-Token": response.json["csrf"], "Origin": "https://fortune.test:10000"}
@@ -172,15 +180,16 @@ def test_https_proxy_origin_is_explicit_and_forwarded_headers_cannot_override_it
 
 @pytest.mark.parametrize("origin", ["http://fortune.test", "https://user:pass@fortune.test", "https://fortune.test/app", "https://fortune.test?x=1"])
 def test_public_origin_rejects_unsafe_configuration(tmp_path, origin):
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="must be an HTTPS origin"):
         create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
-                    "WEB_STORE": str(tmp_path / "web.sqlite3"), "PUBLIC_ORIGIN": origin})
+                    "WEB_STORE": str(tmp_path / "web.sqlite3"), "PUBLIC_ORIGIN": origin,
+                    **PUBLIC_PRIVACY_CONFIG})
 
 
 def test_share_home_uses_the_configured_public_origin_not_the_request_host(tmp_path):
     app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                       "WEB_STORE": str(tmp_path / "web.sqlite3"),
-                      "PUBLIC_ORIGIN": "https://fortune.example.test"})
+                      "PUBLIC_ORIGIN": "https://fortune.example.test", **PUBLIC_PRIVACY_CONFIG})
     page = app.test_client().get("/", base_url="http://fortune.example.test").get_data(as_text=True)
     # The share card prints this value, so a tunnel or 127.0.0.1 must never win here.
     assert 'data-public-origin="https://fortune.example.test"' in page

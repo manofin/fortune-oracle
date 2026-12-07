@@ -1,6 +1,6 @@
 # 제3자 자료 고지
 
-이 파일은 포함한 자료의 출처와 고지 위치를 정리합니다. 프로젝트 전체에 새로운 라이선스를 부여하거나 개별 의존성의 조건을 대체하지 않습니다.
+프로젝트 자체 자료에는 루트 [LICENSE](LICENSE)가 적용됩니다. 제3자 자료에는 각각의 라이선스가 적용되며, 아래 표와 [licenses/](licenses/)에서 출처와 고지를 확인할 수 있습니다.
 
 | 자료 | 출처 | 포함된 고지 |
 | --- | --- | --- |
@@ -13,4 +13,4 @@
 
 Python 의존성은 각 requirements 파일, Node 의존성은 [package-lock.json](plugins/hermes_ext/fortune_oracle/scripts/package-lock.json)에 선언되어 있습니다. 의존성 배포물은 이 소스 후보본에 복사하지 않습니다. 설치하거나 묶어 배포할 때 해당 배포물의 라이선스·저작권 고지를 함께 확인하고 보존해야 합니다.
 
-선택적 `pyswisseph` 및 Swiss Ephemeris의 조건과 미해결 범위는 [설치 안내](docs/PUBLIC_SETUP.md#선택적-계산과-라이선스-경계)와 [의존성 선언](plugins/hermes_ext/fortune_oracle/vedic-requirements.txt)에 기록되어 있습니다.
+선택적 서양·베딕 계산은 [Skyfield](https://rhodesmill.org/skyfield/) (MIT)와 별도로 설치하는 [NASA/JPL DE440s 공개 천체력](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp)을 공유합니다. 베딕 계산은 Lahiri (Chitra Paksha) 세차와 평균 달 교점 공식을 내부에서 계산합니다. [설치 안내](docs/PUBLIC_SETUP.md#선택적-계산과-라이선스-경계)에 커널 검증 절차가 있습니다.

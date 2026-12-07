@@ -1,16 +1,7 @@
-"""Fortune Oracle — Ephemeris Regression Tests (Phase 38R).
-
-Regression tests for 4 bugs discovered during Swiss Ephemeris validation:
-
-BUG-01: pyswisseph swe.calc() speed field is NOT daily motion in degrees
-BUG-02: lon % nakshatra_width gives wrong result at nakshatra boundaries (FP accumulation)
-BUG-03: House system comparison should compare cusps, not ASC/MC (ASC/MC are system-independent)
-BUG-04: Vimshottari 27-nakshatra total is 360 years, not 120 (9-planet cycle = 120)
-"""
+"""Vedic numeric, nakshatra boundary and Vimshottari cycle regressions."""
 
 import sys
 from pathlib import Path
-import math
 import pytest
 
 _plugins_dir = str(Path(__file__).resolve().parents[1])
@@ -27,50 +18,92 @@ from hermes_ext.fortune_oracle.vedic_schema import (
     VIMSHOTTARI_ORDER,
 )
 
-# ---------------------------------------------------------------------------
-# BUG-01: pyswisseph speed field is NOT daily motion
-# ---------------------------------------------------------------------------
+from hermes_ext.fortune_oracle import ephemeris, vedic_ephemeris as vedic
+from hermes_ext.fortune_oracle.astro_input import AstroBirthInput
 
-class TestBug01SpeedField:
-    """pyswisseph의 swe.calc() 반환값 [2]는 일일 이동량이 아님."""
 
-    def test_speed_field_not_daily_motion(self):
-        """speed field의 값이 일일 이동량(degree/day)과 다름을 검증."""
-        try:
-            import swisseph as swe
-        except ImportError:
-            pytest.skip("pyswisseph not installed")
+@pytest.mark.parametrize("jd,ayanamsa,node", [
+    (2415020.5, 22.4605306, 259.1564633),  # 1900 Jan 1 TT
+    (2433282.5, 23.1587251, 12.1132305),   # 1950
+    (2451545.0, 23.8570923, 125.0445550),  # J2000.0
+    (2460676.5, 24.2063431, 1.4973672),    # 2025
+    (2488069.5, 25.2542682, 350.9367896),  # 2100
+])
+def test_mean_longitudes_against_reference(jd, ayanamsa, node):
+    # Reference CLI (Astrodienst revision 255717a), JD in TT, mean equinox:
+    # swetest -bj<JD> -ay1 -nonut -fJl   and   swetest -bj<JD> -pm -emos -nonut -fJls
+    assert abs(vedic.lahiri_ayanamsa(jd) - ayanamsa) * 3600 < 0.2
+    longitude, speed = vedic.mean_lunar_node(jd)
+    assert abs(longitude - node) * 3600 < 0.25
+    assert speed == pytest.approx(-0.052954, abs=4e-7)
 
-        jday = swe.julday(2026, 1, 1, 0)
-        pos, _ = swe.calc(jday, swe.MOON)
-        speed_field = pos[2]
 
-        # 실제 일일 이동량 계산 (1일 샘플링)
-        pos_tomorrow, _ = swe.calc(jday + 1, swe.MOON)
-        actual_daily = abs(pos_tomorrow[0] - pos[0])
+def test_iae_mean_lahiri_1950():
+    # Indian Astronomical Ephemeris 1989, p. 512, 1950.0.
+    assert abs(vedic.lahiri_ayanamsa(2433282.5) * 3600 - (23*3600 + 9*60 + 30.79)) < 0.6
 
-        # speed field는 일일 이동량이 아님 (실제 약 13°, speed_field는 매우 작은 값)
-        assert actual_daily > 10.0  # Moon은 약 13°/일
-        assert abs(speed_field) < 1.0  # speed field는 1도 미만
 
-    def test_daily_motion_must_be_sampled(self):
-        """일일 이동량은 1일 샘플링으로 계산해야 함."""
-        try:
-            import swisseph as swe
-        except ImportError:
-            pytest.skip("pyswisseph not installed")
+def _birth(lat=0, lon=0):
+    return AstroBirthInput(birth_datetime="2000-01-01T12:00", timezone="UTC",
+                          latitude=lat, longitude=lon)
 
-        jday = swe.julday(2026, 1, 1, 0)
-        for body_id in [swe.SUN, swe.MOON, swe.MERCURY, swe.VENUS]:
-            pos, _ = swe.calc(jday, body_id)
-            pos_tomorrow, _ = swe.calc(jday + 1, body_id)
-            daily = abs(pos_tomorrow[0] - pos[0])
-            # 일일 이동량은 0.01도 이상 (모든 주요 행성)
-            assert daily > 0.01, f"Daily motion too small for body {body_id}"
 
-# ---------------------------------------------------------------------------
-# BUG-02: lon % nakshatra_width floating point accumulation
-# ---------------------------------------------------------------------------
+def test_sidereal_grahas_and_nodes():
+    rows, _, _ = vedic.natal_positions(_birth())
+    reference = {"Sun": 256.51570, "Moon": 199.47055, "Mars": 304.11009,
+                 "Mercury": 248.03605, "Jupiter": 1.39981, "Venus": 217.71258,
+                 "Saturn": 16.54242, "Rahu": 101.18742, "Ketu": 281.18742}
+    assert [row["name"] for row in rows] == list(reference)
+    for row in rows:
+        assert abs(row["longitude"] - reference[row["name"]]) * 3600 < 2
+    assert rows[-1]["longitude"] == (rows[-2]["longitude"] + 180) % 360
+
+
+def test_sidereal_daily_motion():
+    rows, _, _ = vedic.natal_positions(_birth())
+    speeds = {row["name"]: row["speed"] for row in rows}
+    assert speeds["Moon"] == pytest.approx(12.02114, abs=0.0003)
+    assert speeds["Saturn"] == pytest.approx(-0.019985, abs=0.00001)
+    assert speeds["Rahu"] == pytest.approx(-0.052992, abs=0.0000003)
+    assert speeds["Ketu"] == speeds["Rahu"]
+
+
+def test_whole_sign_ascendant_and_provenance():
+    _, asc, provenance = vedic.natal_positions(_birth())
+    assert asc == pytest.approx(347.521, abs=0.003)
+    assert provenance["house_system"] == "Whole Sign"
+    assert provenance["sha256"] == ephemeris.KERNEL_SHA256
+    assert provenance["source"] == ephemeris.KERNEL_URL
+
+
+def test_polar_and_absent_coordinates_omit_houses():
+    for birth in (_birth(89.99, 0), _birth(-90, 180), _birth(None, None)):
+        rows, asc, provenance = vedic.natal_positions(birth)
+        assert len(rows) == 9 and asc is None and provenance["house_system"] is None
+
+
+def test_missing_kernel_blocks_vedic(monkeypatch, tmp_path):
+    monkeypatch.setenv("FORTUNE_EPHEMERIS_PATH", str(tmp_path / "missing.bsp"))
+    assert vedic.backend_info()["status"] == "unavailable"
+    with pytest.raises(vedic.VedicEphemerisUnavailable):
+        vedic.natal_positions(_birth())
+
+
+@pytest.mark.parametrize("lat,lon", [
+    (0, None), (None, 0), (True, 0), ("0", 0), (float("nan"), 0),
+    (0, float("inf")), (91, 0), (0, -181),
+])
+def test_invalid_coordinates_rejected_before_computation(lat, lon):
+    with pytest.raises(ValueError, match="coordinates"):
+        vedic.natal_positions(_birth(lat, lon))
+
+
+@pytest.mark.parametrize("wall", ["2025-01-01", "2025-03-09T02:30", "2025-11-02T01:30"])
+def test_missing_or_ambiguous_civil_time_rejected_before_computation(wall):
+    birth = AstroBirthInput(birth_datetime=wall, timezone="America/New_York")
+    with pytest.raises(ValueError):
+        vedic.natal_positions(birth)
+
 
 NAKSHATRA_WIDTH = 360.0 / 27  # = 13.333...
 
@@ -114,56 +147,6 @@ class TestBug02NakshatraFloatingPoint:
         """120°는 Magha (idx=9)의 시작점."""
         nak = _calculate_nakshatra(120.0)
         assert nak.name == "Magha"
-
-# ---------------------------------------------------------------------------
-# BUG-03: House system comparison — ASC/MC are system-independent
-# ---------------------------------------------------------------------------
-
-class TestBug03HouseSystemComparison:
-    """ASC/MC는 하우스 시스템과 무관하므로 cusp를 비교해야 함."""
-
-    def test_asc_mc_not_dependent_on_house_system(self):
-        """ASC/MC는 모든 하우스 시스템에서 동일해야 함."""
-        try:
-            import swisseph as swe
-        except ImportError:
-            pytest.skip("pyswisseph not installed")
-
-        jday = swe.julday(1990, 3, 15, 9.5)
-        lat, lon = 37.5665, 126.9780
-
-        asc_values = []
-        mc_values = []
-        for code in [b'T', b'K', b'C', b'R', b'E', b'O']:
-            result = swe.houses(jday, lat, lon, code)
-            asc_values.append(result[1][0])
-            mc_values.append(result[1][1])
-
-        # ASC는 모두 동일
-        for asc in asc_values[1:]:
-            assert abs(asc - asc_values[0]) < 1e-6
-
-        # MC도 모두 동일
-        for mc in mc_values[1:]:
-            assert abs(mc - mc_values[0]) < 1e-6
-
-    def test_house_cusps_differ_by_system(self):
-        """하우스 경계(cusp)는 시스템마다 다름."""
-        try:
-            import swisseph as swe
-        except ImportError:
-            pytest.skip("pyswisseph not installed")
-
-        jday = swe.julday(1990, 3, 15, 9.5)
-        lat, lon = 37.5665, 126.9780
-
-        result_placidus = swe.houses(jday, lat, lon, b'T')
-        result_koch = swe.houses(jday, lat, lon, b'K')
-
-        # Cusp 2 (index 1)는 다름
-        cusp2_placidus = result_placidus[0][1]
-        cusp2_koch = result_koch[0][1]
-        assert abs(cusp2_placidus - cusp2_koch) > 0.01  # 1' 이상 차이
 
 # ---------------------------------------------------------------------------
 # BUG-04: Vimshottari cycle — 9-planet cycle = 120 years

@@ -182,15 +182,12 @@ def test_guard_profile_rejects_module_level_import_skip(isolated_checkout):
     assert "2 skipped" in result.stdout and "Unexpected skips in profile" in result.stderr
 
 
-def test_only_external_hermes_contract_may_skip_in_core():
-    core = runner.profile_plugin(pytest, "core")
-    known = next(iter(runner.EXPECTED_CORE_SKIPS))
-    core.pytest_runtest_logreport(SimpleNamespace(skipped=True, nodeid=known))
-    core.pytest_runtest_logreport(SimpleNamespace(skipped=True, nodeid="unexpected_numeric_skip"))
-    assert core.unexpected_skips == ["unexpected_numeric_skip"]
-    astronomy = runner.profile_plugin(pytest, "astronomy")
-    astronomy.pytest_runtest_logreport(SimpleNamespace(skipped=True, nodeid=known))
-    assert astronomy.unexpected_skips == [known]
+def test_no_skips_are_tolerated_in_any_profile():
+    assert not runner.EXPECTED_CORE_SKIPS
+    for profile in ("core", "astronomy"):
+        plugin = runner.profile_plugin(pytest, profile)
+        plugin.pytest_runtest_logreport(SimpleNamespace(skipped=True, nodeid="unexpected_numeric_skip"))
+        assert plugin.unexpected_skips == ["unexpected_numeric_skip"]
 
 
 def test_core_preflight_reports_missing_pinned_python_dependencies(monkeypatch):

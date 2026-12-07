@@ -15,7 +15,7 @@ PROFILE = {"birth_date": "1996-04-18", "birth_time": "09:30", "timezone": "Asia/
 
 
 def card(method, facts, mode="computed", status="runnable"):
-    backends = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter", "western": "skyfield-jpl-de440s", "vedic": "swisseph-moshier"}
+    backends = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter", "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
     return OracleMethodCard(method=method, status=status, backend=backends[method], calculation_mode=mode, facts=facts)
 
 
