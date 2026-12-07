@@ -137,6 +137,22 @@ def test_ready_payload_covers_twelve_palaces_and_current_daxian():
     assert report["limits"] == list(LIMITS)
 
 
+def test_current_daxian_ganzhi_stays_separate_from_palace_ganzhi():
+    # 합성 입력: 卯(3) 궁의 궁 천간은 己, 대한 간지는 辛卯로 서로 다르게 둔다.
+    chart = _chart()
+    chart["daxian"][3]["ganzhi"] = "辛卯"
+    report = _report(ziwei_chart=chart)
+    current = report["current_daxian"]
+    palace = next(p for p in report["palaces"] if p["is_current_daxian"])
+    assert palace["branch_index"] == 3 and current["palace_id"] == palace["id"]
+    assert palace["ganzhi"] == "己卯" and palace["ganzhi_korean"] == "기묘"
+    assert current["ganzhi"] == "辛卯" and current["ganzhi_korean"] == "신묘"
+    assert palace["daxian_ganzhi"] == current["ganzhi"]
+    assert palace["daxian_ganzhi_korean"] == current["ganzhi_korean"]
+    daxian_line = next(line for line in report["summary"] if line.startswith("현재 대한은"))
+    assert "辛卯(신묘)" in daxian_line and "己卯" not in daxian_line
+
+
 def test_empty_palaces_explicitly_apply_opposite_palace_borrowing():
     report = _report()
     by_id = {p["id"]: p for p in report["palaces"]}

@@ -908,7 +908,11 @@ function drawZiwei(data) {
     if (currentPalaces.length !== 0) return;
   } else {
     if (!currentDaxian || typeof currentDaxian !== "object" || currentPalaces.length !== 1 ||
-        currentPalaces[0].id !== currentDaxian.palace_id) return;
+        currentPalaces[0].id !== currentDaxian.palace_id ||
+        !DAYUN_PILLAR.test(currentDaxian.ganzhi || "") || typeof currentDaxian.ganzhi_korean !== "string" ||
+        currentDaxian.ganzhi !== currentPalaces[0].daxian_ganzhi ||
+        currentDaxian.age_from !== currentPalaces[0].daxian_age_from ||
+        currentDaxian.age_to !== currentPalaces[0].daxian_age_to) return;
   }
 
   const ming = data.palaces[0];
@@ -932,7 +936,7 @@ function drawZiwei(data) {
   );
   box.append(top);
   const meta = currentDaxian
-    ? `${focus.ganzhi} ${focus.ganzhi_korean} · 대한 ${focus.daxian_age_from}~${focus.daxian_age_to}세`
+    ? `궁 간지 ${focus.ganzhi}(${focus.ganzhi_korean}) · 대한 ${currentDaxian.ganzhi}(${currentDaxian.ganzhi_korean}) ${currentDaxian.age_from}~${currentDaxian.age_to}세`
     : `${focus.ganzhi} ${focus.ganzhi_korean}` + (data.wuxing_ju ? ` · ${data.wuxing_ju}` : "");
   box.append(reportElement("p", "ziwei-overview-meta", meta));
   const focusStarsText = focus.main_stars.length

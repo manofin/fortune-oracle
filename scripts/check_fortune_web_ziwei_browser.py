@@ -126,6 +126,48 @@ def main():
                        "current_daxian": current["palace_name"],
                        "empty_palaces": payload["empty_palace_count"]})
 
+        # Synthetic divergence: the current palace's own 간지 and the current
+        # 대한 간지 are separate fields. Shift only the 대한 stem so the two
+        # differ, then the overview must show current_daxian.ganzhi as 대한.
+        stems = "甲乙丙丁戊己庚辛壬癸"
+        stems_ko = "갑을병정무기경신임계"
+        branches_ko = dict(zip("子丑寅卯辰巳午未申酉戌亥", "자축인묘진사오미신유술해"))
+        current_palace = next(p for p in payload["palaces"] if p["is_current_daxian"])
+        shifted_stem = stems[(stems.index(current_palace["ganzhi"][0]) + 2) % 10]
+        divergent = shifted_stem + current_palace["ganzhi"][1]
+        divergent_ko = stems_ko[stems.index(shifted_stem)] + branches_ko[divergent[1]]
+        assert divergent != current_palace["ganzhi"]
+
+        def divergent_chart(route):
+            body = route.fetch().json()
+            ziwei = body["ziwei"]
+            for palace in ziwei["palaces"]:
+                if palace["is_current_daxian"]:
+                    palace["daxian_ganzhi"], palace["daxian_ganzhi_korean"] = divergent, divergent_ko
+            ziwei["current_daxian"]["ganzhi"] = divergent
+            ziwei["current_daxian"]["ganzhi_korean"] = divergent_ko
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps(body, ensure_ascii=False))
+
+        page.route("**/api/chart", divergent_chart)
+        mocked = save("09:30", "male")["ziwei"]
+        page.unroute("**/api/chart", divergent_chart)
+        assert mocked["current_daxian"]["ganzhi"] == divergent
+        open_panel(expand_palaces=False)
+        meta = page.locator("#ziwei-overview .ziwei-overview-meta")
+        expected_meta = (f"궁 간지 {current_palace['ganzhi']}({current_palace['ganzhi_korean']}) · "
+                         f"대한 {divergent}({divergent_ko}) "
+                         f"{current['age_from']}~{current['age_to']}세")
+        expect(meta).to_have_text(expected_meta)
+        assert f"{current_palace['ganzhi']} {current_palace['ganzhi_korean']} · 대한" not in meta.inner_text()
+        checks.append({"case": "synthetic_divergent_daxian_ganzhi_in_overview", "passed": True,
+                       "palace_ganzhi": current_palace["ganzhi"], "daxian_ganzhi": divergent,
+                       "meta": meta.inner_text()})
+
+        # Restore the unmodified chart before layout checks.
+        save("09:30", "male")
+        open_panel(expand_palaces=True)
+
         for scheme in ("light", "dark"):
             page.emulate_media(color_scheme=scheme)
             for width in (320, 390):
