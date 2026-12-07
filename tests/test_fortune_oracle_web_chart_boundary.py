@@ -1,6 +1,9 @@
 """Check the complete serialized free chart, including leaks under unrelated keys."""
+from dataclasses import replace
 from datetime import datetime, timezone
 import json
+
+import pytest
 
 from test_fortune_oracle_web import PROFILE, app, session
 from fortune_web import service
@@ -16,7 +19,11 @@ def objects(value):
             yield from objects(child)
 
 
-def test_free_chart_http_boundary(app, monkeypatch):
+@pytest.mark.parametrize("birth_date,birth_time,empty_ming", [
+    pytest.param(PROFILE["birth_date"], PROFILE["birth_time"], False, id="ming-with-stars"),
+    pytest.param("1990-05-07", "09:30", True, id="empty-ming-with-borrowed-stars"),
+])
+def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empty_ming):
     # Capture full engine reports and simulate a new field at every object level.
     full = {}
 
@@ -37,7 +44,8 @@ def test_free_chart_http_boundary(app, monkeypatch):
 
     client = app.test_client()
     headers = session(client)
-    assert client.put("/api/profile", headers=headers, json=PROFILE).status_code == 200
+    profile = {**PROFILE, "birth_date": birth_date, "birth_time": birth_time}
+    assert client.put("/api/profile", headers=headers, json=profile).status_code == 200
     response = client.get("/api/chart", headers=headers)
     assert response.status_code == 200 and response.is_json
     chart = response.get_json()
@@ -65,14 +73,24 @@ def test_free_chart_http_boundary(app, monkeypatch):
     assert [obj for obj in objects(chart) if "start_year" in obj] == [cycle]
     assert [obj for obj in objects(chart) if "start_date" in obj and "label" in obj] == [month]
 
-    private_text = ["private-engine-text"]
+    private_text = ["private-engine-text", "opposite_palace_name", "borrowed_stars", "borrowing_note"]
+    assert ming["is_empty"] is empty_ming
+    if empty_ming:
+        original = next(p for p in full["ziwei"]["palaces"] if p["id"] == "ming")
+        assert original["opposite_palace_name"] == "천이궁" and original["borrowed_stars"]
+        assert ming["main_stars"] == []
+        assert ming["reading"] == "명궁은 주성이 없는 공궁입니다. 기본 배치와 간지 정보만 표시합니다."
+        private_text.extend((original["reading"], original["borrowing_note"]))
+        for star in original["borrowed_stars"]:
+            private_text.extend((star["korean"], star["hanja"]))
+
     for report in (full["dayun"], full["seun"]):
         private_text.extend(report[key] for key in forbidden if isinstance(report.get(key), str))
         private_text.append(report["summary"][-1])  # next cycle or year
     excluded = [p for p in full["ziwei"]["palaces"] if p["id"] != "ming"]
     assert len(excluded) == 11
     for palace in excluded:
-        private_text.extend((palace["id"], palace["reading"], palace["reflection"]))
+        private_text.extend((palace["id"], palace["name"], palace["hanja"], palace["reading"], palace["reflection"]))
     for text in private_text:
         assert text and text not in encoded
 
@@ -87,3 +105,42 @@ def test_before_first_cycle_has_no_substitute_period(app):
     dayun = response.json["dayun"]
     assert dayun["status"] == "ready" and dayun["current_index"] is None
     assert dayun["cycles"] == [] and "다음 대운" not in " ".join(dayun["summary"])
+
+
+@pytest.mark.parametrize("status", ["insufficient_input", "unavailable", "empty_cycles"])
+def test_missing_calculations_do_not_expose_fallback_readings(app, monkeypatch, status):
+    profile = PROFILE
+    if status == "insufficient_input":
+        profile = {**PROFILE, "birth_time": ""}
+    elif status == "unavailable":
+        calculate = service.calculate_bazi_from_profile
+
+        def missing_periods(*args, **kwargs):
+            return replace(calculate(*args, **kwargs), dayun=None, seun=None)
+
+        monkeypatch.setattr(service, "calculate_bazi_from_profile", missing_periods)
+        monkeypatch.setattr(service, "calculate_ziwei_chart", lambda **kwargs: None)
+    else:
+        build = service.build_dayun_report
+
+        def empty_cycles(*args, **kwargs):
+            return {**build(*args, **kwargs), "cycles": [], "start_date": ""}
+
+        monkeypatch.setattr(service, "build_dayun_report", empty_cycles)
+
+    client = app.test_client()
+    headers = session(client)
+    assert client.put("/api/profile", headers=headers, json=profile).status_code == 200
+    response = client.get("/api/chart", headers=headers)
+    assert response.status_code == 200 and response.json["computed"]
+    dayun, seun, ziwei = (response.json[key] for key in ("dayun", "seun", "ziwei"))
+    expected = "unavailable" if status == "empty_cycles" else status
+    assert dayun["status"] == expected and dayun["reason"]
+    assert dayun["cycles"] == [] and dayun["current_index"] is None and dayun["summary"] == []
+    if status != "empty_cycles":
+        assert ziwei["status"] == expected and ziwei["palaces"] == [] and ziwei["reason"]
+    if status == "unavailable":
+        assert seun["status"] == "unavailable" and seun["reason"]
+        assert seun["seun"] is None and seun["months"] == [] and seun["summary"] == []
+    for obj in objects([dayun, seun, ziwei]):
+        assert {"interpretation", "action", "caution", "practice", "month_practice", "reflection"}.isdisjoint(obj)

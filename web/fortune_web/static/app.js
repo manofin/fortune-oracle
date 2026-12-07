@@ -815,9 +815,6 @@ function validZiweiPalace(palace) {
     typeof palace.is_body_palace === "boolean" &&
     Array.isArray(palace.main_stars) && palace.main_stars.every(validZiweiStar) &&
     typeof palace.is_empty === "boolean" && palace.is_empty === (palace.main_stars.length === 0) &&
-    typeof palace.opposite_palace_name === "string" &&
-    Array.isArray(palace.borrowed_stars) && palace.borrowed_stars.every(validZiweiStar) &&
-    typeof palace.borrowing_note === "string" &&
     Number.isInteger(palace.daxian_age_from) && Number.isInteger(palace.daxian_age_to) &&
     palace.daxian_age_to >= palace.daxian_age_from &&
     DAYUN_PILLAR.test(palace.daxian_ganzhi || "") && typeof palace.daxian_ganzhi_korean === "string" &&
@@ -870,9 +867,7 @@ function drawZiwei(data) {
   box.append(reportElement("p", "ziwei-overview-meta", meta));
   const starLine = ming.main_stars.length
     ? `주성: ${ming.main_stars.map(formatZiweiStar).join(", ")}`
-    : ming.borrowed_stars.length
-      ? `공궁 · 대궁(${ming.opposite_palace_name}) 차성: ${ming.borrowed_stars.map(formatZiweiStar).join(", ")}`
-      : "공궁 (주성 없음)";
+    : "공궁 (주성 없음)";
   box.append(reportElement("p", "ziwei-overview-stars", starLine));
   if (ming.reading) box.append(reportElement("p", "ziwei-overview-reading", ming.reading));
   box.hidden = false;

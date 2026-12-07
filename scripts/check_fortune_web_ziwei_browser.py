@@ -65,9 +65,9 @@ def main():
         page.evaluate("document.fonts.ready")
         panel = page.locator("#ziwei-details")
 
-        def save(clock, gender):
+        def save(clock, gender, birth_date="1990-05-17"):
             page.locator("#display-name").fill("합성검토")
-            page.locator("#birth-date").fill("1990-05-17")
+            page.locator("#birth-date").fill(birth_date)
             page.locator("#unknown-time").set_checked(not clock)
             if clock:
                 page.locator("#birth-time").fill(clock)
@@ -133,6 +133,15 @@ def main():
             page.evaluate("data => drawZiwei(data)", invalid)
             expect(panel).to_be_hidden()
         checks.append({"case": "reject_non_ming_or_invalid_reference", "passed": True})
+
+        empty_chart = save("09:30", "male", birth_date="1990-05-07")
+        empty_ming, = empty_chart["ziwei"]["palaces"]
+        assert empty_ming["id"] == "ming" and empty_ming["is_empty"]
+        open_panel()
+        expect(panel.locator(".ziwei-overview-stars")).to_have_text("공궁 (주성 없음)")
+        expect(panel.locator(".ziwei-overview-reading")).to_have_text(empty_ming["reading"])
+        expect(panel).not_to_contain_text("천이궁")
+        checks.append({"case": "actual_empty_ming_without_borrowing", "passed": True})
 
         unknown_time = save("", "male")
         assert unknown_time["ziwei"]["status"] == "insufficient_input"

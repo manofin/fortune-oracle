@@ -1,6 +1,6 @@
 """웹 계약 — 자미두수 명궁 (이슈 #20 후속).
 
-`/api/chart`가 iztro 계산 결과의 명궁·주성·밝기·대궁 차성을
+`/api/chart`가 iztro 계산 결과의 명궁·주성·밝기를
 화면용 payload(`ziwei-display-v1`)로 내보내고, 출생시각·성별이 없을 때
 추측하지 않고 `insufficient_input`을 반환하는지, 통합 성향 리포트
 (`PERIOD_NOTE`)의 계약과 섞이지 않는지 확인한다. 모든 프로필은 가상 성인이다.
@@ -32,9 +32,7 @@ def test_chart_exposes_a_ready_ziwei_ming_palace(app):  # noqa: F811
     assert ziwei["status"] == "ready"
     ming, = ziwei["palaces"]
     assert ming["id"] == "ming" and ming["reading"] and ziwei["limits"]
-    empty = [p for p in ziwei["palaces"] if p["is_empty"]]
-    if empty:
-        assert all("대궁 차성" in p["borrowing_note"] for p in empty)
+    assert {"opposite_palace_name", "borrowed_stars", "borrowing_note"}.isdisjoint(ming)
     encoded = json.dumps(ziwei, ensure_ascii=False)
     assert PROFILE["birth_date"] not in encoded and PROFILE["birth_time"] not in encoded
 

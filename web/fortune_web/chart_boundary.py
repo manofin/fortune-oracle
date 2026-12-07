@@ -6,8 +6,8 @@ _PERIOD = ("index", "order", "is_current")
 _DATES = ("start_date", "end_date")
 _MING = (
     "order", "id", "name", "hanja", "domain", "branch_index", "branch", "branch_korean",
-    "ganzhi", "ganzhi_korean", "is_body_palace", "is_empty", "opposite_palace_name",
-    "borrowing_note", "daxian_age_from", "daxian_age_to", "daxian_ganzhi",
+    "ganzhi", "ganzhi_korean", "is_body_palace", "is_empty",
+    "daxian_age_from", "daxian_age_to", "daxian_ganzhi",
     "daxian_ganzhi_korean", "is_current_daxian", "reading",
 )
 _STAR = ("hanja", "korean", "brightness", "brightness_label", "sihua")
@@ -36,6 +36,9 @@ def free_dayun(report):
     result["cycles"] = _current_period(report["cycles"], report["current_index"], fields)
     result["summary"] = []
     if report["status"] == "ready":
+        if not report["cycles"]:
+            result.update(status="unavailable", reason="대운 구간 계산 결과가 없습니다.", current_index=None)
+            return result
         start = report["start_date"] or f"{report['cycles'][0]['start_year']}년"
         result["summary"].append(f"대운 방향은 {report['direction_label']}이며 첫 대운은 "
                                  f"{start}(연 나이 {report['start_age']}세)에 시작합니다.")
@@ -62,14 +65,21 @@ def free_seun(report):
 
 
 def free_ziwei(report):
-    result = _fields(report, _COMMON + ("limits", "basis", "wuxing_ju", "wuxing_ju_korean", "ming_branch",
+    result = _fields(report, _COMMON + ("basis", "wuxing_ju", "wuxing_ju_korean", "ming_branch",
                                         "ming_branch_korean", "reference_date", "nominal_age"))
+    result["limits"] = [
+        "명궁의 배치·주성·대한은 iztro 양력→음력 변환과 현지 민간시 계산 결과입니다.",
+        "진태양시·경도 보정은 적용하지 않았습니다.",
+        "대한 나이 구간은 허세 기준입니다. 태어난 해를 1세로 세고 음력 설마다 1세 증가합니다.",
+        "명궁 풀이는 전통적 해석이며 외모·질병·사건을 예측하지 않습니다.",
+    ]
     result["palaces"] = []
     for palace in report["palaces"]:
         if palace["id"] == "ming":
             ming = _fields(palace, _MING)
-            for key in ("main_stars", "borrowed_stars"):
-                ming[key] = [_fields(star, _STAR) for star in palace[key]]
+            ming["main_stars"] = [_fields(star, _STAR) for star in palace["main_stars"]]
+            if ming["is_empty"]:
+                ming["reading"] = "명궁은 주성이 없는 공궁입니다. 기본 배치와 간지 정보만 표시합니다."
             result["palaces"].append(ming)
             break
     return result
