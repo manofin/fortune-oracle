@@ -32,8 +32,13 @@ function updatePremiumButtons() {
     button.disabled = waiting;
     button.dataset.confirmed = String(confirmed);
     button.setAttribute("aria-busy", String(waiting));
-    button.textContent = waiting ? "기록 중…" : confirmed ? "관심 보냈어요" : "관심 있어요";
-    button.setAttribute("aria-label", `${button.closest(".premium-card").querySelector("h4").textContent} ${button.textContent}`);
+    // Topic chips keep their visible label; the state is carried by data-confirmed,
+    // the accessible name and the per-topic status line, so the six repeated
+    // "관심 있어요" buttons are not needed. A second press does not undo interest, so
+    // the chip is not announced as a toggle.
+    const label = button.dataset.premiumLabel || button.textContent;
+    button.textContent = label;
+    button.setAttribute("aria-label", `${label} ${waiting ? "기록 중" : confirmed ? "관심 보냈어요" : "관심 있어요"}`);
   });
 }
 async function withRequestTimeout(operation, signal = null, timeoutMs = API_REQUEST_TIMEOUT_MS) {
@@ -1052,6 +1057,14 @@ $("birth-form").addEventListener("submit", async event => {
 });
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => loadView(button.dataset.view)));
 document.querySelectorAll("[data-premium-interest]").forEach(button => button.addEventListener("click", () => recordPremiumInterest(button)));
+// Issue #18: phones show chapter titles and 무료/잠김 states; the one-line scope of
+// each chapter opens on request so the paid section stays within one screen.
+$("premium-toc-toggle")?.addEventListener("click", event => {
+  const expanded = event.currentTarget.getAttribute("aria-expanded") !== "true";
+  event.currentTarget.setAttribute("aria-expanded", String(expanded));
+  event.currentTarget.textContent = expanded ? "장마다 다루는 내용 접기" : "장마다 다루는 내용 보기";
+  $("premium-outline").classList.toggle("is-expanded", expanded);
+});
 addEventListener("pagehide", () => {
   // A cached document must not retain a private form, result or export after
   // another tab deletes the shared cookie while this document is suspended.
