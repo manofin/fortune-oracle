@@ -1,0 +1,75 @@
+"""Public /api/chart projections. New engine fields require explicit opt-in."""
+
+_COMMON = ("schema_version", "rule_version", "status", "reason")
+_PILLAR = ("pillar", "pillar_korean", "stem", "branch", "stem_element", "branch_element", "ten_god")
+_PERIOD = ("index", "order", "is_current")
+_DATES = ("start_date", "end_date")
+_MING = (
+    "order", "id", "name", "hanja", "domain", "branch_index", "branch", "branch_korean",
+    "ganzhi", "ganzhi_korean", "is_body_palace", "is_empty", "opposite_palace_name",
+    "borrowing_note", "daxian_age_from", "daxian_age_to", "daxian_ganzhi",
+    "daxian_ganzhi_korean", "is_current_daxian", "reading",
+)
+_STAR = ("hanja", "korean", "brightness", "brightness_label", "sihua")
+
+
+def _fields(source, names):
+    return {key: source[key] for key in names if key in source}
+
+
+def _current_period(rows, index, fields):
+    for row in rows:
+        if row["is_current"] and row["index"] == index:
+            return [_fields(row, fields)]
+    return []
+
+
+def free_dayun(report):
+    result = _fields(report, _COMMON + ("direction", "direction_label", "start_date", "start_age",
+                                        "current_year", "current_index"))
+    fields = _PILLAR + _PERIOD + ("start_year", "end_year", "age_from", "age_to")
+    result["limits"] = [
+        "대운은 절기 기반 정밀 계산(lunar-javascript, sect 2) 결과입니다.",
+        "구간은 연도 단위이며 연 나이는 해당 연도에서 출생 연도를 뺀 값입니다.",
+        "진태양시·경도 보정은 적용하지 않았습니다. 대운은 사건의 시기나 결과를 예측하지 않습니다.",
+    ]
+    result["cycles"] = _current_period(report["cycles"], report["current_index"], fields)
+    result["summary"] = []
+    if report["status"] == "ready":
+        start = report["start_date"] or f"{report['cycles'][0]['start_year']}년"
+        result["summary"].append(f"대운 방향은 {report['direction_label']}이며 첫 대운은 "
+                                 f"{start}(연 나이 {report['start_age']}세)에 시작합니다.")
+        if not result["cycles"]:
+            result["summary"].append("기준 연도에 해당하는 대운 구간이 없습니다.")
+    return result
+
+
+def free_seun(report):
+    result = _fields(report, _COMMON + ("as_of", "current_month_index"))
+    result["limits"] = [
+        "세운·월운은 입춘·절기 기반 정밀 계산(lunar-javascript) 결과입니다.",
+        "기간은 중국 표준시(UTC+8)의 절입일 기준으로, 현지 절입 날짜와 하루 차이가 날 수 있습니다.",
+        "진태양시·경도 보정은 적용하지 않았습니다. 세운·월운은 사건의 시기나 결과를 예측하지 않습니다.",
+        "통합 성향 리포트에는 대운·세운을 쓰지 않습니다.",
+    ]
+    year = report["seun"]
+    result["seun"] = _fields(year, _PILLAR + _DATES + ("year",)) if year else None
+    result["months"] = _current_period(report["months"], report["current_month_index"],
+                                       _PILLAR + _DATES + _PERIOD + ("label",))
+    result["summary"] = ([f"{year['year']}년 세운은 입춘부터 다음 입춘 전날까지 "
+                          f"{year['pillar']}({year['pillar_korean']})입니다."] if year else [])
+    return result
+
+
+def free_ziwei(report):
+    result = _fields(report, _COMMON + ("limits", "basis", "wuxing_ju", "wuxing_ju_korean", "ming_branch",
+                                        "ming_branch_korean", "reference_date", "nominal_age"))
+    result["palaces"] = []
+    for palace in report["palaces"]:
+        if palace["id"] == "ming":
+            ming = _fields(palace, _MING)
+            for key in ("main_stars", "borrowed_stars"):
+                ming[key] = [_fields(star, _STAR) for star in palace[key]]
+            result["palaces"].append(ming)
+            break
+    return result

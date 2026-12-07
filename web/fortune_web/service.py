@@ -16,6 +16,8 @@ from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 from hermes_ext.fortune_oracle.ziwei_bridge import calculate_ziwei_chart
 from hermes_ext.fortune_oracle.ziwei_report import build_ziwei_report
 
+from .chart_boundary import free_dayun, free_seun, free_ziwei
+
 
 ZONE_LABELS = {"Asia/Seoul": "한국 시간", "Asia/Tokyo": "일본 시간",
                "America/New_York": "미국 동부 시간", "America/Los_Angeles": "미국 서부 시간",
@@ -163,18 +165,16 @@ def chart(profile, now=None):
             )
         except Exception:
             ziwei_raw = None
+    dayun = build_dayun_report(result.eight_char, result.dayun, profile.get("birth_date"),
+                               profile.get("gender"), current_year=today.year)
+    seun = build_seun_report(result.eight_char, result.seun, today.isoformat())
+    ziwei = build_ziwei_report(ziwei_raw, birth_date=profile.get("birth_date"),
+                               birth_time=profile.get("birth_time"), gender=profile.get("gender"),
+                               reference_date=today.isoformat())
     return {"ok": True, "computed": True, "pillars": result.eight_char,
             "elements": result.elements, "warnings": result.warnings,
             "natal_markers": evaluate_natal_markers(result.eight_char),
-            "dayun": build_dayun_report(result.eight_char, result.dayun,
-                                        profile.get("birth_date"), profile.get("gender"),
-                                        current_year=today.year),
-            "seun": build_seun_report(result.eight_char, result.seun, today.isoformat()),
-            "ziwei": build_ziwei_report(ziwei_raw,
-                                        birth_date=profile.get("birth_date"),
-                                        birth_time=profile.get("birth_time"),
-                                        gender=profile.get("gender"),
-                                        reference_date=today.isoformat()),
+            "dayun": free_dayun(dayun), "seun": free_seun(seun), "ziwei": free_ziwei(ziwei),
             "text": "간지는 출생정보로 계산했습니다. 성향과 조언은 전통적 해석입니다."}
 
 

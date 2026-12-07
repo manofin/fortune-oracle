@@ -1,6 +1,6 @@
-"""웹 계약 — 자미두수 12궁 생활 영역 (이슈 #20 후속).
+"""웹 계약 — 자미두수 명궁 (이슈 #20 후속).
 
-`/api/chart`가 iztro 계산 결과의 12궁·주성·밝기·대궁 차성·현재 대한을
+`/api/chart`가 iztro 계산 결과의 명궁·주성·밝기·대궁 차성을
 화면용 payload(`ziwei-display-v1`)로 내보내고, 출생시각·성별이 없을 때
 추측하지 않고 `insufficient_input`을 반환하는지, 통합 성향 리포트
 (`PERIOD_NOTE`)의 계약과 섞이지 않는지 확인한다. 모든 프로필은 가상 성인이다.
@@ -23,17 +23,15 @@ def _chart(client, headers, profile=None):
     return response.json
 
 
-def test_chart_exposes_a_ready_ziwei_twelve_palaces(app):  # noqa: F811
+def test_chart_exposes_a_ready_ziwei_ming_palace(app):  # noqa: F811
     client = app.test_client()
     chart = _chart(client, session(client))
     ziwei = chart["ziwei"]
     assert ziwei["schema_version"] == 1
     assert ziwei["rule_version"] == "ziwei-display-v1"
     assert ziwei["status"] == "ready"
-    assert len(ziwei["palaces"]) == 12
-    assert ziwei["current_daxian"] is not None
-    assert sum(p["is_current_daxian"] for p in ziwei["palaces"]) == 1
-    assert ziwei["summary"] and ziwei["limits"]
+    ming, = ziwei["palaces"]
+    assert ming["id"] == "ming" and ming["reading"] and ziwei["limits"]
     empty = [p for p in ziwei["palaces"] if p["is_empty"]]
     if empty:
         assert all("대궁 차성" in p["borrowing_note"] for p in empty)
@@ -77,10 +75,8 @@ def test_chart_selects_current_daxian_with_iztro_horoscope_of_local_today(app, m
     assert today == "2026-10-28"
     assert [call.get("target_date") for call in calls] == [today]
     assert ziwei["reference_date"] == today
-    assert ziwei["current_daxian"]["reference_date"] == today
-    assert ziwei["current_daxian"]["nominal_age"] == ziwei["nominal_age"]
-    current = ziwei["current_daxian"]
-    assert current["age_from"] <= ziwei["nominal_age"] <= current["age_to"]
+    assert ziwei["nominal_age"] > 0
+    assert "current_daxian" not in ziwei
 
 
 def test_ziwei_bridge_failure_stays_unavailable_while_bazi_chart_succeeds(app, monkeypatch):  # noqa: F811
@@ -106,8 +102,8 @@ def test_integrated_reading_contract_remains_untouched(app):  # noqa: F811
 
 def test_markup_and_script_wire_ziwei_safely():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert 'id="ziwei-details"' in html and 'id="ziwei-palaces"' in html
-    assert 'id="ziwei-overview"' in html and 'id="ziwei-all"' in html
+    assert 'id="ziwei-details"' in html
+    assert 'id="ziwei-overview"' in html
     script = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "drawZiwei(result.ziwei)" in script and "clearZiwei()" in script
     start = script.index("function drawZiwei(")

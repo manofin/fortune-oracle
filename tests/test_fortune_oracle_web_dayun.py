@@ -1,6 +1,6 @@
-"""웹 계약 — 대운 타임라인과 십이신살 표식 (이슈 #20 후속).
+"""웹 계약 — 현재 대운과 십이신살 표식 (이슈 #20 후속).
 
-`/api/chart`가 절기 기반 대운 타임라인을 화면용 payload로 내보내고, 출생시각·
+`/api/chart`가 절기 기반 현재 대운을 화면용 payload로 내보내고, 출생시각·
 성별이 없을 때 근사값을 사실처럼 채우지 않는지 확인한다. 모든 프로필은
 가상 인물이다.
 """
@@ -21,23 +21,24 @@ def _chart(client, headers, profile=None):
     return response.json
 
 
-def test_chart_exposes_a_ready_dayun_timeline_with_current_cycle(app):  # noqa: F811
+def test_chart_exposes_only_the_current_dayun_cycle(app):  # noqa: F811
     client = app.test_client()
     chart = _chart(client, session(client))
     dayun = chart["dayun"]
     assert dayun["schema_version"] == 1
     assert dayun["rule_version"] == "dayun-display-v1"
     assert dayun["status"] == "ready"
-    assert len(dayun["cycles"]) == 12
+    assert len(dayun["cycles"]) == 1
     assert dayun["current_year"] == 2026
-    current = dayun["cycles"][dayun["current_index"]]
+    current, = dayun["cycles"]
+    assert current["index"] == dayun["current_index"]
     assert current["is_current"] is True
     assert current["start_year"] <= 2026 <= current["end_year"]
     assert current["ten_god"] and current["pillar_korean"]
     assert sum(cycle["is_current"] for cycle in dayun["cycles"]) == 1
     encoded = json.dumps(dayun, ensure_ascii=False)
     assert PROFILE["birth_date"] not in encoded and PROFILE["birth_time"] not in encoded
-    assert dayun["summary"] and dayun["interpretation"] and dayun["limits"]
+    assert dayun["summary"] and dayun["limits"]
 
 
 def test_unknown_birth_time_reports_no_dayun_instead_of_guessing(app):  # noqa: F811
@@ -72,9 +73,9 @@ def test_chart_exposes_the_versioned_twelve_spirit_rules(app):  # noqa: F811
                for rule in spirits)
 
 
-def test_markup_and_script_wire_the_timeline_to_the_chart_response():
+def test_markup_and_script_wire_the_current_cycle_to_the_chart_response():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert 'id="dayun-details"' in html and 'id="dayun-timeline"' in html
+    assert 'id="dayun-details"' in html
     assert 'id="dayun-current"' in html
     script = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "drawDayun(result.dayun)" in script
