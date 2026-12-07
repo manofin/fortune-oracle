@@ -1311,6 +1311,126 @@ for (const [prefix, form] of [["birth", "birth-form"], ["partner", "compat-form"
   $(form).addEventListener("reset", () => queueMicrotask(() => syncBirthCalendar(prefix)));
   syncBirthCalendar(prefix);
 }
+// Entry wizard (one question per screen). It only fills the existing birth form
+// and submits it, so validation, CSRF and error display stay in one place.
+const WIZARD_STEPS = ["gender", "date", "time", "name", "confirm"];
+// Clock-hour 시진 ranges used by the chart engine; each choice sends a time inside
+// its range. 자시 spans midnight, so it asks which side to keep the day pillar right.
+const WIZARD_HOURS = [["자시","23~1시",null],["축시","1~3시","02:00"],["인시","3~5시","04:00"],["묘시","5~7시","06:00"],
+  ["진시","7~9시","08:00"],["사시","9~11시","10:00"],["오시","11~13시","12:00"],["미시","13~15시","14:00"],
+  ["신시","15~17시","16:00"],["유시","17~19시","18:00"],["술시","19~21시","20:00"],["해시","21~23시","22:00"]];
+const wizard = {step:0, gender:"unknown", calendar:"solar", date:"", leap:false, time:"", timeLabel:"", name:""};
+function wizardShow(index) {
+  wizard.step = index;
+  document.querySelectorAll("#entry-wizard .wizard-step").forEach((section, i) => { section.hidden = i !== index; });
+  document.querySelectorAll("#entry-wizard .wizard-dots li").forEach((dot, i) => {
+    dot.classList.toggle("is-done", i < index); dot.classList.toggle("is-current", i === index);
+  });
+  $("wizard-back").hidden = index === 0;
+  const heading = $("wizard-heading-" + WIZARD_STEPS[index]);
+  $("entry-wizard").setAttribute("aria-labelledby", heading.id);
+  $("wizard-progress").textContent = `${WIZARD_STEPS.length}단계 중 ${index + 1}단계`;
+  if (WIZARD_STEPS[index] === "confirm") wizardSummary();
+  requestAnimationFrame(() => {
+    const first = {date:"wizard-year", name:"wizard-name"}[WIZARD_STEPS[index]];
+    (first ? $(first) : heading).focus();
+  });
+}
+function wizardOpen() {
+  if (profile || !$("entry-wizard").showModal) return false;
+  Object.assign(wizard, {gender:"unknown", calendar:"solar", date:"", leap:false, time:"", timeLabel:"", name:""});
+  for (const id of ["wizard-year", "wizard-month", "wizard-day", "wizard-name", "wizard-time"]) $(id).value = "";
+  $("wizard-leap").checked = false; $("wizard-zi").hidden = true; wizardCalendar("solar");
+  showError("wizard-date-error", "");
+  $("entry-wizard").showModal(); wizardShow(0);
+  $("birth-form").dispatchEvent(new Event("input"));   // same once-a-day form_started count as the form
+  return true;
+}
+function wizardCalendar(value) {
+  wizard.calendar = value;
+  document.querySelectorAll("#entry-wizard [data-calendar]").forEach(button =>
+    button.setAttribute("aria-checked", String(button.dataset.calendar === value)));
+  $("wizard-leap-label").hidden = value !== "lunar";
+  if (value !== "lunar") $("wizard-leap").checked = false;
+}
+function wizardDate() {
+  const y = $("wizard-year").value.trim(), m = $("wizard-month").value.trim(), d = $("wizard-day").value.trim();
+  if (!/^\d{4}$/.test(y) || !/^\d{1,2}$/.test(m) || !/^\d{1,2}$/.test(d)) return "연·월·일을 숫자로 입력해 주세요.";
+  const iso = `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  const year = Number(y), month = Number(m), day = Number(d);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return "월은 1~12, 일은 1~31 사이로 입력해 주세요.";
+  if (wizard.calendar === "solar") {
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (year < 1800 || date.getUTCMonth() !== month - 1) return "달력에 있는 날짜인지 확인해 주세요.";
+    if (date > new Date()) return "미래 날짜는 저장할 수 없어요.";
+  } else if (year < 1900 || year > 2050 || day > 30) {
+    return "음력은 1900~2050년, 1~30일까지 입력할 수 있어요.";
+  }
+  wizard.date = iso; wizard.leap = wizard.calendar === "lunar" && $("wizard-leap").checked;
+  return "";
+}
+function wizardSummary() {
+  const rows = [["성별", {female:"여성", male:"남성"}[wizard.gender] || "선택하지 않음"],
+    ["생일", `${wizard.calendar === "lunar" ? "음력" : "양력"}${wizard.leap ? "(윤달)" : ""} ${wizard.date.split("-").map(Number).join(". ")}`],
+    ["시간", wizard.time ? wizard.timeLabel : "모름 · 시간 없이 계산"],
+    ["이름", wizard.name || "입력 안 함"], ["시간대", "한국 시간"]];
+  $("wizard-summary").replaceChildren(...rows.flatMap(([term, value]) =>
+    [reportElement("dt", "", term), reportElement("dd", "", value)]));
+}
+function wizardFillForm() {
+  $("birth-form").reset();
+  $("display-name").value = wizard.name;
+  $("birth-calendar").value = wizard.calendar; syncBirthCalendar("birth");
+  $("birth-leap-month").checked = wizard.leap;
+  $("birth-date").value = wizard.date;
+  $("unknown-time").checked = !wizard.time; $("birth-time").disabled = !wizard.time; $("birth-time").value = wizard.time;
+  setBirthZone("한국 시간");
+  $("gender").value = wizard.gender;
+}
+WIZARD_HOURS.forEach(([name, range, time]) => {
+  const button = document.createElement("button");
+  button.type = "button"; button.className = "wizard-hour";
+  button.append(reportElement("strong", "", name), reportElement("span", "", range));
+  button.addEventListener("click", () => {
+    if (!time) { $("wizard-zi").hidden = false; $("wizard-zi").querySelector("button").focus(); return; }
+    wizard.time = time; wizard.timeLabel = `${name} (${range}) · ${time}으로 계산`; wizardShow(3);
+  });
+  $("wizard-hours").append(button);
+});
+$("entry-wizard").addEventListener("click", event => {
+  const target = event.target.closest("button");
+  if (!target) return;
+  if (target.dataset.gender) { wizard.gender = target.dataset.gender; wizardShow(1); }
+  else if (target.dataset.calendar) wizardCalendar(target.dataset.calendar);
+  else if ("time" in target.dataset) {
+    wizard.time = target.dataset.time;
+    wizard.timeLabel = wizard.time ? `자시 (23~1시) · ${wizard.time}으로 계산` : "";
+    wizardShow(3);
+  }
+});
+$("wizard-year").addEventListener("input", () => { if ($("wizard-year").value.length === 4) $("wizard-month").focus(); });
+$("wizard-month").addEventListener("input", () => { if ($("wizard-month").value.length === 2) $("wizard-day").focus(); });
+$("wizard-date-next").addEventListener("click", () => {
+  const problem = wizardDate();
+  showError("wizard-date-error", problem);
+  if (!problem) wizardShow(2);
+});
+$("wizard-time-next").addEventListener("click", () => {
+  if (!$("wizard-time").value) { $("wizard-time").focus(); return; }
+  wizard.time = $("wizard-time").value; wizard.timeLabel = `${wizard.time} (직접 입력)`; wizardShow(3);
+});
+$("wizard-name-next").addEventListener("click", () => { wizard.name = $("wizard-name").value.trim(); wizardShow(4); });
+$("wizard-name").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); $("wizard-name-next").click(); } });
+$("wizard-back").addEventListener("click", () => wizardShow(Math.max(0, wizard.step - 1)));
+$("wizard-close").addEventListener("click", () => $("entry-wizard").close());
+$("wizard-submit").addEventListener("click", () => {
+  wizardFillForm(); $("entry-wizard").close(); $("birth-form").requestSubmit();
+});
+$("wizard-full-form").addEventListener("click", () => {
+  wizardFillForm(); $("entry-wizard").close();
+  $("form-card").scrollIntoView({block:"start"}); $("birth-zone").focus({preventScroll:true});
+});
+document.querySelector(".hero .cta").addEventListener("click", event => { if (wizardOpen()) event.preventDefault(); });
 connectBrowserState();
 bootstrap().catch(err => showError("form-error", err.name === "TimeoutError"
   ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));

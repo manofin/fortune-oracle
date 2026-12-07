@@ -264,6 +264,57 @@
     </div>
   </div>
   <p id="read-cta-status" class="reading-status" role="status" aria-live="polite" aria-atomic="true"></p>
+  <dialog id="entry-wizard" class="wizard" aria-labelledby="wizard-heading-gender">
+    <div class="wizard-top">
+      <button id="wizard-back" class="wizard-icon" type="button" aria-label="이전 단계" hidden>←</button>
+      <ol class="wizard-dots" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li></ol>
+      <button id="wizard-close" class="wizard-icon" type="button" aria-label="입력 닫기">×</button>
+    </div>
+    <p id="wizard-progress" class="sr-only" aria-live="polite"></p>
+    <section class="wizard-step" data-step="gender">
+      <h2 id="wizard-heading-gender" tabindex="-1">성별을 알려 주세요</h2>
+      <div class="wizard-choices two"><button type="button" data-gender="female">여성</button><button type="button" data-gender="male">남성</button></div>
+      <button class="wizard-link" type="button" data-gender="unknown">선택하지 않을게요</button>
+      <p class="wizard-note">성별은 자미두수 계산에만 써요. 고르지 않으면 그 계산은 빼고 보여 드려요.</p>
+    </section>
+    <section class="wizard-step" data-step="date" hidden>
+      <h2 id="wizard-heading-date" tabindex="-1">태어난 날을 알려 주세요</h2>
+      <div class="wizard-toggle" role="radiogroup" aria-label="달력"><button type="button" role="radio" data-calendar="solar" aria-checked="true">양력</button><button type="button" role="radio" data-calendar="lunar" aria-checked="false">음력</button></div>
+      <div class="wizard-date">
+        <label><input id="wizard-year" inputmode="numeric" maxlength="4" autocomplete="bday-year" aria-label="태어난 해" placeholder="1990"><span aria-hidden="true">년</span></label>
+        <label><input id="wizard-month" inputmode="numeric" maxlength="2" autocomplete="bday-month" aria-label="태어난 월" placeholder="01"><span aria-hidden="true">월</span></label>
+        <label><input id="wizard-day" inputmode="numeric" maxlength="2" autocomplete="bday-day" aria-label="태어난 일" placeholder="01"><span aria-hidden="true">일</span></label>
+      </div>
+      <label id="wizard-leap-label" class="check" hidden><input id="wizard-leap" type="checkbox"> 윤달에 태어났어요</label>
+      <p id="wizard-date-error" class="error" role="alert" hidden></p>
+      <button id="wizard-date-next" class="wizard-next" type="button">다음</button>
+      <p class="wizard-note">음력 생일도 괜찮아요.</p>
+    </section>
+    <section class="wizard-step" data-step="time" hidden>
+      <h2 id="wizard-heading-time" tabindex="-1">태어난 시간을 아세요?</h2>
+      <div id="wizard-hours" class="wizard-hours"></div>
+      <div id="wizard-zi" class="wizard-choices two" hidden><button type="button" data-time="23:30">자정 전 (23시대)</button><button type="button" data-time="00:30">자정 후 (0시대)</button></div>
+      <details class="wizard-exact"><summary>정확한 시각으로 입력할게요</summary>
+        <label for="wizard-time" class="sr-only">출생시각</label><input id="wizard-time" type="time">
+        <button id="wizard-time-next" class="wizard-next" type="button">이 시각으로 할게요</button>
+      </details>
+      <button class="wizard-wide" type="button" data-time="">몰라요 · 시간 없이 볼게요</button>
+      <p class="wizard-note">몰라도 풀이를 받을 수 있어요. 시간 없이 보면 시주와 대운은 계산하지 않아요.</p>
+    </section>
+    <section class="wizard-step" data-step="name" hidden>
+      <h2 id="wizard-heading-name" tabindex="-1">뭐라고 불러 드릴까요?</h2>
+      <label for="wizard-name" class="sr-only">별명</label><input id="wizard-name" class="wizard-name" maxlength="30" autocomplete="off" placeholder="별명도 괜찮아요">
+      <button id="wizard-name-next" class="wizard-next" type="button">다음</button>
+      <p class="wizard-note">비워 두어도 돼요.</p>
+    </section>
+    <section class="wizard-step" data-step="confirm" hidden>
+      <h2 id="wizard-heading-confirm" tabindex="-1">준비됐어요</h2>
+      <dl id="wizard-summary" class="wizard-summary"></dl>
+      <button id="wizard-submit" class="wizard-next primary" type="button">내 풀이 보기 <span aria-hidden="true">→</span></button>
+      <button id="wizard-full-form" class="wizard-link" type="button">한국 밖에서 태어났거나 더 입력할 게 있어요</button>
+      <p class="wizard-note">출생정보는 이 브라우저와 연결된 서버에 최대 90일 저장돼요.</p>
+    </section>
+  </dialog>
   <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">출생정보를 삭제할까요?</h2><p>서버의 출생정보와 이 브라우저의 이용 기록을 삭제합니다. 날짜별 합계는 남으며, 다시 이용하려면 입력해야 합니다.</p><div class="dialog-actions"><button id="cancel-delete" type="button">돌아가기</button><button id="confirm-delete" class="danger" type="button">모두 삭제</button></div></dialog>
   <dialog id="share-dialog" aria-labelledby="share-title" data-native-share="false">
     <header class="share-header"><div><h2 id="share-title">마음에 남은 세 단어</h2></div><button id="close-share" type="button" aria-label="공유 카드 닫기">닫기</button></header>
