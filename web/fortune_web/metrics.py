@@ -12,6 +12,9 @@ PREMIUM_THEMES = {"relationships", "resources", "career", "study"}
 # v1 identifies the editorial sample and its unvalidated price hypothesis together.
 PRODUCT_SAMPLES = {"self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"}
 PRODUCT_SAMPLE_EVENTS = {"product_sample_viewed", "product_sample_interest"}
+# Labels the browser may no longer send but that existing daily totals still hold.
+# Only aggregate restore reads these; /api/events rejects them.
+RETIRED_EVENT_VIEWS = {"premium_interest": {"western", "ziwei"}}
 CLIENT_EVENTS = {
     "form_started": {"entry"},
     # A fixed link marker, not a sender ID or proof of a social-network share.
