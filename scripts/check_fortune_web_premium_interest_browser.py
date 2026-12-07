@@ -27,9 +27,11 @@ for folder in ("plugins", "web"):
 from fortune_web import create_app  # noqa: E402
 
 THEMES = ("relationships", "resources", "career", "study", "western", "ziwei")
+THEME_LABELS = {"relationships": "연애·관계", "resources": "돈·생활 습관", "career": "일·진로",
+                "study": "공부·준비", "western": "서양 점성술 상세", "ziwei": "자미두수 상세"}
 CONFIRMED = "관심을 기록했어요. 알림은 발송되지 않아요."
-NOTICE_LINKS = ["/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy"]
-NOTICE_LABELS = ["환불 조건", "이용약관", "사업자 정보", "개인정보 처리"]
+NOTICE_ANCHORS = ['id="refund"', 'id="terms"', 'id="business"', 'id="privacy"']
+PRICE_NOTE = "가설 가격 · 판매 준비 중"
 
 
 def start_preview():
@@ -127,7 +129,9 @@ def main():
         page.locator('[data-view="today"]').click()
         expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
         expect(section).to_be_visible()
-        assert section.locator("article.premium-card").count() == 6
+        # Issue #18: one summary card with six topic chips, not six priced cards.
+        assert section.locator(".premium-summary").count() == 1
+        assert section.locator("article.premium-card").count() == 0
         assert section.locator("[data-premium-interest]").evaluate_all(
             "buttons => buttons.map(button => button.dataset.premiumInterest)") == list(THEMES)
         assert page.evaluate("""() => {
@@ -143,7 +147,7 @@ def main():
             "정보 삭제나 만료 후에는 날짜별 합계만 남습니다."
         )
         assert "출시 알림 받기" not in text and "19.9" not in text
-        passed.append("Six forthcoming paid-reflection themes appear only after a successful free result, after More readings")
+        passed.append("One forthcoming paid-reflection card with six topic chips appears only after a successful free result, after More readings")
 
         for width, height, label in ((320, 640, "small-phone"), (390, 844, "mobile"), (1280, 960, "desktop")):
             page.set_viewport_size({"width": width, "height": height})
@@ -155,13 +159,12 @@ def main():
             })""")
             assert all(box["height"] >= 43.99 and box["width"] >= 43.99
                        and box["left"] >= 0 and box["right"] <= width + .01 for box in boxes), (label, boxes)
-            if width == 320:
-                assert len({round(box["left"], 1) for box in boxes}) == 1, "Small phone cards need one column"
-            geometry.append({"viewport": label, "width": width, "buttons": boxes})
+            geometry.append({"viewport": label, "width": width, "buttons": boxes,
+                             "section_height": section.bounding_box()["height"]})
             section.screenshot(path=str(args.output / f"{label}-premium-cards.png"), animations="disabled")
             page.screenshot(path=str(args.output / f"{label}-full-page.png"), full_page=True, animations="disabled")
         page.set_viewport_size({"width": 390, "height": 844})
-        passed.append("320/390/1280px layouts fit; small phone has one column and all six controls have at least44px targets")
+        passed.append("320/390/1280px layouts fit without horizontal overflow; all six topic chips have at least 44px targets")
 
         # Issue #13: the free/paid boundary on the reader's own integrated report.
         page.locator('[data-view="integrated"]').click()
@@ -200,25 +203,23 @@ def main():
             return chapter.getBoundingClientRect().top < link.getBoundingClientRect().bottom + 2
               && link.getBoundingClientRect().top < boundary.getBoundingClientRect().top;
         }""")
-        # Every price shares its card with the interest button it belongs to.
-        cards = page.locator("#premium-interest article.premium-card")
-        assert cards.count() == 6
-        for index in range(cards.count()):
-            card = cards.nth(index)
-            expect(card.locator(".premium-price")).to_be_visible()
-            assert "9,900원" in card.locator(".premium-price").inner_text()
-            assert "가설 가격" in card.locator(".premium-price").inner_text()
-            expect(card.locator("[data-premium-interest]")).to_be_visible()
-        # Refund, terms, business and privacy notices in one place, linked.
-        assert page.locator("#premium-interest .premium-terms-list a").evaluate_all(
-            "links => links.map(link => link.getAttribute('href'))") == NOTICE_LINKS
-        assert page.locator("#premium-interest .premium-terms-list a").all_text_contents() == NOTICE_LABELS
+        # Issue #18: the price is stated once, in the same card as the topic chips,
+        # and the hypothetical price is labelled once instead of on every topic.
+        price = section.locator(".premium-price")
+        assert price.count() == 1
+        expect(price).to_be_visible()
+        assert "9,900원" in price.inner_text() and PRICE_NOTE in price.inner_text()
+        section_text = section.inner_text()
+        assert section_text.count("9,900") == 1 and section_text.count("가설 가격") == 1, section_text
+        # One notice link; the four notices live on the one /terms page.
+        terms = section.locator(".premium-terms a")
+        assert terms.count() == 1 and terms.get_attribute("href") == "/terms"
+        assert section.locator('a[href^="/terms"]').count() == 1
         notice_page = context.request.get(base + "/terms")
         assert notice_page.status == 200
         notice_html = notice_page.text()
-        for anchor in ('id="refund"', 'id="terms"', 'id="business"', 'id="privacy"'):
+        for anchor in NOTICE_ANCHORS:
             assert anchor in notice_html, anchor
-        section_text = section.inner_text()
         for forbidden in ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지"):
             assert forbidden not in section_text, forbidden
         assert page.locator("#premium-interest [class*=countdown],#premium-interest [id*=countdown],"
@@ -226,14 +227,37 @@ def main():
         page.set_viewport_size({"width": 390, "height": 844})
         page.evaluate("document.fonts.ready")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        # Issue #18 acceptance 1: with the outline shown, the whole paid section fits
+        # in one 390x844 screen.
+        integrated_height = section.bounding_box()["height"]
+        geometry.append({"viewport": "mobile-integrated", "width": 390, "section_height": integrated_height})
+        assert integrated_height <= 844, integrated_height
         page.locator("#premium-outline").screenshot(
             path=str(args.output / "390-premium-outline-free-boundary.png"), animations="disabled")
-        page.locator(".premium-terms").screenshot(
-            path=str(args.output / "390-premium-price-and-notices.png"), animations="disabled")
+        section.screenshot(path=str(args.output / "390-premium-summary-card.png"), animations="disabled")
+        # Phones fold only the per-chapter scope; titles and states stay visible and
+        # one control opens and closes the scope lines.
+        toggle = page.locator("#premium-toc-toggle")
+        notes = page.locator("#premium-outline .premium-toc-note")
+        expect(toggle).to_be_visible()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        assert notes.evaluate_all("items => items.every(item => item.offsetParent === null)")
+        toggle.click()
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        assert notes.evaluate_all("items => items.length === 5 && items.every(item => item.offsetParent !== null)")
+        page.locator("#premium-outline").screenshot(
+            path=str(args.output / "390-premium-outline-expanded.png"), animations="disabled")
+        toggle.click()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        page.set_viewport_size({"width": 1280, "height": 960})
+        expect(toggle).to_be_hidden()
+        assert notes.evaluate_all("items => items.every(item => item.offsetParent !== null)")
+        page.set_viewport_size({"width": 390, "height": 844})
         page.locator(free_href).screenshot(path=str(args.output / "390-free-chapter.png"), animations="disabled")
         passed.append("Integrated report: every outline item has 무료/잠김 with its title, the free item links to the "
-                      "rendered first chapter, 여기까지 무료 sits at its end, each card prices its own button and the "
-                      "four notices link to /terms; no countdown, stars or certainty wording")
+                      "rendered first chapter, 여기까지 무료 sits at its end, the price appears once with one /terms "
+                      "link, the section fits one 390x844 screen, phones open chapter scope lines with one control; "
+                      "no countdown, stars or certainty wording")
         # The interest-receipt contracts below use the daily view.
         page.locator('[data-view="today"]').click()
         expect(page.locator("#daily-result")).to_be_visible(timeout=30000)
@@ -245,6 +269,11 @@ def main():
         def status(theme):
             return page.locator(f"#premium-status-{theme}")
 
+        def expect_idle(theme):
+            expect(button(theme)).to_have_attribute("data-confirmed", "false")
+            expect(button(theme)).to_have_text(THEME_LABELS[theme])
+            expect(button(theme)).to_have_attribute("aria-label", f"{THEME_LABELS[theme]} 관심 있어요")
+
         def premium_events(theme=None):
             return [e for e in events if e.get("event") == "premium_interest"
                     and (theme is None or e["view"] == theme)]
@@ -254,7 +283,9 @@ def main():
                                   and response.request.post_data_json == {"event": "premium_interest", "view": "relationships"}) as receipt:
             page.keyboard.press("Space")
         assert receipt.value.status == 202 and receipt.value.json()["ok"] is True
-        expect(button("relationships")).to_have_text("관심 보냈어요")
+        expect(button("relationships")).to_have_attribute("data-confirmed", "true")
+        expect(button("relationships")).to_have_text(THEME_LABELS["relationships"])
+        expect(button("relationships")).to_have_attribute("aria-label", "연애·관계 관심 보냈어요")
         expect(status("relationships")).to_have_text(CONFIRMED)
         assert status("relationships").get_attribute("role") == "status"
         section.screenshot(path=str(args.output / "mobile-confirmed-interest.png"), animations="disabled")
@@ -275,7 +306,7 @@ def main():
         assert len(state["held"]) == 1
         state["held"].pop().fulfill(status=503, json={"ok": False, "error": "interest_unavailable", "text": "内部 /private/marker"})
         expect(button("resources")).to_be_enabled()
-        expect(button("resources")).to_have_text("관심 있어요")
+        expect_idle("resources")
         expect(status("resources")).not_to_have_text(CONFIRMED)
         assert status("resources").inner_text()
         assert "/private/marker" not in status("resources").inner_text()
@@ -290,7 +321,7 @@ def main():
             state["mode"] = mode
             button("career").click()
             expect(button("career")).to_be_enabled()
-            expect(button("career")).to_have_text("관심 있어요")
+            expect_idle("career")
             expect(status("career")).not_to_have_text(CONFIRMED)
             assert status("career").inner_text()
         state["mode"] = "pass"
@@ -302,7 +333,7 @@ def main():
         button("study").click()
         expect(button("study")).to_be_disabled()
         expect(button("study")).to_be_enabled(timeout=11000)
-        expect(button("study")).to_have_text("관심 있어요")
+        expect_idle("study")
         assert CONFIRMED not in status("study").inner_text()
         for held in state["held"]:
             try:
@@ -310,7 +341,7 @@ def main():
             except Error:
                 pass  # An aborted request no longer has a live route.
         state["held"].clear()
-        expect(button("study")).to_have_text("관심 있어요")
+        expect_idle("study")
         state["mode"] = "pass"
         button("study").click()
         expect(status("study")).to_have_text(CONFIRMED)
@@ -342,7 +373,7 @@ def main():
             state["held"].pop().fulfill(status=202, json={"ok": True})
         except Error:
             pass
-        expect(button("ziwei")).to_have_text("관심 있어요")
+        expect_idle("ziwei")
         assert CONFIRMED not in status("ziwei").inner_text()
         passed.append("Changing free-reading view cancels pending interest; stale view acknowledgement is ignored")
 
@@ -360,7 +391,7 @@ def main():
         expect(section).to_be_hidden()
         for theme in THEMES:
             expect(status(theme)).to_have_text("")
-            expect(button(theme)).to_have_text("관심 있어요")
+            expect_idle(theme)
         passed.append("Deleting the synthetic profile clears interest UI and ignores delayed acknowledgement")
 
         captured = premium_events()
@@ -377,7 +408,7 @@ def main():
     result = {"passed": passed, "page_errors": errors, "external_requests": external,
               "premium_event_count": len(captured), "theme_labels": list(THEMES), "geometry": geometry,
               "scope": "Local Chromium with a synthetic profile, real local ACKs and intercepted error/delay responses. No production data, payments or notifications.",
-              "issue13": {"notice_links": NOTICE_LINKS, "outline_states": ["free", "locked", "locked", "locked", "locked"]}}
+              "issue13": {"notice_link": "/terms", "notice_anchors": NOTICE_ANCHORS, "outline_states": ["free", "locked", "locked", "locked", "locked"]}}
     (args.output / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
     server.shutdown()

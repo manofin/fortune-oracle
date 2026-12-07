@@ -5,7 +5,8 @@ markup and the public notice page tied to the same contract:
 
 * every report outline item carries a `무료` or `잠김` state and keeps its title,
 * the sample preview shows chapter 1 as real text and ends it with `여기까지 무료`,
-* a price sits in the same card as the interest button,
+* the paid section is one summary card: one price, one /terms link and the
+  topic chips that record interest (issue #18),
 * refund, terms, business and privacy notices are reachable from that card,
 * no countdown, star rating or certainty wording is used to sell.
 """
@@ -70,8 +71,12 @@ def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
     assert 'id="premium-free-chapter"' in items[0] and 'href="#integrated-chapters"' in items[0]
     assert premium.count("무료") >= 5 and premium.count("잠김") >= 4
     boundary = premium.index("여기까지 무료")
-    assert boundary > premium.index("<ol class=\"premium-toc\">")
-    assert boundary < premium.index('class="premium-grid"')
+    assert boundary > premium.index('<ol id="premium-toc" class="premium-toc">')
+    # Phones fold only the one-line scope behind one control placed under the list.
+    toggle = premium.index('id="premium-toc-toggle"')
+    assert premium.index("</ol>") < toggle < boundary
+    assert 'aria-controls="premium-toc"' in premium and 'aria-expanded="false"' in premium
+    assert boundary < premium.index('class="premium-topics"')
     assert "결제 기능이 없어" in premium[boundary:]
 
 
@@ -88,27 +93,33 @@ def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
     assert 'if (note) note.hidden = false' in flow
 
 
-def test_each_premium_card_prices_the_interest_button_it_contains():
+def test_one_summary_card_prices_once_next_to_the_topic_chips():
+    # Issue #18: one card, one price, six topic chips instead of six priced cards.
     premium = index_section(read("index.html"), "premium-interest")
-    cards = re.findall(r'<article class="premium-card" data-theme="([^"]+)">(.*?)</article>', premium, flags=re.S)
-    assert [theme for theme, _ in cards] == list(THEMES)
-    for theme, card in cards:
-        assert f'data-premium-interest="{theme}"' in card
-        assert "premium-price" in card and "9,900원" in card
-        assert "가설 가격 · 시험 중 · 청구되지 않음" in card
+    assert premium.count('class="premium-summary"') == 1
+    assert 'class="premium-card"' not in premium and 'class="premium-grid"' not in premium
+    card = premium[premium.index('class="premium-summary"'):]
+    assert card.count("9,900원") == 1 and premium.count("9,900") == 1
+    assert premium.count("가설 가격") == 1 and "가설 가격 · 판매 준비 중" in card
+    assert card.index('id="premium-price"') < card.index('class="premium-topics"')
+    chips = re.findall(r'<button type="button" class="premium-chip" data-premium-interest="([^"]+)" '
+                       r'data-premium-label="([^"]+)"[^>]*>([^<]+)</button>', card)
+    assert [theme for theme, _, _ in chips] == list(THEMES)
+    for theme, label, text in chips:
+        assert label == text
         assert f'id="premium-status-{theme}"' in card
 
 
-def test_the_payment_card_links_refund_terms_business_and_privacy():
+def test_the_payment_card_links_once_to_the_notice_page():
     premium = index_section(read("index.html"), "premium-interest")
     terms = premium[premium.index('class="premium-terms"'):]
-    assert "주제 1편 · 가설 가격 · 시험 중 · 청구되지 않음" in terms
-    for link in NOTICE_LINKS:
-        assert f'href="{link}"' in terms
-    for label in ("환불 조건", "이용약관", "사업자 정보", "개인정보 처리"):
-        assert label in terms
+    assert re.findall(r'href="(/terms[^"]*)"', premium) == ["/terms"]
+    assert "환불·약관·사업자·개인정보" in terms
     assert "결제 기능이 없어" in terms
-    assert 'href="/terms"' in terms
+    # The single link still reaches all four notices on the same page.
+    notice = read("terms.html")
+    for link in NOTICE_LINKS:
+        assert f'id="{link.split("#")[1]}"' in notice
 
 
 def test_sample_preview_reads_chapter_one_then_stops_at_the_boundary():
