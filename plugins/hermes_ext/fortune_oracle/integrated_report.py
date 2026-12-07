@@ -25,12 +25,12 @@ METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성�
 THEMES = {"temperament": "기질", "relationships": "관계", "work": "일·학습", "resources": "자원 관리"}
 RULE_VERSION = "natal-reflection-1"
 METHOD_BACKENDS = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",
-                   "western": "skyfield-jpl-de440s", "vedic": "swisseph-moshier"}
+                   "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
 BASIS = {
     "bazi": "절기 기준 년·월주와 현지 민간시 일·시주. 미상 시주는 제외하며 진태양시 보정은 적용하지 않습니다.",
     "ziwei": "iztro 양력→음력 변환과 현지 민간 날짜·시각. 진태양시 보정은 적용하지 않습니다.",
     "western": "DE440s 천체력의 지구 중심 겉보기 열대황도. IANA 출생시각을 UTC로 변환합니다.",
-    "vedic": "Swiss Ephemeris Moshier의 항성황도·Lahiri 기준. IANA 출생시각을 UTC로 변환합니다.",
+    "vedic": "Skyfield/JPL DE440s의 항성황도·Lahiri 기준. IANA 출생시각을 UTC로 변환합니다.",
 }
 POLES = {
     "initiative": "표현과 새로운 시도", "structure": "일관성과 안정",

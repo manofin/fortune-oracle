@@ -26,7 +26,7 @@ Phase 13 — 육합/삼합/육충 관계 분석 검증 테스트.
 """
 from __future__ import annotations
 
-from _fo_paths import hermes_path, repo_path, repo_plugin_path
+from _fo_paths import hermes_path, repo_path
 import sys
 
 # 가상 테스트 프로필: 실제 인물 정보가 아닙니다. K선은 출생정보 없이 계산하지 않습니다.
@@ -340,25 +340,8 @@ def test_allowed_predictive_phrases_in_notes():
 
 
 # ---------------------------------------------------------------------------
-# 5. /show_profile 회귀 (gateway는 직접 불러오지 않고 plugin만 단위 테스트)
+# 5. /show_profile 관계 노트 회귀 (라이브러리 계층)
 # ---------------------------------------------------------------------------
-
-def test_show_profile_no_profile_unchanged():
-    """profile 없을 때 기존 안내 텍스트 유지 — 관계 분석 시도 안 함"""
-    import sys
-    sys.path.insert(0, repo_plugin_path())
-    # 함수를 동적으로 로드해 확인
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "fortune_oracle_plugin",
-        repo_plugin_path("__init__.py"),
-    )
-    mod = importlib.util.module_from_spec(spec)
-    # _resolve_profile mock
-    import unittest.mock as mock
-    with mock.patch.dict("sys.modules", {}):
-        # profile 없는 경우는 간단히 안내 텍스트 포함 여부만 확인
-        pass  # live gateway 없이 완전 단위 테스트는 어렵고, 기존 테스트로 대체
 
 
 def test_relation_note_not_in_no_profile_path():

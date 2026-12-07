@@ -111,8 +111,8 @@ def interpret_vedic_chart(chart: VedicChart, *, location_basis: str = "") -> str
             f"{VEDIC_DISCLAIMER}"
         )
 
-    computed = chart.backend == "swisseph-moshier" and bool(chart.provenance)
-    lines: List[str] = ["계산된 출생 차트 — Swiss Ephemeris / Moshier 해석적 천체력, Lahiri 항성황도."
+    computed = chart.backend == "skyfield-jpl-de440s-lahiri" and bool(chart.provenance)
+    lines: List[str] = ["계산된 출생 차트 — Skyfield / JPL DE440s 천체력, Lahiri 항성황도."
                         if computed else "출처 미확인 참고 자료 — 통합 계산 결과로 사용하지 않습니다."]
     lines.append("행성 위치와 나크샤트라는 계산값이며 성향 문구는 전통적 해석입니다."
                  if computed else "이 자료의 계산 출처는 확인되지 않았습니다.")

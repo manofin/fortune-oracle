@@ -887,6 +887,11 @@ function formatZiweiStar(star) {
   if (star.sihua) details.push(star.sihua);
   return `${star.korean}(${details.join("·")})`;
 }
+function validZiweiReferenceDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 function drawZiwei(data) {
   clearZiwei();
   if (!data || data.schema_version !== 1 || data.rule_version !== "ziwei-display-v1" ||
@@ -904,10 +909,14 @@ function drawZiwei(data) {
   if (!Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
   const currentPalaces = data.palaces.filter(p => p.is_current_daxian);
   const currentDaxian = data.current_daxian;
+  const missingReference = currentDaxian === null && data.reference_date === "" && data.nominal_age === null;
+  if (!missingReference && (!validZiweiReferenceDate(data.reference_date) ||
+      !Number.isInteger(data.nominal_age) || data.nominal_age < 1)) return;
   if (currentDaxian === null) {
     if (currentPalaces.length !== 0) return;
   } else {
     if (!currentDaxian || typeof currentDaxian !== "object" || currentPalaces.length !== 1 ||
+        currentDaxian.reference_date !== data.reference_date || currentDaxian.nominal_age !== data.nominal_age ||
         currentPalaces[0].id !== currentDaxian.palace_id ||
         !DAYUN_PILLAR.test(currentDaxian.ganzhi || "") || typeof currentDaxian.ganzhi_korean !== "string" ||
         currentDaxian.ganzhi !== currentPalaces[0].daxian_ganzhi ||
@@ -936,9 +945,12 @@ function drawZiwei(data) {
   );
   box.append(top);
   const meta = currentDaxian
-    ? `궁 간지 ${focus.ganzhi}(${focus.ganzhi_korean}) · 대한 ${currentDaxian.ganzhi}(${currentDaxian.ganzhi_korean}) ${currentDaxian.age_from}~${currentDaxian.age_to}세`
+    ? `궁 간지 ${focus.ganzhi}(${focus.ganzhi_korean}) · 대한 ${currentDaxian.ganzhi}(${currentDaxian.ganzhi_korean}) 허세 ${currentDaxian.age_from}~${currentDaxian.age_to}세 · ${currentDaxian.reference_date} 기준 허세 ${currentDaxian.nominal_age}세`
     : `${focus.ganzhi} ${focus.ganzhi_korean}` + (data.wuxing_ju ? ` · ${data.wuxing_ju}` : "");
   box.append(reportElement("p", "ziwei-overview-meta", meta));
+  if (currentDaxian === null && data.summary[1]) {
+    box.append(reportElement("p", "ziwei-overview-meta", data.summary[1]));
+  }
   const focusStarsText = focus.main_stars.length
     ? `주성: ${focus.main_stars.map(formatZiweiStar).join(", ")}`
     : focus.borrowed_stars.length

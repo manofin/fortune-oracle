@@ -7,7 +7,7 @@ import struct
 
 import pytest
 
-from test_fortune_oracle_web import app, session, PROFILE
+from test_fortune_oracle_web import app, session, PROFILE, PUBLIC_PRIVACY_CONFIG
 from fortune_web import create_app
 
 
@@ -29,7 +29,7 @@ class Metadata(HTMLParser):
 def test_common_og_html_uses_configured_origin_without_session_or_query(tmp_path):
     app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                       "WEB_STORE": str(tmp_path / "web.sqlite3"),
-                      "PUBLIC_ORIGIN": "https://fortune.example"})
+                      "PUBLIC_ORIGIN": "https://fortune.example", **PUBLIC_PRIVACY_CONFIG})
     client = app.test_client()
     response = client.get("/?from=card&name=PRIVATE_CANARY", headers={"X-Forwarded-Host": "evil.example"})
     assert response.status_code == 200 and "Set-Cookie" not in response.headers

@@ -1,4 +1,4 @@
-"""Natal Vedic chart using Swiss Ephemeris/Moshier with explicit Lahiri mode.
+"""Natal Vedic chart using Skyfield/JPL DE440s with explicit Lahiri mode.
 
 No built-in chart fallback, automatic download or external model call. A missing
 backend produces a blocked result. Legacy year-only dasha and Julian-day helpers

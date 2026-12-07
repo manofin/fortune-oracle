@@ -46,22 +46,6 @@ logger = logging.getLogger(__name__)
 # Backend 가용성
 # ---------------------------------------------------------------------------
 
-_SWISSEPH_AVAILABLE: Optional[bool] = None
-_SWISSEPH_IMPORT_ERROR: str = ""
-
-def _check_swisseph() -> bool:
-    global _SWISSEPH_AVAILABLE, _SWISSEPH_IMPORT_ERROR
-    if _SWISSEPH_AVAILABLE is not None:
-        return _SWISSEPH_AVAILABLE
-    try:
-        import swisseph as swe  # noqa: F401
-        _SWISSEPH_AVAILABLE = True
-        return True
-    except ImportError as e:
-        _SWISSEPH_AVAILABLE = False
-        _SWISSEPH_IMPORT_ERROR = str(e)
-        return False
-
 def bridge_available() -> bool:
     return backend_info()["status"] == "computed"
 

@@ -48,7 +48,7 @@
 - `FORTUNE_WEB_INTEGRATED_ENABLED`와 `FORTUNE_WEB_BIRTH_LOCATION_ENABLED`는 정확히 `1`일 때만 각 기능을 켠다. 서로 독립적이며 결제·유료 권한 검사가 아니다.
 - LINE deferred. LINE 공개 URL이나 구현을 제공하지 않는다.
 
-선택적 베딕 의존성의 라이선스와 상용 적용은 미해결이다. 코드 공개 검토, 서비스에서 기능을 켜는 결정, 상품 판매를 혼동하지 않는다. [선택적 의존성 안내](PUBLIC_SETUP.md)를 확인한다.
+선택적 베딕 계산은 Skyfield와 JPL DE440s, 내장 Lahiri 항성황도를 사용한다. 코드 공개 검토, 서비스에서 기능을 켜는 결정, 상품 판매를 혼동하지 않는다. [선택적 의존성 안내](PUBLIC_SETUP.md)를 확인한다.
 
 ## 프로필·개인정보
 

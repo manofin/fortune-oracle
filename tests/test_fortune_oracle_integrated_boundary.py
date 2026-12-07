@@ -13,7 +13,7 @@ from hermes_ext.fortune_oracle.oracle_method_card import OracleMethodCard
 PROFILE = {"birth_date": "1996-04-18", "birth_time": "09:30", "timezone": "Asia/Seoul", "gender": "female"}
 PRIVATE_MARKER = "SYNTHETIC_ADAPTER_PRIVATE_METADATA"
 BACKENDS = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",
-            "western": "skyfield-jpl-de440s", "vedic": "swisseph-moshier"}
+            "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
 COUNTS = {"목": 5, "화": 1, "토": 1, "금": 0, "수": 1}
 
 

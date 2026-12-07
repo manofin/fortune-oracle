@@ -6,6 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
 from fortune_web import create_app
+from test_fortune_oracle_web import PUBLIC_PRIVACY_CONFIG
 
 KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
         "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
@@ -14,7 +15,7 @@ KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
 def make_app(tmp_path, **config):
     return create_app(dict(TESTING=True, SECRET_KEY=secrets.token_hex(32),
                            WEB_STORE=str(tmp_path / "web.sqlite3"),
-                           **{key: "" for key in KEYS}, **config))
+                           **{**dict.fromkeys(KEYS, ""), **config}))
 
 
 @pytest.mark.parametrize("path", ["/privacy", "/privacy/"])
@@ -41,14 +42,41 @@ def test_public_page(tmp_path, monkeypatch, path):
 
 
 def test_environment_and_escaping(tmp_path, monkeypatch):
+    monkeypatch.setenv("FORTUNE_WEB_PUBLIC_ORIGIN", "https://fortune.example.test")
     for key in KEYS:
         monkeypatch.setenv("FORTUNE_WEB_" + key, "2026-12-03" if key == KEYS[-1] else "<b>운영 정보</b>")
     app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                       "WEB_STORE": str(tmp_path / "web.sqlite3")})
-    text = app.test_client().get("/privacy").get_data(as_text=True)
+    response = app.test_client().get("/privacy", base_url="https://fortune.example.test")
+    assert response.status_code == 200
+    text = response.get_data(as_text=True)
     assert text.count("&lt;b&gt;운영 정보&lt;/b&gt;") == 5
     assert "<b>운영 정보</b>" not in text
     assert "2026-12-03" in text
+    assert "미기재" not in text
+
+
+@pytest.mark.parametrize("key", KEYS)
+@pytest.mark.parametrize("value", ["", " \t"])
+def test_public_origin_requires_each_operator_field(tmp_path, key, value):
+    config = {**PUBLIC_PRIVACY_CONFIG, key: value}
+    with pytest.raises(RuntimeError, match=f"FORTUNE_WEB_PUBLIC_ORIGIN requires.*FORTUNE_WEB_{key}"):
+        make_app(tmp_path, PUBLIC_ORIGIN="https://fortune.example.test", **config)
+    assert not (tmp_path / "web.sqlite3").exists()
+
+
+def test_public_origin_rejects_invalid_effective_date(tmp_path):
+    config = {**PUBLIC_PRIVACY_CONFIG, "PRIVACY_EFFECTIVE_DATE": "2026-02-30"}
+    with pytest.raises(RuntimeError, match="FORTUNE_WEB_PRIVACY_EFFECTIVE_DATE"):
+        make_app(tmp_path, PUBLIC_ORIGIN="https://fortune.example.test", **config)
+
+
+def test_public_origin_accepts_all_operator_fields(tmp_path):
+    app = make_app(tmp_path, PUBLIC_ORIGIN="https://fortune.example.test", **PUBLIC_PRIVACY_CONFIG)
+    response = app.test_client().get("/privacy", base_url="https://fortune.example.test")
+    assert response.status_code == 200
+    text = response.get_data(as_text=True)
+    assert all(value in text for value in PUBLIC_PRIVACY_CONFIG.values())
     assert "미기재" not in text
 
 

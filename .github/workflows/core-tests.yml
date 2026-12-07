@@ -46,11 +46,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.14'
           cache: pip
           cache-dependency-path: |
             web/requirements-astronomy-test.txt
-            plugins/hermes_ext/fortune_oracle/vedic-requirements.txt
+            plugins/hermes_ext/fortune_oracle/ephemeris-requirements.txt
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

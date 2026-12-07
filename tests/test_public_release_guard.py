@@ -87,6 +87,7 @@ def snapshot(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize("state", ["no-git", "unborn", "staged", "one-root-commit"])
 def test_accepts_independent_initial_snapshot(snapshot: Path, state: str) -> None:
+    write(snapshot, "LICENSE", (SCRIPT.parent.parent / "LICENSE").read_bytes())
     if state != "no-git":
         initialize(snapshot)
     if state == "staged":

@@ -32,7 +32,7 @@ def test_fonts_are_subset_not_the_full_hangul_range():
 def test_report_and_ui_characters_are_all_covered():
     def Card(method, facts):
         backends = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",
-                    "western": "skyfield-jpl-de440s", "vedic": "swisseph-moshier"}
+                    "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
         return report.OracleMethodCard(method=method, status="runnable", backend=backends[method],
                                        calculation_mode="computed", facts=facts)
 
