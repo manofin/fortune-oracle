@@ -131,7 +131,15 @@ def test_unknown_birth_time_can_register_without_fabricated_daily_result(app):
     assert not chart["pillars"].get("time")
     markers = chart["natal_markers"]
     assert markers["coverage"]["available_positions"] == ["day"]
-    assert all(rule["status"] == "insufficient_input" for rule in markers["rules"])
+    for rule in markers["rules"]:
+        if rule["id"] == "noble_taegeuk":
+            assert rule["status"] == "detected"
+            assert rule["evidence"] == [dict(position="day", branch="戌", reference_position="day",
+                                              reference_stem="戊")]
+        else:
+            assert rule["status"] == "insufficient_input"
+    assert set(chart["natal_profile"]["pillars"]) == {"day"}
+    assert sum(chart["natal_profile"]["group_counts"].values()) == 1
     for day in ("today", "tomorrow"):
         reading = client.get("/api/readings/" + day).json
         assert not reading["computed"] and reading["text"].startswith("계산 결과가 아님")

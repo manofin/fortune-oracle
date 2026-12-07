@@ -261,7 +261,7 @@ function empty() {
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   $("reading-panel").hidden = true; $("empty-state").hidden = false; document.body.dataset.state = "empty";
   $("reading-title").textContent = "나의 하루"; $("reading-date").textContent = ""; $("reading-date").removeAttribute("datetime");
-  ["full-text", "month-text", "keywords", "day-relation", "score", "pillars", "element-bars", "day-pillar", "reading-date-label", "reading-timezone", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
+  ["full-text", "month-text", "keywords", "day-relation", "score", "pillars", "natal-summary", "element-bars", "day-pillar", "reading-date-label", "reading-timezone", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
   $("compat-form").reset(); $("partner-time").disabled = true; $("date-form").reset();
   showError("reading-error", "");
@@ -433,7 +433,7 @@ function clearResults() {
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
-  ["pillars", "element-bars", "day-pillar", "chart-warning", "compat-text", "full-text", "month-text", "reading-timezone"].forEach(id => $(id).replaceChildren());
+  ["pillars", "natal-summary", "element-bars", "day-pillar", "chart-warning", "compat-text", "full-text", "month-text", "reading-timezone"].forEach(id => $(id).replaceChildren());
 }
 function reportElement(tag, className, text) {
   const node = document.createElement(tag); if (className) node.className = className;
@@ -580,7 +580,12 @@ function validStory(result) {
   return true;
 }
 const PILLAR_LABELS = {year:"년주", month:"월주", day:"일주", time:"시주"};
+const PLACEMENT_LABELS = {
+  noble_cheoneul:"천을귀인", noble_taegeuk:"태극귀인", noble_mungok:"문곡귀인",
+  noble_cheonju:"천주귀인", noble_jeongrok:"정록(건록)", special_hyeonchim:"현침살",
+};
 const MARKER_LABELS = {
+  ...PLACEMENT_LABELS,
   wonjin_all_pairs:"두 기둥의 지지 조합",
   dohwa_year_triad:"년지 기준",
   dohwa_day_triad:"일지 기준",
@@ -607,6 +612,7 @@ function clearNatalMarkers() {
   $("natal-markers").hidden = true;
   $("natal-marker-results").replaceChildren();
   $("natal-coverage").textContent = "";
+  $("natal-hits").replaceChildren();
 }
 function branchName(branch) {
   const value = glyph(branch, BRANCHES);
@@ -622,6 +628,14 @@ function validMarkerRule(rule) {
       Array.isArray(match.branches) && match.branches.length === 2 &&
       match.positions.every((position, i) => validPlace(position, match.branches[i])));
   }
+  if (rule.id === "special_hyeonchim") {
+    return rule.evidence.every(match => match && Object.hasOwn(PILLAR_LABELS, match.position) &&
+      match.reference_position === match.position && (glyph(match.stem, STEMS) || branchName(match.branch)));
+  }
+  if (Object.hasOwn(PLACEMENT_LABELS, rule.id)) {
+    return rule.evidence.every(match => match && validPlace(match.position, match.branch) &&
+      ["year", "day"].includes(match.reference_position) && glyph(match.reference_stem, STEMS));
+  }
   return rule.evidence.every(match => match && validPlace(match.position, match.branch));
 }
 function markerBasis(rule) {
@@ -630,6 +644,11 @@ function markerBasis(rule) {
     if (rule.id === "wonjin_all_pairs") {
       return match.positions.map((position, i) => place(position, match.branches[i])).join(" ↔ ");
     }
+    if (match.reference_stem) {
+      const basis = match.reference_position === "day" ? "일간" : "년간";
+      return `${basis} ${match.reference_stem} → ${place(match.position, match.branch)}`;
+    }
+    if (match.stem) return `${PILLAR_LABELS[match.position]} ${glyph(match.stem, STEMS).ko}(${match.stem})`;
     return place(match.position, match.branch);
   });
   let criterion = "";
@@ -642,7 +661,7 @@ function markerBasis(rule) {
 }
 function drawNatalMarkers(data) {
   clearNatalMarkers();
-  if (data?.schema_version !== 1 || data.rule_version !== "natal-markers-v2" ||
+  if (data?.schema_version !== 1 || data.rule_version !== "natal-markers-v3" ||
       !Array.isArray(data.coverage?.available_positions) || !Array.isArray(data.rules) ||
       !data.rules.every(validMarkerRule)) return;
   const rules = new Map(data.rules.map(rule => [rule.id, rule]));
@@ -660,6 +679,8 @@ function drawNatalMarkers(data) {
       "spirit_banan", "spirit_yeokma", "spirit_yukhae", "spirit_hwagae"],
       description:"년지(띠)가 속한 삼합을 기준으로 나머지 지지에 열두 이름을 붙입니다. 같은 글자도 일지 기준으로 보면 이름이 달라지므로, 이 화면은 년지 기준만 표시합니다.",
       reflection:"전통 풀이에서는 십이신살을 성격이나 운의 길흉을 판정하는 값이 아니라, 주의를 기울일 장면을 떠올리는 소재로 씁니다. 이름 하나로 사람이나 시기를 단정하지 마세요."},
+    {title:"귀인·특수 신살", ids:Object.keys(PLACEMENT_LABELS),
+      description:"귀인은 일간과 년간에서 각 지지를 대조합니다. 정록은 일간 기준이며, 현침살은 원국에서 甲·辛·卯·午·申이 놓인 자리입니다."},
   ];
   const nodes = sections.map(section => {
     const box = reportElement("section", "natal-marker");
@@ -674,14 +695,23 @@ function drawNatalMarkers(data) {
       if (criterion) value.append(reportElement("small", "marker-criterion", criterion));
       list.append(reportElement("dt", "", MARKER_LABELS[id]), value);
     }
-    if (section.ids.some(id => rules.get(id).status === "detected")) {
+    if (section.reflection && section.ids.some(id => rules.get(id).status === "detected")) {
       box.append(reportElement("p", "marker-reflection", section.reflection));
     }
     return box;
   });
   const available = data.coverage.available_positions.map(key => PILLAR_LABELS[key]).join("·");
-  $("natal-coverage").textContent = `판정 규칙 v2 · 확인한 자리 ${available || "없음"}. ` +
+  $("natal-coverage").textContent = `판정 규칙 v3 · 확인한 자리 ${available || "없음"}. ` +
     (data.coverage.complete ? "" : "빠진 자리를 알게 되면 추가로 맞는 조합이 생길 수 있습니다.");
+  const hits = data.rules.filter(rule => rule.status === "detected");
+  const appendHits = (label, matches) => {
+    if (matches.length) {
+      const names = matches.map(rule => MARKER_LABELS[rule.id]).join(" · ");
+      $("natal-hits").append(reportElement("p", "", `${label} · ${names}`));
+    }
+  };
+  appendHits("십이신살", hits.filter(rule => rule.id.startsWith("spirit_")));
+  appendHits("귀인·특수 신살", hits.filter(rule => Object.hasOwn(PLACEMENT_LABELS, rule.id)));
   $("natal-marker-results").replaceChildren(...nodes);
   $("natal-markers").hidden = false;
 }
@@ -889,7 +919,7 @@ function drawZiwei(data) {
   $("ziwei-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
 }
 function drawChart(result) {
-  $("pillars").replaceChildren(); $("element-bars").replaceChildren();
+  $("pillars").replaceChildren(); $("natal-summary").replaceChildren(); $("element-bars").replaceChildren();
   drawPremiumIntro(result);
   if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei(); $("chart-section").hidden = true; return; }
   const counts = {목:0, 화:0, 토:0, 금:0, 수:0};
@@ -900,8 +930,23 @@ function drawChart(result) {
     const glyphs = pillarGlyphs(result.pillars[key]);
     if (glyphs) { value.append(...glyphs.map(tile)); glyphs.forEach(g => counts[g.element]++); }
     else { value.className = "missing"; value.textContent = result.pillars[key] || "미산출"; }
-    cell.append(title, value); $("pillars").append(cell);
+    cell.append(title, value);
+    const facts = result.natal_profile?.pillars?.[key];
+    if (facts) {
+      cell.append(reportElement("small", "pillar-fact", `천간 ${facts.stem_ten_god}`),
+        reportElement("small", "pillar-fact", `본기 ${facts.branch_ten_god}`),
+        reportElement("small", "pillar-fact", `12운성 ${facts.stage.name}(${facts.stage.hanja})`));
+    }
+    $("pillars").append(cell);
   });
+  if (result.natal_profile) {
+    const {day_master: master, day_pillar_nayin: nayin, group_counts: groups} = result.natal_profile;
+    const distribution = ["비겁", "식상", "재성", "관성", "인성"].map(group => `${group} ${groups[group]}`);
+    $("natal-summary").append(
+      reportElement("p", "", `일간 물상 · ${master.name}(${master.stem}) · ${master.image}`),
+      reportElement("p", "", `일주 납음 · ${nayin.name}(${nayin.hanja}) · ${nayin.image}`),
+      reportElement("p", "", `십성 분포(일간 제외) · ${distribution.join(" · ")}`));
+  }
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   if (total) {
     $("element-bars").replaceChildren(...Object.entries(counts).map(([element, n]) => {

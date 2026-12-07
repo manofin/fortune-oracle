@@ -12,6 +12,7 @@ from hermes_ext.fortune_oracle.compatibility import build_compatibility
 from hermes_ext.fortune_oracle.dayun_report import build_dayun_report
 from hermes_ext.fortune_oracle.localization import local_today, reading_zone
 from hermes_ext.fortune_oracle.seun_report import build_seun_report
+from hermes_ext.fortune_oracle.natal_profile import build_natal_profile
 from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 from hermes_ext.fortune_oracle.ziwei_bridge import calculate_ziwei_chart
 from hermes_ext.fortune_oracle.ziwei_report import build_ziwei_report
@@ -188,6 +189,7 @@ def chart(profile, now=None):
         warnings = [*warnings, text]
     return {"ok": True, "computed": True, "pillars": result.eight_char,
             "elements": result.elements, "warnings": warnings, **notice,
+            "natal_profile": build_natal_profile(result.eight_char),
             "natal_markers": evaluate_natal_markers(result.eight_char),
             **free,
             # Chapter 01 of the paid reading is built from the projected free

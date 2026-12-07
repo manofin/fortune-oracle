@@ -18,11 +18,13 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins"))
+from hermes_ext.fortune_oracle.natal_profile import build_natal_profile
 from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 
 
 SOURCES = (
     "plugins/hermes_ext/fortune_oracle/natal_markers.py",
+    "plugins/hermes_ext/fortune_oracle/natal_profile.py",
     "plugins/hermes_ext/fortune_oracle/natal_pillars.py",
     "plugins/hermes_ext/fortune_oracle/bazi_bridge.py",
     "plugins/hermes_ext/fortune_oracle/scripts/life_kline_bazi_bridge.mjs",
@@ -34,7 +36,7 @@ SOURCES = (
 )
 LABELS = ["두 기둥의 지지 조합", "년지 기준", "일지 기준", "간이 기준 · 자·오·묘·유",
           "겁살", "재살", "천살", "지살", "연살(도화)", "월살", "망신살",
-          "장성살", "반안살", "역마살", "육해살", "화개살"]
+          "장성살", "반안살", "역마살", "육해살", "화개살", "천을귀인", "태극귀인", "문곡귀인", "천주귀인", "정록(건록)", "현침살"]
 # 년지 午(寅午戌) 기준 십이신살 자리와 화면 표기. The module table is checked by
 # tests; this list keeps the rendering check readable.
 SPIRIT_TARGETS = (("亥", "해"), ("子", "자"), ("丑", "축"), ("寅", "인"),
@@ -72,7 +74,15 @@ def inspect_complete_reading(page, panel):
     visible_results = values.evaluate_all("""elements => elements.map(el =>
         [...el.childNodes].filter(node => node.nodeName !== 'SMALL')
             .map(node => node.textContent).join('').trim())""")
-    assert visible_results == expected, visible_results
+    assert visible_results[16:] == [
+        "조건에 맞음 · 년간 庚 → 일주 축(丑)",
+        "조건에 맞음 · 일간 己 → 일주 축(丑) / 일간 己 → 시주 진(辰)",
+        "조건에 맞음 · 년간 庚 → 월주 사(巳)",
+        "조건에 맞는 자리 없음",
+        "조건에 맞음 · 일간 己 → 년주 오(午)",
+        "조건에 맞음 · 년주 오(午) / 월주 신(辛)",
+    ]
+    assert visible_results[:16] == expected, visible_results
     criteria = values.locator("small.marker-criterion")
     assert criteria.all_text_contents() == [
         "년주 오(午) 기준으로 묘(卯) 자리를 찾습니다.",
@@ -94,7 +104,7 @@ def inspect_complete_reading(page, panel):
     assert "모임을 앞두고 있다면" in reflections[1]
     assert "십이신살을 성격이나 운의 길흉을 판정하는 값이 아니라" in reflections[2]
     assert all(word not in panel.inner_text() for word in ("강도", "상위", "성공 확률"))
-    return {"case": "actual_chart_complete", "passed": True, "rules": 16,
+    return {"case": "actual_chart_complete", "passed": True, "rules": 22,
             "visible_results": visible_results, "criteria": criteria.all_text_contents(),
             "criterion_layout": criterion_layout, "conditional_reflections": 3}
 
@@ -102,7 +112,7 @@ def inspect_complete_reading(page, panel):
 def measure_panel(panel):
     return panel.evaluate("""el => {
         const box = el.getBoundingClientRect();
-        const text = [...el.querySelectorAll('p, dt, dd, small')];
+        const text = [...el.querySelectorAll('p, dt, dd, small')].filter(node => node.offsetWidth);
         return {
             width: innerWidth, pageWidth: document.documentElement.scrollWidth,
             panelWidth: box.width, panelHeight: box.height,
@@ -174,7 +184,7 @@ def main():
             if not panel.evaluate("el => el.open"):
                 panel.locator("summary").click()
             expect(page.locator("#natal-marker-results")).to_be_visible()
-            assert page.locator("#natal-marker-results h4").all_text_contents() == ["원진", "도화", "십이신살"]
+            assert page.locator("#natal-marker-results h4").all_text_contents() == ["원진", "도화", "십이신살", "귀인·특수 신살"]
             assert page.locator("#natal-marker-results dt").all_text_contents() == LABELS
 
         def save(birth, clock):
@@ -195,6 +205,7 @@ def main():
 
         def assert_cleared():
             expect(panel).to_be_hidden()
+            expect(page.locator("#natal-hits")).to_be_empty()
             expect(page.locator("#natal-marker-results")).to_have_text("")
             expect(page.locator("#natal-coverage")).to_have_text("")
             assert not panel.evaluate("el => el.open")
@@ -208,6 +219,11 @@ def main():
         actual = save("1990-05-24", "07:30")
         assert actual["pillars"] == {"year": "庚午", "month": "辛巳", "day": "己丑", "time": "戊辰"}
         assert actual["natal_markers"] == evaluate_natal_markers(actual["pillars"])
+        assert actual["natal_profile"] == build_natal_profile(actual["pillars"])
+        expect(page.locator("#pillars .pillar-fact")).to_have_count(12)
+        expect(page.locator("#natal-summary")).to_contain_text("일간 물상 · 기토")
+        expect(page.locator("#natal-hits")).to_contain_text("십이신살 · 천살")
+        expect(page.locator("#natal-hits")).to_contain_text("귀인·특수 신살 · 천을귀인")
         checks.append(inspect_complete_reading(page, panel))
 
         for scheme in ("light", "dark"):
@@ -220,6 +236,8 @@ def main():
                 assert not geometry["textOutside"] and not geometry["clipped"], geometry
                 assert all(item["background"] not in {"transparent", "rgba(0, 0, 0, 0)", geometry["paper"]}
                            and item["borderWidth"] >= 2 for item in geometry["reflections"]), geometry
+                chart = measure_panel(page.locator("#chart-section"))
+                assert not chart["textOutside"] and not chart["clipped"], chart
                 layouts.append({"scheme": scheme, **geometry})
         page.emulate_media(color_scheme="light")
         page.set_viewport_size({"width": 390, "height": 844})
@@ -230,15 +248,17 @@ def main():
 
         unknown = save("1988-03-02", "")
         assert unknown["natal_markers"]["coverage"]["missing_positions"] == ["time"]
+        expect(page.locator("#pillars .pillar").last).to_have_text("시주미산출")
+        assert sum(unknown["natal_profile"]["group_counts"].values()) == 5
         unknown_rules = unknown["natal_markers"]["rules"]
         assert all(rule["status"] == "insufficient_input" for rule in unknown_rules[:4])
-        assert [rule["id"] for rule in unknown_rules[4:] if rule["status"] == "detected"] == [
+        assert [rule["id"] for rule in unknown_rules[4:16] if rule["status"] == "detected"] == [
             "spirit_yeokma", "spirit_hwagae"]
         assert page.locator(".marker-reflection").count() == 1
         unknown_texts = page.locator("#natal-marker-results dd").all_text_contents()
         assert all("입력 부족" in text and "조건에 맞는 자리 없음" not in text
                    for text in unknown_texts[:4])
-        assert sum("조건에 맞음" in text for text in unknown_texts[4:]) == 2
+        assert sum("조건에 맞음" in text for text in unknown_texts[4:16]) == 2
         expect(page.locator("#natal-coverage")).to_contain_text("확인한 자리 년주·월주·일주.")
         checks.append({"case": "actual_unknown_hour_no_false_negative", "passed": True})
 
@@ -264,6 +284,7 @@ def main():
         repeated["pillars"] = {"year": "甲子", "month": "乙未", "day": "甲子", "time": "乙未"}
         repeated["elements"] = {"목(木)": 4, "화(火)": 0, "토(土)": 2, "금(金)": 0, "수(水)": 2}
         repeated["natal_markers"] = evaluate_natal_markers(repeated["pillars"])
+        repeated["natal_profile"] = build_natal_profile(repeated["pillars"])
         state["override"] = repeated
         next_view("tomorrow")
         open_panel()
@@ -281,6 +302,7 @@ def main():
         with page.expect_request(lambda r: urlsplit(r.url).path == "/api/chart"):
             page.locator('[data-view="today"]').click()
         assert_cleared()
+        expect(page.locator("#natal-summary")).to_be_empty()
         assert len(state["held"]) == 1
         state["hold"] = False
         state["held"].pop().continue_()
@@ -321,6 +343,7 @@ def main():
         assert deletion.value.status == 200
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
         assert_cleared()
+        expect(page.locator("#natal-summary")).to_be_empty()
         assert context.request.get(base + "/api/session").json()["profile"] is None
         checks.append({"case": "actual_deletion_clears_marker_content_and_profile", "passed": True})
         browser_version = browser.version

@@ -93,6 +93,9 @@ body:not([data-state=reading]) .skip-reading, body[data-state=reading] .skip-inp
 .hero-sample figcaption span { color: #c5d8c8; font-size: var(--small); }
 .pillars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .pillar { min-width: 0; text-align: center; }
+.pillar-fact { display: block; font-size: var(--small); word-break: keep-all; overflow-wrap: anywhere; }
+.natal-summary { font-size: var(--small); }
+.natal-summary p { margin: .45rem 0; }
 .pillar + .pillar { border-inline-start: 1px solid var(--line); }
 .pillar > span { display: block; font-size: var(--small); color: var(--muted); padding-bottom: .5rem; }
 .pillar strong { display: block; font-size: 0; line-height: 0; }
