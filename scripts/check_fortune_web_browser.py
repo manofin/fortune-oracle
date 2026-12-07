@@ -107,8 +107,8 @@ with sync_playwright() as p:
     expect(b.locator("#daily-result")).to_be_visible()
     a.reload()
     expect(a.locator("#reading-title")).to_have_text("가상가님의 하루")
-    expect(a.locator("#daily-result")).to_be_visible()
-    passed.append("return visit restores only its own browser profile")
+    expect(a.locator("#month-result")).to_be_visible()
+    passed.append("return visit restores its own profile and selected month view")
 
     b.route("**/api/chart", lambda route: route.fulfill(status=503, content_type="application/json", body=json.dumps({"text":"계산 결과가 아님\n일시적인 계산 실패"})))
     register(b, "수정검증", "1991-05-15", "07:30")

@@ -158,6 +158,14 @@ def main():
             data = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
             assert data["computed"] and len(data["chapters"]) == 7
             assert page.locator(".reading-chapter").count() == 7
+            for width in (320, 390):
+                page.set_viewport_size({"width": width, "height": 844})
+                numbers = page.locator(".chapter-number").evaluate_all("""nodes => nodes.map(node => {
+                  const range = document.createRange();
+                  range.selectNodeContents(node);
+                  return [node.textContent, range.getClientRects().length];
+                })""")
+                assert numbers == [[f"{number:02}", 1] for number in range(1, 8)]
             assert page.locator(".lead-conclusion").text_content() == data["lead"]["conclusion"]
             assert page.locator(".lead-analogy").text_content() == data["lead"]["analogy"]
             assert page.locator(".chapter-question").first.text_content().strip().startswith("01")
@@ -238,8 +246,7 @@ def main():
             assert stored and stored["chapter"] == "work" and time.time() * 1000 - stored["at"] < 300000
             assert stored["structure"] == ",".join(chapter["id"] for chapter in data["chapters"])
             page.reload()
-            expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
-            page.locator('[data-view="integrated"]').click()
+            expect(page.locator('[data-view="integrated"]')).to_have_attribute("aria-pressed", "true")
             expect(page.locator("#chapter-work")).to_be_visible(timeout=40000)
             page.wait_for_timeout(600)
             assert -80 <= chapter_top(page, "work") <= 240, chapter_top(page, "work")
@@ -248,8 +255,7 @@ def main():
             settled = page.evaluate(f"JSON.parse(localStorage.getItem('{POSITION_KEY}'))['chapter']")
             assert settled == "work", settled
             page.reload()
-            expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
-            page.locator('[data-view="integrated"]').click()
+            expect(page.locator('[data-view="integrated"]')).to_have_attribute("aria-pressed", "true")
             expect(page.locator("#chapter-work")).to_be_visible(timeout=40000)
             page.wait_for_timeout(600)
             assert -80 <= chapter_top(page, "work") <= 240, chapter_top(page, "work")

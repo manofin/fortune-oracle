@@ -133,3 +133,17 @@ def test_lunar_lower_limit_and_unknown_time():
     p = service.validate_birth({"birth_calendar": "lunar", "birth_date": "1900-01-01"})
     assert p["birth_date_input"] == "1900-01-01" and p["birth_time"] == ""
     assert service.chart(p)["computed"]
+
+
+@pytest.mark.parametrize("calendar,day,leap,reason", [
+    ("solar", "2026-02-30", False, "실제 달력"),
+    ("solar", "1799-12-31", False, "양력 범위"),
+    ("solar", "2100-12-31", False, "미래"),
+    ("lunar", "2050-11-19", False, "음력 범위"),
+    ("lunar", "2024-02-01", True, "윤달이 아닙니다"),
+    ("lunar", "2023-02-30", True, "음력 월에 존재"),
+])
+def test_birth_date_feedback_identifies_correction(calendar, day, leap, reason):
+    with pytest.raises(service.InvalidProfile, match=reason) as error:
+        service.validate_birth({"birth_calendar": calendar, "birth_date": day, "birth_leap_month": leap})
+    assert error.value.field == "birth_date"

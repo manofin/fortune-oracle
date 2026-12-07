@@ -33,7 +33,7 @@ window.FortuneShareCard = Object.freeze({
       ctx.arc(89, 85, 15, -Math.PI / 2 + i * 2 * Math.PI / 5, -Math.PI / 2 + (i + 1) * 2 * Math.PI / 5); ctx.stroke();
     });
     text("FORTUNE ORACLE", 126, 94, 26);
-    text(date.replaceAll("-", "."), 1008, 94, 28, colors.muted, "right");
+    text(date.replaceAll("-", "."), 1008, 94, 44, colors.ink, "right");
     line(72, 132, 1008, colors.rule);
     text("나의 하루를 읽는", 72, 233, 64);
     text("세 단어.", 72, 313, 64);
@@ -56,13 +56,13 @@ window.FortuneShareCard = Object.freeze({
 
     // Keep the index and its limitation adjacent, subordinate to the words.
     text("경험적 해석 지수", 72, 1090, 30);
-    text("예측 확률이 아닙니다.", 72, 1141, 28, colors.muted);
+    text("예측 확률이 아닙니다.", 72, 1141, 40, colors.ink);
     text(String(Math.round(score)), 920, 1138, 76, colors.ink, "right");
     text("/ 100", 1008, 1138, 28, colors.muted, "right");
     line(72, 1198, 1008, colors.rule);
-    text("내 하루에 비춰 보고, 선택은 내 방식으로.", 72, 1263, 30);
-    text(homeLabel ? `내 사주로 시작하기 · ${homeLabel}` : "내 사주로 시작하기", 72, 1296, 26, colors.ink);
-    text("오락과 자기성찰을 위한 참고 · 결과 예측 아님", 72, 1324, 22, colors.muted);
+    text("내 하루에 비춰 보고, 선택은 내 방식으로.", 72, 1242, 30);
+    text(homeLabel ? `내 사주로 시작하기 · ${homeLabel}` : "내 사주로 시작하기", 72, 1280, 26, colors.ink);
+    text("오락과 자기성찰을 위한 참고 · 결과 예측 아님", 72, 1330, 42, colors.ink);
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob)
       : reject(new Error("이미지를 만들지 못했습니다. 다시 시도해 주세요.")), "image/png"));
   },

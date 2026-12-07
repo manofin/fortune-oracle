@@ -86,7 +86,9 @@
           <button id="open-share" class="secondary" type="button">내 키워드 카드 만들기 ↗</button>
           <p class="field-note">이름·출생정보·팔자를 빼고, 날짜·키워드·해석 지수만 이미지에 담습니다.</p>
         </article>
-        <article id="month-result" class="result-card" hidden><span class="badge">일진 기반 해석 지수 · 예측 확률 아님</span><h3>이번 달의 흐름</h3><div id="kline-chart"></div><details class="full-reading"><summary>월간 근거와 해석 읽기</summary><p id="month-text" class="preserve-lines"></p></details></article>
+        <article id="month-result" class="result-card" hidden><span class="badge">일진 기반 해석 지수 · 예측 확률 아님</span><h3>이번 달의 흐름</h3><p class="field-note">마감 지수의 방향 · ▲ 상승 · ● 보합 · ▼ 하락</p><div id="kline-chart"></div>
+          <p id="month-day" class="field-note" aria-live="polite"></p>
+          <details class="full-reading"><summary>이번 달 모든 날짜의 지수 보기</summary><ul id="month-days"></ul></details><details class="full-reading"><summary>월간 근거와 해석 읽기</summary><p id="month-text" class="preserve-lines"></p></details></article>
         <article id="integrated-result" class="integrated-result" hidden aria-labelledby="integrated-title">
           <div id="reading-progress" class="reading-progress" role="progressbar" aria-label="읽기 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span id="reading-progress-fill" class="reading-progress-fill"></span></div>
           <header class="integrated-intro"><h3 id="integrated-title">여러 관점으로 읽는 나</h3><p>출생 성향을 주제별로 살펴봅니다. 비슷한 해석과 다른 관점을 함께 읽고, 각 문장의 계산 근거를 확인해 보세요.</p><p class="field-note">오늘의 운세나 예측 정확도를 뜻하지 않습니다.</p></header>
@@ -140,12 +142,12 @@
         </section>
         <section class="special-readings" aria-labelledby="more-title">
           <h3 id="more-title" class="more-title">더 살펴보기</h3>
-          <details data-icon="日"><summary>중요한 날을 앞두고 있다면 <span>D-day</span></summary>
+          <details id="dday-details" data-icon="日"><summary>중요한 날을 앞두고 있다면 <span>D-day</span></summary>
             <p class="field-note">그날의 일진 풀이에 준비를 돕는 질문을 더합니다. 시험 결과나 관계의 성공을 예측하지 않습니다.</p>
             <form id="date-form">
               <label for="target-date">살펴볼 날짜</label><input id="target-date" name="date" type="date" required>
               <p class="field-note" id="date-zone"></p>
-              <label for="scenario">떠올리는 상황</label><select id="scenario" name="scenario"><option value="general">나를 위한 하루</option><option value="exam">시험·발표 준비</option><option value="meeting">기대되는 만남</option></select>
+              <label for="scenario">떠올리는 상황</label><select id="scenario" name="scenario"><option value="general">나를 위한 하루 (휴식·일상 계획)</option><option value="exam">시험·발표 준비 (면접·자격시험)</option><option value="meeting">기대되는 만남 (소개팅·친구와의 약속)</option></select>
               <button id="date-submit" class="secondary" type="submit">그날의 키워드 보기</button>
             </form>
           </details>
@@ -163,7 +165,13 @@
               <p class="field-note">시각을 모르면 시주를 제외한 부분 비교만 합니다. 상대 입력칸은 요청 후 비웁니다.</p>
               <button id="compat-submit" class="secondary" type="submit">두 사람의 계산 근거 비교하기</button>
             </form>
-            <article id="compat-result" class="compat-result" hidden><h3 tabindex="-1" id="compat-title">서로를 이해하는 작은 실마리</h3><p class="field-note">A는 나, B는 상대입니다. 좋은 관계·나쁜 관계의 판정이 아닙니다.</p><p id="compat-text" class="preserve-lines"></p></article>
+            <article id="compat-result" class="compat-result" hidden><h3 tabindex="-1" id="compat-title">서로를 이해하는 작은 실마리</h3><p class="field-note">A는 나, B는 상대입니다. 좋은 관계·나쁜 관계의 판정이 아닙니다.</p><p id="compat-text" class="preserve-lines"></p>
+              <details class="reading-glossary"><summary>궁합 용어 풀이</summary><dl>
+                <dt>일간</dt><dd>태어난 날을 나타내는 두 글자 중 첫 글자로, 풀이에서 나를 나타냅니다.</dd>
+                <dt>육합</dt><dd>두 지지가 서로 어울린다고 보는 여섯 가지 짝입니다.</dd>
+                <dt>육충</dt><dd>두 지지가 서로 마주 보며 부딪힌다고 보는 여섯 가지 짝입니다.</dd>
+                <dt>지지</dt><dd>해·달·날·시를 나타내는 두 글자 중 둘째 글자입니다.</dd>
+              </dl></details></article>
           </details>
         </section>
         <section id="premium-interest" class="premium-interest" aria-labelledby="premium-title" hidden>
@@ -216,7 +224,8 @@
         <form id="birth-form">
           <fieldset class="input-group"><legend class="sr-only">나를 부르는 이름</legend>
           <label for="display-name">별명 <span class="optional">선택</span></label>
-          <input id="display-name" name="display_name" maxlength="30" placeholder="어떻게 불러드릴까요?" autocomplete="off">
+          <input id="display-name" name="display_name" maxlength="30" placeholder="어떻게 불러드릴까요?" autocomplete="off" aria-describedby="name-limit">
+          <p class="field-note" id="name-limit">최대 30자 · 30자 남음</p>
           </fieldset><fieldset class="input-group"><legend class="sr-only">계산에 사용할 출생정보</legend>
           <label for="birth-calendar">생년월일 달력</label>
           <select id="birth-calendar" name="birth_calendar"><option value="solar">양력</option><option value="lunar">음력 (한국 달력)</option></select>
@@ -305,9 +314,9 @@
     </section>
     <section class="wizard-step" data-step="name" hidden>
       <h2 id="wizard-heading-name" tabindex="-1">뭐라고 불러 드릴까요?</h2>
-      <label for="wizard-name" class="sr-only">별명</label><input id="wizard-name" class="wizard-name" maxlength="30" autocomplete="off" placeholder="별명도 괜찮아요">
+      <label for="wizard-name" class="sr-only">별명</label><input id="wizard-name" class="wizard-name" aria-describedby="wizard-name-note" maxlength="30" autocomplete="off" placeholder="별명도 괜찮아요">
       <button id="wizard-name-next" class="wizard-next" type="button">다음</button>
-      <p class="wizard-note">비워 두어도 돼요.</p>
+      <p class="wizard-note" id="wizard-name-note">최대 30자까지 입력하거나 비워 두어도 돼요.</p>
     </section>
     <section class="wizard-step" data-step="confirm" hidden>
       <h2 id="wizard-heading-confirm" tabindex="-1">준비됐어요</h2>
@@ -317,7 +326,7 @@
       <p class="wizard-note">출생정보는 이 브라우저와 연결된 서버에 최대 90일 저장돼요.</p>
     </section>
   </dialog>
-  <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">출생정보를 삭제할까요?</h2><p>서버의 출생정보와 이 브라우저의 이용 기록을 삭제합니다. 날짜별 합계는 남으며, 다시 이용하려면 입력해야 합니다.</p><div class="dialog-actions"><button id="cancel-delete" type="button">돌아가기</button><button id="confirm-delete" class="danger" type="button">모두 삭제</button></div></dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">출생정보를 삭제할까요?</h2><p>서버의 출생정보와 이 브라우저의 이용 기록을 삭제합니다. 날짜별 합계는 남으며, 다시 이용하려면 입력해야 합니다.</p><p>삭제 후에도 호스팅·파일시스템 백업에 사본이 남아 있을 수 있습니다.</p><div class="dialog-actions"><button id="cancel-delete" type="button">돌아가기</button><button id="confirm-delete" class="danger" type="button">모두 삭제</button></div></dialog>
   <dialog id="share-dialog" aria-labelledby="share-title" data-native-share="false">
     <header class="share-header"><div><h2 id="share-title">마음에 남은 세 단어</h2></div><button id="close-share" type="button" aria-label="공유 카드 닫기">닫기</button></header>
     <div class="share-body">

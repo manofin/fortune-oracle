@@ -156,6 +156,13 @@ def main():
             assert article.locator(".price-terms a").evaluate_all(
                 "links => links.map(link => link.getAttribute('href'))") == [
                 "/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy"]
+            for width in (320, 360, 412):
+                page.set_viewport_size({"width": width, "height": 844})
+                links = article.locator(".price-terms a").all()
+                for link in links:
+                    box = link.bounding_box()
+                    assert box["width"] >= 44 and box["height"] >= 44, box
+            page.set_viewport_size({"width": 390, "height": 844})
             text = article.inner_text()
             for forbidden in ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지"):
                 assert forbidden not in text, (product, forbidden)

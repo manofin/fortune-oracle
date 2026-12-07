@@ -104,24 +104,30 @@ def validate_birth(payload, *, allow_location=False):
             raise InvalidProfile("음력 날짜는 YYYY-MM-DD 형식으로 입력해 주세요.", "birth_date")
         year, month, day = map(int, original.split("-"))
         converter = KoreanLunarCalendar()
-        if not 1900 <= year <= 2050 or not converter.setLunarDate(year, month, day, leap):
-            raise InvalidProfile("지원하는 한국 음력 날짜(1900-01-01~2050-11-18)와 실제 윤달을 입력해 주세요.", "birth_date")
-        if (converter.lunarYear, converter.lunarMonth, converter.lunarDay, converter.isIntercalation) != (year, month, day, leap):
-            raise InvalidProfile("음력 날짜나 윤달이 일치하지 않습니다.", "birth_date")
+        if not "1900-01-01" <= original <= "2050-11-18":
+            raise InvalidProfile("지원하는 음력 범위는 1900-01-01부터 2050-11-18까지입니다.", "birth_date")
+        if leap and 1 <= month <= 12:
+            converter.setLunarDate(year, month, 1, True)
+            if not converter.isIntercalation:
+                raise InvalidProfile("선택한 해의 해당 월은 윤달이 아닙니다. 윤달 표시를 확인해 주세요.", "birth_date")
+        if not converter.setLunarDate(year, month, day, leap):
+            raise InvalidProfile("해당 음력 월에 존재하는 날짜를 입력해 주세요.", "birth_date")
         profile["birth_date"] = converter.SolarIsoFormat()
     try:
-        parsed_date = date.fromisoformat(profile["birth_date"])
-        if len(profile["birth_date"]) != 10 or not 1800 <= parsed_date.year <= 2100:
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", profile["birth_date"]):
             raise ValueError
+        parsed_date = date.fromisoformat(profile["birth_date"])
     except ValueError:
         raise InvalidProfile("실제 달력에 있는 날짜를 입력해 주세요.", "birth_date") from None
+    if not 1800 <= parsed_date.year <= 2100:
+        raise InvalidProfile("지원하는 양력 범위는 1800년부터 2100년까지입니다.", "birth_date")
+    if parsed_date > date.today():
+        raise InvalidProfile("미래의 출생일은 입력할 수 없습니다.", "birth_date")
     profile.update(birth_calendar=calendar, birth_leap_month=leap, birth_date_input=original)
     error = BaziInput(birth_date=profile["birth_date"], birth_time=profile["birth_time"],
                       timezone=profile["timezone"], gender=profile["gender"]).validate()
     if error:
         raise InvalidProfile("해당 시간대에서 유효한 출생시각을 입력해 주세요.", "birth_time")
-    if date.fromisoformat(profile["birth_date"]) > date.today():
-        raise InvalidProfile("출생일은 오늘 이전 날짜로 입력해 주세요.", "birth_date")
     place = payload.get("birthplace_text", "").strip()
     if len(place) > 80 or any(ord(ch) < 32 for ch in place):
         raise InvalidProfile("출생지는 줄바꿈 없이 80자 이내로 입력해 주세요.")
