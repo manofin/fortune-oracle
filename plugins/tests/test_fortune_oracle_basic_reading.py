@@ -138,9 +138,10 @@ def test_date_changes_select_distinct_relation_themes_and_actions():
                 for i in range(12)]
     assert len({reading["relation"] for reading in readings}) == 5
     for heading in ("이날의 해석:", "해볼 일:"):
-        paragraphs = {next(line for line in reading["lines"] if line.startswith(heading))
-                      for reading in readings}
-        assert len(paragraphs) == 5
+        paragraphs = [next(line for line in reading["lines"] if line.startswith(heading))
+                      for reading in readings]
+        assert len(set(paragraphs)) > 5
+        assert all(before != after for before, after in zip(paragraphs, paragraphs[1:]))
 
 
 def test_tomorrow_payload_uses_the_target_date_without_calling_it_today():

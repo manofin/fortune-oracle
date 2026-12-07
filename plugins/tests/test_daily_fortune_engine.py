@@ -17,8 +17,10 @@ import json
 import subprocess
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
+from hermes_ext.fortune_oracle import daily_fortune_engine as engine
 from hermes_ext.fortune_oracle.daily_fortune_engine import (
     _day_pillar_for,
     build_personalized_daily,
@@ -45,6 +47,50 @@ H2K = {
 }
 
 T = datetime.date(2026, 10, 3)
+
+
+def test_consecutive_actions_differ_for_every_natal_and_daily_pillar():
+    # Include the first pillar again to exercise the cycle boundary.
+    dates = [T + datetime.timedelta(days=i) for i in range(61)]
+    for natal_date in dates[:-1]:
+        natal_pillar = _day_pillar_for(natal_date)
+        chart = SimpleNamespace(
+            ok=True, eight_char={"year": "庚午", "month": "戊寅", "day": natal_pillar},
+            elements={element: 1 for element in "목화토금수"},
+        )
+        previous = None
+        for target in dates:
+            reading = engine._daily_from_chart(PROFILES["A"], chart, target, "종합")
+            section = reading["sections"]["action"]
+            action = section["text"]
+            assert action != previous, (natal_pillar, target, action)
+            assert f"해볼 일: {action}" in engine.render_daily_channel_text(reading).splitlines()
+            previous = action
+
+
+def test_practice_uses_stem_on_unchanged_branch_element_and_natal_branch_for_caution():
+    chart = SimpleNamespace(
+        ok=True, eight_char={"year": "庚午", "month": "戊寅", "day": "壬午"},
+        elements={element: 1 for element in "목화토금수"},
+    )
+    first, second = [
+        engine._daily_from_chart(PROFILES["A"], chart, datetime.date(2026, 10, day), "종합")
+        for day in (4, 5)  # 신해 → 임자, both Water; 子 clashes with natal 午.
+    ]
+    assert first["day_element"] == second["day_element"] == "수"
+    assert first["relation"] == second["relation"] == "same"
+    assert first["score"] == second["score"]
+    assert "가장 중요하게 볼 기준" in first["sections"]["action"]["text"]
+    assert "이미 시도한 방법" in second["sections"]["action"]["text"]
+    assert "일진 천간 임의 십신(비견)" in "\n".join(second["lines"])
+    assert "육충" in "\n".join(second["lines"])
+    assert "어떤 시간을 조정할 수 있는지" in second["sections"]["caution"]["text"]
+
+    chart.eight_char["day"] = "壬寅"  # No clash or harmony with 子.
+    other = engine._daily_from_chart(PROFILES["A"], chart, datetime.date(2026, 10, 5), "종합")
+    assert other["sections"]["action"] == second["sections"]["action"]
+    assert other["sections"]["caution"] != second["sections"]["caution"]
+    assert "육충" not in "\n".join(other["lines"])
 
 
 class TestDayPillar(unittest.TestCase):
