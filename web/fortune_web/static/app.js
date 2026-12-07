@@ -15,6 +15,9 @@ let sessionReady = false, sessionInitialization = null, saving = false, busyStat
 let sessionController = null, sessionGeneration = 0, saveOperation = null, browserStateChannel = null;
 let shareSource = null, shareFile = null, shareVersion = 0, dateAvailable = false, formStartedDay = "";
 let pendingDatedGeneration = null;
+// Onboarding: the full form counts as touched once the reader types into it, so the
+// step-by-step dialog never opens over input already in progress.
+let formTouched = false, onboardingDismissed = false;
 const downloadUrls = new Set();
 let integratedReport = null, integratedPages = [], integratedPage = 0, integratedShareVersion = 0;
 const integratedUrls = new Set();
@@ -157,6 +160,7 @@ function invalidateBrowserState(message = "") {
   cancelPending(); ++sessionGeneration; sessionController?.abort(); sessionController = null;
   sessionInitialization = null; sessionReady = false; csrf = ""; profile = null; formStartedDay = "";
   saveOperation = null; saving = false; empty(); $("birth-form").reset(); $("birth-time").disabled = true;
+  formTouched = false; onboardingDismissed = false; onboarding.discard();
   $("delete-dialog").close(); showError("form-error", ""); busy(false); $("status").textContent = message;
 }
 function connectBrowserState() {
@@ -299,7 +303,7 @@ async function bootstrap() {
     if (sharedEntry && !entryMeasured) { entryMeasured = true; measure("shared_link_visit", "card"); }
     if (channelEntry && !channelMeasured) { channelMeasured = true; measure("channel_visit", channelEntry); }
     setReadingWindow(data.reading_window);
-    if (profile) { fillForm(profile); await loadView("today"); } else empty();
+    if (profile) { fillForm(profile); await loadView("today"); } else { empty(); onboarding.autoOpen(); }
   })();
   sessionInitialization = initialization;
   syncSaveButton();
@@ -985,10 +989,12 @@ function clearBirthTimeError() {
 }
 $("birth-time").addEventListener("input", clearBirthTimeError);
 $("unknown-time").addEventListener("change", () => { clearBirthTimeError(); $("birth-time").disabled = $("unknown-time").checked; if ($("unknown-time").checked) $("birth-time").value = ""; });
-$("birth-form").addEventListener("input", () => {
+function noteFormStarted() {
+  // Count only that an entry began today; never which values were entered.
   const day = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
   if (csrf && formStartedDay !== day) { formStartedDay = day; measure("form_started", "entry"); }
-});
+}
+$("birth-form").addEventListener("input", () => { formTouched = true; noteFormStarted(); });
 $("birth-form").addEventListener("submit", async event => {
   event.preventDefault(); if (deleting || saving) return;
   if (!$("unknown-time").checked && !$("birth-time").value) {
@@ -1031,6 +1037,7 @@ $("birth-form").addEventListener("submit", async event => {
     if (mine !== generation || saveOperation !== operation) return;
     profile = result.profile;
     fillForm(profile);
+    onboarding.saved();
     // A saved profile starts a new report: the previous report's chapter must not be restored.
     window.FortuneReadingFlow?.forget();
     setReadingWindow(result.reading_window);
@@ -1041,13 +1048,15 @@ $("birth-form").addEventListener("submit", async event => {
     if (window.matchMedia("(max-width: 60rem)").matches) $("reading-panel").scrollIntoView({block:"start", behavior:"auto"});
   } catch (err) {
     if (mine !== null && (!Number.isInteger(err.status) || err.status >= 500)) notifyBrowserState();
-    if (saveOperation === operation && err.name !== "AbortError" && (mine === null || mine === generation)) showProfileError(err);
+    if (saveOperation === operation && err.name !== "AbortError" && (mine === null || mine === generation)
+        && !onboarding.takeError(err)) showProfileError(err);
   }
   finally {
     if (saveOperation === operation) {
       if (mine === null || mine === generation) busy(false);
       saveOperation = null; saving = false; syncSaveButton();
     }
+    onboarding.settled();
   }
 });
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => loadView(button.dataset.view)));
@@ -1086,19 +1095,24 @@ $("confirm-delete").addEventListener("click", async () => {
     notifyBrowserState();
     if (mine !== generation) return;
     profile = null; formStartedDay = ""; empty(); window.FortuneReadingFlow?.forget();
-    $("birth-form").reset(); $("birth-time").disabled = true;
+    $("birth-form").reset(); $("birth-time").disabled = true; formTouched = false; onboardingDismissed = false;
     $("delete-dialog").close(); await bootstrap(); $("status").textContent = "출생정보를 삭제했습니다.";
   } catch (err) {
     notifyBrowserState();
     if (mine !== generation) return;
     // The server may have committed deletion before delivery failed: hide stale data and resync.
     empty(); profile = null; formStartedDay = ""; $("birth-form").reset(); $("birth-time").disabled = true; $("delete-dialog").close();
+    formTouched = false; onboardingDismissed = false;
     try {
       deleting = false; await bootstrap();
       if (profile) showError("form-error", "출생정보가 아직 남아 있습니다. 삭제를 다시 시도해 주세요.");
       else $("status").textContent = "출생정보가 삭제된 것을 확인했습니다.";
     } catch (_) { showError("form-error", "삭제 완료 여부를 확인하지 못했습니다. 새로고침 후 확인해 주세요."); }
-  } finally { deleting = false; $("confirm-delete").disabled = false; $("cancel-delete").disabled = false; $("delete-button").disabled = false; busy(false); }
+  } finally {
+    deleting = false; $("confirm-delete").disabled = false; $("cancel-delete").disabled = false; $("delete-button").disabled = false; busy(false);
+    // Deletion returns the reader to the first-visit state: offer the step-by-step input again.
+    if (sessionReady && !profile) onboarding.autoOpen();
+  }
 });
 $("open-share").addEventListener("click", async () => {
   if (!shareSource || deleting) return;
@@ -1286,6 +1300,345 @@ for (const [prefix, form] of [["birth", "birth-form"], ["partner", "compat-form"
   $(form).addEventListener("reset", () => queueMicrotask(() => syncBirthCalendar(prefix)));
   syncBirthCalendar(prefix);
 }
+// First-visit onboarding: a thin, step-by-step front end over #birth-form.
+// It writes into the same form fields and submits through the same handler, so
+// PUT /api/profile, server validation and error fields stay the single contract.
+// Values live only in these DOM controls: never in storage, the URL or history state.
+const SIJIN = [
+  // [key, label, clock range, representative time]. 자시 is split so the civil date
+  // the reader entered stays the birth date: 0~1시 belongs to that day's dawn,
+  // 23~24시 to that day's night. Others use the midpoint of the two-hour range.
+  ["ja-dawn", "새벽 자시", "0~1시", "00:30"], ["chuk", "축시", "1~3시", "02:00"],
+  ["in", "인시", "3~5시", "04:00"], ["myo", "묘시", "5~7시", "06:00"],
+  ["jin", "진시", "7~9시", "08:00"], ["sa", "사시", "9~11시", "10:00"],
+  ["o", "오시", "11~13시", "12:00"], ["mi", "미시", "13~15시", "14:00"],
+  ["sin", "신시", "15~17시", "16:00"], ["yu", "유시", "17~19시", "18:00"],
+  ["sul", "술시", "19~21시", "20:00"], ["hae", "해시", "21~23시", "22:00"],
+  ["ja-night", "밤 자시", "23~24시", "23:30"],
+];
+const onboarding = (() => {
+  const STEPS = ["gender", "date", "time", "name", "confirm"];
+  const TITLES = {gender:"성별", date:"태어난 날", time:"태어난 시간", name:"부를 이름", confirm:"입력 확인"};
+  const dialog = $("onboarding");
+  const state = {gender:"", time:"", timeMode:"", sijin:""};
+  let step = "gender", submitting = false, closing = false, afterPop = null, popTimer = 0;
+  const sijinButtons = SIJIN.map(([key, label, range, time]) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "ob-sijin-button"; button.dataset.sijin = key;
+    if (key.startsWith("ja-")) button.classList.add("ob-ja");
+    button.setAttribute("aria-pressed", "false");
+    const note = key === "ja-dawn" ? " · 입력한 날 새벽" : key === "ja-night" ? " · 입력한 날 밤" : "";
+    button.append(reportElement("strong", "", label), reportElement("span", "", key === "ja-dawn" ? range : range + note));
+    button.setAttribute("aria-label", `${label} ${range}${note}, 대표 시각 ${time}`);
+    button.addEventListener("click", () => chooseTime("sijin", time, key));
+    return button;
+  });
+  $("ob-sijin").replaceChildren(...sijinButtons);
+  const calendar = () => dialog.querySelector('input[name="ob-calendar"]:checked').value;
+  const pad = value => String(value).padStart(2, "0");
+  const isOpen = () => dialog.open;
+  function sijinOf(key) { return SIJIN.find(row => row[0] === key); }
+  function zoneLabel() {
+    return $("birth-zone").value === "custom" ? ($("birth-zone-custom").value || "직접 입력") : $("birth-zone").value;
+  }
+  function setError(id, message, control) {
+    showError(id, message);
+    if (control) { if (message) control.setAttribute("aria-invalid", "true"); else control.removeAttribute("aria-invalid"); }
+  }
+  function clearErrors() {
+    ["ob-date-error", "ob-time-error", "ob-save-error"].forEach(id => showError(id, ""));
+    ["ob-year", "ob-month", "ob-day", "ob-time"].forEach(id => $(id).removeAttribute("aria-invalid"));
+  }
+  function syncCalendar() {
+    const lunar = calendar() === "lunar";
+    $("ob-leap-label").hidden = !lunar; $("ob-lunar-note").hidden = !lunar;
+    if (!lunar) $("ob-leap").checked = false;
+  }
+  function syncChoices() {
+    dialog.querySelectorAll("[data-gender]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.gender === state.gender)));
+    sijinButtons.forEach(button => button.setAttribute("aria-pressed", String(state.timeMode === "sijin" && button.dataset.sijin === state.sijin)));
+    $("ob-unknown").setAttribute("aria-pressed", String(state.timeMode === "unknown"));
+  }
+  function readForm() {
+    // Start from whatever the full form already holds (empty on a first visit).
+    const gender = $("gender").value;
+    state.gender = gender === "female" || gender === "male" ? gender : "";
+    dialog.querySelector(`input[name="ob-calendar"][value="${$("birth-calendar").value === "lunar" ? "lunar" : "solar"}"]`).checked = true;
+    syncCalendar(); $("ob-leap").checked = $("birth-calendar").value === "lunar" && $("birth-leap-month").checked;
+    const [y = "", m = "", d = ""] = /^\d{4}-\d{2}-\d{2}$/.test($("birth-date").value) ? $("birth-date").value.split("-") : [];
+    $("ob-year").value = y; $("ob-month").value = m ? String(Number(m)) : ""; $("ob-day").value = d ? String(Number(d)) : "";
+    const time = $("unknown-time").checked ? "" : $("birth-time").value;
+    state.time = time; state.timeMode = time ? "exact" : ""; state.sijin = "";
+    $("ob-time").value = time; $("ob-exact").hidden = !time; $("ob-exact-toggle").setAttribute("aria-expanded", String(!!time));
+    $("ob-name").value = $("display-name").value;
+    $("ob-zone-label").textContent = zoneLabel();
+    clearErrors(); syncChoices();
+  }
+  function dateValue() {
+    const y = $("ob-year").value, m = $("ob-month").value, d = $("ob-day").value;
+    return /^\d{4}$/.test(y) && /^\d{1,2}$/.test(m) && /^\d{1,2}$/.test(d) ? `${y}-${pad(Number(m))}-${pad(Number(d))}` : "";
+  }
+  function writeForm() {
+    // Carry what the reader chose into the full form; leave untouched fields alone.
+    if (state.gender) $("gender").value = state.gender;
+    $("birth-calendar").value = calendar(); syncBirthCalendar("birth");
+    $("birth-leap-month").checked = calendar() === "lunar" && $("ob-leap").checked;
+    const date = dateValue();
+    if (date) $("birth-date").value = date;
+    if (state.timeMode === "unknown") { $("unknown-time").checked = true; $("birth-time").value = ""; $("birth-time").disabled = true; }
+    else if (state.timeMode && state.time) { $("unknown-time").checked = false; $("birth-time").disabled = false; $("birth-time").value = state.time; }
+    $("display-name").value = $("ob-name").value;
+  }
+  function validateDate() {
+    const y = $("ob-year").value, m = $("ob-month").value, d = $("ob-day").value;
+    const lunar = calendar() === "lunar";
+    let message = "", field = null;
+    if (!/^\d{4}$/.test(y)) { message = "태어난 해를 숫자 4자리로 입력해 주세요."; field = "ob-year"; }
+    else if (!/^\d{1,2}$/.test(m) || Number(m) < 1 || Number(m) > 12) { message = "월은 1~12 사이 숫자로 입력해 주세요."; field = "ob-month"; }
+    else if (!/^\d{1,2}$/.test(d) || Number(d) < 1 || Number(d) > (lunar ? 30 : 31)) { message = lunar ? "음력 일은 1~30 사이 숫자로 입력해 주세요." : "일은 1~31 사이 숫자로 입력해 주세요."; field = "ob-day"; }
+    else if (lunar) {
+      if (Number(y) < 1900 || Number(y) > 2050) { message = "한국 음력은 1900~2050년 날짜를 지원해요."; field = "ob-year"; }
+    } else {
+      const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+      const today = new Date(), todayKey = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+      if (Number(y) < 1800) { message = "1800년 이후 날짜를 입력해 주세요."; field = "ob-year"; }
+      else if (date.getUTCMonth() !== Number(m) - 1 || date.getUTCDate() !== Number(d)) { message = "실제 달력에 있는 날짜를 입력해 주세요."; field = "ob-day"; }
+      else if (dateValue() > todayKey) { message = "출생일은 오늘 이전 날짜로 입력해 주세요."; field = "ob-year"; }
+    }
+    // The server still validates every date, including whether a lunar (leap) month exists.
+    setError("ob-date-error", message, field && $(field));
+    if (field) $(field).focus();
+    return !message;
+  }
+  function timeSummary() {
+    if (state.timeMode === "unknown") return ["모름 · 시간 없이 계산", "시각을 모르면 시주와 대운은 계산하지 않아요. 나중에 ‘정보 수정’에서 더할 수 있어요."];
+    if (state.timeMode === "sijin") {
+      const [, label, range, time] = sijinOf(state.sijin);
+      const day = state.sijin === "ja-dawn" ? ", 입력한 날 새벽" : state.sijin === "ja-night" ? ", 입력한 날 밤" : "";
+      return [`${label}(${range}${day}) · 대표 시각 ${time} 기준`,
+        "시진은 가운데 시각으로 계산해요. 정확한 출생시각을 알면 대운 시작 시기와 자미두수가 더 정확해져요."];
+    }
+    return [state.time, ""];
+  }
+  function drawSummary() {
+    const date = dateValue(), lunar = calendar() === "lunar";
+    const [y, m, d] = date.split("-").map(Number);
+    const rows = [
+      ["성별", {female:"여성", male:"남성"}[state.gender] || "선택 안 함"],
+      ["생일", `${lunar ? "음력" : "양력"} ${y}년 ${m}월 ${d}일${lunar && $("ob-leap").checked ? " (윤달)" : ""}`],
+      ["시간", timeSummary()[0]],
+      ["이름", $("ob-name").value.trim() || "입력 안 함"],
+      ["시간대", zoneLabel()],
+    ];
+    $("ob-summary").replaceChildren(...rows.flatMap(([term, value]) => [reportElement("dt", "", term), reportElement("dd", "", value)]));
+    const note = timeSummary()[1];
+    $("ob-time-note").textContent = note; $("ob-time-note").hidden = !note;
+  }
+  function show(next, {focusControl = true} = {}) {
+    step = next;
+    const index = STEPS.indexOf(next);
+    dialog.dataset.step = next;
+    dialog.querySelectorAll(".ob-step").forEach(section => { section.hidden = section.dataset.step !== next; });
+    dialog.setAttribute("aria-labelledby", `ob-title-${next}`);
+    dialog.querySelectorAll(".ob-dots li").forEach((dot, i) => { dot.dataset.state = i < index ? "done" : i === index ? "current" : ""; });
+    $("ob-back").hidden = index === 0;
+    $("ob-progress").textContent = `${index + 1}/${STEPS.length}단계 · ${TITLES[next]}`;
+    if (next === "confirm") drawSummary();
+    if (next === "date") $("ob-zone-label").textContent = zoneLabel();
+    syncChoices();
+    const target = !focusControl ? $(`ob-title-${next}`)
+      : next === "date" ? (["ob-year", "ob-month", "ob-day"].map($).find(input => !input.value) || $("ob-year"))
+      : next === "name" ? $("ob-name")
+      : next === "time" && !$("ob-exact").hidden ? $("ob-time")
+      : $(`ob-title-${next}`);
+    target.focus({preventScroll:true});
+    target.scrollIntoView?.({block:"nearest"});
+  }
+  function go(direction) {
+    const index = STEPS.indexOf(step) + direction;
+    if (index >= 0 && index < STEPS.length) show(STEPS[index]);
+  }
+  function chooseTime(mode, time, key = "") {
+    noteFormStarted();
+    state.timeMode = mode; state.time = time; state.sijin = key;
+    setError("ob-time-error", "", $("ob-time"));
+    syncChoices(); go(1);
+  }
+  function syncViewport() {
+    // Keep the active control and CTA above an on-screen keyboard: browsers that
+    // only shrink the visual viewport would otherwise cover a bottom sheet.
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const keyboard = Math.max(0, innerHeight - viewport.height - viewport.offsetTop);
+    dialog.style.setProperty("--ob-vh", `${Math.round(viewport.height)}px`);
+    dialog.style.setProperty("--ob-kb", `${Math.round(keyboard)}px`);
+  }
+  function open({auto = false} = {}) {
+    if (isOpen() || deleting) return;
+    readForm(); submitting = false; closing = false; $("ob-submit").disabled = false;
+    dialog.showModal();
+    document.documentElement.classList.add("ob-open");
+    // One history entry so the Android/browser back button closes the dialog
+    // instead of leaving the site. The entry carries only a marker, never values.
+    if (!history.state?.fortuneOnboarding) history.pushState({...(history.state || {}), fortuneOnboarding:true}, "");
+    syncViewport(); window.visualViewport?.addEventListener("resize", syncViewport);
+    show("gender", {focusControl:false});
+    if (!auto) noteFormStarted();
+  }
+  function teardown() {
+    window.visualViewport?.removeEventListener("resize", syncViewport);
+    document.documentElement.classList.remove("ob-open");
+    if (dialog.open) dialog.close();
+  }
+  function leaveHistory(then) {
+    // Drop our own entry, then continue once the browser has moved back to it.
+    if (history.state?.fortuneOnboarding) {
+      afterPop = then; clearTimeout(popTimer);
+      popTimer = setTimeout(() => { const next = afterPop; afterPop = null; next?.(); }, 400);
+      history.back();
+    } else then?.();
+  }
+  function toForm(focusId) {
+    // Close (x, Esc, back, "해외에서 태어났어요") and land on the full form with values kept.
+    if (!isOpen() || closing) return;
+    closing = true; onboardingDismissed = true;
+    if (!submitting) writeForm();
+    const id = focusId || {gender:"gender", date:"birth-date", time:$("unknown-time").checked ? "unknown-time" : "birth-time", name:"display-name", confirm:"save-button"}[step];
+    teardown();
+    const land = () => {
+      $("form-card").scrollIntoView({block:"start", behavior:"auto"});
+      const target = $(id);
+      (target && !target.disabled ? target : $("form-title")).focus({preventScroll:true});
+    };
+    if (!$("form-title").hasAttribute("tabindex")) $("form-title").setAttribute("tabindex", "-1");
+    leaveHistory(land);
+  }
+  function submit() {
+    if (submitting || saving || deleting) return;
+    clearErrors(); writeForm();
+    submitting = true; $("ob-submit").disabled = true;
+    $("ob-submit").firstChild.textContent = "저장하고 있어요… ";
+    // Same handler and payload as the full form; it skips browser constraint UI
+    // for controls hidden behind this dialog, and the server validates as before.
+    $("birth-form").dispatchEvent(new Event("submit", {cancelable:true}));
+    if (!saving) settled();
+  }
+  function resetSubmit() {
+    submitting = false; $("ob-submit").disabled = false; $("ob-submit").firstChild.textContent = "내 풀이 보기 ";
+  }
+  // Public hooks used by the shared save path.
+  function saved() {
+    if (!submitting || !isOpen()) return;
+    resetSubmit(); closing = true; onboardingDismissed = true; teardown(); leaveHistory(null);
+  }
+  function takeError(error) {
+    if (!submitting || !isOpen()) return false;
+    resetSubmit();
+    if (error.field === "birth_date") {
+      show("date"); setError("ob-date-error", error.message, $("ob-year")); $("ob-year").focus(); return true;
+    }
+    if (error.field === "birth_time") {
+      show("time"); $("ob-exact").hidden = false; $("ob-exact-toggle").setAttribute("aria-expanded", "true");
+      setError("ob-time-error", error.message, $("ob-time")); $("ob-time").focus(); return true;
+    }
+    if (error.field === "timezone") { submitting = false; toForm("birth-zone"); return false; }
+    setError("ob-save-error", error.message); $("ob-submit").focus(); return true;
+  }
+  function settled() {
+    if (!submitting || !isOpen()) return;
+    // The save ended without a result for this dialog (e.g. the session failed to start).
+    resetSubmit();
+    const message = $("form-error").textContent || "저장하지 못했어요. 잠시 후 다시 눌러 주세요.";
+    showError("form-error", ""); setError("ob-save-error", message); $("ob-submit").focus();
+  }
+  function discard() {
+    // Page hidden or another tab changed the profile: drop entered values without
+    // touching history (no navigation may happen during pagehide).
+    resetSubmit(); closing = true; teardown();
+    ["ob-year", "ob-month", "ob-day", "ob-time", "ob-name"].forEach(id => { $(id).value = ""; });
+    state.gender = ""; state.time = ""; state.timeMode = ""; state.sijin = "";
+  }
+  function autoOpen() {
+    // Never open over a full-form field the reader has already focused.
+    if ($("birth-form").contains(document.activeElement)) return;
+    if (!profile && !formTouched && !onboardingDismissed && !saving && !deleting) open({auto:true});
+  }
+
+  dialog.querySelectorAll("[data-gender]").forEach(button => button.addEventListener("click", () => {
+    noteFormStarted(); state.gender = button.dataset.gender === "unknown" ? "unknown" : button.dataset.gender;
+    if (state.gender === "unknown") $("gender").value = "unknown";
+    syncChoices(); go(1);
+  }));
+  dialog.querySelectorAll('input[name="ob-calendar"]').forEach(input => input.addEventListener("change", () => { noteFormStarted(); syncCalendar(); setError("ob-date-error", ""); }));
+  const dateInputs = ["ob-year", "ob-month", "ob-day"].map($);
+  dateInputs.forEach((input, i) => {
+    input.addEventListener("input", () => {
+      noteFormStarted();
+      const digits = input.value.replace(/\D/g, "").slice(0, input.maxLength);
+      if (digits !== input.value) input.value = digits;
+      setError("ob-date-error", "", input); dateInputs.forEach(other => other.removeAttribute("aria-invalid"));
+      // Move on when the box is full, or when a single digit cannot start a longer value.
+      const done = digits.length === input.maxLength || (i === 1 && /^[2-9]$/.test(digits)) || (i === 2 && /^[4-9]$/.test(digits));
+      if (done && i < 2) dateInputs[i + 1].focus();
+    });
+    input.addEventListener("keydown", event => {
+      if (event.key === "Backspace" && !input.value && i > 0) { event.preventDefault(); dateInputs[i - 1].focus(); }
+      if (event.key === "Enter") { event.preventDefault(); if (validateDate()) go(1); }
+    });
+  });
+  $("ob-date-next").addEventListener("click", () => { if (validateDate()) go(1); });
+  $("ob-abroad").addEventListener("click", () => toForm("birth-zone"));
+  $("ob-exact-toggle").addEventListener("click", () => {
+    const opening = $("ob-exact").hidden;
+    $("ob-exact").hidden = !opening; $("ob-exact-toggle").setAttribute("aria-expanded", String(opening));
+    if (opening) $("ob-time").focus();
+  });
+  $("ob-time").addEventListener("input", () => setError("ob-time-error", "", $("ob-time")));
+  const exactNext = () => {
+    if (!/^\d{2}:\d{2}$/.test($("ob-time").value)) {
+      setError("ob-time-error", "출생시각을 입력하거나 ‘몰라요’를 선택해 주세요.", $("ob-time")); $("ob-time").focus(); return;
+    }
+    chooseTime("exact", $("ob-time").value);
+  };
+  $("ob-time-next").addEventListener("click", exactNext);
+  $("ob-time").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); exactNext(); } });
+  $("ob-unknown").addEventListener("click", () => chooseTime("unknown", ""));
+  $("ob-name").addEventListener("input", noteFormStarted);
+  $("ob-name").addEventListener("keydown", event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); go(1); } });
+  $("ob-name-next").addEventListener("click", () => go(1));
+  $("ob-name-skip").addEventListener("click", () => { $("ob-name").value = ""; go(1); });
+  $("ob-submit").addEventListener("click", submit);
+  $("ob-back").addEventListener("click", () => go(-1));
+  $("ob-close").addEventListener("click", () => toForm());
+  dialog.addEventListener("cancel", event => { event.preventDefault(); if (!submitting) toForm(); });
+  dialog.addEventListener("close", () => {
+    // A browser-initiated close (e.g. a close watcher) still lands on the form.
+    if (!closing) { closing = true; teardown(); writeForm(); onboardingDismissed = true; leaveHistory(null); }
+  });
+  dialog.addEventListener("keydown", event => {
+    if (event.key !== "Tab") return;
+    // Keep keyboard focus inside the dialog in every browser.
+    const items = [...dialog.querySelectorAll("button, input, [tabindex='0']")]
+      .filter(node => !node.disabled && node.getClientRects().length && !node.closest("[hidden]"));
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1], active = document.activeElement;
+    if (event.shiftKey && (active === first || !items.includes(active) && active.tagName !== "H2")) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
+  });
+  addEventListener("popstate", event => {
+    if (afterPop) { clearTimeout(popTimer); const next = afterPop; afterPop = null; next(); return; }
+    // Back button with the dialog open: the browser already left our marker entry,
+    // so this closes the dialog onto the full form and stays on the site.
+    if (isOpen() && !event.state?.fortuneOnboarding && !submitting) toForm();
+  });
+  // The hero CTA opens the dialog; its href stays the no-script fallback.
+  document.addEventListener("click", event => {
+    const link = event.target.closest?.(".hero .cta");
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault(); event.stopPropagation(); open();
+  }, true);
+  return {open, autoOpen, saved, takeError, settled, discard, isOpen};
+})();
 connectBrowserState();
 bootstrap().catch(err => showError("form-error", err.name === "TimeoutError"
   ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));

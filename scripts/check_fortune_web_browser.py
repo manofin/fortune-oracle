@@ -7,6 +7,19 @@ from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright, expect
 
+def skip_onboarding(page):
+    """Close the first-visit step dialog onto the full form whenever it covers it.
+
+    These checks drive the full #birth-form; the dialog itself is covered by
+    scripts/check_fortune_web_onboarding_browser.py.
+    """
+    def close(dialog):
+        dialog.locator("#ob-close").click()
+        page.wait_for_function("() => !document.getElementById('onboarding').open"
+                               " && !(history.state && history.state.fortuneOnboarding)")
+    page.add_locator_handler(page.locator("#onboarding"), close)
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--url", default="http://127.0.0.1:8765")
 parser.add_argument("--output", type=Path, required=True)
@@ -37,6 +50,7 @@ with sync_playwright() as p:
         context.route("**/*", allow_local)
     a, b = mobile.new_page(), desktop.new_page()
     for page in (a, b):
+        skip_onboarding(page)
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(args.url)
         page.evaluate("document.fonts.ready")

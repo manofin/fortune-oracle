@@ -11,6 +11,19 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 
+def skip_onboarding(page):
+    """Close the first-visit step dialog onto the full form whenever it covers it.
+
+    These checks drive the full #birth-form; the dialog itself is covered by
+    scripts/check_fortune_web_onboarding_browser.py.
+    """
+    def close(dialog):
+        dialog.locator("#ob-close").click()
+        page.wait_for_function("() => !document.getElementById('onboarding').open"
+                               " && !(history.state && history.state.fortuneOnboarding)")
+    page.add_locator_handler(page.locator("#onboarding"), close)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:49132")
@@ -36,6 +49,7 @@ def main():
         assert context.request.get(base + "/api/readings/integrated").status == 404
         passed.append("disabled API rejects anonymous direct access")
         page = context.new_page()
+        skip_onboarding(page)
         page.on("pageerror", lambda error: errors.append(str(error)))
         def capture(request):
             path = urlsplit(request.url).path

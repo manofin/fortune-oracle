@@ -11,6 +11,19 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error, expect, sync_playwright
 
 
+def skip_onboarding(page):
+    """Close the first-visit step dialog onto the full form whenever it covers it.
+
+    These checks drive the full #birth-form; the dialog itself is covered by
+    scripts/check_fortune_web_onboarding_browser.py.
+    """
+    def close(dialog):
+        dialog.locator("#ob-close").click()
+        page.wait_for_function("() => !document.getElementById('onboarding').open"
+                               " && !(history.state && history.state.fortuneOnboarding)")
+    page.add_locator_handler(page.locator("#onboarding"), close)
+
+
 PRODUCT = "self_manual_v1"
 INTEREST = {"event": "product_sample_interest", "view": PRODUCT}
 
@@ -57,6 +70,7 @@ def main():
 
         def page_in(context, path="/"):
             page = context.new_page()
+            skip_onboarding(page)
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.on("request", lambda request: events.append(request.post_data_json)
                     if urlsplit(request.url).path == "/api/events" else None)
@@ -64,6 +78,8 @@ def main():
             return page
 
         def register(page, name="가상여러탭"):
+            # Wait for the session: a first-visit dialog opens with it, before typing starts.
+            expect(page.locator("#save-button")).to_be_enabled()
             page.locator("#display-name").fill(name)
             page.locator("#birth-date").fill("1990-05-17")
             page.locator("#save-button").click()

@@ -15,6 +15,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
 from fortune_web import create_app
 
 
+def skip_onboarding(page):
+    """Close the first-visit step dialog onto the full form whenever it covers it.
+
+    These checks drive the full #birth-form; the dialog itself is covered by
+    scripts/check_fortune_web_onboarding_browser.py.
+    """
+    def close(dialog):
+        dialog.locator("#ob-close").click()
+        page.wait_for_function("() => !document.getElementById('onboarding').open"
+                               " && !(history.state && history.state.fortuneOnboarding)")
+    page.add_locator_handler(page.locator("#onboarding"), close)
+
+
 @contextmanager
 def preview(tmp_path):
     app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
@@ -36,6 +49,7 @@ def test_lunar_register_reload_edit_partner_and_solar_reset(tmp_path, width):
         browser = p.chromium.launch()
         context = browser.new_context(viewport={"width": width, "height": 844})
         page = context.new_page()
+        skip_onboarding(page)
         errors, external = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
         def route(request):
@@ -81,12 +95,14 @@ def test_lunar_register_reload_edit_partner_and_solar_reset(tmp_path, width):
         expect(page.locator("#partner-calendar")).to_have_value("solar")
         assert page.locator("#partner-date").get_attribute("type") == "date"
         sibling = context.new_page()
+        skip_onboarding(sibling)
         sibling.on("pageerror", lambda error: errors.append(str(error)))
         sibling.goto(url)
         expect(sibling.locator("#birth-date")).to_have_value("2023-02-01")
         expect(sibling.locator("#birth-leap-month")).to_be_checked()
         sibling.locator("#natal-markers > summary").click()
-        expect(sibling.locator("#natal-marker-results h4")).to_have_text(["원진", "도화"])
+        # natal-markers-v2 renders 십이신살 as a third section (already on main before onboarding).
+        expect(sibling.locator("#natal-marker-results h4")).to_have_text(["원진", "도화", "십이신살"])
         page.locator("#birth-calendar").select_option("solar")
         expect(page.locator("#birth-leap-month")).not_to_be_checked()
         page.locator("#birth-date").fill("2023-03-22")

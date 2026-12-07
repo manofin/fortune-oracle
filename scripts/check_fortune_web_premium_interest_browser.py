@@ -26,6 +26,20 @@ for folder in ("plugins", "web"):
     sys.path.insert(0, str(REPO / folder))
 from fortune_web import create_app  # noqa: E402
 
+
+def skip_onboarding(page):
+    """Close the first-visit step dialog onto the full form whenever it covers it.
+
+    These checks drive the full #birth-form; the dialog itself is covered by
+    scripts/check_fortune_web_onboarding_browser.py.
+    """
+    def close(dialog):
+        dialog.locator("#ob-close").click()
+        page.wait_for_function("() => !document.getElementById('onboarding').open"
+                               " && !(history.state && history.state.fortuneOnboarding)")
+    page.add_locator_handler(page.locator("#onboarding"), close)
+
+
 THEMES = ("relationships", "resources", "career", "study", "western", "ziwei")
 CONFIRMED = "관심을 기록했어요. 알림은 발송되지 않아요."
 NOTICE_LINKS = ["/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy"]
@@ -71,6 +85,7 @@ def main():
 
         context.route("**/*", only_local)
         page = context.new_page()
+        skip_onboarding(page)
         page.on("pageerror", lambda error: errors.append(str(error)))
 
         def capture(request):

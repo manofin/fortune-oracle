@@ -7,6 +7,19 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error, expect, sync_playwright
 
 
+def skip_onboarding(page):
+    """Close the first-visit step dialog onto the full form whenever it covers it.
+
+    These checks drive the full #birth-form; the dialog itself is covered by
+    scripts/check_fortune_web_onboarding_browser.py.
+    """
+    def close(dialog):
+        dialog.locator("#ob-close").click()
+        page.wait_for_function("() => !document.getElementById('onboarding').open"
+                               " && !(history.state && history.state.fortuneOnboarding)")
+    page.add_locator_handler(page.locator("#onboarding"), close)
+
+
 def discard_routes(routes):
     for route in routes:
         try:
@@ -39,6 +52,7 @@ def main():
 
         context.route("**/*", only_local)
         page = context.new_page()
+        skip_onboarding(page)
         page.on("pageerror", lambda error: errors.append(str(error)))
         profile_puts = []
         page.on("request", lambda request: profile_puts.append(request)
@@ -89,6 +103,7 @@ def main():
         retry = browser.new_context(viewport={"width": 390, "height": 844})
         retry.route("**/*", only_local)
         retry_page = retry.new_page()
+        skip_onboarding(retry_page)
         retry_page.on("pageerror", lambda error: errors.append(str(error)))
         retry_puts = []
         retry_sessions = []

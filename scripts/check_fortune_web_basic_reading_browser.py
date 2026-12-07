@@ -15,6 +15,19 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 
+def skip_onboarding(page):
+    """Close the first-visit step dialog onto the full form whenever it covers it.
+
+    These checks drive the full #birth-form; the dialog itself is covered by
+    scripts/check_fortune_web_onboarding_browser.py.
+    """
+    def close(dialog):
+        dialog.locator("#ob-close").click()
+        page.wait_for_function("() => !document.getElementById('onboarding').open"
+                               " && !(history.state && history.state.fortuneOnboarding)")
+    page.add_locator_handler(page.locator("#onboarding"), close)
+
+
 SCENARIO_CAUTIONS = {
     "exam": "풀이 점수로 시험 결과를 예상하거나, 준비 계획을 무리하게 바꾸지 마세요.",
     "meeting": "풀이 점수로 상대의 마음이나 만남의 결과를 단정하지 말고, 상대의 뜻은 대화로 확인하세요.",
@@ -227,6 +240,7 @@ def main():
         context.route("**/*", only_local)
         assert context.request.get(args.url.rstrip("/") + "/healthz").json()["version"] == "local-preview"
         page = context.new_page()
+        skip_onboarding(page)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(args.url)
         page.evaluate("document.fonts.ready")

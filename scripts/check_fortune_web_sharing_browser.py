@@ -7,6 +7,19 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 
+def skip_onboarding(page):
+    """Close the first-visit step dialog onto the full form whenever it covers it.
+
+    These checks drive the full #birth-form; the dialog itself is covered by
+    scripts/check_fortune_web_onboarding_browser.py.
+    """
+    def close(dialog):
+        dialog.locator("#ob-close").click()
+        page.wait_for_function("() => !document.getElementById('onboarding').open"
+                               " && !(history.state && history.state.fortuneOnboarding)")
+    page.add_locator_handler(page.locator("#onboarding"), close)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8765")
@@ -28,6 +41,7 @@ def main():
                 outside.append(route.request.url); route.abort()
         context.route("**/*", only_local)
         page = context.new_page()
+        skip_onboarding(page)
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         assert context.request.get(args.url + "/healthz").json()["version"] == "local-preview"
         events = []

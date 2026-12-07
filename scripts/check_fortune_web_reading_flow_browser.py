@@ -31,6 +31,20 @@ for folder in ("plugins", "web"):
     sys.path.insert(0, str(REPO / folder))
 from fortune_web import create_app  # noqa: E402
 
+
+def skip_onboarding(page):
+    """Close the first-visit step dialog onto the full form whenever it covers it.
+
+    These checks drive the full #birth-form; the dialog itself is covered by
+    scripts/check_fortune_web_onboarding_browser.py.
+    """
+    def close(dialog):
+        dialog.locator("#ob-close").click()
+        page.wait_for_function("() => !document.getElementById('onboarding').open"
+                               " && !(history.state && history.state.fortuneOnboarding)")
+    page.add_locator_handler(page.locator("#onboarding"), close)
+
+
 PROFILE = {"birth_date": "1992-08-14", "birth_time": "10:30", "gender": "male", "display_name": "홍길동"}
 PUBLIC_ORIGIN = "https://fortune.example.test"
 POSITION_KEY = "fortune:integrated:read-position"
@@ -139,6 +153,7 @@ def main():
 
             context.route("**/*", only_local)
             page = context.new_page()
+            skip_onboarding(page)
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(base)
             assert page.evaluate("fetch('/healthz').then(r=>r.json()).then(r=>r.version)") == "local-preview"

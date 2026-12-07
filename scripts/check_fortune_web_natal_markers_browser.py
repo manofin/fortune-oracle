@@ -21,6 +21,19 @@ sys.path.insert(0, str(ROOT / "plugins"))
 from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 
 
+def skip_onboarding(page):
+    """Close the first-visit step dialog onto the full form whenever it covers it.
+
+    These checks drive the full #birth-form; the dialog itself is covered by
+    scripts/check_fortune_web_onboarding_browser.py.
+    """
+    def close(dialog):
+        dialog.locator("#ob-close").click()
+        page.wait_for_function("() => !document.getElementById('onboarding').open"
+                               " && !(history.state && history.state.fortuneOnboarding)")
+    page.add_locator_handler(page.locator("#onboarding"), close)
+
+
 SOURCES = (
     "plugins/hermes_ext/fortune_oracle/natal_markers.py",
     "plugins/hermes_ext/fortune_oracle/natal_pillars.py",
@@ -153,6 +166,7 @@ def main():
 
         context.route("**/*", only_local)
         page = context.new_page()
+        skip_onboarding(page)
         page.on("pageerror", lambda error: errors.append(str(error)))
 
         def chart_transport(route):
