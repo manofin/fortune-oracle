@@ -5,7 +5,7 @@ people, or infer personality. Callers must preserve blank/withheld pillars from
 the chart provider: a nonempty pillar cannot reveal uncertainty recorded outside
 ``eight_char``. Provider positions are ``year``, ``month``, ``day``, and ``time``.
 
-Rule scope, frozen as natal-markers-v2:
+Rule scope, frozen as natal-markers-v3:
 * wonjin_all_pairs: any unordered pair of available positions, adjacent or not.
 * dohwa_year_triad / dohwa_day_triad: separate year/day reference checks.
 * dohwa_broad_branches: the separate presence-only 子/午/卯/酉 convention.
@@ -13,11 +13,19 @@ Rule scope, frozen as natal-markers-v2:
   reference). The day-branch variant that some schools use is not implemented
   and must not be reconstructed from these rules.
 
+* noble_*: day and year stems are checked independently; 正祿 uses only day.
+  Each match records its reference position and stem, including coincident hits.
+* special_hyeonchim: the matching stem or branch is its own reference.
+
 References for the chosen conventions, not empirical predictive validity:
 https://saju.signalplanner.co.kr/dictionary/wonjinsal
 https://encykorea.aks.ac.kr/Article/E0015926
 https://saju.signalplanner.co.kr/dictionary/dohwasal
 https://sajuclass.com/dict/sibi-sinsal/
+https://gyeop.kr/sinsal/cheoneul
+https://nangmancalendar.com/classics/read/wxjj/14
+https://mitgeul.app/sajeon/mungok-gwiin
+https://tools.devcomma.com/calculators/cheonju-gwiin
 
 The twelve-spirit rules mark where a traditional table places a name. A hit is
 not a deficiency, a prediction, or a rare event: every chart places several of
@@ -27,11 +35,11 @@ to be not_detected from this result.
 """
 
 from itertools import combinations
-from .natal_pillars import POSITIONS, confirmed_pillars
+from .natal_pillars import POSITIONS, STEMS, confirmed_pillars
 
 
 SCHEMA_VERSION = 1
-RULE_VERSION = "natal-markers-v2"
+RULE_VERSION = "natal-markers-v3"
 _WONJIN_PAIRS = frozenset(
     frozenset(pair) for pair in ("子未", "丑午", "寅酉", "卯申", "辰亥", "巳戌")
 )
@@ -107,6 +115,46 @@ def _spirit_rules(branches: dict, complete: bool) -> list:
     return rules
 
 
+# Target branches in 甲 through 癸 order. Use 갑무경→축미 for 천을,
+# 경신→인해 and 임계→사신 for 태극, and 식신의 건록지 for 천주.
+_NOBLES = (
+    ("noble_cheoneul", "천을귀인", "天乙貴人",
+     ("丑未", "子申", "亥酉", "亥酉", "丑未", "子申", "丑未", "寅午", "卯巳", "卯巳")),
+    ("noble_taegeuk", "태극귀인", "太極貴人",
+     ("子午", "子午", "卯酉", "卯酉", "辰戌丑未", "辰戌丑未", "寅亥", "寅亥", "巳申", "巳申")),
+    ("noble_mungok", "문곡귀인", "文曲貴人", "亥子寅卯寅卯巳午申酉"),
+    ("noble_cheonju", "천주귀인", "天廚貴人", "巳午巳午申酉亥子寅卯"),
+    ("noble_jeongrok", "정록", "正祿", "寅卯巳午巳午申酉亥子"),
+)
+
+
+def _placement_rules(pillars, complete):
+    for rule_id, label, hanja, targets in _NOBLES:
+        references = ("day",) if rule_id == "noble_jeongrok" else ("day", "year")
+        evidence = []
+        for reference in references:
+            if reference not in pillars:
+                continue
+            stem = pillars[reference][0]
+            branches = targets[STEMS.index(stem)]
+            evidence.extend(
+                {"position": position, "branch": branch,
+                 "reference_position": reference, "reference_stem": stem}
+                for position, (_, branch) in pillars.items() if branch in branches
+            )
+        yield {"id": rule_id, "label": label, "hanja": hanja, "status": _status(evidence, complete),
+               "reference_positions": list(references), "evidence": evidence}
+
+    evidence = [
+        {"position": position, "reference_position": position, part: glyph}
+        for position, pillar in pillars.items()
+        for part, glyph in zip(("stem", "branch"), pillar) if glyph in "甲辛卯午申"
+    ]
+    yield {"id": "special_hyeonchim", "label": "현침살", "hanja": "懸針殺",
+           "status": _status(evidence, complete), "reference_positions": list(POSITIONS),
+           "evidence": evidence}
+
+
 def evaluate_natal_markers(eight_char: dict) -> dict:
     """Return JSON-safe facts for the named rules without mutating the input.
 
@@ -167,5 +215,6 @@ def evaluate_natal_markers(eight_char: dict) -> dict:
     rules.append({"id": "dohwa_broad_branches", "status": _status(broad, complete),
                   "evidence": broad})
     rules.extend(_spirit_rules(branches, complete))
+    rules.extend(_placement_rules(pillars, complete))
     return {"schema_version": SCHEMA_VERSION, "rule_version": RULE_VERSION,
             "coverage": coverage, "rules": rules}

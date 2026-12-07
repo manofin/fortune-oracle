@@ -2,9 +2,9 @@
 from collections.abc import Mapping
 
 POSITIONS = ("year", "month", "day", "time")
-_STEMS = "甲乙丙丁戊己庚辛壬癸"
-_BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
-_VALID_PILLARS = frozenset(_STEMS[i % 10] + _BRANCHES[i % 12] for i in range(60))
+STEMS = "甲乙丙丁戊己庚辛壬癸"
+BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
+_VALID_PILLARS = frozenset(STEMS[i % 10] + BRANCHES[i % 12] for i in range(60))
 
 
 def confirmed_pillars(eight_char):

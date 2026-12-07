@@ -51,12 +51,17 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     chart = response.get_json()
     encoded = json.dumps(chart, ensure_ascii=False)
     assert set(chart) == {"ok", "computed", "text", "warnings", "pillars", "elements",
-                          "natal_markers", "dayun", "seun", "ziwei", "premium_intro"}
+                          "natal_markers", "natal_profile", "dayun", "seun", "ziwei", "premium_intro"}
     # Issue #20: chapter 01 of the paid outline is plain text built from the
     # projected reports above; it carries no structured period rows of its own.
     intro = chart["premium_intro"]
     assert set(intro) == {"schema_version", "rule_version", "status", "title", "paragraphs", "basis", "reason"}
     assert all(isinstance(text, str) for text in intro["paragraphs"])
+    natal = chart["natal_profile"]
+    assert set(natal) == {"pillars", "ten_god_counts", "group_counts", "day_master", "day_pillar_nayin"}
+    assert set(natal["pillars"]) == set(chart["pillars"])
+    assert natal["pillars"]["day"]["stem_ten_god"] == "일간"
+    assert sum(natal["group_counts"].values()) == sum(natal["ten_god_counts"].values()) == 7
     dayun, seun, ziwei = chart["dayun"], chart["seun"], chart["ziwei"]
     cycle, = dayun["cycles"]
     month, = seun["months"]

@@ -31,7 +31,7 @@ def test_complete_negative_has_versioned_json_contract_without_invented_rules():
     result = evaluate_natal_markers(negative_chart())
     assert set(result) == {"schema_version", "rule_version", "coverage", "rules"}
     assert result["schema_version"] == 1
-    assert result["rule_version"] == "natal-markers-v2"
+    assert result["rule_version"] == "natal-markers-v3"
     assert result["coverage"] == {
         "expected_positions": list(POSITIONS), "available_positions": list(POSITIONS),
         "missing_positions": [], "invalid_positions": [], "complete": True,
@@ -39,7 +39,8 @@ def test_complete_negative_has_versioned_json_contract_without_invented_rules():
     spirit_ids = [f"spirit_{rule_id}" for rule_id, _, _ in SPIRIT_ORDER]
     assert [rule["id"] for rule in result["rules"]] == [
         "wonjin_all_pairs", "dohwa_year_triad", "dohwa_day_triad", "dohwa_broad_branches",
-        *spirit_ids,
+        *spirit_ids, "noble_cheoneul", "noble_taegeuk", "noble_mungok",
+        "noble_cheonju", "noble_jeongrok", "special_hyeonchim",
     ]
     # The chart was chosen for a complete negative on the four older rules only.
     assert all(rule["status"] == "not_detected" and rule["evidence"] == []
@@ -50,7 +51,7 @@ def test_complete_negative_has_versioned_json_contract_without_invented_rules():
         "id", "status", "evidence", "reference_position", "reference_branch", "target_branch",
     }
     # Every chart places several of the twelve names; a hit is not a defect.
-    assert len(result["rules"][4:]) == 12
+    assert len(spirit_ids) == 12
     assert {rule["status"] for rule in result["rules"][4:]} <= {"detected", "not_detected"}
 
 
@@ -189,7 +190,7 @@ def test_withheld_solar_term_boundary_pillars_remain_unavailable():
     assert year["reference_branch"] is None and year["target_branch"] is None
     assert rules(result)["dohwa_day_triad"]["target_branch"] == "卯"
     assert all(rule["status"] == "insufficient_input" and rule["reference_branch"] is None
-               and rule["target_branch"] is None for rule in result["rules"][4:])
+               and rule["target_branch"] is None for rule in result["rules"] if rule["id"].startswith("spirit_"))
 
 
 def test_observed_matches_survive_unknown_hour_with_explicit_incomplete_coverage():
@@ -308,3 +309,53 @@ def test_spirit_rules_expose_a_fixed_label_and_hanja_vocabulary():
     assert {rule["hanja"] for rule in result.values() if rule["id"].startswith("spirit_")} == {
         "劫殺", "災殺", "天殺", "地殺", "年殺", "月殺",
         "亡身殺", "將星殺", "攀鞍殺", "驛馬殺", "六害殺", "華蓋殺"}
+
+
+def test_synthetic_day_and_year_stem_evidence():
+    result = rules(evaluate_natal_markers(dict(year="乙丑", month="己丑", day="丁卯", time="丙午")))
+    expected = {
+        "noble_cheoneul": [], "noble_taegeuk": [("day", "day"), ("year", "time")],
+        "noble_mungok": [("day", "day")], "noble_cheonju": [("day", "time"), ("year", "time")],
+        "noble_jeongrok": [("day", "time")],
+    }
+    for rule_id, matches in expected.items():
+        rule = result[rule_id]
+        assert rule["status"] == ("detected" if matches else "not_detected")
+        assert [(e["reference_position"], e["position"]) for e in rule["evidence"]] == matches
+    assert result["special_hyeonchim"]["evidence"] == [
+        {"position": "day", "reference_position": "day", "branch": "卯"},
+        {"position": "time", "reference_position": "time", "branch": "午"},
+    ]
+
+
+def test_hyeonchim_and_cheoneul_preserve_each_matching_glyph():
+    result = rules(evaluate_natal_markers(dict(year="辛卯", month="丙午", day="甲申", time="乙丑")))
+    assert result["special_hyeonchim"]["evidence"] == [
+        {"position": pos, "reference_position": pos, part: glyph}
+        for pos, part, glyph in (("year", "stem", "辛"), ("year", "branch", "卯"),
+                                 ("month", "branch", "午"), ("day", "stem", "甲"), ("day", "branch", "申"))
+    ]
+    assert result["noble_cheoneul"]["evidence"] == [
+        dict(position="time", branch="丑", reference_position="day", reference_stem="甲"),
+        dict(position="month", branch="午", reference_position="year", reference_stem="辛"),
+    ]
+
+
+@pytest.mark.parametrize("stem,cheoneul,taegeuk,mungok,cheonju,rok", [
+    ("甲", "丑未", "子午", "亥", "巳", "寅"), ("乙", "子申", "子午", "子", "午", "卯"),
+    ("丙", "酉亥", "卯酉", "寅", "巳", "巳"), ("丁", "酉亥", "卯酉", "卯", "午", "午"),
+    ("戊", "丑未", "丑辰未戌", "寅", "申", "巳"), ("己", "子申", "丑辰未戌", "卯", "酉", "午"),
+    ("庚", "丑未", "寅亥", "巳", "亥", "申"), ("辛", "寅午", "寅亥", "午", "子", "酉"),
+    ("壬", "卯巳", "巳申", "申", "寅", "亥"), ("癸", "卯巳", "巳申", "酉", "卯", "子"),
+])
+def test_noble_tables_for_day_and_year_reference(stem, cheoneul, taegeuk, mungok, cheonju, rok):
+    reference = stem + ("子" if stem in "甲丙戊庚壬" else "丑")
+    for index, branch in enumerate(BRANCHES):
+        month = "甲乙"[index % 2] + branch
+        result = rules(evaluate_natal_markers(dict(year=reference, day=reference, month=month)))
+        for name, targets in (("cheoneul", cheoneul), ("taegeuk", taegeuk), ("mungok", mungok),
+                              ("cheonju", cheonju), ("jeongrok", rok)):
+            month_matches = [e["reference_position"] for e in result["noble_" + name]["evidence"]
+                             if e["position"] == "month"]
+            references = ["day"] if name == "jeongrok" else ["day", "year"]
+            assert month_matches == (references if branch in targets else [])
