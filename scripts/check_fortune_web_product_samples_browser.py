@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error, expect, sync_playwright
 
 
-PRODUCTS = ("self_manual_v1", "conversation_guide_v1", "four_perspectives_v1")
+# Issue #20: one representative product on /samples.
+PRODUCTS = ("precise_topic_v1",)
 VIEWED = "product_sample_viewed"
 INTEREST = "product_sample_interest"
 
@@ -77,11 +78,13 @@ def main():
         assert not context.cookies()
         assert not [path for _, path in requests if path.startswith("/api/")]
         assert page.locator('input[type="date"], input[type="email"], input[type="tel"]').count() == 0
-        assert page.locator("[data-sample-open]").count() == 3
+        assert page.locator("[data-sample-open]").count() == 1
         body = page.locator("body").inner_text()
-        for text in ("내 사용설명서", "싸우기 전에 읽는 대화집", "네 관점 교차 리포트", "9,900", "12,900", "19,900", "가설"):
+        for text in ("정밀 풀이 · 한 주제", "9,900", "가설"):
             assert text in body
-        passed.append("Three editorial samples and hypothesis prices load without birth inputs, cookies, or API calls")
+        for text in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점"):
+            assert text not in body, text
+        passed.append("One representative sample and its hypothesis price load without birth inputs, cookies, or API calls")
 
         def opener(product):
             return page.locator(f'[data-sample-open="{product}"]')
@@ -115,18 +118,6 @@ def main():
                 assert report.locator(".report-body").is_visible()
                 assert report.locator(".report-review li").count() == 3
                 assert float(report.locator(".report-body").evaluate("el => parseFloat(getComputedStyle(el).fontSize)")) >= 16
-                if product == PRODUCTS[-1] and width <= 390:
-                    table = report.locator(".perspective-table")
-                    expect(table).to_have_role("table")
-                    assert table.get_by_role("rowheader").all_text_contents() == ["사주", "자미두수", "서양", "베딕"]
-                    # Each sentence gets the row's reading width, rather than a
-                    # narrow third of the 320px screen. No content is clipped.
-                    assert table.locator("tbody td").evaluate_all("""nodes => nodes.every(el => {
-                        const row = el.closest('tr').getBoundingClientRect();
-                        return el.getBoundingClientRect().width >= row.width - 3
-                          && el.scrollWidth <= el.clientWidth;
-                    })""")
-                    assert table.locator(".mobile-cell-label:visible").count() == 8
                 report.screenshot(path=str(args.output / f"{product}-{width}.png"))
             page.set_viewport_size({"width": 390, "height": 844})
 
@@ -135,7 +126,7 @@ def main():
             article = page.locator(f'article[data-product="{product}"]')
             states = article.locator(".toc-preview li").evaluate_all(
                 "items => items.map(item => item.dataset.tocState)")
-            assert states == ["free", "locked", "locked", "locked"], (product, states)
+            assert states == ["free", "locked", "locked", "locked", "locked"], (product, states)
             assert article.locator(".toc-state.is-locked").count() >= 4
             assert article.locator(".toc-state.is-free").first.inner_text() == "무료"
             report = page.locator(f"#sp-report-{product}")
@@ -146,8 +137,8 @@ def main():
             expect(boundary).to_be_visible()
             assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
             locked = report.locator('.sample-chapter[data-chapter-state="locked"]')
-            assert locked.count() == 3
-            for index in range(3):
+            assert locked.count() == 4
+            for index in range(4):
                 expect(locked.nth(index).locator("h3")).to_be_visible()
                 assert "잠김" in locked.nth(index).inner_text()
                 assert locked.nth(index).locator("blockquote").count() == 0
@@ -172,8 +163,12 @@ def main():
             article.locator(".sample-outline").screenshot(
                 path=str(args.output / f"{product}-outline-390.png"), animations="disabled")
             report.screenshot(path=str(args.output / f"{product}-free-boundary-390.png"), animations="disabled")
+            # 「질문 하나 풀이」 is offered after the boundary while reading, once.
+            offer = report.locator(".sample-question-offer")
+            expect(offer).to_be_visible()
+            assert "3,900원 · 가설 가격 · 판매 준비 중" in offer.inner_text()
             if product == PRODUCTS[0]:
-                passed.append("Every sample outline marks 1장 무료 and 2-4장 잠김 with titles kept, reads chapter one as "
+                passed.append("The sample outline marks 1장 무료 and 2-5장 잠김 with titles kept, reads chapter one as "
                               "real text, ends it with 여기까지 무료, prices its own interest button and links the four notices")
 
         for width, height in ((320, 640), (390, 844), (1280, 960)):
@@ -188,7 +183,8 @@ def main():
         passed.append("320/390/1280px catalog fits without horizontal overflow; sample actions have 44px targets")
 
         page.set_viewport_size({"width": 390, "height": 844})
-        first, second, third = PRODUCTS
+        # One product runs every flow in sequence; a new UI day resets it in between.
+        first = second = third = PRODUCTS[0]
         # Failed collection must not block reading. A keyboard reader keeps focus
         # in the opened report even while its original action is disabled.
         state.update(event=VIEWED, mode="failure")
@@ -220,7 +216,7 @@ def main():
         page.keyboard.press("Space")
         expect(opener(first)).to_have_attribute("aria-expanded", "true")
         assert len(matching(VIEWED, first)) == view_count
-        expect(opener(first)).to_have_accessible_name("내 사용설명서 · 샘플 닫기")
+        expect(opener(first)).to_have_accessible_name("정밀 풀이 · 한 주제 · 샘플 닫기")
         passed.append("View failure preserves the readable free chapter; keyboard open/close keeps focus and reopening adds no duplicate view")
         expect(button(first)).to_be_disabled()
         adult(first).check()
@@ -252,10 +248,7 @@ def main():
         passed.append("KST midnight clears confirmations and requires a fresh view plus adult self-confirmation")
 
         # A successful sample view is necessary for an honest interest response.
-        open_sample(second)
-        inspect_report(second)
-        inspect_boundary(second)
-        adult(second).check()
+        # The product was viewed and confirmed adult above on the new UI day.
         for mode in ("failure", "wrong_status", "false_ack", "bad_json"):
             state["mode"] = mode
             button(second).click()
@@ -269,9 +262,11 @@ def main():
         expect(button(second)).to_be_disabled()
         passed.append("503, HTTP200, false ACK and malformed JSON allow retry without false success; retry succeeds")
 
+        # Another UI day clears the confirmation so the next flows start unconfirmed.
+        page.clock.set_fixed_time("2026-11-11T15:00:01Z")
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(button(third)).to_be_disabled()
         open_sample(third)
-        inspect_report(third)
-        inspect_boundary(third)
         adult(third).check()
         state["mode"] = "expired"
         button(third).click()
@@ -393,8 +388,7 @@ def main():
         race.on("request", capture_race)
         race.goto(base + "/samples")
         race.locator(f'[data-sample-open="{first}"]').click()
-        race.locator(f'[data-sample-open="{second}"]').click()
-        expect(race.locator(f'[data-sample-open="{second}"]')).to_be_disabled()
+        expect(race.locator(f'[data-sample-open="{first}"]')).to_be_disabled()
         assert len(held_sessions) == 1
         race.locator("#sp-delete-button").click()
         race.locator("#sp-delete-confirm").click()
@@ -405,7 +399,7 @@ def main():
         held_sessions.pop().continue_()
         expect(race.locator("#sp-delete-status")).to_contain_text("삭제했어요")
         assert len(race_deletes) == 1 and not race_events and not race_context.cookies()
-        passed.append("Concurrent opens share bootstrap; deletion drains the pending cookie request and prevents late event writes")
+        passed.append("A pending open's bootstrap is drained by deletion; no late cookie or event write")
         race_context.close()
 
         # The full editorial examples remain usable when JavaScript is disabled.
@@ -421,7 +415,7 @@ def main():
             report.locator("summary").click()
             expect(report.locator('.sample-chapter[data-chapter-state="free"]')).to_be_visible()
             expect(report.locator(".free-boundary")).to_be_visible()
-            assert report.locator('.sample-chapter[data-chapter-state="locked"]').count() == 3
+            assert report.locator('.sample-chapter[data-chapter-state="locked"]').count() == 4
             expect(report.locator(".report-review")).to_be_visible()
             expect(report.locator("[data-sample-close]")).to_be_hidden()
         assert not plain_context.cookies()
@@ -436,7 +430,7 @@ def main():
         assert page.evaluate("localStorage.length === 0 && sessionStorage.length === 0")
         assert not errors and not external
         passed.append("Only fixed event labels sent; no profile writes, calculations, browser persistence, external requests, or JS errors")
-        passed.append("All three reports fit 320/390/1280px; mobile comparison rows retain full-width sentences and table semantics")
+        passed.append("The representative report fits 320/390/1280px without horizontal overflow")
         browser.close()
 
     result = {"passed": passed, "page_errors": errors, "external_requests": external,

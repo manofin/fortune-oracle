@@ -176,6 +176,19 @@ def test_restore_keeps_totals_for_retired_interest_topics(view, state, tmp_path)
     assert ("2026-11-07", "premium_interest", view, 3) in read(restored, "SELECT * FROM metric_counts")
 
 
+@pytest.mark.parametrize("event,view", [("product_sample_viewed", "self_manual_v1"),
+                                        ("product_sample_interest", "conversation_guide_v1"),
+                                        ("product_sample_interest", "four_perspectives_v1")])
+def test_restore_keeps_totals_for_retired_sample_products(event, view, state, tmp_path):
+    # Issue #20 keeps one representative sample; older sample totals stay restorable.
+    store, _, _ = state
+    with store.connect() as db:
+        db.execute("INSERT INTO metric_counts VALUES (?, ?, ?, ?)", ("2026-11-07", event, view, 2))
+    restored = tmp_path / "restored.sqlite3"
+    assert restore_aggregates(store.path, restored)["aggregate_rows"] == 2
+    assert ("2026-11-07", event, view, 2) in read(restored, "SELECT * FROM metric_counts")
+
+
 def test_busy_source_has_bounded_backup_and_no_published_partial_file(state, tmp_path):
     store, _, _ = state
     destination = tmp_path / "timeout.sqlite3"

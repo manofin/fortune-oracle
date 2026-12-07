@@ -10,6 +10,7 @@ markup and the public notice page tied to the same contract:
 * refund, terms, business and privacy notices are reachable from that card,
 * no countdown, star rating or certainty wording is used to sell.
 """
+from html import unescape as html_unescape
 import re
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from test_fortune_oracle_web import app  # noqa: F401  (pytest fixture)
 STATIC = Path(__file__).resolve().parents[1] / "web/fortune_web/static"
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 THEMES = ("relationships", "resources", "career", "study")
-PRODUCTS = ("self_manual_v1", "conversation_guide_v1", "four_perspectives_v1")
+PRODUCTS = ("precise_topic_v1",)
 NOTICE_LINKS = ("/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy")
 FORBIDDEN = ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지", "곧 마감")
 
@@ -161,7 +162,7 @@ def test_sample_preview_reads_chapter_one_then_stops_at_the_boundary():
     blocks = article_blocks(html)
     assert set(blocks) == set(PRODUCTS)
     for product, article in blocks.items():
-        assert toc_states(article) == ["free", "locked", "locked", "locked"], product
+        assert toc_states(article) == ["free", "locked", "locked", "locked", "locked"], product
         assert article.count("무료") >= 2 and article.count("잠김") >= 4, product
         report = report_block(article)
         free, *locked = report_chapters(report)
@@ -169,7 +170,7 @@ def test_sample_preview_reads_chapter_one_then_stops_at_the_boundary():
         # Chapter 1 is real reading text, not a caption or an image.
         free_text = re.sub(r"<[^>]+>", "", free[1])
         assert len(free_text.strip()) > 120, product
-        assert "<blockquote>" in free[1] or "perspective-table" in free[1], product
+        assert free[1].count('<p class="lh-multi">') >= 3, product
         boundary = report.index("여기까지 무료")
         assert boundary > report.index(f'data-chapter-state="free"')
         assert boundary < report.index(f'data-chapter-state="locked"'), product
@@ -179,6 +180,49 @@ def test_sample_preview_reads_chapter_one_then_stops_at_the_boundary():
             assert "<blockquote>" not in locked_text
             assert "chapter-preview" in locked_text
             assert len(re.sub(r"<[^>]+>", "", locked_text).strip()) < 200
+
+
+def test_home_and_samples_show_the_same_representative_product():
+    # Issue #20 acceptance 3: one product, same name, scope (outline) and price.
+    home = index_section(read("index.html"), "premium-interest")
+    article, = article_blocks(read("samples.html")).values()
+    name = "정밀 풀이 · 한 주제"
+    assert name in home and f">{name}</h2>" in article
+    home_titles = re.findall(r'class="premium-toc-title">([^<]+)</span>', home)
+    sample_titles = re.findall(r'class="toc-item-title">([^<]+)</span>', article)
+    assert home_titles == sample_titles and len(home_titles) == 5
+    home_notes = re.findall(r'<span class="premium-toc-note">([^<]+)</span>', home)
+    sample_notes = re.findall(r'이 장에서 다루는 것 · ([^<]+)</p>', article)
+    assert home_notes[1:] == sample_notes
+    for html in (home, article):
+        assert "9,900원" in html and "판매 준비 중" in html
+    samples = read("samples.html")
+    for retired in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점"):
+        assert retired not in samples, retired
+
+
+def test_sample_chapter_one_is_the_engine_output_for_the_stated_profile():
+    from datetime import datetime, timezone
+    from fortune_web import service
+    article, = article_blocks(read("samples.html")).values()
+    kicker = re.search(r'<p class="report-kicker">([^<]+)</p>', article).group(1)
+    assert "1992-03-08 09:15 양력 · 여성 · 한국 시간 · 기준일 2026-12-07" in kicker
+    profile = {"birth_date": "1992-03-08", "birth_time": "09:15", "gender": "female",
+               "timezone": "Asia/Seoul", "birth_calendar": "solar"}
+    intro = service.chart(profile, datetime(2026, 12, 7, 3, tzinfo=timezone.utc))["premium_intro"]
+    free = report_chapters(report_block(article))[0][1]
+    paragraphs = [html_unescape(text) for text in re.findall(r'<p class="lh-multi">(.*?)</p>', free, flags=re.S)]
+    assert paragraphs == intro["paragraphs"]
+    assert html_unescape(re.search(r'<p class="chapter-basis">(.*?)</p>', free).group(1)) == intro["basis"]
+
+
+def test_question_product_is_offered_inside_the_sample_report_once():
+    article, = article_blocks(read("samples.html")).values()
+    report = report_block(article)
+    offer = re.search(r'<p class="sample-question-offer[^"]*">(.*?)</p>', report, flags=re.S).group(1)
+    assert "질문 하나 풀이" in offer and "3,900원 · 가설 가격 · 판매 준비 중" in offer
+    assert read("samples.html").count("질문 하나 풀이") == 1
+    assert report.index("여기까지 무료") < report.index("sample-question-offer")
 
 
 def test_sample_card_prices_and_notices_sit_with_the_interest_button():
