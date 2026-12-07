@@ -15,6 +15,17 @@ def discard_routes(routes):
             pass
 
 
+def expect_share_card_rendered(page):
+    # The app replaces the loading text with either its success message or the render error.
+    status = page.wait_for_function("""() => {
+      const status = document.getElementById('share-status').textContent;
+      return status === '카드를 만들고 있습니다…' ? false : {status};
+    }""", timeout=15000).json_value()["status"]
+    assert status == "미리보기를 확인한 뒤 나눠 보세요.", f"Share card render failed: {status!r}"
+    expect(page.locator("#download-share")).to_be_enabled()
+    expect(page.locator("#share-canvas")).to_be_visible()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8782")
@@ -143,8 +154,7 @@ def main():
 
         observations = {"invalid_save_statuses": [], "successful_save_statuses": []}
         page.locator("#open-share").click()
-        expect(page.locator("#share-canvas")).to_be_visible()
-        expect(page.locator("#download-share")).to_be_enabled()
+        expect_share_card_rendered(page)
         page.locator("#close-share").click()
         page.locator("#birth-zone").select_option("custom")
         page.locator("#birth-zone-custom").fill("Not/A_Real_Zone")
@@ -159,8 +169,7 @@ def main():
         assert page.evaluate("shareSource !== null")
         page.locator("#open-share").click()
         expect(page.locator("#share-dialog")).to_be_visible()
-        expect(page.locator("#share-canvas")).to_be_visible()
-        expect(page.locator("#download-share")).to_be_enabled()
+        expect_share_card_rendered(page)
         page.evaluate("window.failedSaveSource = shareSource")
         page.locator("#close-share").click()
         passed.append("real PUT 400 preserves the visible daily result and its working share card")
@@ -310,8 +319,7 @@ def main():
                 route.continue_()
         page.route("**/api/events", hold_share_event)
         page.locator("#open-share").click()
-        expect(page.locator("#share-canvas")).to_be_visible()
-        expect(page.locator("#download-share")).to_be_enabled()
+        expect_share_card_rendered(page)
         for _ in range(500):
             if failed_share_events:
                 break
