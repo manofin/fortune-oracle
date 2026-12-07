@@ -17,6 +17,7 @@ from hermes_ext.fortune_oracle.ziwei_bridge import calculate_ziwei_chart
 from hermes_ext.fortune_oracle.ziwei_report import build_ziwei_report
 
 from .chart_boundary import free_dayun, free_seun, free_ziwei
+from . import premium_intro
 
 
 ZONE_LABELS = {"Asia/Seoul": "한국 시간", "Asia/Tokyo": "일본 시간",
@@ -171,10 +172,14 @@ def chart(profile, now=None):
     ziwei = build_ziwei_report(ziwei_raw, birth_date=profile.get("birth_date"),
                                birth_time=profile.get("birth_time"), gender=profile.get("gender"),
                                reference_date=today.isoformat())
+    free = {"dayun": free_dayun(dayun), "seun": free_seun(seun), "ziwei": free_ziwei(ziwei)}
     return {"ok": True, "computed": True, "pillars": result.eight_char,
             "elements": result.elements, "warnings": result.warnings,
             "natal_markers": evaluate_natal_markers(result.eight_char),
-            "dayun": free_dayun(dayun), "seun": free_seun(seun), "ziwei": free_ziwei(ziwei),
+            **free,
+            # Chapter 01 of the paid reading is built from the projected free
+            # reports only, so it cannot widen the free boundary (issue #20).
+            "premium_intro": premium_intro.build(free["dayun"], free["seun"], free["ziwei"]),
             "text": "간지는 출생정보로 계산했습니다. 성향과 조언은 전통적 해석입니다."}
 
 

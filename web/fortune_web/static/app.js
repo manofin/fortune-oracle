@@ -19,7 +19,7 @@ const downloadUrls = new Set();
 let integratedReport = null, integratedPages = [], integratedPage = 0, integratedShareVersion = 0;
 const integratedUrls = new Set();
 const API_REQUEST_TIMEOUT_MS = 15000, EVENT_REQUEST_TIMEOUT_MS = 8000;
-const PREMIUM_THEMES = new Set(["relationships", "resources", "career", "study", "western", "ziwei"]);
+const PREMIUM_THEMES = new Set(["relationships", "resources", "career", "study"]);
 const premiumConfirmed = new Set(), premiumRequests = new Map();
 let premiumDay = "", premiumGeneration = 0;
 function premiumDayKey() {
@@ -80,17 +80,27 @@ function showPremiumInterest() {
   if (!profile || deleting) return;
   refreshPremiumDay(); updatePremiumButtons(); $("premium-interest").hidden = false;
 }
-// The paid outline's free chapter is the chapter the reader already has. Point the
-// label at that real chapter and keep its title, or hide the outline when the
-// server returned no story instead of linking to an area that is not rendered.
-function syncPremiumOutline(result) {
-  const outline = $("premium-outline"), link = $("premium-free-chapter");
-  if (!outline || !link) return;
-  const first = result && Array.isArray(result.chapters) ? result.chapters[0] : null;
-  outline.hidden = !first;
-  if (!first) { link.removeAttribute("href"); return; }
-  link.setAttribute("href", `#chapter-${first.id}`);
-  link.textContent = `01 · 서장, ${first.title}`;
+// Issue #20: chapter 01 of the paid outline is its own text, built by the server
+// from the projected free chart (current 대운, this year's 세운 and month, 명궁).
+// Anything malformed falls back to the waiting note instead of a partial chapter.
+const PREMIUM_INTRO_WAITING = "오늘·내일·이번 달 풀이를 열면 내 계산값으로 서장을 만듭니다.";
+function drawPremiumIntro(chart) {
+  const body = $("premium-intro-body"), basis = $("premium-intro-basis");
+  if (!body || !basis) return;
+  const intro = chart && typeof chart === "object" ? chart.premium_intro : null;
+  const ready = !!intro && intro.schema_version === 1 && intro.rule_version === "premium-intro-v1" &&
+    intro.status === "ready" && Array.isArray(intro.paragraphs) && intro.paragraphs.length > 1 &&
+    intro.paragraphs.every(text => typeof text === "string" && text.trim()) && typeof intro.basis === "string";
+  document.querySelectorAll("[data-premium-intro-ready]").forEach(node => { node.hidden = !ready; });
+  if (!ready) {
+    const reason = intro && intro.status === "unavailable" && typeof intro.reason === "string" && intro.reason
+      ? intro.reason : PREMIUM_INTRO_WAITING;
+    body.replaceChildren(reportElement("p", "field-note", reason));
+    basis.textContent = ""; basis.hidden = true;
+    return;
+  }
+  body.replaceChildren(...intro.paragraphs.map(text => reportElement("p", "", text)));
+  basis.textContent = intro.basis; basis.hidden = !intro.basis;
 }
 async function recordPremiumInterest(button) {
   const theme = button.dataset.premiumInterest;
@@ -143,7 +153,6 @@ function clearIntegrated(resetReport = true) {
   if (resetReport) {
     integratedReport = null; $("integrated-result").hidden = true;
     window.FortuneReadingFlow?.detach();
-    syncPremiumOutline(null);
     ["integrated-methods", "integrated-summary", "integrated-themes", "integrated-evidence", "integrated-limitations", "integrated-text"].forEach(id => $(id).replaceChildren());
     $("integrated-title").textContent = "여러 관점으로 읽는 나";
     $("open-integrated-share").disabled = true;
@@ -417,7 +426,7 @@ function drawDailySections(result) {
 }
 let monthResizeObserver = null;
 function clearResults() {
-  clearShare(); clearIntegrated(); hidePremiumInterest();
+  clearShare(); clearIntegrated(); hidePremiumInterest(); drawPremiumIntro(null);
   clearDailySections();
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
@@ -510,7 +519,6 @@ function drawIntegrated(result) {
   $("integrated-limitations").replaceChildren(...result.limitations.map(text => reportElement("li", "", text)));
   $("integrated-text").textContent = result.text; integratedReport = result.text;
   const story = validStory(result);
-  syncPremiumOutline(story ? result : null);
   // Show the report before the reading flow measures it: a hidden element reports
   // every position as 0, which would restore to the wrong chapter.
   $("integrated-result").hidden = false;
@@ -880,6 +888,7 @@ function drawZiwei(data) {
 }
 function drawChart(result) {
   $("pillars").replaceChildren(); $("element-bars").replaceChildren();
+  drawPremiumIntro(result);
   if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei(); $("chart-section").hidden = true; return; }
   const counts = {목:0, 화:0, 토:0, 금:0, 수:0};
   Object.entries(PILLAR_LABELS).forEach(([key, label]) => {
@@ -964,6 +973,9 @@ async function loadView(view) {
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
   try {
     if (view === "integrated") {
+      // The integrated report does not render the chart, but chapter 01 of the
+      // paid outline needs the same free chart values. A failure leaves the note.
+      api("/api/chart").then(chart => { if (mine === generation) drawPremiumIntro(chart); }).catch(() => {});
       const result = await api("/api/readings/integrated");
       if (mine !== generation) return;
       if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("통합 리포트 형식을 확인하지 못했습니다. 오늘의 풀이는 다른 탭에서 볼 수 있습니다.");

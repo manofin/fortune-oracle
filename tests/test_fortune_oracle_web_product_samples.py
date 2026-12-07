@@ -10,7 +10,9 @@ from test_fortune_oracle_web import app, session
 from metrics_report import read_counts
 
 
-SAMPLES = ("self_manual_v1", "conversation_guide_v1", "four_perspectives_v1")
+SAMPLES = ("precise_topic_v1",)
+# Issue #20 keeps one representative product; earlier sample ids are refused.
+RETIRED = ("self_manual_v1", "conversation_guide_v1", "four_perspectives_v1")
 EVENTS = ("product_sample_viewed", "product_sample_interest")
 
 
@@ -81,6 +83,7 @@ def test_new_events_require_live_browser_session_csrf_and_explicit_same_origin(a
 
 @pytest.mark.parametrize("bad", [
     payload(view="self_manual"), payload(view="self_manual_v2"), payload(view="career"),
+    payload(view="self_manual_v1"), payload(view="four_perspectives_v1"), payload(view="precise_topic_v2"),
     payload(view="today"), payload(view=None), payload(view=[]), payload(view={}),
     {**payload(), "email": "synthetic@example.test"},
     {**payload(), "birth_date": "1990-05-17"}, {**payload(), "text": "free text"},
@@ -100,7 +103,8 @@ def test_interest_needs_same_product_and_same_browser_receipt(app):
     response = post(first, headers, EVENTS[1])
     assert response.status_code == 409 and response.json["error"] == "sample_not_viewed"
     assert post(first, headers).status_code == 202
-    assert post(first, headers, EVENTS[1], SAMPLES[1]).status_code == 409
+    for retired in RETIRED:
+        assert post(first, headers, EVENTS[1], retired).status_code == 400
     other, other_headers = anonymous(app)
     assert post(other, other_headers, EVENTS[1]).status_code == 409
     assert post(first, headers, EVENTS[1]).status_code == 202

@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error, expect, sync_playwright
 
 
-PRODUCT = "self_manual_v1"
+PRODUCT = "precise_topic_v1"
 INTEREST = {"event": "product_sample_interest", "view": PRODUCT}
 
 

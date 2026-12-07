@@ -26,9 +26,9 @@ for folder in ("plugins", "web"):
     sys.path.insert(0, str(REPO / folder))
 from fortune_web import create_app  # noqa: E402
 
-THEMES = ("relationships", "resources", "career", "study", "western", "ziwei")
+THEMES = ("relationships", "resources", "career", "study")
 THEME_LABELS = {"relationships": "연애·관계", "resources": "돈·생활 습관", "career": "일·진로",
-                "study": "공부·준비", "western": "서양 점성술 상세", "ziwei": "자미두수 상세"}
+                "study": "공부·준비"}
 CONFIRMED = "관심을 기록했어요. 알림은 발송되지 않아요."
 NOTICE_ANCHORS = ['id="refund"', 'id="terms"', 'id="business"', 'id="privacy"']
 PRICE_NOTE = "가설 가격 · 판매 준비 중"
@@ -129,7 +129,7 @@ def main():
         page.locator('[data-view="today"]').click()
         expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
         expect(section).to_be_visible()
-        # Issue #18: one summary card with six topic chips, not six priced cards.
+        # Issue #18: one summary card with four topic chips, not six priced cards.
         assert section.locator(".premium-summary").count() == 1
         assert section.locator("article.premium-card").count() == 0
         assert section.locator("[data-premium-interest]").evaluate_all(
@@ -147,7 +147,7 @@ def main():
             "정보 삭제나 만료 후에는 날짜별 합계만 남습니다."
         )
         assert "출시 알림 받기" not in text and "19.9" not in text
-        passed.append("One forthcoming paid-reflection card with six topic chips appears only after a successful free result, after More readings")
+        passed.append("One forthcoming paid-reflection card with four topic chips appears only after a successful free result, after More readings")
 
         for width, height, label in ((320, 640, "small-phone"), (390, 844, "mobile"), (1280, 960, "desktop")):
             page.set_viewport_size({"width": width, "height": height})
@@ -161,10 +161,17 @@ def main():
                        and box["left"] >= 0 and box["right"] <= width + .01 for box in boxes), (label, boxes)
             geometry.append({"viewport": label, "width": width, "buttons": boxes,
                              "section_height": section.bounding_box()["height"]})
+            if label == "mobile":
+                assert geometry[-1]["section_height"] <= 844, geometry[-1]
             section.screenshot(path=str(args.output / f"{label}-premium-cards.png"), animations="disabled")
             page.screenshot(path=str(args.output / f"{label}-full-page.png"), full_page=True, animations="disabled")
         page.set_viewport_size({"width": 390, "height": 844})
-        passed.append("320/390/1280px layouts fit without horizontal overflow; all six topic chips have at least 44px targets")
+        passed.append("320/390/1280px layouts fit without horizontal overflow; all four topic chips have at least 44px targets")
+        # The daily view draws the chart, so chapter 01 is ready there as well.
+        page.locator("#premium-free-chapter summary").click()
+        expect(page.locator("#premium-intro-body p").first).to_contain_text("대운 구간입니다")
+        page.locator("#premium-free-chapter summary").click()
+        passed.append("Daily view: the paid section (outline shown) fits 390x844 and chapter 01 is filled from the free chart")
 
         # Issue #13: the free/paid boundary on the reader's own integrated report.
         page.locator('[data-view="integrated"]').click()
@@ -184,25 +191,39 @@ def main():
         assert page.locator("#premium-outline .toc-state.is-locked").count() == 4
         assert page.locator("#premium-outline .toc-state.is-locked").first.inner_text() == "잠김"
         assert page.locator("#premium-outline .toc-state.is-free").inner_text() == "무료"
-        # The free chapter is the chapter the reader already has, with its real body.
-        free_link = page.locator("#premium-free-chapter")
-        free_href = free_link.get_attribute("href")
-        assert free_href == page.locator("#reading-toc a[data-chapter]").first.get_attribute("href")
-        assert free_href.startswith("#chapter-"), free_href
-        assert "서장" in free_link.inner_text()
-        expect(page.locator(free_href)).to_be_visible()
-        assert len(page.locator(free_href).inner_text().strip()) > 120
+        # Issue #20: chapter 01 is its own text built from the free chart, opened in
+        # place; it is not the free reading's first chapter.
+        free_chapter = page.locator("#premium-free-chapter")
+        assert free_chapter.evaluate("node => node.tagName") == "DETAILS"
+        assert "서장" in free_chapter.locator("summary").inner_text()
+        assert free_chapter.get_attribute("open") is None
+        free_chapter.locator("summary").click()
+        intro = page.locator("#premium-intro-body p")
+        expect(intro.first).to_contain_text("대운 구간입니다", timeout=20000)
+        assert intro.count() >= 3
+        intro_text = page.locator("#premium-intro-body").inner_text()
+        expect(page.locator("#premium-intro-basis")).to_be_visible()
+        # 「질문 하나 풀이」 is offered while reading chapter 01, not on the first screen.
+        offer = page.locator("#premium-question-offer")
+        expect(offer).to_be_visible()
+        assert "3,900원 · 가설 가격 · 판매 준비 중" in offer.inner_text()
+        first_free_href = page.locator("#reading-toc a[data-chapter]").first.get_attribute("href")
+        free_first_text = page.locator(first_free_href).inner_text()
+        assert len(free_first_text.strip()) > 120
+        for paragraph in intro.all_inner_texts():
+            assert paragraph.strip() and paragraph.strip() not in free_first_text, paragraph
+            assert paragraph.strip() not in page.locator("#integrated-result").inner_text(), paragraph
+        page.locator("#premium-outline").screenshot(
+            path=str(args.output / "390-premium-chapter-one-open.png"), animations="disabled")
+        free_chapter.locator("summary").click()
+        expect(intro.first).to_be_hidden()
+        expect(offer).to_be_hidden()
+        assert "질문 하나 풀이" not in section.inner_text()
         boundary = page.locator("#premium-free-boundary")
         expect(boundary).to_be_visible()
         assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
-        assert page.evaluate("""() => {
-            const section = document.querySelector('#premium-interest');
-            const link = section.querySelector('#premium-free-chapter');
-            const chapter = document.querySelector(link.getAttribute('href'));
-            const boundary = section.querySelector('#premium-free-boundary');
-            return chapter.getBoundingClientRect().top < link.getBoundingClientRect().bottom + 2
-              && link.getBoundingClientRect().top < boundary.getBoundingClientRect().top;
-        }""")
+        assert boundary.locator(".free-boundary-note").inner_text() == "다음 대운과 12개월 흐름, 12궁 해설은 정밀 풀이에서"
+        assert page.locator("text=여기까지 무료").count() == 1
         # Issue #18: the price is stated once, in the same card as the topic chips,
         # and the hypothetical price is labelled once instead of on every topic.
         price = section.locator(".premium-price")
@@ -253,9 +274,9 @@ def main():
         expect(toggle).to_be_hidden()
         assert notes.evaluate_all("items => items.every(item => item.offsetParent !== null)")
         page.set_viewport_size({"width": 390, "height": 844})
-        page.locator(free_href).screenshot(path=str(args.output / "390-free-chapter.png"), animations="disabled")
-        passed.append("Integrated report: every outline item has 무료/잠김 with its title, the free item links to the "
-                      "rendered first chapter, 여기까지 무료 sits at its end, the price appears once with one /terms "
+        passed.append("Integrated report: every outline item has 무료/잠김 with its title, chapter 01 opens in place "
+                      "with text built from the free chart that the free report does not contain, 여기까지 무료 "
+                      "with the confirmed boundary sentence appears once, the price appears once with one /terms "
                       "link, the section fits one 390x844 screen, phones open chapter scope lines with one control; "
                       "no countdown, stars or certainty wording")
         # The interest-receipt contracts below use the daily view.
@@ -350,21 +371,21 @@ def main():
         # Fixed browser wall time moves only UI deduplication to another KST day;
         # the server's real day deduplication has independent HTTP regression tests.
         page.clock.set_fixed_time("2026-11-07T14:59:59Z")
-        button("western").click()
-        expect(status("western")).to_have_text(CONFIRMED)
-        before = len(premium_events("western"))
-        button("western").click()
-        expect(status("western")).to_contain_text("하루 한 번")
-        assert len(premium_events("western")) == before
+        button("relationships").click()
+        expect(status("relationships")).to_have_text(CONFIRMED)
+        before = len(premium_events("relationships"))
+        button("relationships").click()
+        expect(status("relationships")).to_contain_text("하루 한 번")
+        assert len(premium_events("relationships")) == before
         page.clock.set_fixed_time("2026-11-07T15:00:01Z")
-        button("western").click()
-        expect(status("western")).to_have_text(CONFIRMED)
-        assert len(premium_events("western")) == before + 1
+        button("relationships").click()
+        expect(status("relationships")).to_have_text(CONFIRMED)
+        assert len(premium_events("relationships")) == before + 1
         passed.append("In-memory confirmation resets at KST midnight; no new browser persistence is introduced")
 
         state["mode"] = "hold"
-        button("ziwei").click()
-        expect(button("ziwei")).to_be_disabled()
+        button("resources").click()
+        expect(button("resources")).to_be_disabled()
         assert len(state["held"]) == 1
         page.locator('[data-view="tomorrow"]').click()
         expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
@@ -373,12 +394,12 @@ def main():
             state["held"].pop().fulfill(status=202, json={"ok": True})
         except Error:
             pass
-        expect_idle("ziwei")
-        assert CONFIRMED not in status("ziwei").inner_text()
+        expect_idle("resources")
+        assert CONFIRMED not in status("resources").inner_text()
         passed.append("Changing free-reading view cancels pending interest; stale view acknowledgement is ignored")
 
-        button("ziwei").click()
-        expect(button("ziwei")).to_be_disabled()
+        button("resources").click()
+        expect(button("resources")).to_be_disabled()
         assert len(state["held"]) == 1
         page.locator("#delete-button").click()
         page.locator("#confirm-delete").click()

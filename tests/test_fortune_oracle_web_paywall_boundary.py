@@ -10,6 +10,7 @@ markup and the public notice page tied to the same contract:
 * refund, terms, business and privacy notices are reachable from that card,
 * no countdown, star rating or certainty wording is used to sell.
 """
+from html import unescape as html_unescape
 import re
 from pathlib import Path
 
@@ -19,8 +20,8 @@ from test_fortune_oracle_web import app  # noqa: F401  (pytest fixture)
 
 STATIC = Path(__file__).resolve().parents[1] / "web/fortune_web/static"
 DOCS = Path(__file__).resolve().parents[1] / "docs"
-THEMES = ("relationships", "resources", "career", "study", "western", "ziwei")
-PRODUCTS = ("self_manual_v1", "conversation_guide_v1", "four_perspectives_v1")
+THEMES = ("relationships", "resources", "career", "study")
+PRODUCTS = ("precise_topic_v1",)
 NOTICE_LINKS = ("/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy")
 FORBIDDEN = ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지", "곧 마감")
 
@@ -67,9 +68,12 @@ def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
     for item in items:
         title = re.search(r'class="premium-toc-title"[^>]*>(.*?)</(?:a|span)>', item, flags=re.S)
         assert title and len(re.sub(r"<[^>]+>", "", title.group(1)).strip()) > 4
-    # The free chapter is a link to the report the reader already has, not a stand-in.
-    assert 'id="premium-free-chapter"' in items[0] and 'href="#integrated-chapters"' in items[0]
-    assert premium.count("무료") >= 5 and premium.count("잠김") >= 4
+    # Issue #20: chapter 01 is its own text that opens in place, not a link back to
+    # the free reading's first chapter.
+    assert '<details id="premium-free-chapter" class="premium-intro">' in items[0]
+    assert 'id="premium-intro-body"' in items[0] and "href=" not in items[0]
+    assert "무료 풀이의 첫 장을 그대로" not in premium and "무료 풀이와 다른 글" in premium
+    assert premium.count("무료") >= 4 and premium.count("잠김") >= 4
     boundary = premium.index("여기까지 무료")
     assert boundary > premium.index('<ol id="premium-toc" class="premium-toc">')
     # Phones fold only the one-line scope behind one control placed under the list.
@@ -78,6 +82,20 @@ def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
     assert 'aria-controls="premium-toc"' in premium and 'aria-expanded="false"' in premium
     assert boundary < premium.index('class="premium-topics"')
     assert "결제 기능이 없어" in premium[boundary:]
+    # The confirmed boundary sentence, once on the whole home page.
+    assert premium.count('class="free-boundary"') == 1 and read("index.html").count("여기까지 무료") == 1
+    note = re.search(r'<span class="free-boundary-note">(.*?)</span>', premium[boundary - 200:]).group(1)
+    assert note == "다음 대운과 12개월 흐름, 12궁 해설은 정밀 풀이에서"
+
+
+def test_locked_chapters_name_what_the_free_chart_leaves_out():
+    # The paid part is what chart_boundary.py cuts: later 대운, the other 11 months,
+    # the other 11 palaces, and the topic interpretation/action/monthly practice.
+    premium = index_section(read("index.html"), "premium-interest")
+    notes = re.findall(r'data-premium-state="locked">.*?<span class="premium-toc-note">(.*?)</span>', premium, flags=re.S)
+    locked = " ".join(notes)
+    for scope in ("다음 대운부터 전체 구간과 해설", "나머지 11궁 해설", "나머지 11개월 월운", "행동 계획"):
+        assert scope in locked, scope
 
 
 def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
@@ -99,8 +117,12 @@ def test_one_summary_card_prices_once_next_to_the_topic_chips():
     assert premium.count('class="premium-summary"') == 1
     assert 'class="premium-card"' not in premium and 'class="premium-grid"' not in premium
     card = premium[premium.index('class="premium-summary"'):]
+    # 「질문 하나 풀이」 is offered only inside the opened chapter 01 (issue #20), so
+    # the representative price is the only one on the card itself.
+    intro = premium[premium.index('id="premium-free-chapter"'):premium.index("</details>")]
+    outside = premium.replace(intro, "")
     assert card.count("9,900원") == 1 and premium.count("9,900") == 1
-    assert premium.count("가설 가격") == 1 and "가설 가격 · 판매 준비 중" in card
+    assert outside.count("가설 가격") == 1 and "가설 가격 · 판매 준비 중" in card
     assert card.index('id="premium-price"') < card.index('class="premium-topics"')
     chips = re.findall(r'<button type="button" class="premium-chip" data-premium-interest="([^"]+)" '
                        r'data-premium-label="([^"]+)"[^>]*>([^<]+)</button>', card)
@@ -108,6 +130,19 @@ def test_one_summary_card_prices_once_next_to_the_topic_chips():
     for theme, label, text in chips:
         assert label == text
         assert f'id="premium-status-{theme}"' in card
+
+
+def test_question_product_is_offered_only_while_reading_chapter_one():
+    html = read("index.html")
+    premium = index_section(html, "premium-interest")
+    intro = premium[premium.index('id="premium-free-chapter"'):premium.index("</details>")]
+    offer = re.search(r'<p id="premium-question-offer"([^>]*)>(.*?)</p>', intro, flags=re.S)
+    assert offer and "hidden" in offer.group(1) and "data-premium-intro-ready" in offer.group(1)
+    text = re.sub(r"<[^>]+>", "", offer.group(2))
+    assert "질문 하나 풀이" in text and "3,900원 · 가설 가격 · 판매 준비 중" in text
+    assert "별도 상품" in text and "할인판이 아닙니다" in text
+    # Not on the home first screen: the offer exists once, inside chapter 01 only.
+    assert html.count("질문 하나 풀이") == 1 and html.count("3,900") == 1
 
 
 def test_the_payment_card_links_once_to_the_notice_page():
@@ -127,7 +162,7 @@ def test_sample_preview_reads_chapter_one_then_stops_at_the_boundary():
     blocks = article_blocks(html)
     assert set(blocks) == set(PRODUCTS)
     for product, article in blocks.items():
-        assert toc_states(article) == ["free", "locked", "locked", "locked"], product
+        assert toc_states(article) == ["free", "locked", "locked", "locked", "locked"], product
         assert article.count("무료") >= 2 and article.count("잠김") >= 4, product
         report = report_block(article)
         free, *locked = report_chapters(report)
@@ -135,7 +170,7 @@ def test_sample_preview_reads_chapter_one_then_stops_at_the_boundary():
         # Chapter 1 is real reading text, not a caption or an image.
         free_text = re.sub(r"<[^>]+>", "", free[1])
         assert len(free_text.strip()) > 120, product
-        assert "<blockquote>" in free[1] or "perspective-table" in free[1], product
+        assert free[1].count('<p class="lh-multi">') >= 3, product
         boundary = report.index("여기까지 무료")
         assert boundary > report.index(f'data-chapter-state="free"')
         assert boundary < report.index(f'data-chapter-state="locked"'), product
@@ -145,6 +180,49 @@ def test_sample_preview_reads_chapter_one_then_stops_at_the_boundary():
             assert "<blockquote>" not in locked_text
             assert "chapter-preview" in locked_text
             assert len(re.sub(r"<[^>]+>", "", locked_text).strip()) < 200
+
+
+def test_home_and_samples_show_the_same_representative_product():
+    # Issue #20 acceptance 3: one product, same name, scope (outline) and price.
+    home = index_section(read("index.html"), "premium-interest")
+    article, = article_blocks(read("samples.html")).values()
+    name = "정밀 풀이 · 한 주제"
+    assert name in home and f">{name}</h2>" in article
+    home_titles = re.findall(r'class="premium-toc-title">([^<]+)</span>', home)
+    sample_titles = re.findall(r'class="toc-item-title">([^<]+)</span>', article)
+    assert home_titles == sample_titles and len(home_titles) == 5
+    home_notes = re.findall(r'<span class="premium-toc-note">([^<]+)</span>', home)
+    sample_notes = re.findall(r'이 장에서 다루는 것 · ([^<]+)</p>', article)
+    assert home_notes[1:] == sample_notes
+    for html in (home, article):
+        assert "9,900원" in html and "판매 준비 중" in html
+    samples = read("samples.html")
+    for retired in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점"):
+        assert retired not in samples, retired
+
+
+def test_sample_chapter_one_is_the_engine_output_for_the_stated_profile():
+    from datetime import datetime, timezone
+    from fortune_web import service
+    article, = article_blocks(read("samples.html")).values()
+    kicker = re.search(r'<p class="report-kicker">([^<]+)</p>', article).group(1)
+    assert "1992-03-08 09:15 양력 · 여성 · 한국 시간 · 기준일 2026-12-07" in kicker
+    profile = {"birth_date": "1992-03-08", "birth_time": "09:15", "gender": "female",
+               "timezone": "Asia/Seoul", "birth_calendar": "solar"}
+    intro = service.chart(profile, datetime(2026, 12, 7, 3, tzinfo=timezone.utc))["premium_intro"]
+    free = report_chapters(report_block(article))[0][1]
+    paragraphs = [html_unescape(text) for text in re.findall(r'<p class="lh-multi">(.*?)</p>', free, flags=re.S)]
+    assert paragraphs == intro["paragraphs"]
+    assert html_unescape(re.search(r'<p class="chapter-basis">(.*?)</p>', free).group(1)) == intro["basis"]
+
+
+def test_question_product_is_offered_inside_the_sample_report_once():
+    article, = article_blocks(read("samples.html")).values()
+    report = report_block(article)
+    offer = re.search(r'<p class="sample-question-offer[^"]*">(.*?)</p>', report, flags=re.S).group(1)
+    assert "질문 하나 풀이" in offer and "3,900원 · 가설 가격 · 판매 준비 중" in offer
+    assert read("samples.html").count("질문 하나 풀이") == 1
+    assert report.index("여기까지 무료") < report.index("sample-question-offer")
 
 
 def test_sample_card_prices_and_notices_sit_with_the_interest_button():
@@ -200,13 +278,17 @@ def test_notice_page_is_public_and_creates_no_session(app, monkeypatch):
     assert client.get("/terms").get_data(as_text=True).count('id="privacy"') == 1
 
 
-def test_the_client_rewrites_the_free_chapter_link_to_the_rendered_chapter():
+def test_the_client_fills_chapter_one_from_the_chart_and_resets_it():
     app_js = read("app.js")
-    assert "function syncPremiumOutline" in app_js
-    assert 'link.setAttribute("href", `#chapter-${first.id}`)' in app_js
-    assert "syncPremiumOutline(null)" in app_js
-    # The outline waits for a real story; it is not shown against a missing report.
-    assert "outline.hidden = !first" in app_js
+    assert "function drawPremiumIntro" in app_js and "syncPremiumOutline" not in app_js
+    assert 'intro.rule_version === "premium-intro-v1"' in app_js
+    # Drawn with every chart, cleared with every view change, and fetched for the
+    # integrated view, which does not render the chart itself.
+    assert "drawPremiumIntro(result);" in app_js and "drawPremiumIntro(null);" in app_js
+    assert 'api("/api/chart").then(chart => { if (mine === generation) drawPremiumIntro(chart); })' in app_js
+    # Text only: the chapter is never injected as HTML.
+    body = app_js[app_js.index("function drawPremiumIntro"):app_js.index("async function recordPremiumInterest")]
+    assert "innerHTML" not in body and "reportElement(\"p\", \"\", text)" in body
 
 
 def test_docs_state_the_boundary_and_the_notice_rules():

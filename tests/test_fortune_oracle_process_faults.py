@@ -60,7 +60,7 @@ def _transaction_child(path, token, phase, operation):
     if operation == "event":
         assert store.record_event(token, DAY, "visit", "entry")
     elif operation == "sample":
-        assert store.record_sample_event(token, DAY, "product_sample_viewed", "self_manual_v1") == "inserted"
+        assert store.record_sample_event(token, DAY, "product_sample_viewed", "precise_topic_v1") == "inserted"
     elif operation == "delete":
         store.delete(token)
     else:
@@ -158,7 +158,7 @@ def _healthy(path):
 @pytest.mark.parametrize("journal_mode", ["DELETE", "WAL"])
 @pytest.mark.parametrize("phase", ["before", "after"])
 @pytest.mark.parametrize("operation,event,view", [("event", "visit", "entry"),
-                                                  ("sample", "product_sample_viewed", "self_manual_v1")])
+                                                  ("sample", "product_sample_viewed", "precise_topic_v1")])
 def test_sigkill_metric_transaction_recovers_without_partial_count_or_duplicate(tmp_path, phase, operation, event, view, journal_mode):
     store = WebStore(tmp_path / "metrics.sqlite3")
     with store.connect() as db:
@@ -321,7 +321,7 @@ def test_http_process_restart_preserves_revocation_and_metric_deduplication(tmp_
         assert http(port, "/api/profile", "PUT", token, csrf, PROFILE)[0] == 200
         for event in ("product_sample_viewed", "product_sample_interest"):
             assert http(port, "/api/events", "POST", token, csrf,
-                         {"event": event, "view": "self_manual_v1"})[0] == 202
+                         {"event": event, "view": "precise_topic_v1"})[0] == 202
         if session_state == "deleted":
             assert http(port, "/api/profile", "DELETE", token, csrf)[0] == 200
         _kill(first)
@@ -341,12 +341,12 @@ def test_http_process_restart_preserves_revocation_and_metric_deduplication(tmp_
             assert body["csrf"] == csrf and _cookie(headers) is None
             for event in ("product_sample_viewed", "product_sample_interest"):
                 assert http(port, "/api/events", "POST", token, csrf,
-                             {"event": event, "view": "self_manual_v1"})[0] == 202
+                             {"event": event, "view": "precise_topic_v1"})[0] == 202
             assert _rows(path, "SELECT day, event, view, count FROM metric_counts ORDER BY event, view") == before
         else:
             assert http(port, "/api/readings/today", token=token)[0] == 401
             assert http(port, "/api/events", "POST", token, csrf,
-                         {"event": "product_sample_interest", "view": "self_manual_v1"})[0] == 401
+                         {"event": "product_sample_interest", "view": "precise_topic_v1"})[0] == 401
             assert _rows(path, "SELECT count(*) FROM metric_receipts") == [(0,)]
             assert _rows(path, "SELECT count(*) FROM web_sessions") == [(0,)]
             assert _rows(path, "SELECT day, event, view, count FROM metric_counts ORDER BY event, view") == before
