@@ -30,6 +30,7 @@
   --earth: #80602b;
   --metal: #52646b;
   --water: #35577a;
+  --chart-down: #35577a;
   --small: .875rem;
   --read-measure: 40rem;
   --side: clamp(1rem, 4vw, 3.5rem);
@@ -47,6 +48,7 @@
     --muted: #b4c4b7;
     --line: #4a5d50;
     --accent: #ffab8e;
+    --chart-down: #9bcaff;
     --soft: #2c3e34;
     --control: #819789;
     --on-green: #142c21;
@@ -279,6 +281,7 @@ summary::marker { color: var(--green); }
 .fill { display: block; height: .45rem; background: var(--element); }
 .num { text-align: right; }
 #kline-chart svg { display: block; width: 100%; height: auto; }
+#month-days { padding-inline-start: 1.5em; font-variant-numeric: tabular-nums; }
 #kline-chart text { fill: var(--muted); }
 #month-result h3 { margin: .75rem 0; font-size: 1.6rem; }
 .special-readings { margin-block: 1.8rem; }
@@ -697,7 +700,7 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .reading-chapter { padding: 26px 0 6px; border-top: 1px solid var(--line); scroll-margin-top: 72px; }
 .reading-chapter:first-child { border-top: 0; padding-top: 8px; }
 .chapter-question { display: flex; gap: 10px; align-items: baseline; font-size: 23px; line-height: 1.3; margin-bottom: 14px; }
-.chapter-number { font-size: 13px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.chapter-number { white-space: nowrap; flex-shrink: 0; font-size: 13px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .chapter-body > p { font-size: 17px; margin: 0 0 14px; }
 .chapter-body > p:last-child { margin-bottom: 0; }
 .chapter-basis, .chapter-scene, .chapter-practice { padding: 12px 14px; border-radius: 8px; font-size: 16px !important; }

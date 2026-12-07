@@ -174,12 +174,25 @@ function invalidateBrowserState(message = "") {
   saveOperation = null; saving = false; empty(); $("birth-form").reset(); $("birth-time").disabled = true;
   $("delete-dialog").close(); showError("form-error", ""); busy(false); $("status").textContent = message;
 }
+const readingViews = ["today", "tomorrow", "month", "dday", "compat", "integrated"];
+function viewFromAddress() {
+  // The integrated table of contents uses native chapter anchors.
+  if (location.hash.startsWith("#chapter-")) return "integrated";
+  return readingViews.find(view => location.hash === "#view-" + view);
+}
+function rememberView(view) {
+  if (readingViews.includes(view)) history.replaceState(history.state, "", location.pathname + "#view-" + view);
+}
+function forgetView() {
+  if (viewFromAddress()) history.replaceState(history.state, "", location.pathname);
+}
 function connectBrowserState() {
   if (browserStateChannel || !window.BroadcastChannel) return;
   try {
     browserStateChannel = new BroadcastChannel("fortune-browser-state");
     browserStateChannel.onmessage = event => {
       if (event.data === "profile-invalidated") {
+        forgetView();
         invalidateBrowserState("다른 탭에서 출생정보가 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.");
       }
     };
@@ -261,9 +274,10 @@ function empty() {
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   $("reading-panel").hidden = true; $("empty-state").hidden = false; document.body.dataset.state = "empty";
   $("reading-title").textContent = "나의 하루"; $("reading-date").textContent = ""; $("reading-date").removeAttribute("datetime");
-  ["full-text", "month-text", "keywords", "day-relation", "score", "pillars", "natal-summary", "element-bars", "day-pillar", "reading-date-label", "reading-timezone", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
+  ["full-text", "month-text", "month-days", "month-day", "keywords", "day-relation", "score", "pillars", "natal-summary", "element-bars", "day-pillar", "reading-date-label", "reading-timezone", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
   $("compat-form").reset(); $("partner-time").disabled = true; $("date-form").reset();
+  $("compat-details").open = false; $("dday-details").open = false;
   showError("reading-error", "");
 }
 function setBirthZone(value) {
@@ -287,9 +301,14 @@ function showProfileError(error) {
   $(control).setAttribute("aria-invalid", "true");
   $(control).focus();
 }
+function updateNameLimit() {
+  const input = $("display-name");
+  $("name-limit").textContent = `최대 30자 · ${Math.max(0, input.maxLength - input.value.length)}자 남음`;
+}
 function fillForm(value) {
   birthTimePrecision = value.birth_time_precision || "exact";
   $("display-name").value = value.display_name || "";
+  updateNameLimit();
   $("birth-calendar").value = value.birth_calendar || "solar";
   syncBirthCalendar("birth");
   $("birth-leap-month").checked = value.birth_leap_month === true;
@@ -315,7 +334,11 @@ async function bootstrap() {
     if (sharedEntry && !entryMeasured) { entryMeasured = true; measure("shared_link_visit", "card"); }
     if (channelEntry && !channelMeasured) { channelMeasured = true; measure("channel_visit", channelEntry); }
     setReadingWindow(data.reading_window);
-    if (profile) { fillForm(profile); await loadView("today"); } else empty();
+    if (profile) {
+      fillForm(profile);
+      if (!integratedEnabled && viewFromAddress() === "integrated") forgetView();
+      await loadView(viewFromAddress() || "today");
+    } else { forgetView(); empty(); }
   })();
   sessionInitialization = initialization;
   syncSaveButton();
@@ -433,7 +456,7 @@ function clearResults() {
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
-  ["pillars", "natal-summary", "element-bars", "day-pillar", "chart-warning", "compat-text", "full-text", "month-text", "reading-timezone"].forEach(id => $(id).replaceChildren());
+  ["pillars", "natal-summary", "element-bars", "day-pillar", "chart-warning", "compat-text", "full-text", "month-text", "month-days", "month-day", "kline-chart", "reading-timezone"].forEach(id => $(id).replaceChildren());
 }
 function reportElement(tag, className, text) {
   const node = document.createElement(tag); if (className) node.className = className;
@@ -985,6 +1008,14 @@ function drawMonth(data) {
   monthResizeObserver?.disconnect();
   const container = $("kline-chart");
   $("month-text").textContent = data.text; $("month-result").hidden = false;
+  const directions = data.candles.map(c => {
+    if (c.close > c.open + 0.5) return {label:"▲ 상승", color:"var(--accent)"};
+    if (c.close < c.open - 0.5) return {label:"▼ 하락", color:"var(--chart-down)"};
+    return {label:"● 보합", color:"var(--muted)"};
+  });
+  const dayLabels = data.candles.map((c, i) => `${c.date} · 마감 지수 ${c.close} · ${directions[i].label}`);
+  $("month-days").replaceChildren(...dayLabels.map(label => reportElement("li", "", label)));
+  $("month-day").textContent = "막대를 누르면 해당 날짜의 지수를 볼 수 있습니다.";
   let previousWidth = 0;
   function render() {
     // Match SVG units to CSS pixels: shrinking the viewport must not shrink text.
@@ -998,15 +1029,17 @@ function drawMonth(data) {
     const add = (tag, attributes, text) => { const el = document.createElementNS(ns, tag); Object.entries(attributes).forEach(([k,v]) => el.setAttribute(k, String(v))); if (text !== undefined) el.textContent = text; svg.append(el); return el; };
     const left = 36, right = chartWidth - 8, plotWidth = right - left;
     const y = value => 235 - value * 2;
-    [0,25,50,75,100].forEach(value => { add("line", {x1:left,y1:y(value),x2:right,y2:y(value),stroke:"#ebe3d2"}); add("text", {x:3,y:y(value)+4,fill:"#6c6f7d","font-size":12},value); });
+    [0,25,50,75,100].forEach(value => { add("line", {x1:left,y1:y(value),x2:right,y2:y(value),stroke:"var(--line)"}); add("text", {x:3,y:y(value)+4,fill:"#6c6f7d","font-size":12},value); });
     const width = plotWidth / data.candles.length;
     const tickCount = Math.min(data.candles.length, Math.max(2, Math.floor(plotWidth / 60) + 1));
     const ticks = new Set(Array.from({length:tickCount}, (_, i) => Math.round(i * (data.candles.length - 1) / (tickCount - 1))));
     data.candles.forEach((c, i) => {
-      const x = left + (i + .5) * width, color = c.close >= c.open ? "#c9503c" : "#2e4b7c";
+      const x = left + (i + .5) * width, color = directions[i].color;
       add("line", {x1:x,y1:y(c.high),x2:x,y2:y(c.low),stroke:color});
-      const candle = add("rect", {x:x-width*.28,y:y(Math.max(c.open,c.close)),width:width*.56,height:Math.max(2,Math.abs(c.close-c.open)*2),fill:color,rx:1});
-      const tip = document.createElementNS(ns,"title"); tip.textContent = `${c.date}: ${Math.round(c.close)} (해석 지수)`; candle.append(tip);
+      add("rect", {x:x-width*.28,y:y(Math.max(c.open,c.close)),width:width*.56,height:Math.max(2,Math.abs(c.close-c.open)*2),fill:color,rx:1});
+      add("text", {x, y:y(c.high)-5, "text-anchor":"middle", "font-size":12}, directions[i].label[0]);
+      const hit = add("rect", {x:x-width/2, y:0, width, height:240, fill:"transparent", cursor:"pointer"});
+      hit.addEventListener("click", () => { $("month-day").textContent = dayLabels[i]; });
       if (ticks.has(i)) add("text", {x,y:257,"text-anchor":i === 0 ? "start" : i === data.candles.length-1 ? "end" : "middle",fill:"#69766d","font-size":12},c.date.slice(5));
     });
     container.replaceChildren(svg);
@@ -1034,6 +1067,13 @@ async function loadView(view) {
   if (view === "integrated") $("reading-title").textContent = "여러 관점으로 읽는 나";
   clearResults();
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+  if (view === "dday" || view === "compat") {
+    const details = $(view + "-details");
+    details.open = true;
+    details.scrollIntoView({block:"start"});
+    busy(false);
+    return;
+  }
   try {
     if (view === "integrated") {
       // The integrated report does not render the chart, but chapter 01 of the
@@ -1071,6 +1111,8 @@ $("unknown-time").addEventListener("change", () => {
   $("birth-time").disabled = $("unknown-time").checked;
   if ($("unknown-time").checked) $("birth-time").value = "";
 });
+$("display-name").addEventListener("input", updateNameLimit);
+$("birth-form").addEventListener("reset", () => queueMicrotask(updateNameLimit));
 $("birth-form").addEventListener("input", () => {
   const day = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
   if (csrf && formStartedDay !== day) { formStartedDay = day; measure("form_started", "entry"); }
@@ -1122,6 +1164,7 @@ $("birth-form").addEventListener("submit", async event => {
     window.FortuneReadingFlow?.forget();
     setReadingWindow(result.reading_window);
     $("status").textContent = "출생정보를 저장했습니다.";
+    forgetView();
     await loadView("today");
     if (saveOperation !== operation || !profile) return;
     $("reading-title").focus({preventScroll:true});
@@ -1137,7 +1180,10 @@ $("birth-form").addEventListener("submit", async event => {
     }
   }
 });
-document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => loadView(button.dataset.view)));
+document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
+  rememberView(button.dataset.view);
+  loadView(button.dataset.view);
+}));
 document.querySelectorAll("[data-premium-interest]").forEach(button => button.addEventListener("click", () => recordPremiumInterest(button)));
 // Issue #18: phones show chapter titles and 무료/잠김 states; the one-line scope of
 // each chapter opens on request so the paid section stays within one screen.
@@ -1174,6 +1220,7 @@ $("cancel-delete").addEventListener("click", () => $("delete-dialog").close());
 $("delete-dialog").addEventListener("cancel", event => { if (deleting) event.preventDefault(); });
 $("confirm-delete").addEventListener("click", async () => {
   if (deleting) return;
+  forgetView();
   deleting = true; const mine = cancelPending(); notifyBrowserState(); busy(true); $("confirm-delete").disabled = true;
   $("cancel-delete").disabled = true; $("delete-button").disabled = true;
   try {
@@ -1317,6 +1364,7 @@ $("download-integrated-share").addEventListener("click", () => {
 async function loadSpecial(view, payload) {
   if (deleting || !profile) return;
   const mine = cancelPending(); busy(true); clearResults(); showError("reading-error", "");
+  rememberView(view);
   if (view === "dday") pendingDatedGeneration = mine;
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", "false"));
   try {
@@ -1451,6 +1499,7 @@ function wizardFillForm() {
   $("birth-form").reset();
   birthTimePrecision = wizard.precision;
   $("display-name").value = wizard.name;
+  updateNameLimit();
   $("birth-calendar").value = wizard.calendar; syncBirthCalendar("birth");
   $("birth-leap-month").checked = wizard.leap;
   $("birth-date").value = wizard.date;

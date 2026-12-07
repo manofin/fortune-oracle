@@ -177,7 +177,23 @@ def main():
         passed.append("successful profile replacement invalidates the previous share source and file")
 
         page.set_viewport_size({"width": 1280, "height": 960})
-        page.locator('[data-view="month"]').click()
+        with page.expect_response("**/api/kline") as month_response:
+            page.locator('[data-view="month"]').click()
+        candles = month_response.value.json()["candles"]
+        page.reload()
+        expect(page.locator("#kline-chart svg")).to_be_visible(timeout=15000)
+        labels = page.locator("#month-days li").all_text_contents()
+        assert len(labels) == len(candles)
+        for candle, label in zip(candles, labels):
+            delta = candle["close"] - candle["open"]
+            direction = "▲ 상승" if delta > .5 else "▼ 하락" if delta < -.5 else "● 보합"
+            assert label == f"{candle['date']} · 마감 지수 {candle['close']:g} · {direction}"
+        for index in (0, len(labels) // 2, len(labels) - 1):
+            page.locator('#kline-chart rect[cursor="pointer"]').nth(index).click()
+            expect(page.locator("#month-day")).to_have_text(labels[index])
+        assert urlsplit(page.url).fragment == "view-month"
+        assert page.evaluate("localStorage.length + sessionStorage.length") == 0
+        passed.append("reload restores month, all day labels match candles and bar taps reveal exact values")
         expect(page.locator("#kline-chart svg")).to_be_visible(timeout=15000)
         page.wait_for_function("""() => {
           const svg = document.querySelector('#kline-chart svg');
@@ -217,6 +233,13 @@ def main():
         expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
         expect(page.locator("#month-result")).to_be_hidden()
         assert page.evaluate("monthResizeObserver === null")
+        # A second tab's non-sensitive view marker must also disappear on deletion.
+        sibling = context.new_page()
+        sibling.goto(base + "/#view-compat")
+        expect(sibling.locator("#partner-date")).to_be_visible()
+        expect(sibling.locator("#partner-date")).to_have_value("")
+        page.locator('[data-view="tomorrow"]').click()
+        expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
         page.evaluate("window.beforeDeleteSource = shareSource")
         page.locator("#delete-button").click()
         page.locator("#confirm-delete").click()
@@ -224,7 +247,10 @@ def main():
         assert page.evaluate("profile === null && shareSource === null && shareFile === null && !document.getElementById('share-dialog').open")
         expect(page.locator("#daily-result")).to_be_hidden()
         expect(page.locator("#pillars")).to_have_text("")
-        passed.append("successful resave and deletion discard old chart, share and profile state")
+        expect(sibling.locator("#empty-state")).to_be_visible()
+        assert not urlsplit(sibling.url).fragment and not urlsplit(page.url).fragment
+        sibling.close()
+        passed.append("successful deletion discards chart, share, profile and both tabs' view markers")
 
         stalled_session = []
         page.route("**/api/session", lambda route: stalled_session.append(route))
