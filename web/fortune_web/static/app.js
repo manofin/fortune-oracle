@@ -675,14 +675,10 @@ const DAYUN_PILLAR = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未
 function clearDayun() {
   $("dayun-details").open = false;
   $("dayun-details").hidden = true;
-  $("dayun-all").open = false;
-  $("dayun-all").hidden = true;
   $("dayun-summary-label").textContent = "계산값 · 절기 기반";
   $("dayun-lede").textContent = "";
-  $("dayun-next").textContent = "";
   $("dayun-current").replaceChildren();
   $("dayun-current").hidden = true;
-  $("dayun-timeline").replaceChildren();
   $("dayun-limits").textContent = "";
 }
 function validDayunCycle(cycle, index) {
@@ -703,18 +699,20 @@ function drawDayun(data) {
     $("dayun-lede").textContent = typeof data.reason === "string" && data.reason ? data.reason : "대운을 표시하지 못했습니다.";
     return;
   }
-  if (!Array.isArray(data.cycles) || !data.cycles.length || !data.cycles.every(validDayunCycle) ||
+  if (!Array.isArray(data.cycles) || data.cycles.length > 1 ||
       !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
-  const currentIndex = data.current_index;
-  if (currentIndex !== null && (!Number.isInteger(currentIndex) || !data.cycles[currentIndex]?.is_current)) return;
-  if (data.cycles.filter(cycle => cycle.is_current).length !== (currentIndex === null ? 0 : 1)) return;
+  const [current] = data.cycles;
+  if (data.current_index === null) {
+    if (data.cycles.length !== 0) return;
+  } else if (!Number.isInteger(data.current_index) || !validDayunCycle(current, data.current_index) ||
+      !current.is_current || !(current.start_year <= data.current_year && data.current_year <= current.end_year)) {
+    return;
+  }
   $("dayun-details").hidden = false;
-  const current = currentIndex === null ? null : data.cycles[currentIndex];
   $("dayun-summary-label").textContent = current
     ? `지금 ${current.pillar} ${current.pillar_korean} · ${current.start_year}~${current.end_year}년`
     : "표시 구간 밖";
-  $("dayun-lede").textContent = data.summary[0] || "";
-  $("dayun-next").textContent = current ? (data.summary[2] || "") : (data.summary[1] || "");
+  $("dayun-lede").textContent = data.summary.join(" ");
   if (current) {
     const box = $("dayun-current");
     const top = reportElement("div", "dayun-current-top");
@@ -723,24 +721,8 @@ function drawDayun(data) {
     box.append(top,
       reportElement("p", "dayun-current-period", `${current.start_year}~${current.end_year}년 · 연 나이 ${current.age_from}~${current.age_to}세`),
       reportElement("p", "dayun-current-god", `${current.ten_god} · 천간 ${current.stem_element} · 지지 ${current.branch_element}`));
-    if (typeof data.interpretation === "string" && data.interpretation)
-      box.append(reportElement("p", "dayun-current-reading", data.interpretation));
-    if (typeof data.reflection === "string" && data.reflection)
-      box.append(reportElement("p", "marker-reflection", data.reflection));
     box.hidden = false;
   }
-  const list = $("dayun-timeline");
-  data.cycles.forEach(cycle => {
-    const item = document.createElement("li");
-    item.className = "dayun-cycle";
-    if (cycle.is_current) { item.classList.add("is-current"); item.setAttribute("aria-current", "true"); }
-    item.append(reportElement("span", "dayun-cycle-period", `${cycle.start_year}~${cycle.end_year}`),
-                reportElement("span", "dayun-cycle-age", `연 나이 ${cycle.age_from}~${cycle.age_to}세`),
-                reportElement("span", "dayun-cycle-pillar", `${cycle.pillar} ${cycle.pillar_korean}`),
-                reportElement("span", "dayun-cycle-god", cycle.ten_god || "십성 미상"));
-    list.append(item);
-  });
-  $("dayun-all").hidden = false;
   $("dayun-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
 }
 const SEUN_STATUS = new Set(["ready", "insufficient_input", "unavailable"]);
@@ -748,17 +730,11 @@ const SEUN_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function clearSeun() {
   $("seun-details").open = false;
   $("seun-details").hidden = true;
-  $("seun-all").open = false;
-  $("seun-all").hidden = true;
   $("seun-summary-label").textContent = "계산값 · 절기 기반";
   $("seun-lede").textContent = "";
   $("seun-current").replaceChildren();
   $("seun-current").hidden = true;
   $("seun-guide").textContent = "";
-  $("seun-next-summary").textContent = "";
-  $("seun-month-practice").textContent = "";
-  $("seun-month-practice").hidden = true;
-  $("seun-months").replaceChildren();
   $("seun-limits").textContent = "";
 }
 function seunShortDate(value) {
@@ -784,21 +760,20 @@ function drawSeun(data) {
       ? data.reason : "세운·월운을 표시하지 못했습니다.";
     return;
   }
-  const seun = data.seun, next = data.next_seun;
+  const seun = data.seun;
   if (!seun || !Number.isInteger(seun.year) || !DAYUN_PILLAR.test(seun.pillar) ||
       typeof seun.pillar_korean !== "string" || typeof seun.ten_god !== "string" ||
       typeof seun.stem_element !== "string" || typeof seun.branch_element !== "string" ||
       !SEUN_DATE.test(seun.start_date || "") || !SEUN_DATE.test(seun.end_date || "") ||
       seun.start_date > seun.end_date) return;
-  if (!next || !Number.isInteger(next.year) || !DAYUN_PILLAR.test(next.pillar) ||
-      typeof next.pillar_korean !== "string") return;
-  if (!Array.isArray(data.months) || data.months.length !== 12 ||
-      !data.months.every(validSeunMonth)) return;
   const index = data.current_month_index;
-  if (!Number.isInteger(index) || index < 0 || index > 11 || !data.months[index].is_current) return;
-  if (data.months.filter(month => month.is_current).length !== 1) return;
-  if (!Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
-  const current = data.months[index];
+  if (!Number.isInteger(index) || index < 0 || index > 11 ||
+      !Array.isArray(data.months) || data.months.length !== 1 ||
+      !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
+  const [current] = data.months;
+  if (!validSeunMonth(current, index) || !current.is_current || !SEUN_DATE.test(data.as_of) ||
+      !(seun.start_date <= current.start_date && current.start_date <= data.as_of &&
+        data.as_of <= current.end_date && current.end_date <= seun.end_date)) return;
 
   $("seun-details").hidden = false;
   $("seun-summary-label").textContent = `올해 ${seun.pillar} ${seun.pillar_korean} · 지금 ${current.label}`;
@@ -809,51 +784,19 @@ function drawSeun(data) {
              reportElement("strong", "seun-current-pillar", `${seun.pillar} ${seun.pillar_korean}`));
   box.append(top,
     reportElement("p", "seun-current-period", `${seun.year}년 · ${seun.start_date.replaceAll("-", ".")}~${seun.end_date.replaceAll("-", ".")} · ${seun.ten_god} · 천간 ${seun.stem_element} · 지지 ${seun.branch_element}`));
-  if (typeof data.interpretation === "string" && data.interpretation)
-    box.append(reportElement("p", "seun-current-reading", data.interpretation));
-  const practice = [data.reflection, data.caution].filter(text => typeof text === "string" && text);
-  if (practice.length) box.append(reportElement("p", "seun-practice", practice.join(" ")));
   box.hidden = false;
   const monthLine = `이번 달은 ${current.label}(${seunShortDate(current.start_date)}~${seunShortDate(current.end_date)}) ${current.pillar} ${current.pillar_korean} · ${current.ten_god} · 천간 ${current.stem_element} · 지지 ${current.branch_element}입니다.`;
   $("seun-guide").textContent = monthLine;
-  $("seun-next-summary").textContent = data.summary[2] || "";
-  const monthPractice = typeof data.month_practice === "string" ? data.month_practice : "";
-  $("seun-month-practice").textContent = monthPractice ? `이번 달 해볼 일: ${monthPractice}` : "";
-  $("seun-month-practice").hidden = !monthPractice;
-
-  const list = $("seun-months");
-  data.months.forEach(month => {
-    const item = document.createElement("li");
-    item.className = "seun-month";
-    if (month.is_current) { item.classList.add("is-current"); item.setAttribute("aria-current", "true"); }
-    item.append(reportElement("span", "seun-month-period",
-                  `${seunShortDate(month.start_date)}~${seunShortDate(month.end_date)}`),
-                reportElement("span", "seun-month-label", month.label),
-                reportElement("span", "seun-month-pillar", `${month.pillar} ${month.pillar_korean}`),
-                reportElement("span", "seun-month-god",
-                  month.ten_god ? `${month.ten_god} · ${month.stem_element}` : "십성 미상"));
-    list.append(item);
-  });
-  $("seun-all").hidden = false;
   $("seun-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
 }
 const ZIWEI_STATUS = new Set(["ready", "insufficient_input", "unavailable"]);
-const ZIWEI_PALACE_IDS = new Set([
-  "ming", "brothers", "spouse", "children", "wealth", "health",
-  "travel", "friends", "career", "property", "fortune", "parents",
-]);
 function clearZiwei() {
   $("ziwei-details").open = false;
   $("ziwei-details").hidden = true;
-  $("ziwei-all").open = false;
-  $("ziwei-all").hidden = true;
-  $("ziwei-summary-label").textContent = "계산값 · 12궁 배치";
+  $("ziwei-summary-label").textContent = "계산값 · 명궁 배치";
   $("ziwei-lede").textContent = "";
   $("ziwei-overview").replaceChildren();
   $("ziwei-overview").hidden = true;
-  $("ziwei-borrowing-rule").textContent = "";
-  $("ziwei-borrowing-rule").hidden = true;
-  $("ziwei-palaces").replaceChildren();
   $("ziwei-limits").textContent = "";
 }
 function validZiweiStar(star) {
@@ -862,8 +805,8 @@ function validZiweiStar(star) {
     typeof star.brightness === "string" && typeof star.brightness_label === "string" &&
     typeof star.sihua === "string";
 }
-function validZiweiPalace(palace, index) {
-  return palace && palace.order === index + 1 && ZIWEI_PALACE_IDS.has(palace.id) &&
+function validZiweiPalace(palace) {
+  return palace && palace.order === 1 && palace.id === "ming" &&
     typeof palace.name === "string" && palace.name.length > 0 &&
     typeof palace.hanja === "string" && typeof palace.domain === "string" &&
     Number.isInteger(palace.branch_index) && palace.branch_index >= 0 && palace.branch_index <= 11 &&
@@ -872,14 +815,11 @@ function validZiweiPalace(palace, index) {
     typeof palace.is_body_palace === "boolean" &&
     Array.isArray(palace.main_stars) && palace.main_stars.every(validZiweiStar) &&
     typeof palace.is_empty === "boolean" && palace.is_empty === (palace.main_stars.length === 0) &&
-    typeof palace.opposite_palace_id === "string" && typeof palace.opposite_palace_name === "string" &&
-    Array.isArray(palace.borrowed_stars) && palace.borrowed_stars.every(validZiweiStar) &&
-    typeof palace.borrowing_note === "string" &&
     Number.isInteger(palace.daxian_age_from) && Number.isInteger(palace.daxian_age_to) &&
     palace.daxian_age_to >= palace.daxian_age_from &&
     DAYUN_PILLAR.test(palace.daxian_ganzhi || "") && typeof palace.daxian_ganzhi_korean === "string" &&
     typeof palace.is_current_daxian === "boolean" &&
-    typeof palace.reading === "string" && typeof palace.reflection === "string";
+    typeof palace.reading === "string";
 }
 function formatZiweiStar(star) {
   const details = [star.hanja];
@@ -900,108 +840,37 @@ function drawZiwei(data) {
     $("ziwei-details").hidden = false;
     $("ziwei-summary-label").textContent = "계산 보류";
     $("ziwei-lede").textContent = typeof data.reason === "string" && data.reason
-      ? data.reason : "자미두수 12궁을 표시하지 못했습니다.";
+      ? data.reason : "자미두수 명궁을 표시하지 못했습니다.";
     return;
   }
-  if (!Array.isArray(data.palaces) || data.palaces.length !== 12 ||
-      !data.palaces.every(validZiweiPalace)) return;
-  if (new Set(data.palaces.map(p => p.id)).size !== 12) return;
-  if (!Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
-  const currentPalaces = data.palaces.filter(p => p.is_current_daxian);
-  const currentDaxian = data.current_daxian;
-  const missingReference = currentDaxian === null && data.reference_date === "" && data.nominal_age === null;
+  if (!Array.isArray(data.palaces) || data.palaces.length !== 1) return;
+  const [ming] = data.palaces;
+  if (!validZiweiPalace(ming)) return;
+  const missingReference = data.reference_date === "" && data.nominal_age === null;
   if (!missingReference && (!validZiweiReferenceDate(data.reference_date) ||
       !Number.isInteger(data.nominal_age) || data.nominal_age < 1)) return;
-  if (currentDaxian === null) {
-    if (currentPalaces.length !== 0) return;
-  } else {
-    if (!currentDaxian || typeof currentDaxian !== "object" || currentPalaces.length !== 1 ||
-        currentDaxian.reference_date !== data.reference_date || currentDaxian.nominal_age !== data.nominal_age ||
-        currentPalaces[0].id !== currentDaxian.palace_id ||
-        !DAYUN_PILLAR.test(currentDaxian.ganzhi || "") || typeof currentDaxian.ganzhi_korean !== "string" ||
-        currentDaxian.ganzhi !== currentPalaces[0].daxian_ganzhi ||
-        currentDaxian.age_from !== currentPalaces[0].daxian_age_from ||
-        currentDaxian.age_to !== currentPalaces[0].daxian_age_to) return;
-  }
-
-  const ming = data.palaces[0];
+  if (ming.is_current_daxian && (missingReference || data.nominal_age < ming.daxian_age_from ||
+      data.nominal_age > ming.daxian_age_to)) return;
   const mingStarsLabel = ming.main_stars.length
     ? ming.main_stars.map(s => s.korean).join("·")
-    : "공궁(대궁 차성)";
-  const daxianBrief = currentDaxian
-    ? ` · 현재 대한 ${currentDaxian.palace_name} ${currentDaxian.age_from}~${currentDaxian.age_to}세`
-    : (data.wuxing_ju ? ` · ${data.wuxing_ju}` : "");
-
+    : "공궁";
   $("ziwei-details").hidden = false;
-  $("ziwei-summary-label").textContent = `명궁 ${ming.branch}(${ming.branch_korean}) ${mingStarsLabel}${daxianBrief}`;
-  $("ziwei-lede").textContent = data.summary[0] || "";
+  $("ziwei-summary-label").textContent = `명궁 ${ming.branch}(${ming.branch_korean}) ${mingStarsLabel}`;
+  $("ziwei-lede").textContent = [data.wuxing_ju, data.wuxing_ju_korean].filter(Boolean).join(" · ");
 
   const box = $("ziwei-overview");
   const top = reportElement("div", "ziwei-overview-top");
-  const focus = currentPalaces[0] || ming;
-  top.append(
-    reportElement("span", "ziwei-overview-label", currentPalaces.length ? "현재 대한 · 생활 영역" : "명궁 · 기본 기질"),
-    reportElement("strong", "ziwei-overview-title", `${focus.name} (${focus.domain})`)
-  );
+  top.append(reportElement("span", "ziwei-overview-label", "명궁 · 기본 기질"),
+             reportElement("strong", "ziwei-overview-title", `${ming.name} (${ming.domain})`));
   box.append(top);
-  const meta = currentDaxian
-    ? `궁 간지 ${focus.ganzhi}(${focus.ganzhi_korean}) · 대한 ${currentDaxian.ganzhi}(${currentDaxian.ganzhi_korean}) 허세 ${currentDaxian.age_from}~${currentDaxian.age_to}세 · ${currentDaxian.reference_date} 기준 허세 ${currentDaxian.nominal_age}세`
-    : `${focus.ganzhi} ${focus.ganzhi_korean}` + (data.wuxing_ju ? ` · ${data.wuxing_ju}` : "");
+  const meta = `궁 간지 ${ming.ganzhi}(${ming.ganzhi_korean}) · 대한 ${ming.daxian_ganzhi}(${ming.daxian_ganzhi_korean}) 허세 ${ming.daxian_age_from}~${ming.daxian_age_to}세`;
   box.append(reportElement("p", "ziwei-overview-meta", meta));
-  if (currentDaxian === null && data.summary[1]) {
-    box.append(reportElement("p", "ziwei-overview-meta", data.summary[1]));
-  }
-  const focusStarsText = focus.main_stars.length
-    ? `주성: ${focus.main_stars.map(formatZiweiStar).join(", ")}`
-    : focus.borrowed_stars.length
-      ? `공궁 · 대궁(${focus.opposite_palace_name}) 차성: ${focus.borrowed_stars.map(formatZiweiStar).join(", ")}`
-      : "공궁 (주성 없음)";
-  box.append(reportElement("p", "ziwei-overview-stars", focusStarsText));
-  if (focus.reading) box.append(reportElement("p", "ziwei-overview-reading", focus.reading));
-  if (focus.reflection) box.append(reportElement("p", "ziwei-reflection", `살펴볼 질문: ${focus.reflection}`));
+  const starLine = ming.main_stars.length
+    ? `주성: ${ming.main_stars.map(formatZiweiStar).join(", ")}`
+    : "공궁 (주성 없음)";
+  box.append(reportElement("p", "ziwei-overview-stars", starLine));
+  if (ming.reading) box.append(reportElement("p", "ziwei-overview-reading", ming.reading));
   box.hidden = false;
-
-  const borrowingSummary = data.summary.find(line => line.includes("대궁 차성")) || "";
-  $("ziwei-borrowing-rule").textContent = borrowingSummary;
-  $("ziwei-borrowing-rule").hidden = !borrowingSummary;
-
-  const list = $("ziwei-palaces");
-  data.palaces.forEach(palace => {
-    const item = document.createElement("li");
-    item.className = "ziwei-palace";
-    item.dataset.palace = palace.id;
-    if (palace.is_current_daxian) {
-      item.classList.add("is-current");
-      item.setAttribute("aria-current", "true");
-    }
-    const head = reportElement("div", "ziwei-palace-head");
-    head.append(
-      reportElement("strong", "ziwei-palace-name", `${palace.name} · ${palace.domain}`),
-      reportElement("span", "ziwei-palace-pos", `궁 간지 ${palace.ganzhi}(${palace.ganzhi_korean}) · 대한 ${palace.daxian_ganzhi}(${palace.daxian_ganzhi_korean}) ${palace.daxian_age_from}~${palace.daxian_age_to}세`)
-    );
-    const badges = [];
-    if (palace.is_current_daxian) badges.push("현재 대한");
-    if (palace.is_body_palace) badges.push("신궁");
-    if (palace.is_empty) badges.push("공궁 · 대궁 차성");
-    if (badges.length) {
-      const badgeWrap = reportElement("div", "ziwei-palace-badges");
-      badges.forEach(label => badgeWrap.append(reportElement("span", "ziwei-badge", label)));
-      head.append(badgeWrap);
-    }
-    item.append(head);
-
-    const starLine = palace.main_stars.length
-      ? `주성: ${palace.main_stars.map(formatZiweiStar).join(", ")}`
-      : palace.borrowed_stars.length
-        ? `주성 없음(공궁) · 대궁(${palace.opposite_palace_name}) 차성: ${palace.borrowed_stars.map(formatZiweiStar).join(", ")}`
-        : `주성 없음(공궁) · 대궁(${palace.opposite_palace_name}) 주성 없음`;
-    item.append(reportElement("p", "ziwei-palace-stars", starLine));
-    if (palace.borrowing_note) item.append(reportElement("p", "ziwei-borrowing-note", palace.borrowing_note));
-    item.append(reportElement("p", "ziwei-palace-reading", palace.reading));
-    item.append(reportElement("p", "ziwei-palace-reflection", `살펴볼 질문: ${palace.reflection}`));
-    list.append(item);
-  });
-  $("ziwei-all").hidden = false;
   $("ziwei-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
 }
 function drawChart(result) {
