@@ -153,6 +153,21 @@ def test_current_daxian_ganzhi_stays_separate_from_palace_ganzhi():
     assert "辛卯(신묘)" in daxian_line and "己卯" not in daxian_line
 
 
+def test_missing_palace_stem_is_not_filled_from_daxian_stem():
+    # 합성 입력: 卯(3) 궁 천간을 빼고 대한 간지(己卯)만 남긴다. 대한 천간으로
+    # 궁 간지를 채우지 않고 명반 전체를 계산 불가로 돌려야 한다.
+    chart = _chart()
+    del chart["palace_stems"]["3"]
+    report = _report(ziwei_chart=chart)
+    assert report["status"] == "unavailable"
+    assert report["palaces"] == [] and report["current_daxian"] is None
+    assert "己卯" not in json.dumps(report, ensure_ascii=False)
+
+    no_stems = _chart()
+    del no_stems["palace_stems"]
+    assert _report(ziwei_chart=no_stems)["status"] == "unavailable"
+
+
 def test_empty_palaces_explicitly_apply_opposite_palace_borrowing():
     report = _report()
     by_id = {p["id"]: p for p in report["palaces"]}
@@ -226,6 +241,11 @@ def test_invalid_birth_date_returns_unavailable(birth_date):
     _chart(daxian=[{**_SYNTHETIC_CHART["daxian"][0], "palace_name": "夫妻"}, *_SYNTHETIC_CHART["daxian"][1:]]),
     _chart(daxian=[{**_SYNTHETIC_CHART["daxian"][0], "range": [20, 10]}, *_SYNTHETIC_CHART["daxian"][1:]]),
     _chart(daxian=[{**_SYNTHETIC_CHART["daxian"][0], "ganzhi": "戊丑"}, *_SYNTHETIC_CHART["daxian"][1:]]),
+    _chart(palace_stems=None),
+    _chart(palace_stems={}),
+    _chart(palace_stems={k: v for k, v in _SYNTHETIC_CHART["palace_stems"].items() if k != "3"}),
+    _chart(palace_stems={**_SYNTHETIC_CHART["palace_stems"], "3": ""}),
+    _chart(palace_stems={**_SYNTHETIC_CHART["palace_stems"], "3": "X"}),
 ])
 def test_malformed_chart_is_rejected_without_guessing(bad_chart):
     report = _report(ziwei_chart=bad_chart)

@@ -116,6 +116,15 @@ def main():
         current_row = page.locator("#ziwei-palaces > li[aria-current='true']")
         expect(current_row).to_contain_text(current["palace_name"])
         expect(current_row).to_contain_text("현재 대한")
+
+        def row_pos(palace):
+            return (f"궁 간지 {palace['ganzhi']}({palace['ganzhi_korean']}) · "
+                    f"대한 {palace['daxian_ganzhi']}({palace['daxian_ganzhi_korean']}) "
+                    f"{palace['daxian_age_from']}~{palace['daxian_age_to']}세")
+
+        for palace in payload["palaces"]:
+            expect(page.locator(f"#ziwei-palaces > li[data-palace='{palace['id']}'] .ziwei-palace-pos")) \
+                .to_have_text(row_pos(palace))
         assert page.locator("#ziwei-palaces .ziwei-borrowing-note").count() == payload["empty_palace_count"]
         expect(page.locator("#ziwei-palaces .ziwei-borrowing-note").first).to_contain_text("대궁 차성")
         limits = page.locator("#ziwei-limits").inner_text()
@@ -160,9 +169,15 @@ def main():
                          f"{current['age_from']}~{current['age_to']}세")
         expect(meta).to_have_text(expected_meta)
         assert f"{current_palace['ganzhi']} {current_palace['ganzhi_korean']} · 대한" not in meta.inner_text()
+        open_panel(expand_palaces=True)
+        mocked_current = next(p for p in mocked["palaces"] if p["is_current_daxian"])
+        current_pos = page.locator("#ziwei-palaces > li[aria-current='true'] .ziwei-palace-pos")
+        expect(current_pos).to_have_text(row_pos(mocked_current))
+        expect(current_pos).to_contain_text(f"궁 간지 {current_palace['ganzhi']}")
+        expect(current_pos).to_contain_text(f"대한 {divergent}({divergent_ko})")
         checks.append({"case": "synthetic_divergent_daxian_ganzhi_in_overview", "passed": True,
                        "palace_ganzhi": current_palace["ganzhi"], "daxian_ganzhi": divergent,
-                       "meta": meta.inner_text()})
+                       "meta": meta.inner_text(), "current_row": current_pos.inner_text()})
 
         # Restore the unmodified chart before layout checks.
         save("09:30", "male")

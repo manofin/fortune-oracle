@@ -965,7 +965,7 @@ function drawZiwei(data) {
     const head = reportElement("div", "ziwei-palace-head");
     head.append(
       reportElement("strong", "ziwei-palace-name", `${palace.name} · ${palace.domain}`),
-      reportElement("span", "ziwei-palace-pos", `${palace.ganzhi}(${palace.ganzhi_korean}) · 대한 ${palace.daxian_age_from}~${palace.daxian_age_to}세`)
+      reportElement("span", "ziwei-palace-pos", `궁 간지 ${palace.ganzhi}(${palace.ganzhi_korean}) · 대한 ${palace.daxian_ganzhi}(${palace.daxian_ganzhi_korean}) ${palace.daxian_age_from}~${palace.daxian_age_to}세`)
     );
     const badges = [];
     if (palace.is_current_daxian) badges.push("현재 대한");

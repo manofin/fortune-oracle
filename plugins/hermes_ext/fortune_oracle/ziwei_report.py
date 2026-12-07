@@ -357,10 +357,9 @@ def _validate_chart(ziwei_chart: Any) -> Optional[Dict[str, Any]]:
     ):
         return None
 
-    palace_stems = ziwei_chart.get("palace_stems", {})
-    if palace_stems is None:
-        palace_stems = {}
-    if not isinstance(palace_stems, dict):
+    # 궁 천간은 대한 천간으로 대체하지 않는다: 12궁 모두 있어야 한다.
+    palace_stems = ziwei_chart.get("palace_stems")
+    if not isinstance(palace_stems, dict) or set(palace_stems) != {str(i) for i in range(12)}:
         return None
     for key, stem in palace_stems.items():
         if not isinstance(key, str) or not key.isdigit() or not 0 <= int(key) <= 11:
@@ -487,7 +486,7 @@ def build_ziwei_report(
         branch = BRANCHES[branch_idx]
         branch_ko = BRANCH_KOREAN[branch]
         daxian = daxian_by_idx[branch_idx]
-        stem = palace_stems.get(str(branch_idx)) or daxian["stem"]
+        stem = palace_stems[str(branch_idx)]
         ganzhi = stem + branch
         ganzhi_ko = _ganzhi_korean(ganzhi)
 
