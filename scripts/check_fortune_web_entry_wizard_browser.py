@@ -123,6 +123,7 @@ def main():
             fits(page, f"{width}-{scheme}-confirm"); shot(page, f"{width}-{scheme}-5-confirm")
             sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
             assert sent["birth_date"] == "1990-05-17" and sent["birth_time"] == "12:00", sent
+            assert sent["birth_time_precision"] == "shichen", sent
             assert sent["gender"] == "male" and sent["display_name"] == "합성검토", sent
             assert sent["timezone"] == "한국 시간" and sent["birth_calendar"] == "solar", sent
             expect(page.locator(wizard_sel)).to_be_hidden()
@@ -146,44 +147,87 @@ def main():
         page.locator('#wizard-zi [data-time="00:30"]').click()
         page.locator("#wizard-name-next").click()
         sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
+        assert sent["birth_time_precision"] == "shichen", sent
         assert sent["birth_calendar"] == "lunar" and sent["birth_leap_month"] is True, sent
         assert sent["birth_date"] == "1987-06-03" and sent["birth_time"] == "00:30", sent
         assert sent["gender"] == "female" and sent["display_name"] == "", sent
         checks.append("lunar-leap-zi")
         context.close()
 
-        # 3. Unknown time and no gender; then close/escape keep the full form usable.
-        context, page = new_page(390)
-        page.locator(".hero .cta").click()
-        page.keyboard.press("Escape")
-        expect(page.locator(wizard_sel)).to_be_hidden()
-        page.locator(".hero .cta").click()
-        page.locator(f'{wizard_sel} [data-gender="unknown"]').click()
-        page.locator("#wizard-year").fill("2001"); page.locator("#wizard-month").fill("12")
-        page.locator("#wizard-day").fill("9"); page.locator("#wizard-date-next").click()
-        page.locator(f'{wizard_sel} .wizard-wide').click()
-        page.locator("#wizard-name-next").click()
-        assert "모름" in page.locator("#wizard-summary").inner_text()
-        sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
-        assert sent["birth_time"] == "" and sent["gender"] == "unknown", sent
-        checks.append("unknown-time-no-gender")
-        context.close()
+        # 3. Going back to choose an exact or unknown time drops the bucket.
+        for direct in (True, False):
+            context, page = new_page(390)
+            page.locator(".hero .cta").click()
+            page.keyboard.press("Escape")
+            expect(page.locator(wizard_sel)).to_be_hidden()
+            page.locator(".hero .cta").click()
+            page.locator(f'{wizard_sel} [data-gender="unknown"]').click()
+            page.locator("#wizard-year").fill("2000"); page.locator("#wizard-month").fill("2")
+            page.locator("#wizard-day").fill("4"); page.locator("#wizard-date-next").click()
+            page.locator("#wizard-hours button", has_text="해시").click()
+            page.locator("#wizard-back").click()
+            if direct:
+                page.locator(".wizard-exact > summary").click()
+                page.locator("#wizard-time").fill("22:00")
+                page.locator("#wizard-time-next").click()
+            else:
+                page.locator(f'{wizard_sel} .wizard-wide').click()
+            page.locator("#wizard-name-next").click()
+            expect(page.locator("#wizard-summary")).to_contain_text("직접 입력" if direct else "모름")
+            sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
+            assert sent.get("birth_time_precision", "exact") == "exact", sent
+            assert sent["birth_time"] == ("22:00" if direct else "") and sent["gender"] == "unknown", sent
+            expect(page.locator("#chart-warning")).to_be_visible(timeout=20000)
+            expect(page.locator("#chart-warning button")).to_have_count(0)
+            checks.append("bucket-to-direct-time" if direct else "bucket-to-unknown-time")
+            context.close()
 
         # 4. "더 입력할 게 있어요" hands the answers to the full form without saving.
         context, page = new_page(390)
         page.locator(".hero .cta").click()
         page.locator(f'{wizard_sel} [data-gender="male"]').click()
-        page.locator("#wizard-year").fill("1995"); page.locator("#wizard-month").fill("3")
-        page.locator("#wizard-day").fill("8"); page.locator("#wizard-date-next").click()
+        page.locator("#wizard-year").fill("2000"); page.locator("#wizard-month").fill("2")
+        page.locator("#wizard-day").fill("4"); page.locator("#wizard-date-next").click()
         page.locator("#wizard-hours button", has_text="해시").click()
         page.locator("#wizard-name-next").click()
         page.locator("#wizard-full-form").click()
         expect(page.locator(wizard_sel)).to_be_hidden()
         expect(page.locator("#birth-zone")).to_be_focused()
-        expect(page.locator("#birth-date")).to_have_value("1995-03-08")
+        expect(page.locator("#birth-date")).to_have_value("2000-02-04")
         expect(page.locator("#birth-time")).to_have_value("22:00")
         expect(page.locator("#gender")).to_have_value("male")
         checks.append("handoff-to-full-form")
+        sent = saved_profile(page, lambda: page.locator("#save-button").click())
+        assert sent["birth_time_precision"] == "shichen", sent
+        warning = page.locator("#chart-warning")
+        expect(warning).to_be_visible(timeout=20000)
+        expect(warning).to_contain_text("년·월주가 달라질 수 있어요")
+        edit = warning.get_by_role("button", name="정확한 시각 직접 입력하기")
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 780})
+            edit.scroll_into_view_if_needed()
+            fits_button = edit.evaluate("""button => {
+              const r = button.getBoundingClientRect(), parent = button.parentElement.getBoundingClientRect();
+              return r.height >= 44 && r.left >= parent.left && r.right <= parent.right + 1 &&
+                     document.documentElement.scrollWidth <= innerWidth && button.scrollWidth <= button.clientWidth;
+            }""")
+            assert fits_button, width
+            if width == 320:
+                edit.focus()
+                edit.press("Enter")
+            else:
+                edit.click()
+            expect(page.locator("#birth-time")).to_be_focused()
+            expect(page.locator("#birth-time")).to_be_in_viewport()
+            layouts.append(f"{width}-boundary-action")
+        page.locator("#birth-time").fill("22:00")
+        sent = saved_profile(page, lambda: page.locator("#save-button").click())
+        assert sent["birth_time"] == "22:00" and sent.get("birth_time_precision", "exact") == "exact", sent
+        expect(page.locator("#save-button")).to_be_enabled(timeout=20000)
+        expect(warning).to_be_visible()
+        expect(warning).not_to_contain_text("선택한 시진 범위")
+        expect(edit).to_have_count(0)
+        checks.append("boundary-notice-cleared-after-exact-edit")
         context.close()
         browser.close()
 

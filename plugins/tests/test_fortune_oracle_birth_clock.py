@@ -41,6 +41,27 @@ def test_solar_term_year_month_same_instant_on_three_continents():
         assert len({chart.eight_char['time'] for chart in charts}) > 1  # civil clocks differ
 
 
+@pytest.mark.parametrize("wall,zone,precision,month,notice", [
+    ("2026-12-07T11:30", "Asia/Seoul", "exact", "己亥", ""),
+    ("2026-12-07T12:30", "Asia/Seoul", "exact", "庚子", ""),
+    ("2026-12-07T12:00", "Asia/Seoul", "exact", "庚子", ""),
+    ("2026-12-07T12:00", "Asia/Seoul", "shichen", "庚子", "월주"),
+    ("2026-12-07T", "Asia/Seoul", "exact", "", ""),
+    ("2026-12-06T12:00", "Asia/Seoul", "shichen", "己亥", ""),
+    ("2024-02-04T18:00", "Asia/Seoul", "shichen", "丙寅", "년·월주"),
+    # The same 입춘 instant falls on opposite sides of midnight in these zones.
+    ("2024-02-03T23:30", "Etc/GMT+9", "shichen", "丙寅", "년·월주"),
+    ("2024-02-04T00:30", "Etc/GMT+9", "shichen", "丙寅", ""),
+    ("2024-02-04T00:30", "Etc/GMT+8", "shichen", "丙寅", "년·월주"),
+])
+def test_shichen_boundary_preserves_representative_pillars(wall, zone, precision, month, notice):
+    result = bridge.calculate_bazi_from_profile({**profile(wall, zone), "birth_time_precision": precision})
+    assert result.ok and result.eight_char["month"] == month
+    assert result.time_basis.get("shichen_boundary") == {"월주": "month", "년·월주": "year_month"}.get(notice)
+    if not month:
+        assert any("미확정" in warning for warning in result.warnings)
+
+
 def test_same_instant_does_not_replace_local_civil_birth_day():
     utc = bridge.calculate_bazi_from_profile(profile('2024-01-01T01:00', 'UTC'))
     ny = bridge.calculate_bazi_from_profile(profile('2023-12-31T20:00', 'America/New_York'))

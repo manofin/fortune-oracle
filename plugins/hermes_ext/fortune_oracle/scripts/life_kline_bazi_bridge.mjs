@@ -300,13 +300,16 @@ async function main() {
     termSolar = Solar.fromYmdHms(r.year, r.month, r.day, r.hour, r.minute, r.second);
   }
   const termLunar = termSolar.getLunar();
-  const termCandidates = parsed.term_interval ? parsed.term_interval.map(r =>
-    Solar.fromYmdHms(r.year, r.month, r.day, r.hour, r.minute, r.second).getLunar()) : [];
+  const interval = parsed.term_interval || parsed.shichen_interval || [];
+  const termCandidates = interval.map(r =>
+    Solar.fromYmdHms(r.year, r.month, r.day, r.hour, r.minute, r.second).getLunar());
   const yearCandidates = [...new Set(termCandidates.map(l => l.getYearInGanZhiExact()))];
   const monthCandidates = [...new Set(termCandidates.map(l => l.getMonthInGanZhiExact()))];
   const uncertainPillars = [];
-  if (yearCandidates.length > 1) uncertainPillars.push("year");
-  if (monthCandidates.length > 1) uncertainPillars.push("month");
+  if (parsed.term_interval) {
+    if (yearCandidates.length > 1) uncertainPillars.push("year");
+    if (monthCandidates.length > 1) uncertainPillars.push("month");
+  }
   warnings.push(parsed.birth_time_known === false
     ? "일주는 출생지 민간 날짜 기준이며 경도·진태양시 보정은 적용하지 않았습니다."
     : "일·시주는 출생지 민간시 기준이며 경도·진태양시 보정은 적용하지 않았습니다.");
@@ -407,12 +410,14 @@ async function main() {
   // 9. 결과
   const solarTermMode = parsed.term_interval ? !uncertainPillars.length :
     Boolean(parsed.term_reference) || process.env.FORTUNE_BAZI_SOLAR_TERM_MONTH === '1';
+  const shichenBoundary = parsed.shichen_interval && monthCandidates.length > 1;
   const result = {
     ok: true,
     engine: "lunar-javascript",
     solar_term_month_mode: solarTermMode,
     time_basis: {solar_terms: parsed.term_reference ? "birth_instant_utc_plus_8" :
                    parsed.term_interval && !uncertainPillars.length ? "civil_day_interval_confirmed" : "date_only_uncertain",
+                 ...(shichenBoundary ? {shichen_boundary: yearCandidates.length > 1 ? "year_month" : "month"} : {}),
                  uncertain_pillars: uncertainPillars,
                  pillar_candidates: parsed.term_interval ? {year: yearCandidates, month: monthCandidates} : {},
                  day_hour: "local_civil_time", day_boundary: "midnight", true_solar_time: false,

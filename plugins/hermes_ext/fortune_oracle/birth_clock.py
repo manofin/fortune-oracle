@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 
-def civil_day_utc_bounds(day, zone_name):
-    """Earliest/latest possible instant on a local date, including midnight DST.
+def civil_day_utc_bounds(day, zone_name, *, first_hour=0, last_hour=23):
+    """Earliest/latest possible instant in the selected civil hours, including DST.
 
     A skipped date has no interval. Folds retain both candidates; a midnight
     gap does not turn an otherwise valid date into an invented midnight.
@@ -18,8 +18,9 @@ def civil_day_utc_bounds(day, zone_name):
             if utc.astimezone(zone).replace(tzinfo=None) == wall:
                 values.append(utc)
         return values
-    first = next((values for minute in range(1440) if (values := candidates(minute, 0))), None)
-    last = next((values for minute in range(1439, -1, -1) if (values := candidates(minute, 59))), None)
+    minutes = range(first_hour * 60, (last_hour + 1) * 60)
+    first = next((values for minute in minutes if (values := candidates(minute, 0))), None)
+    last = next((values for minute in reversed(minutes) if (values := candidates(minute, 59))), None)
     if first is None or last is None:
         raise ValueError('This local date does not exist in the selected time zone')
     return min(first), max(last)

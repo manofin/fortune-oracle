@@ -26,6 +26,7 @@ def create_app(config=None):
         MAX_CONTENT_LENGTH=8192, MAX_FORM_PARTS=20,
         NOW=None, VERSION=os.environ.get("FORTUNE_WEB_VERSION", "development"),
         CLEANUP_INTERVAL=60,
+        CALCULATION_WAIT_SECONDS=5.0,
         RATE_LIMIT_REQUESTS=120, RATE_LIMIT_WINDOW=60, RATE_LIMIT_CAPACITY=4096,
         RATE_LIMIT_INGRESS_REQUESTS=3600,
         PUBLIC_ORIGIN=os.environ.get("FORTUNE_WEB_PUBLIC_ORIGIN", ""),
@@ -93,6 +94,12 @@ def create_app(config=None):
         worker.start()
         app.extensions["fortune_cleanup"] = (stop, worker)
     calculations = threading.BoundedSemaphore(4)
+    # A browser that switches views cancels its request, but the calculation it
+    # started still finishes here and holds a slot. Waiting briefly for a slot
+    # turns that overlap into a slower answer instead of a "busy" failure that
+    # would replace the visitor's reading. The wait stays bounded so overload is
+    # still refused rather than queued without end.
+    app.extensions["fortune_calculations"] = calculations
 
     def error(code, text, status, field=None):
         return jsonify(ok=False, computed=False, error=code, text=text, **({"field": field} if field else {})), status
@@ -185,7 +192,7 @@ def create_app(config=None):
                 return error("session_required", "계산 결과가 아님\n화면을 새로고침해 주세요.", 401)
             if not g.record["profile"]:
                 return error("profile_required", "계산 결과가 아님\n출생정보를 먼저 등록해 주세요.", 409)
-            if not calculations.acquire(blocking=False):
+            if not calculations.acquire(timeout=app.config["CALCULATION_WAIT_SECONDS"]):
                 return error("busy", "계산 결과가 아님\n계산 요청이 많습니다. 잠시 후 다시 시도해 주세요.", 503)
             try:
                 return fn(*args, **kwargs)
