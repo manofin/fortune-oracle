@@ -27,6 +27,9 @@ from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Mapping, Optional
 
+from .bazi_reference import get_ten_god
+from .bazi_relations import LIU_CHONG, LIU_HE
+
 KST_OFFSET_HOURS = 9
 
 # 오행 상생/상극 관계 (bazi_element_strength와 동일한 표를 쓰지 않고
@@ -101,6 +104,9 @@ _HANZI_BRANCH = {
     "子": "자", "丑": "축", "寅": "인", "卯": "묘", "辰": "진", "巳": "사",
     "午": "오", "未": "미", "申": "신", "酉": "유", "戌": "술", "亥": "해",
 }
+_STEM_HANZI = {ko: han for han, ko in _HANZI_STEM.items()}
+_BRANCH_HANZI = {ko: han for han, ko in _HANZI_BRANCH.items()}
+_BRANCHES = tuple(_BRANCH_HANZI)
 
 
 def _to_korean_stem(ch: str) -> str:
@@ -129,9 +135,8 @@ def _day_pillar_for(target: date) -> Optional[str]:
     m = target.month + 12 * a - 3
     jdn = target.day + (153 * m + 2) // 5 + 365 * y + y // 4 - y // 100 + y // 400 - 32045
     stems = list("갑을병정무기경신임계")  # 10간 정순 — 순서를 틀면 전 날짜가 밀린다
-    branches = list("자축인묘진사오미신유술해")  # 12지
     idx = (jdn + 49) % 60  # lunar-javascript getDayInGanZhiExact와 17/17 일치 검증됨
-    return stems[idx % 10] + branches[idx % 12]
+    return stems[idx % 10] + _BRANCHES[idx % 12]
 
 
 def _strength_score(elements: Mapping[str, int]) -> float:
@@ -188,6 +193,66 @@ RELATION_PRACTICE = {
     "wealth": ("돈을 쓰거나 약속을 정할 일이 있다면, 금액이나 날짜 같은 조건 하나를 확인해 보세요.", "좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요."),
     "unknown": ("지금 할 수 있는 작은 일 하나를 골라 보세요.", "계산되지 않은 상황을 추측하지 마세요."),
 }
+
+# Theme, action and caution for the daily stem's ten-god role. Each action
+# specifies a different task, even when two roles share an element.
+_STEM_PRACTICE = {
+    "비견": ("혼자 시도해 볼 범위를 살펴봅니다.",
+           "막힌 일이 있다면, 도움을 청하기 전에 이미 시도한 방법을 적어 보세요.",
+           "혼자 해결하기로 한 일이 다른 사람의 일정까지 늦추지 않는지 살펴보세요."),
+    "겁재": ("함께 일할 때의 역할 분담을 살펴봅니다.",
+           "같이 할 일이 있다면, 누가 무엇을 맡을지 서로 확인해 보세요.",
+           "상의하기 전에 상대 몫까지 정해 두지 마세요."),
+    "식신": ("생각을 작은 결과물로 옮기는 과정을 살펴봅니다.",
+           "만들고 싶은 것이 있다면, 첫 부분만 손으로 그리거나 써 보세요.",
+           "초안에서 세부를 다듬느라 전체 흐름을 놓치지 않도록 살펴보세요."),
+    "상관": ("익숙한 방식에서 바꿔볼 부분을 살펴봅니다.",
+           "불편한 절차가 있다면, 한 단계를 덜어낸 대안을 적어 보세요.",
+           "절차를 바꾸기 전에 그 단계가 생긴 이유를 확인해 보세요."),
+    "편재": ("여러 선택지에 들어가는 자원을 살펴봅니다.",
+           "새 제안이 있다면, 지금 하던 일과 각각 얼마나 시간이 드는지 비교해 보세요.",
+           "새 일을 수락하기 전에 이미 잡힌 일정과 겹치는지 살펴보세요."),
+    "정재": ("반복해서 나가는 비용을 살펴봅니다.",
+           "정기 결제가 있다면, 다음 결제 전에 최근 한 달 동안 얼마나 썼는지 확인해 보세요.",
+           "이용 횟수만으로 판단하기 전에 해지나 변경 조건도 살펴보세요."),
+    "편관": ("돌발 요청에 대응할 순서를 살펴봅니다.",
+           "급한 요청이 있다면, 바로 처리할 부분과 기다려도 되는 부분을 나눠 보세요.",
+           "요청이 급해 보여도 마감 시각을 짐작해서 움직이지 마세요."),
+    "정관": ("맡은 일의 완료 기준을 살펴봅니다.",
+           "제출할 일이 있다면, 받는 사람이 요구한 형식과 항목을 대조해 보세요.",
+           "기준이 모호한 부분은 일을 끝내기 전에 확인해 보세요."),
+    "편인": ("익숙한 설명 밖에서 다른 관점을 살펴봅니다.",
+           "막힌 질문이 있다면, 다른 분야에서 비슷한 문제를 어떻게 푸는지 찾아보세요.",
+           "다른 분야의 방법을 옮겨 쓰기 전에 조건이 맞는지 확인해 보세요."),
+    "정인": ("받은 설명을 내 말로 정리하는 과정을 살펴봅니다.",
+           "최근 배운 내용이 있다면, 자료를 덮고 기억나는 예를 하나 적어 보세요.",
+           "기억이 흐릿한 부분은 추측으로 채우기 전에 원문을 확인해 보세요."),
+}
+
+
+def _daily_practice(natal_day: str, daily_pillar: str, relation: str) -> tuple[str, str, str, str]:
+    """Select theme, action, caution and the additional calculation evidence."""
+    stem, branch = daily_pillar
+    theme = RELATION_THEME[relation]
+    action, caution = RELATION_PRACTICE[relation]
+    evidence = []
+    previous_branch = _BRANCHES[_BRANCHES.index(branch) - 1]
+    # When the branch element holds, use the changing stem instead. Branch
+    # actions are distinct by relation; stem actions are distinct by ten god.
+    if _branch_element(branch) == _branch_element(previous_branch):
+        master = _STEM_HANZI[_to_korean_stem(natal_day[0])]
+        ten_god = get_ten_god(master, _STEM_HANZI[stem])["name"]
+        theme, action, caution = _STEM_PRACTICE[ten_god]
+        evidence.append(f"지지 오행이 전날과 같아 일진 천간 {stem}의 십신({ten_god})을 제안에 반영했습니다.")
+
+    branch_pair = frozenset({_BRANCH_HANZI.get(_to_korean_branch(natal_day[1:2])), _BRANCH_HANZI[branch]})
+    if branch_pair in LIU_CHONG:
+        caution = "일정이 겹치는 경우, 약속을 바꾸기 전에 어떤 시간을 조정할 수 있는지 확인해 보세요."
+        evidence.append("출생 일지와 이날 지지는 육충 관계로, 일정 조정에 대한 주의에 반영했습니다.")
+    elif branch_pair in LIU_HE:
+        caution = "함께 정하는 일이 있다면, 동의한 부분과 아직 조율할 부분을 구분해 보세요."
+        evidence.append("출생 일지와 이날 지지는 육합 관계로, 합의 범위에 대한 주의에 반영했습니다.")
+    return theme, action, caution, " ".join(evidence)
 
 
 def _score_for(
@@ -383,17 +448,19 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
         dm_kw = list(ELEMENT_KEYWORD.get(dm_element) or [])
         keywords = keywords[:2] + dm_kw[:1]
 
-    action, caution = RELATION_PRACTICE.get(relation, RELATION_PRACTICE['unknown'])
+    theme, action, caution, practice_basis = _daily_practice(ec["day"], day_pillar_today, relation)
     distribution = ' · '.join(f'{e} {n}' for e, n in elements.items())
     favorable_label = '·'.join(e for e, _ in ordered[:2])
     favorable_match = '포함되어 가점' if day_element in favorable else '포함되지 않아 감점'
-    theme_section = {"title": "이날의 해석", "text": RELATION_THEME.get(relation, RELATION_THEME['unknown']), "qualifier": ""}
+    theme_section = {"title": "이날의 해석", "text": theme, "qualifier": ""}
     action_section = {"title": "해볼 일", "text": action, "qualifier": ""}
     caution_section = {"title": "주의할 점", "text": caution, "qualifier": ""}
     score_summary = f"{ASPECT_TITLE.get(aspect, '종합 운세')} · {score:.0f}점 — {_grade(score)}"
     relation_body = (
         f"일간(나를 나타내는 기준) {dm_element} · 일진 {day_pillar_today}의 지지(날짜의 아래 글자) {day_element}. "
         f"{RELATION_LINE.get(relation, RELATION_LINE['unknown'])}")
+    if practice_basis:
+        relation_body = f"{relation_body} {practice_basis}"
     birth_basis = dict(getattr(result, 'time_basis', {}) or {})
     unknown_time = (not ec.get('time') and birth_basis.get('solar_terms')
                     in ('civil_day_interval_confirmed', 'date_only_uncertain'))
@@ -511,8 +578,7 @@ def render_daily_channel_text(reading: Mapping[str, Any], *, reading_timezone: O
     if language_code(reading.get("language")) == "en":
         header = f"Interpretation of calculated chart data (heuristic) · {reading['date']}{zone_suffix}"
         return "\n".join([header, *reading["lines"], reading["disclaimer"]])
-    relation = reading["relation"]
-    action, caution = RELATION_PRACTICE.get(relation, RELATION_PRACTICE["unknown"])
+    sections = reading["sections"]
     birth_basis = reading.get("birth_time_basis", {})
     cycle = (f"대운 보정 {reading['dayun_adjustment']:+.0f}점."
              if reading["dayun_pillar"] else "대운 보정 미적용.")
@@ -521,9 +587,7 @@ def render_daily_channel_text(reading: Mapping[str, Any], *, reading_timezone: O
     lines = [
         f"계산된 사주·일진의 경험적 해석 · {reading['date']} · {ASPECT_TITLE.get(reading['aspect'], '종합 운세')} · "
         f"{reading['score']:.0f}점 — {reading['grade']}{zone_suffix}",
-        f"이날의 해석: {RELATION_THEME.get(relation, RELATION_THEME['unknown'])}",
-        f"해볼 일: {action}",
-        f"주의할 점: {caution}",
+        *(_section_line(sections[key]) for key in ("theme", "action", "caution")),
         f"계산 근거: 일간 {_stem_element(reading['day_master'])}·일진 {reading['day_pillar']}"
         f"({reading['day_element']})의 관계와 오행 수를 반영했습니다. {cycle}",
         f"{reading['date']}의 키워드는 {' · '.join(reading['keywords'])}입니다.",

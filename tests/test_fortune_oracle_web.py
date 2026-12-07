@@ -1,6 +1,6 @@
 """HTTP contracts with real engines, isolated browser identities, and a temporary DB."""
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sqlite3
 import sys
@@ -35,6 +35,36 @@ def session(client):
     response = client.get("/api/session")
     assert response.status_code == 200
     return {"X-CSRF-Token": response.json["csrf"]}
+
+
+@pytest.mark.parametrize("profile", [
+    {**PROFILE, "birth_time": "09:30"},
+    {**PROFILE, "birth_date": "1988-11-03", "birth_time": "14:20", "gender": "female"},
+    {**PROFILE, "birth_time": ""},
+], ids=["timed-male", "timed-female", "unknown-time"])
+@pytest.mark.parametrize("start", [
+    datetime(2026, 10, 3, 3, tzinfo=timezone.utc),
+    datetime(2026, 12, 29, 3, tzinfo=timezone.utc),
+])
+def test_seven_daily_readings_have_no_consecutive_action_repeats(app, profile, start):
+    client = app.test_client()
+    assert client.put("/api/profile", headers=session(client), json=profile).status_code == 200
+
+    previous = None
+    for offset in range(7):
+        now = start + timedelta(days=offset)
+        app.config["NOW"] = now
+        response = client.get("/api/readings/today")
+        assert response.status_code == 200
+        result = response.json
+        assert result["computed"] and result["date"] == now.date().isoformat()
+        action = result["sections"]["action"]["text"]
+        assert action != previous
+        assert f"해볼 일: {action}" in result["text"].splitlines()
+        assert "예측 확률이 아닙니다" in result["text"]
+        if not profile["birth_time"]:
+            assert "시주와 대운은 제외합니다" in result["text"]
+        previous = action
 
 
 def test_register_first_reading_return_delete_and_other_browser_isolation(app):
