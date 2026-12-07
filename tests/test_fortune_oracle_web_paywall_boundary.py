@@ -116,8 +116,12 @@ def test_one_summary_card_prices_once_next_to_the_topic_chips():
     assert premium.count('class="premium-summary"') == 1
     assert 'class="premium-card"' not in premium and 'class="premium-grid"' not in premium
     card = premium[premium.index('class="premium-summary"'):]
+    # 「질문 하나 풀이」 is offered only inside the opened chapter 01 (issue #20), so
+    # the representative price is the only one on the card itself.
+    intro = premium[premium.index('id="premium-free-chapter"'):premium.index("</details>")]
+    outside = premium.replace(intro, "")
     assert card.count("9,900원") == 1 and premium.count("9,900") == 1
-    assert premium.count("가설 가격") == 1 and "가설 가격 · 판매 준비 중" in card
+    assert outside.count("가설 가격") == 1 and "가설 가격 · 판매 준비 중" in card
     assert card.index('id="premium-price"') < card.index('class="premium-topics"')
     chips = re.findall(r'<button type="button" class="premium-chip" data-premium-interest="([^"]+)" '
                        r'data-premium-label="([^"]+)"[^>]*>([^<]+)</button>', card)
@@ -125,6 +129,19 @@ def test_one_summary_card_prices_once_next_to_the_topic_chips():
     for theme, label, text in chips:
         assert label == text
         assert f'id="premium-status-{theme}"' in card
+
+
+def test_question_product_is_offered_only_while_reading_chapter_one():
+    html = read("index.html")
+    premium = index_section(html, "premium-interest")
+    intro = premium[premium.index('id="premium-free-chapter"'):premium.index("</details>")]
+    offer = re.search(r'<p id="premium-question-offer"([^>]*)>(.*?)</p>', intro, flags=re.S)
+    assert offer and "hidden" in offer.group(1) and "data-premium-intro-ready" in offer.group(1)
+    text = re.sub(r"<[^>]+>", "", offer.group(2))
+    assert "질문 하나 풀이" in text and "3,900원 · 가설 가격 · 판매 준비 중" in text
+    assert "별도 상품" in text and "할인판이 아닙니다" in text
+    # Not on the home first screen: the offer exists once, inside chapter 01 only.
+    assert html.count("질문 하나 풀이") == 1 and html.count("3,900") == 1
 
 
 def test_the_payment_card_links_once_to_the_notice_page():

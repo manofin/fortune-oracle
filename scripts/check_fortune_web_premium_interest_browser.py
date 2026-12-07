@@ -203,6 +203,10 @@ def main():
         assert intro.count() >= 3
         intro_text = page.locator("#premium-intro-body").inner_text()
         expect(page.locator("#premium-intro-basis")).to_be_visible()
+        # 「질문 하나 풀이」 is offered while reading chapter 01, not on the first screen.
+        offer = page.locator("#premium-question-offer")
+        expect(offer).to_be_visible()
+        assert "3,900원 · 가설 가격 · 판매 준비 중" in offer.inner_text()
         first_free_href = page.locator("#reading-toc a[data-chapter]").first.get_attribute("href")
         free_first_text = page.locator(first_free_href).inner_text()
         assert len(free_first_text.strip()) > 120
@@ -213,6 +217,8 @@ def main():
             path=str(args.output / "390-premium-chapter-one-open.png"), animations="disabled")
         free_chapter.locator("summary").click()
         expect(intro.first).to_be_hidden()
+        expect(offer).to_be_hidden()
+        assert "질문 하나 풀이" not in section.inner_text()
         boundary = page.locator("#premium-free-boundary")
         expect(boundary).to_be_visible()
         assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
