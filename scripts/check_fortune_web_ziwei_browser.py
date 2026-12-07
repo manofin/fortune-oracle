@@ -5,6 +5,7 @@ real birth record is allowed. All generated files go inside --output.
 """
 
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
@@ -100,12 +101,14 @@ def main():
         current = payload["current_daxian"]
         assert current is not None, payload
 
+        age_context = f"{payload['reference_date']} 기준 허세 {payload['nominal_age']}세"
         close_panel()
         expect(panel.locator("#ziwei-summary-label")).to_contain_text("명궁")
         expect(panel.locator("#ziwei-summary-label")).to_contain_text(current["palace_name"])
         open_panel(expand_palaces=False)
         expect(page.locator("#ziwei-overview")).to_be_visible()
         expect(page.locator("#ziwei-overview")).to_contain_text(current["palace_name"])
+        expect(page.locator("#ziwei-overview .ziwei-overview-meta")).to_contain_text(age_context)
         expect(page.locator("#ziwei-borrowing-rule")).to_be_visible()
         expect(page.locator("#ziwei-borrowing-rule")).to_contain_text("대궁 차성")
         assert not page.locator("#ziwei-all").evaluate("el => el.open")
@@ -167,8 +170,8 @@ def main():
         open_panel(expand_palaces=False)
         meta = page.locator("#ziwei-overview .ziwei-overview-meta")
         expected_meta = (f"궁 간지 {current_palace['ganzhi']}({current_palace['ganzhi_korean']}) · "
-                         f"대한 {divergent}({divergent_ko}) "
-                         f"{current['age_from']}~{current['age_to']}세")
+                         f"대한 {divergent}({divergent_ko}) 허세 "
+                         f"{current['age_from']}~{current['age_to']}세 · {age_context}")
         expect(meta).to_have_text(expected_meta)
         assert f"{current_palace['ganzhi']} {current_palace['ganzhi_korean']} · 대한" not in meta.inner_text()
         open_panel(expand_palaces=True)
@@ -185,33 +188,72 @@ def main():
         save("09:30", "male")
         open_panel(expand_palaces=True)
 
-        for scheme in ("light", "dark"):
-            page.emulate_media(color_scheme=scheme)
-            for width in (320, 390):
-                page.set_viewport_size({"width": width, "height": 844})
-                panel.scroll_into_view_if_needed()
-                geometry = panel.evaluate("""el => {
-                    const rows = [...el.querySelectorAll('.ziwei-palace')];
-                    const current = el.querySelector('.ziwei-palace[aria-current="true"]');
-                    const paper = getComputedStyle(document.documentElement).backgroundColor;
-                    return {
-                        width: innerWidth, pageWidth: document.documentElement.scrollWidth,
-                        rows: rows.length,
-                        clipped: [...el.querySelectorAll('p, li, span, summary, strong')].some(node =>
-                            node.scrollWidth > node.clientWidth + 1),
-                        currentBackground: getComputedStyle(current).backgroundColor,
-                        currentBorder: parseFloat(getComputedStyle(current).borderInlineStartWidth),
-                        paper
-                    };
-                }""")
-                assert geometry["pageWidth"] <= width, geometry
-                assert geometry["rows"] == 12 and not geometry["clipped"], geometry
-                assert geometry["currentBackground"] not in {"transparent", "rgba(0, 0, 0, 0)", geometry["paper"]}, geometry
-                assert geometry["currentBorder"] >= 2, geometry
-                layouts.append({"scheme": scheme, **geometry})
+        def check_layouts(has_current):
+            for scheme in ("light", "dark"):
+                page.emulate_media(color_scheme=scheme)
+                for width in (320, 390):
+                    page.set_viewport_size({"width": width, "height": 844})
+                    panel.scroll_into_view_if_needed()
+                    geometry = panel.evaluate("""el => {
+                        const rows = [...el.querySelectorAll('.ziwei-palace')];
+                        const current = el.querySelector('.ziwei-palace[aria-current="true"]');
+                        const paper = getComputedStyle(document.documentElement).backgroundColor;
+                        return {
+                            width: innerWidth, pageWidth: document.documentElement.scrollWidth,
+                            rows: rows.length,
+                            clipped: [...el.querySelectorAll('p, li, span, summary, strong')].some(node =>
+                                node.scrollWidth > node.clientWidth + 1),
+                            currentBackground: current && getComputedStyle(current).backgroundColor,
+                            currentBorder: current && parseFloat(getComputedStyle(current).borderInlineStartWidth),
+                            paper
+                        };
+                    }""")
+                    assert geometry["pageWidth"] <= width, geometry
+                    assert geometry["rows"] == 12 and not geometry["clipped"], geometry
+                    if has_current:
+                        assert geometry["currentBackground"] not in {"transparent", "rgba(0, 0, 0, 0)", geometry["paper"]}, geometry
+                        assert geometry["currentBorder"] >= 2, geometry
+                    layouts.append({"scheme": scheme, "has_current": has_current, **geometry})
+
+        check_layouts(has_current=True)
         page.emulate_media(color_scheme="light")
         page.set_viewport_size({"width": 390, "height": 844})
         panel.screenshot(path=str(args.output / "ziwei-mobile.png"))
+
+        # Replay a ready chart without a reference horoscope, as returned by ziwei_report.
+        reason = "기준일 운한 계산을 받지 못해 현재 대한 구간을 표시하지 않습니다."
+
+        def missing_reference(route):
+            body = route.fetch().json()
+            ziwei = body["ziwei"]
+            ziwei.update(current_daxian=None, reference_date="", nominal_age=None)
+            ziwei["summary"][1] = reason
+            for palace in ziwei["palaces"]:
+                palace["is_current_daxian"] = False
+            route.fulfill(json=body)
+
+        page.route("**/api/chart", missing_reference)
+        save("09:30", "male")
+        page.unroute("**/api/chart", missing_reference)
+        open_panel()
+        expect(page.locator("#ziwei-overview").get_by_text(reason, exact=True)).to_be_visible()
+        expect(page.locator("#ziwei-palaces [aria-current='true']")).to_have_count(0)
+        check_layouts(has_current=False)
+        checks.append({"case": "missing_reference_explains_absent_daxian", "passed": True})
+
+        # Matching invalid values must fail too, even when both copies agree.
+        for field, value, both in (
+            ("reference_date", "2026-02-30", True), ("nominal_age", "37", True),
+            ("reference_date", "2000-01-01", False), ("nominal_age", current["nominal_age"] + 1, False),
+        ):
+            invalid = deepcopy(payload)
+            if both:
+                invalid[field] = value
+            invalid["current_daxian"][field] = value
+            page.evaluate("data => drawZiwei(data)", invalid)
+            expect(panel).to_be_hidden()
+            expect(page.locator("#ziwei-overview")).to_be_empty()
+        checks.append({"case": "invalid_or_mismatched_reference_rejected", "passed": True})
 
         unknown_time = save("", "male")
         assert unknown_time["ziwei"]["status"] == "insufficient_input"

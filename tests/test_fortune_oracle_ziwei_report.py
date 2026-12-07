@@ -275,6 +275,7 @@ def test_malformed_chart_is_rejected_without_guessing(bad_chart):
 def test_missing_or_mismatched_horoscope_leaves_current_daxian_none():
     no_horoscope = _report(ziwei_chart=_chart(horoscope=None))
     assert no_horoscope["status"] == "ready"
+    assert no_horoscope["reference_date"] == ""
     assert no_horoscope["current_daxian"] is None and no_horoscope["nominal_age"] is None
     assert not any(p["is_current_daxian"] for p in no_horoscope["palaces"])
     assert "기준일 운한 계산을 받지 못해" in no_horoscope["summary"][1]
