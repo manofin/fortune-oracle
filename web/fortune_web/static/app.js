@@ -19,7 +19,7 @@ const downloadUrls = new Set();
 let integratedReport = null, integratedPages = [], integratedPage = 0, integratedShareVersion = 0;
 const integratedUrls = new Set();
 const API_REQUEST_TIMEOUT_MS = 15000, EVENT_REQUEST_TIMEOUT_MS = 8000;
-const PREMIUM_THEMES = new Set(["relationships", "resources", "career", "study", "western", "ziwei"]);
+const PREMIUM_THEMES = new Set(["relationships", "resources", "career", "study"]);
 const premiumConfirmed = new Set(), premiumRequests = new Map();
 let premiumDay = "", premiumGeneration = 0;
 function premiumDayKey() {

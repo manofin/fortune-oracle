@@ -19,7 +19,7 @@ from test_fortune_oracle_web import app  # noqa: F401  (pytest fixture)
 
 STATIC = Path(__file__).resolve().parents[1] / "web/fortune_web/static"
 DOCS = Path(__file__).resolve().parents[1] / "docs"
-THEMES = ("relationships", "resources", "career", "study", "western", "ziwei")
+THEMES = ("relationships", "resources", "career", "study")
 PRODUCTS = ("self_manual_v1", "conversation_guide_v1", "four_perspectives_v1")
 NOTICE_LINKS = ("/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy")
 FORBIDDEN = ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지", "곧 마감")

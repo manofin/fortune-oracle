@@ -26,9 +26,9 @@ for folder in ("plugins", "web"):
     sys.path.insert(0, str(REPO / folder))
 from fortune_web import create_app  # noqa: E402
 
-THEMES = ("relationships", "resources", "career", "study", "western", "ziwei")
+THEMES = ("relationships", "resources", "career", "study")
 THEME_LABELS = {"relationships": "연애·관계", "resources": "돈·생활 습관", "career": "일·진로",
-                "study": "공부·준비", "western": "서양 점성술 상세", "ziwei": "자미두수 상세"}
+                "study": "공부·준비"}
 CONFIRMED = "관심을 기록했어요. 알림은 발송되지 않아요."
 NOTICE_ANCHORS = ['id="refund"', 'id="terms"', 'id="business"', 'id="privacy"']
 PRICE_NOTE = "가설 가격 · 판매 준비 중"
@@ -129,7 +129,7 @@ def main():
         page.locator('[data-view="today"]').click()
         expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
         expect(section).to_be_visible()
-        # Issue #18: one summary card with six topic chips, not six priced cards.
+        # Issue #18: one summary card with four topic chips, not six priced cards.
         assert section.locator(".premium-summary").count() == 1
         assert section.locator("article.premium-card").count() == 0
         assert section.locator("[data-premium-interest]").evaluate_all(
@@ -147,7 +147,7 @@ def main():
             "정보 삭제나 만료 후에는 날짜별 합계만 남습니다."
         )
         assert "출시 알림 받기" not in text and "19.9" not in text
-        passed.append("One forthcoming paid-reflection card with six topic chips appears only after a successful free result, after More readings")
+        passed.append("One forthcoming paid-reflection card with four topic chips appears only after a successful free result, after More readings")
 
         for width, height, label in ((320, 640, "small-phone"), (390, 844, "mobile"), (1280, 960, "desktop")):
             page.set_viewport_size({"width": width, "height": height})
@@ -166,7 +166,7 @@ def main():
             section.screenshot(path=str(args.output / f"{label}-premium-cards.png"), animations="disabled")
             page.screenshot(path=str(args.output / f"{label}-full-page.png"), full_page=True, animations="disabled")
         page.set_viewport_size({"width": 390, "height": 844})
-        passed.append("320/390/1280px layouts fit without horizontal overflow; all six topic chips have at least 44px targets")
+        passed.append("320/390/1280px layouts fit without horizontal overflow; all four topic chips have at least 44px targets")
         # The daily view draws the chart, so chapter 01 is ready there as well.
         page.locator("#premium-free-chapter summary").click()
         expect(page.locator("#premium-intro-body p").first).to_contain_text("대운 구간입니다")
@@ -371,21 +371,21 @@ def main():
         # Fixed browser wall time moves only UI deduplication to another KST day;
         # the server's real day deduplication has independent HTTP regression tests.
         page.clock.set_fixed_time("2026-11-07T14:59:59Z")
-        button("western").click()
-        expect(status("western")).to_have_text(CONFIRMED)
-        before = len(premium_events("western"))
-        button("western").click()
-        expect(status("western")).to_contain_text("하루 한 번")
-        assert len(premium_events("western")) == before
+        button("relationships").click()
+        expect(status("relationships")).to_have_text(CONFIRMED)
+        before = len(premium_events("relationships"))
+        button("relationships").click()
+        expect(status("relationships")).to_contain_text("하루 한 번")
+        assert len(premium_events("relationships")) == before
         page.clock.set_fixed_time("2026-11-07T15:00:01Z")
-        button("western").click()
-        expect(status("western")).to_have_text(CONFIRMED)
-        assert len(premium_events("western")) == before + 1
+        button("relationships").click()
+        expect(status("relationships")).to_have_text(CONFIRMED)
+        assert len(premium_events("relationships")) == before + 1
         passed.append("In-memory confirmation resets at KST midnight; no new browser persistence is introduced")
 
         state["mode"] = "hold"
-        button("ziwei").click()
-        expect(button("ziwei")).to_be_disabled()
+        button("resources").click()
+        expect(button("resources")).to_be_disabled()
         assert len(state["held"]) == 1
         page.locator('[data-view="tomorrow"]').click()
         expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
@@ -394,12 +394,12 @@ def main():
             state["held"].pop().fulfill(status=202, json={"ok": True})
         except Error:
             pass
-        expect_idle("ziwei")
-        assert CONFIRMED not in status("ziwei").inner_text()
+        expect_idle("resources")
+        assert CONFIRMED not in status("resources").inner_text()
         passed.append("Changing free-reading view cancels pending interest; stale view acknowledgement is ignored")
 
-        button("ziwei").click()
-        expect(button("ziwei")).to_be_disabled()
+        button("resources").click()
+        expect(button("resources")).to_be_disabled()
         assert len(state["held"]) == 1
         page.locator("#delete-button").click()
         page.locator("#confirm-delete").click()

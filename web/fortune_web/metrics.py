@@ -6,7 +6,9 @@ from zoneinfo import ZoneInfo
 READING_VIEWS = {"today", "tomorrow", "month", "dday", "compat", "integrated"}
 ENTRY_CHANNELS = {"naver", "kakao", "insta", "friend", "x", "threads"}
 SHARE_VIEWS = {"today", "tomorrow", "dday"}
-PREMIUM_THEMES = {"relationships", "resources", "career", "study", "western", "ziwei"}
+# Issue #20: 자미두수 12궁 해설 is part of 「정밀 풀이 · 한 주제」 and 서양 점성술 is
+# outside the representative product, so neither is a separate interest topic.
+PREMIUM_THEMES = {"relationships", "resources", "career", "study"}
 # v1 identifies the editorial sample and its unvalidated price hypothesis together.
 PRODUCT_SAMPLES = {"self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"}
 PRODUCT_SAMPLE_EVENTS = {"product_sample_viewed", "product_sample_interest"}
