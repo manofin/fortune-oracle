@@ -168,18 +168,21 @@
           <article class="premium-summary">
           <header class="premium-heading"><h3 id="premium-title">정밀 풀이 · 한 주제 <span class="premium-badge">준비 중</span></h3><p>고른 주제 하나를 더 깊게 읽는 유료 리포트예요.</p>
             <p class="premium-price" id="premium-price"><strong>9,900원</strong> <span>가설 가격 · 판매 준비 중</span></p></header>
-          <div id="premium-outline" class="premium-outline" aria-labelledby="premium-toc-title" hidden>
+          <div id="premium-outline" class="premium-outline" aria-labelledby="premium-toc-title">
             <div class="section-top"><h4 id="premium-toc-title">정밀 풀이 한 편의 목차</h4><span class="small-label">무료 1장 · 잠김 4장</span></div>
-            <p class="premium-outline-note">1장(서장)은 지금 읽은 무료 풀이의 첫 장을 그대로 씁니다. 2장부터는 판매가 시작되면 결제한 분에게 열리고, 잠긴 장도 제목과 다루는 내용은 미리 볼 수 있어요.</p>
+            <p class="premium-outline-note">1장(서장)은 무료 풀이와 다른 글입니다. 지금 계산된 시기 값을 한 장으로 엮어 바로 읽을 수 있고, 2장부터는 판매가 시작되면 결제한 분에게 열립니다.</p>
             <ol id="premium-toc" class="premium-toc">
-              <li class="premium-toc-item" data-premium-state="free"><a id="premium-free-chapter" class="premium-toc-title" href="#integrated-chapters">01 · 서장, 지금의 나를 한 장으로</a><span class="toc-state is-free">무료</span><span class="premium-toc-note">무료 풀이의 첫 장을 그대로 읽습니다. 같은 글을 두 번 결제하지 않습니다.</span></li>
-              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">02 · 주제에 맞춰 원국 근거 다시 읽기</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">고른 주제에 필요한 간지와 관계만 골라, 계산값과 해석을 나눠 다시 읽습니다.</span></li>
-              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">03 · 생활 장면과 확인 질문</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">내 경험과 견줘 볼 장면과, 스스로에게 물어볼 질문을 주제에 맞춰 정리합니다.</span></li>
-              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">04 · 해볼 일과 멈출 지점</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">작게 시도할 일과, 더 밀어붙이지 않아도 되는 지점을 함께 적습니다.</span></li>
+              <li class="premium-toc-item" data-premium-state="free"><details id="premium-free-chapter" class="premium-intro"><summary><span class="premium-toc-title">01 · 서장, 지금 계산된 시기 세 가지</span><span class="toc-state is-free">무료</span></summary>
+                <div id="premium-intro-body" class="premium-intro-body" aria-live="polite"><p class="field-note">오늘·내일·이번 달 풀이를 열면 내 계산값으로 서장을 만듭니다.</p></div>
+                <p id="premium-intro-basis" class="premium-intro-basis field-note" hidden></p>
+              </details><span class="premium-toc-note">지금 대운 한 구간, 올해 세운과 이번 달 월운, 자미두수 명궁을 한 장으로 엮습니다.</span></li>
+              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">02 · 주제에 맞춰 원국 근거 다시 읽기</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">다음 대운부터 전체 구간과 해설을, 고른 주제에 필요한 간지·관계와 함께 계산값과 해석으로 나눠 읽습니다.</span></li>
+              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">03 · 생활 장면과 확인 질문</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">나머지 11궁 해설을 주제에 맞춰 내 경험과 견줘 볼 장면과 스스로에게 물어볼 질문으로 옮깁니다.</span></li>
+              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">04 · 해볼 일과 멈출 지점</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">주제별 해석과 행동 계획, 나머지 11개월 월운에 맞춘 달마다의 실천을 적습니다.</span></li>
               <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">05 · 근거·범위·다음에 확인할 것</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">계산하지 못한 항목과 해석의 범위, 다음에 확인해 볼 질문을 남깁니다.</span></li>
             </ol>
             <button type="button" id="premium-toc-toggle" class="premium-toc-toggle" aria-expanded="false" aria-controls="premium-toc">장마다 다루는 내용 보기</button>
-            <p class="free-boundary" id="premium-free-boundary" role="note"><span class="free-boundary-label">여기까지 무료</span><span class="free-boundary-note">2장부터는 판매가 시작되면 결제한 분에게 열립니다.</span></p>
+            <p class="free-boundary" id="premium-free-boundary" role="note"><span class="free-boundary-label">여기까지 무료</span><span class="free-boundary-note">다음 대운과 12개월 흐름, 12궁 해설은 정밀 풀이에서</span></p>
           </div>
           <div class="premium-topics" role="group" aria-labelledby="premium-topics-title">
             <p id="premium-topics-title" class="premium-topics-title">관심 있는 주제를 눌러 주세요 <span>주제 하나에 한 편</span></p>

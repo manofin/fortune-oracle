@@ -161,10 +161,17 @@ def main():
                        and box["left"] >= 0 and box["right"] <= width + .01 for box in boxes), (label, boxes)
             geometry.append({"viewport": label, "width": width, "buttons": boxes,
                              "section_height": section.bounding_box()["height"]})
+            if label == "mobile":
+                assert geometry[-1]["section_height"] <= 844, geometry[-1]
             section.screenshot(path=str(args.output / f"{label}-premium-cards.png"), animations="disabled")
             page.screenshot(path=str(args.output / f"{label}-full-page.png"), full_page=True, animations="disabled")
         page.set_viewport_size({"width": 390, "height": 844})
         passed.append("320/390/1280px layouts fit without horizontal overflow; all six topic chips have at least 44px targets")
+        # The daily view draws the chart, so chapter 01 is ready there as well.
+        page.locator("#premium-free-chapter summary").click()
+        expect(page.locator("#premium-intro-body p").first).to_contain_text("대운 구간입니다")
+        page.locator("#premium-free-chapter summary").click()
+        passed.append("Daily view: the paid section (outline shown) fits 390x844 and chapter 01 is filled from the free chart")
 
         # Issue #13: the free/paid boundary on the reader's own integrated report.
         page.locator('[data-view="integrated"]').click()
@@ -184,25 +191,33 @@ def main():
         assert page.locator("#premium-outline .toc-state.is-locked").count() == 4
         assert page.locator("#premium-outline .toc-state.is-locked").first.inner_text() == "잠김"
         assert page.locator("#premium-outline .toc-state.is-free").inner_text() == "무료"
-        # The free chapter is the chapter the reader already has, with its real body.
-        free_link = page.locator("#premium-free-chapter")
-        free_href = free_link.get_attribute("href")
-        assert free_href == page.locator("#reading-toc a[data-chapter]").first.get_attribute("href")
-        assert free_href.startswith("#chapter-"), free_href
-        assert "서장" in free_link.inner_text()
-        expect(page.locator(free_href)).to_be_visible()
-        assert len(page.locator(free_href).inner_text().strip()) > 120
+        # Issue #20: chapter 01 is its own text built from the free chart, opened in
+        # place; it is not the free reading's first chapter.
+        free_chapter = page.locator("#premium-free-chapter")
+        assert free_chapter.evaluate("node => node.tagName") == "DETAILS"
+        assert "서장" in free_chapter.locator("summary").inner_text()
+        assert free_chapter.get_attribute("open") is None
+        free_chapter.locator("summary").click()
+        intro = page.locator("#premium-intro-body p")
+        expect(intro.first).to_contain_text("대운 구간입니다", timeout=20000)
+        assert intro.count() >= 3
+        intro_text = page.locator("#premium-intro-body").inner_text()
+        expect(page.locator("#premium-intro-basis")).to_be_visible()
+        first_free_href = page.locator("#reading-toc a[data-chapter]").first.get_attribute("href")
+        free_first_text = page.locator(first_free_href).inner_text()
+        assert len(free_first_text.strip()) > 120
+        for paragraph in intro.all_inner_texts():
+            assert paragraph.strip() and paragraph.strip() not in free_first_text, paragraph
+            assert paragraph.strip() not in page.locator("#integrated-result").inner_text(), paragraph
+        page.locator("#premium-outline").screenshot(
+            path=str(args.output / "390-premium-chapter-one-open.png"), animations="disabled")
+        free_chapter.locator("summary").click()
+        expect(intro.first).to_be_hidden()
         boundary = page.locator("#premium-free-boundary")
         expect(boundary).to_be_visible()
         assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
-        assert page.evaluate("""() => {
-            const section = document.querySelector('#premium-interest');
-            const link = section.querySelector('#premium-free-chapter');
-            const chapter = document.querySelector(link.getAttribute('href'));
-            const boundary = section.querySelector('#premium-free-boundary');
-            return chapter.getBoundingClientRect().top < link.getBoundingClientRect().bottom + 2
-              && link.getBoundingClientRect().top < boundary.getBoundingClientRect().top;
-        }""")
+        assert boundary.locator(".free-boundary-note").inner_text() == "다음 대운과 12개월 흐름, 12궁 해설은 정밀 풀이에서"
+        assert page.locator("text=여기까지 무료").count() == 1
         # Issue #18: the price is stated once, in the same card as the topic chips,
         # and the hypothetical price is labelled once instead of on every topic.
         price = section.locator(".premium-price")
@@ -253,9 +268,9 @@ def main():
         expect(toggle).to_be_hidden()
         assert notes.evaluate_all("items => items.every(item => item.offsetParent !== null)")
         page.set_viewport_size({"width": 390, "height": 844})
-        page.locator(free_href).screenshot(path=str(args.output / "390-free-chapter.png"), animations="disabled")
-        passed.append("Integrated report: every outline item has 무료/잠김 with its title, the free item links to the "
-                      "rendered first chapter, 여기까지 무료 sits at its end, the price appears once with one /terms "
+        passed.append("Integrated report: every outline item has 무료/잠김 with its title, chapter 01 opens in place "
+                      "with text built from the free chart that the free report does not contain, 여기까지 무료 "
+                      "with the confirmed boundary sentence appears once, the price appears once with one /terms "
                       "link, the section fits one 390x844 screen, phones open chapter scope lines with one control; "
                       "no countdown, stars or certainty wording")
         # The interest-receipt contracts below use the daily view.

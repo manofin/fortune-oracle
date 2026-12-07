@@ -67,9 +67,12 @@ def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
     for item in items:
         title = re.search(r'class="premium-toc-title"[^>]*>(.*?)</(?:a|span)>', item, flags=re.S)
         assert title and len(re.sub(r"<[^>]+>", "", title.group(1)).strip()) > 4
-    # The free chapter is a link to the report the reader already has, not a stand-in.
-    assert 'id="premium-free-chapter"' in items[0] and 'href="#integrated-chapters"' in items[0]
-    assert premium.count("무료") >= 5 and premium.count("잠김") >= 4
+    # Issue #20: chapter 01 is its own text that opens in place, not a link back to
+    # the free reading's first chapter.
+    assert '<details id="premium-free-chapter" class="premium-intro">' in items[0]
+    assert 'id="premium-intro-body"' in items[0] and "href=" not in items[0]
+    assert "무료 풀이의 첫 장을 그대로" not in premium and "무료 풀이와 다른 글" in premium
+    assert premium.count("무료") >= 4 and premium.count("잠김") >= 4
     boundary = premium.index("여기까지 무료")
     assert boundary > premium.index('<ol id="premium-toc" class="premium-toc">')
     # Phones fold only the one-line scope behind one control placed under the list.
@@ -78,6 +81,20 @@ def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
     assert 'aria-controls="premium-toc"' in premium and 'aria-expanded="false"' in premium
     assert boundary < premium.index('class="premium-topics"')
     assert "결제 기능이 없어" in premium[boundary:]
+    # The confirmed boundary sentence, once on the whole home page.
+    assert premium.count('class="free-boundary"') == 1 and read("index.html").count("여기까지 무료") == 1
+    note = re.search(r'<span class="free-boundary-note">(.*?)</span>', premium[boundary - 200:]).group(1)
+    assert note == "다음 대운과 12개월 흐름, 12궁 해설은 정밀 풀이에서"
+
+
+def test_locked_chapters_name_what_the_free_chart_leaves_out():
+    # The paid part is what chart_boundary.py cuts: later 대운, the other 11 months,
+    # the other 11 palaces, and the topic interpretation/action/monthly practice.
+    premium = index_section(read("index.html"), "premium-interest")
+    notes = re.findall(r'data-premium-state="locked">.*?<span class="premium-toc-note">(.*?)</span>', premium, flags=re.S)
+    locked = " ".join(notes)
+    for scope in ("다음 대운부터 전체 구간과 해설", "나머지 11궁 해설", "나머지 11개월 월운", "행동 계획"):
+        assert scope in locked, scope
 
 
 def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
@@ -200,13 +217,17 @@ def test_notice_page_is_public_and_creates_no_session(app, monkeypatch):
     assert client.get("/terms").get_data(as_text=True).count('id="privacy"') == 1
 
 
-def test_the_client_rewrites_the_free_chapter_link_to_the_rendered_chapter():
+def test_the_client_fills_chapter_one_from_the_chart_and_resets_it():
     app_js = read("app.js")
-    assert "function syncPremiumOutline" in app_js
-    assert 'link.setAttribute("href", `#chapter-${first.id}`)' in app_js
-    assert "syncPremiumOutline(null)" in app_js
-    # The outline waits for a real story; it is not shown against a missing report.
-    assert "outline.hidden = !first" in app_js
+    assert "function drawPremiumIntro" in app_js and "syncPremiumOutline" not in app_js
+    assert 'intro.rule_version === "premium-intro-v1"' in app_js
+    # Drawn with every chart, cleared with every view change, and fetched for the
+    # integrated view, which does not render the chart itself.
+    assert "drawPremiumIntro(result);" in app_js and "drawPremiumIntro(null);" in app_js
+    assert 'api("/api/chart").then(chart => { if (mine === generation) drawPremiumIntro(chart); })' in app_js
+    # Text only: the chapter is never injected as HTML.
+    body = app_js[app_js.index("function drawPremiumIntro"):app_js.index("async function recordPremiumInterest")]
+    assert "innerHTML" not in body and "reportElement(\"p\", \"\", text)" in body
 
 
 def test_docs_state_the_boundary_and_the_notice_rules():
