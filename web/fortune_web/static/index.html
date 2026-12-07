@@ -165,39 +165,44 @@
           </details>
         </section>
         <section id="premium-interest" class="premium-interest" aria-labelledby="premium-title" hidden>
-          <header class="premium-heading"><h3 id="premium-title">정밀 풀이 <span class="premium-badge">준비 중</span></h3><p>무료 풀이 다음으로, 한 주제를 더 깊게 살펴보는 유료 리포트를 준비하고 있어요. 관심 있는 주제를 알려주세요.</p></header>
-          <div id="premium-outline" class="premium-outline" aria-labelledby="premium-toc-title" hidden>
+          <article class="premium-summary">
+          <header class="premium-heading"><h3 id="premium-title">정밀 풀이 · 한 주제 <span class="premium-badge">준비 중</span></h3><p>고른 주제 하나를 더 깊게 읽는 유료 리포트예요.</p>
+            <p class="premium-price" id="premium-price"><strong>9,900원</strong> <span>가설 가격 · 판매 준비 중</span></p></header>
+          <div id="premium-outline" class="premium-outline" aria-labelledby="premium-toc-title">
             <div class="section-top"><h4 id="premium-toc-title">정밀 풀이 한 편의 목차</h4><span class="small-label">무료 1장 · 잠김 4장</span></div>
-            <p class="premium-outline-note">1장(서장)은 지금 읽은 무료 풀이의 첫 장을 그대로 씁니다. 2장부터는 판매가 시작되면 결제한 분에게 열리고, 잠긴 장도 제목과 다루는 내용은 미리 볼 수 있어요.</p>
-            <ol class="premium-toc">
-              <li class="premium-toc-item" data-premium-state="free"><a id="premium-free-chapter" class="premium-toc-title" href="#integrated-chapters">01 · 서장, 지금의 나를 한 장으로</a><span class="toc-state is-free">무료</span><span class="premium-toc-note">무료 풀이의 첫 장을 그대로 읽습니다. 같은 글을 두 번 결제하지 않습니다.</span></li>
-              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">02 · 주제에 맞춰 원국 근거 다시 읽기</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">고른 주제에 필요한 간지와 관계만 골라, 계산값과 해석을 나눠 다시 읽습니다.</span></li>
-              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">03 · 생활 장면과 확인 질문</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">내 경험과 견줘 볼 장면과, 스스로에게 물어볼 질문을 주제에 맞춰 정리합니다.</span></li>
-              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">04 · 해볼 일과 멈출 지점</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">작게 시도할 일과, 더 밀어붙이지 않아도 되는 지점을 함께 적습니다.</span></li>
+            <p class="premium-outline-note">1장(서장)은 무료 풀이와 다른 글입니다. 지금 계산된 시기 값을 한 장으로 엮어 바로 읽을 수 있고, 2장부터는 판매가 시작되면 결제한 분에게 열립니다.</p>
+            <ol id="premium-toc" class="premium-toc">
+              <li class="premium-toc-item" data-premium-state="free"><details id="premium-free-chapter" class="premium-intro"><summary><span class="premium-toc-title">01 · 서장, 지금 계산된 시기 세 가지</span><span class="toc-state is-free">무료</span></summary>
+                <div id="premium-intro-body" class="premium-intro-body" aria-live="polite"><p class="field-note">오늘·내일·이번 달 풀이를 열면 내 계산값으로 서장을 만듭니다.</p></div>
+                <p id="premium-intro-basis" class="premium-intro-basis field-note" hidden></p>
+                <p id="premium-question-offer" class="premium-question-offer" data-premium-intro-ready hidden><strong>질문 하나만 궁금하다면</strong> 「질문 하나 풀이」도 준비하고 있어요. 고른 질문 하나를 2장으로 짧게 다루는 별도 상품이며, 정밀 풀이의 할인판이 아닙니다. <span>3,900원 · 가설 가격 · 판매 준비 중</span></p>
+              </details><span class="premium-toc-note">지금 대운 한 구간, 올해 세운과 이번 달 월운, 자미두수 명궁을 한 장으로 엮습니다.</span></li>
+              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">02 · 주제에 맞춰 원국 근거 다시 읽기</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">다음 대운부터 전체 구간과 해설을, 고른 주제에 필요한 간지·관계와 함께 계산값과 해석으로 나눠 읽습니다.</span></li>
+              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">03 · 생활 장면과 확인 질문</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">나머지 11궁 해설을 주제에 맞춰 내 경험과 견줘 볼 장면과 스스로에게 물어볼 질문으로 옮깁니다.</span></li>
+              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">04 · 해볼 일과 멈출 지점</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">주제별 해석과 행동 계획, 나머지 11개월 월운에 맞춘 달마다의 실천을 적습니다.</span></li>
               <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">05 · 근거·범위·다음에 확인할 것</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">계산하지 못한 항목과 해석의 범위, 다음에 확인해 볼 질문을 남깁니다.</span></li>
             </ol>
-            <p class="free-boundary" id="premium-free-boundary" role="note"><span class="free-boundary-label">여기까지 무료</span><span class="free-boundary-note">1장은 위 무료 풀이에서 바로 읽을 수 있습니다. 2장부터는 판매가 시작되면 결제한 분에게 열리고, 지금은 결제 기능이 없어 어떤 금액도 청구되지 않습니다.</span></p>
+            <button type="button" id="premium-toc-toggle" class="premium-toc-toggle" aria-expanded="false" aria-controls="premium-toc">장마다 다루는 내용 보기</button>
+            <p class="free-boundary" id="premium-free-boundary" role="note"><span class="free-boundary-label">여기까지 무료</span><span class="free-boundary-note">다음 대운과 12개월 흐름, 12궁 해설은 정밀 풀이에서</span></p>
           </div>
-          <div class="premium-grid">
-            <article class="premium-card" data-theme="relationships"><div class="premium-card-top"><span class="premium-badge">준비 중</span></div><h4>연애·관계</h4><p class="premium-description">마음을 주고받는 방식과 관계에서 소중히 여기는 것을 돌아봐요.</p><p class="premium-price">예정 가격 <strong>9,900원</strong> <span>가설 가격 · 시험 중 · 청구되지 않음</span></p><button type="button" data-premium-interest="relationships" aria-label="연애·관계 관심 있어요" aria-describedby="premium-status-relationships">관심 있어요</button><p id="premium-status-relationships" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p></article>
-            <article class="premium-card" data-theme="resources"><div class="premium-card-top"><span class="premium-badge">준비 중</span></div><h4>돈·생활 습관</h4><p class="premium-description">시간과 자원을 쓰는 습관을 살피고, 내게 맞는 균형을 생각해 봐요.</p><p class="premium-price">예정 가격 <strong>9,900원</strong> <span>가설 가격 · 시험 중 · 청구되지 않음</span></p><button type="button" data-premium-interest="resources" aria-label="돈·생활 습관 관심 있어요" aria-describedby="premium-status-resources">관심 있어요</button><p id="premium-status-resources" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p></article>
-            <article class="premium-card" data-theme="career"><div class="premium-card-top"><span class="premium-badge">준비 중</span></div><h4>일·진로</h4><p class="premium-description">일할 때 드러나는 성향과 나다운 선택을 위한 질문을 살펴봐요.</p><p class="premium-price">예정 가격 <strong>9,900원</strong> <span>가설 가격 · 시험 중 · 청구되지 않음</span></p><button type="button" data-premium-interest="career" aria-label="일·진로 관심 있어요" aria-describedby="premium-status-career">관심 있어요</button><p id="premium-status-career" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p></article>
-            <article class="premium-card" data-theme="study"><div class="premium-card-top"><span class="premium-badge">준비 중</span></div><h4>공부·준비</h4><p class="premium-description">배움의 리듬과 준비 습관을 돌아봐요. 시험 결과를 예측하지 않아요.</p><p class="premium-price">예정 가격 <strong>9,900원</strong> <span>가설 가격 · 시험 중 · 청구되지 않음</span></p><button type="button" data-premium-interest="study" aria-label="공부·준비 관심 있어요" aria-describedby="premium-status-study">관심 있어요</button><p id="premium-status-study" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p></article>
-            <article class="premium-card" data-theme="western"><div class="premium-card-top"><span class="premium-badge">준비 중</span></div><h4>서양 점성술 상세</h4><p class="premium-description">출생 차트의 상징을 따라 나의 성향과 관계를 더 깊이 읽어봐요.</p><p class="premium-price">예정 가격 <strong>9,900원</strong> <span>가설 가격 · 시험 중 · 청구되지 않음</span></p><button type="button" data-premium-interest="western" aria-label="서양 점성술 상세 관심 있어요" aria-describedby="premium-status-western">관심 있어요</button><p id="premium-status-western" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p></article>
-            <article class="premium-card" data-theme="ziwei"><div class="premium-card-top"><span class="premium-badge">준비 중</span></div><h4>자미두수 상세</h4><p class="premium-description">명반의 여러 영역을 연결해 내 생활을 돌아보는 관점을 넓혀봐요.</p><p class="premium-price">예정 가격 <strong>9,900원</strong> <span>가설 가격 · 시험 중 · 청구되지 않음</span></p><button type="button" data-premium-interest="ziwei" aria-label="자미두수 상세 관심 있어요" aria-describedby="premium-status-ziwei">관심 있어요</button><p id="premium-status-ziwei" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p></article>
+          <div class="premium-topics" role="group" aria-labelledby="premium-topics-title">
+            <p id="premium-topics-title" class="premium-topics-title">관심 있는 주제를 눌러 주세요 <span>주제 하나에 한 편</span></p>
+            <div class="premium-chips">
+              <button type="button" class="premium-chip" data-premium-interest="relationships" data-premium-label="연애·관계" aria-describedby="premium-status-relationships">연애·관계</button>
+              <button type="button" class="premium-chip" data-premium-interest="resources" data-premium-label="돈·생활 습관" aria-describedby="premium-status-resources">돈·생활 습관</button>
+              <button type="button" class="premium-chip" data-premium-interest="career" data-premium-label="일·진로" aria-describedby="premium-status-career">일·진로</button>
+              <button type="button" class="premium-chip" data-premium-interest="study" data-premium-label="공부·준비" aria-describedby="premium-status-study">공부·준비</button>
+            </div>
+            <div class="premium-statuses">
+              <p id="premium-status-relationships" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
+              <p id="premium-status-resources" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
+              <p id="premium-status-career" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
+              <p id="premium-status-study" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
+            </div>
           </div>
-          <div class="premium-terms" aria-labelledby="premium-terms-title">
-            <div class="section-top"><h4 id="premium-terms-title">결제 전에 확인해 주세요</h4><span class="small-label">한 곳에 모은 안내</span></div>
-            <p class="premium-terms-price">모든 주제 예정 가격 <strong>9,900원</strong> <span>주제 1편 · 가설 가격 · 시험 중 · 청구되지 않음</span></p>
-            <ul class="premium-terms-list">
-              <li><a href="/terms#refund">환불 조건</a><span>판매가 시작되면 확정된 환불·청약철회 기준을 이곳과 결제 화면에 함께 표시합니다.</span></li>
-              <li><a href="/terms#terms">이용약관</a><span>이용 조건과 제공 범위, 문의 방법을 판매 전에 확정해 게시합니다.</span></li>
-              <li><a href="/terms#business">사업자 정보</a><span>상호·대표자·사업자등록번호·통신판매업 신고번호·주소·연락처를 판매 전에 표시합니다.</span></li>
-              <li><a href="/terms#privacy">개인정보 처리</a><span>받는 정보, 90일 보관과 삭제, 집계 항목과 외부 전송 여부를 적었습니다.</span></li>
-            </ul>
-            <p class="field-note">네 가지 안내는 <a href="/terms">판매·환불·사업자·개인정보 안내</a> 한 페이지에서 이어서 볼 수 있습니다. 지금은 결제 기능이 없어 관심을 표시해도 청구되지 않습니다.</p>
-          </div>
+          <p class="premium-terms"><a href="/terms">환불·약관·사업자·개인정보 안내</a> <span>지금은 결제 기능이 없어 청구되지 않습니다.</span></p>
           <p class="premium-privacy">연락처는 받지 않으며 알림도 보내지 않습니다. 관심은 이 브라우저 세션 기준으로 테마별 하루 한 번 집계하고, 정보 삭제나 만료 후에는 날짜별 합계만 남습니다.</p>
+          </article>
         </section>
         <aside class="reading-note"><strong>근거와 해석을 구분합니다.</strong><p>간지는 출생정보로 계산한 값입니다. 점수·키워드·조언은 경험적 해석이며, 계산하지 못하면 그 사실을 먼저 알려드립니다.</p></aside>
       </div>

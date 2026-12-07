@@ -10,7 +10,7 @@ from test_fortune_oracle_web import app, session, PROFILE
 from metrics_report import read_counts
 
 
-THEMES = ("relationships", "resources", "career", "study", "western", "ziwei")
+THEMES = ("relationships", "resources", "career", "study")
 
 
 def interest(theme="relationships"):
@@ -33,6 +33,9 @@ def counts(app):
     None, [], {}, "premium_interest",
     {"event": "premium_interest"}, {"view": "relationships"},
     interest(""), interest("today"), interest("health"), interest("custom-theme"),
+    # Issue #20: retired topics (자미두수 is inside the representative product,
+    # 서양 점성술 is outside it) are no longer accepted.
+    interest("western"), interest("ziwei"),
     interest(None), interest([]), interest({}),
     {**interest(), "email": "synthetic-only@example.test"},
     {**interest(), "birth_date": PROFILE["birth_date"]},

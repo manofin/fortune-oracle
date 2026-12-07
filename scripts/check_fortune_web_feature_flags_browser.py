@@ -107,7 +107,8 @@ def main():
 
         button = page.locator('[data-premium-interest="study"]')
         button.click()
-        expect(button).to_have_text("관심 보냈어요")
+        expect(button).to_have_attribute("data-confirmed", "true")
+        expect(button).to_have_attribute("aria-label", "공부·준비 관심 보냈어요")
         expect(page.locator(".premium-privacy")).to_contain_text("브라우저 세션 기준")
         expect(page.locator(".premium-privacy")).to_contain_text("정보 삭제나 만료 후에는 날짜별 합계만")
         passed.append("interest acknowledgement and corrected session-retention notice remain available")

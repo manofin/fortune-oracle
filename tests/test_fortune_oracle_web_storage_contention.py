@@ -139,7 +139,7 @@ def test_revoked_lookup_cleans_receipts_and_parallel_late_writes_cannot_revive_p
 
     def late_write(_):
         return (store.save(token, PROFILE), store.record_event(token, DAY, "profile_saved", "entry"),
-                store.record_sample_event(token, DAY, "product_sample_viewed", "self_manual_v1"))
+                store.record_sample_event(token, DAY, "product_sample_viewed", "precise_topic_v1"))
 
     with ThreadPoolExecutor(max_workers=6) as writers:
         assert list(writers.map(late_write, range(12))) == [(False, False, "session_expired")] * 12
