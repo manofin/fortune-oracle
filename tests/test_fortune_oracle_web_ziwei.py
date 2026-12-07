@@ -65,6 +65,24 @@ def test_unselected_gender_returns_insufficient_input_without_calling_bridge(app
     assert not called
 
 
+def test_chart_selects_current_daxian_with_iztro_horoscope_of_local_today(app, monkeypatch):  # noqa: F811
+    calls = []
+    real = service.calculate_ziwei_chart
+    monkeypatch.setattr(service, "calculate_ziwei_chart",
+                        lambda **kw: calls.append(kw) or real(**kw))
+    client = app.test_client()
+    chart = _chart(client, session(client))
+    ziwei = chart["ziwei"]
+    today = service.local_today(PROFILE, now=app.config["NOW"]).isoformat()
+    assert today == "2026-10-28"
+    assert [call.get("target_date") for call in calls] == [today]
+    assert ziwei["reference_date"] == today
+    assert ziwei["current_daxian"]["reference_date"] == today
+    assert ziwei["current_daxian"]["nominal_age"] == ziwei["nominal_age"]
+    current = ziwei["current_daxian"]
+    assert current["age_from"] <= ziwei["nominal_age"] <= current["age_to"]
+
+
 def test_ziwei_bridge_failure_stays_unavailable_while_bazi_chart_succeeds(app, monkeypatch):  # noqa: F811
     monkeypatch.setattr(service, "calculate_ziwei_chart", lambda **_kw: {"ok": False, "error_code": "TIMEOUT"})
     client = app.test_client()

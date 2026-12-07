@@ -179,7 +179,7 @@ LIMITS = (
     "자미두수 12궁과 주성·밝기(묘왕리함)·대한은 iztro 양력→음력 변환과 현지 민간시 계산 결과입니다.",
     "진태양시·경도 보정은 적용하지 않았습니다.",
     "주성이 없는 공궁은 맞은편 대궁의 주성을 빌려(대궁 차성) 흐름을 참고하는 전통 규칙을 적용하고, 해당 궁에 표시했습니다.",
-    "대한 나이 구간은 iztro 계산값을 쓰며, 현재 대한은 연 나이(해당 연도 − 출생 연도)로 대조합니다. 세는 나이 기준과 1세 차이가 날 수 있습니다.",
+    "대한 나이 구간과 현재 대한은 iztro 계산값입니다. 현재 대한은 기준일의 허세(태어난 해 1세, 음력 설마다 1세 증가)로 고르므로 만 나이·연 나이와 1~2세 차이가 날 수 있습니다.",
     "자미두수 12궁은 외모·질병·사건이나 길흉을 단정하지 않습니다. 생활 영역별 성찰 주제로만 참고해 주세요.",
     "통합 성향 리포트는 원국 성향만 다루며 대한·대운·세운을 쓰지 않습니다. 이 화면의 계산값은 그 리포트와 별개입니다.",
 )
@@ -228,7 +228,8 @@ def _blocked(status: str, reason: str) -> Dict[str, Any]:
         "ming_branch_korean": "",
         "body_palace_id": "",
         "body_palace_name": "",
-        "current_year": None,
+        "reference_date": "",
+        "nominal_age": None,
         "current_daxian": None,
         "empty_palace_count": 0,
         "palaces": [],
@@ -418,6 +419,32 @@ def _validate_chart(ziwei_chart: Any) -> Optional[Dict[str, Any]]:
     if body_palace is not None and body_palace not in BRANCHES:
         return None
 
+    # 기준일 운한(iztro horoscope). 없으면 현재 대한을 고르지 않는다. 있으면
+    # iztro가 고른 대한이 허세와 대한 구간에 맞는지 대조하고, 어긋나면 거부한다.
+    horoscope = ziwei_chart.get("horoscope")
+    if horoscope is not None:
+        if not isinstance(horoscope, dict) or not _valid_iso_date(horoscope.get("target_date")):
+            return None
+        if horoscope.get("age_divide") != "normal":
+            return None
+        nominal_age = horoscope.get("nominal_age")
+        if type(nominal_age) is not int or nominal_age < 1:
+            return None
+        matches = [
+            idx for idx, dx in daxian_by_idx.items()
+            if dx["age_from"] <= nominal_age <= dx["age_to"]
+        ]
+        decadal_index = horoscope.get("decadal_index")
+        if decadal_index is None:
+            if matches or horoscope.get("decadal_ganzhi") is not None:
+                return None
+        elif (
+            type(decadal_index) is not int
+            or matches != [decadal_index]
+            or horoscope.get("decadal_ganzhi") != daxian_by_idx[decadal_index]["ganzhi"]
+        ):
+            return None
+
     return {
         "ming_idx": ming_idx,
         "ming_branch": ming_branch,
@@ -428,6 +455,7 @@ def _validate_chart(ziwei_chart: Any) -> Optional[Dict[str, Any]]:
         "sihua_by_slot": _sihua_index(ziwei_chart.get("sihua")),
         "ju_name": ju_name,
         "body_palace": body_palace or "",
+        "horoscope": horoscope,
     }
 
 
@@ -437,7 +465,7 @@ def build_ziwei_report(
     birth_date: Any,
     birth_time: Any,
     gender: Any,
-    current_year: Any = None,
+    reference_date: Any = None,
 ) -> Dict[str, Any]:
     """Build the JSON-safe Ziwei 12-palaces display payload, or an explicit blocked state."""
     if not _has_birth_time(birth_time):
@@ -463,9 +491,14 @@ def build_ziwei_report(
             "자미두수 12궁 계산 결과를 받지 못했거나 형식이 올바르지 않아 표시하지 않았습니다.",
         )
 
-    year = current_year if type(current_year) is int and 1800 <= current_year <= 2200 else None
-    birth_year = int(birth_date[:4])
-    current_age = (year - birth_year) if year is not None else None
+    # 현재 대한은 iztro가 기준일로 계산한 허세·대한만 쓴다. 기준일이 요청과
+    # 다르거나 운한 계산이 없으면 고르지 않는다(연 나이로 추정하지 않음).
+    horoscope = validated["horoscope"]
+    if horoscope is not None and horoscope["target_date"] != reference_date:
+        horoscope = None
+    ref_date = horoscope["target_date"] if horoscope else ""
+    nominal_age = horoscope["nominal_age"] if horoscope else None
+    current_idx = horoscope["decadal_index"] if horoscope else None
 
     ming_idx = validated["ming_idx"]
     stars_by_idx = validated["stars_by_idx"]
@@ -513,11 +546,7 @@ def build_ziwei_report(
             body_palace_id = palace_id
             body_palace_name = ko_name
 
-        is_current = bool(
-            current_age is not None
-            and daxian["age_from"] <= current_age <= daxian["age_to"]
-            and current_daxian is None
-        )
+        is_current = current_idx is not None and branch_idx == current_idx
 
         palace_entry = {
             "order": order + 1,
@@ -558,7 +587,8 @@ def build_ziwei_report(
                 "ganzhi_korean": _ganzhi_korean(daxian["ganzhi"]),
                 "age_from": daxian["age_from"],
                 "age_to": daxian["age_to"],
-                "current_age": current_age,
+                "nominal_age": nominal_age,
+                "reference_date": ref_date,
                 "main_stars": main_stars,
                 "is_empty": is_empty,
                 "opposite_palace_name": opp_name,
@@ -586,12 +616,13 @@ def build_ziwei_report(
         summary.append(
             f"현재 대한은 {current_daxian['palace_name']}({current_daxian['domain']}) · "
             f"{current_daxian['ganzhi']}({current_daxian['ganzhi_korean']}) · "
-            f"{current_daxian['age_from']}~{current_daxian['age_to']}세 구간입니다(연 나이 {current_age}세 기준)."
+            f"{current_daxian['age_from']}~{current_daxian['age_to']}세 구간입니다"
+            f"({ref_date} 기준 허세 {nominal_age}세)."
         )
-    elif year is None:
-        summary.append("현재 연도를 확인하지 못해 현재 대한 구간을 표시하지 않습니다.")
+    elif horoscope is None:
+        summary.append("기준일 운한 계산을 받지 못해 현재 대한 구간을 표시하지 않습니다.")
     else:
-        summary.append(f"연 나이 {current_age}세는 이 명반의 대한 구간에 들어 있지 않습니다.")
+        summary.append(f"{ref_date} 기준 허세 {nominal_age}세는 이 명반의 대한 구간에 들어 있지 않습니다.")
 
     if empty_palaces:
         empty_names = "·".join(p["name"] for p in empty_palaces)
@@ -611,7 +642,8 @@ def build_ziwei_report(
         "ming_branch_korean": ming_palace["branch_korean"],
         "body_palace_id": body_palace_id,
         "body_palace_name": body_palace_name,
-        "current_year": year,
+        "reference_date": ref_date,
+        "nominal_age": nominal_age,
         "current_daxian": current_daxian,
         "empty_palace_count": len(empty_palaces),
         "palaces": palaces,

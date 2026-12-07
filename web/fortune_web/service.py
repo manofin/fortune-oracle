@@ -159,6 +159,7 @@ def chart(profile, now=None):
                 birth_date=profile["birth_date"],
                 birth_time=profile["birth_time"],
                 gender=profile["gender"],
+                target_date=today.isoformat(),
             )
         except Exception:
             ziwei_raw = None
@@ -173,7 +174,7 @@ def chart(profile, now=None):
                                         birth_date=profile.get("birth_date"),
                                         birth_time=profile.get("birth_time"),
                                         gender=profile.get("gender"),
-                                        current_year=today.year),
+                                        reference_date=today.isoformat()),
             "text": "간지는 출생정보로 계산했습니다. 성향과 조언은 전통적 해석입니다."}
 
 

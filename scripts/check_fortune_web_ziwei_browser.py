@@ -130,6 +130,8 @@ def main():
         limits = page.locator("#ziwei-limits").inner_text()
         assert "대궁 차성" in limits and "진태양시·경도 보정은 적용하지 않았습니다" in limits
         assert "외모·질병·사건" in limits
+        assert "기준일의 허세" in limits and "연 나이(" not in limits
+        assert current["age_from"] <= payload["nominal_age"] <= current["age_to"], payload
         assert "1990-05-17" not in panel.inner_text() and "합성검토" not in panel.inner_text()
         checks.append({"case": "actual_ready_ziwei_twelve_palaces", "passed": True,
                        "current_daxian": current["palace_name"],

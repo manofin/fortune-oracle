@@ -122,8 +122,12 @@ def calculate_ziwei_chart(
     longitude: float = 126.9780,
     calendar: str = "solar",
     is_leap_month: bool = False,
+    target_date: str | None = None,
 ) -> dict[str, Any]:
     """Return Ziwei chart JSON or fail-open structure.
+
+    target_date(YYYY-MM-DD)를 주면 iztro horoscope로 그날의 허세·현재 대한을
+    ``horoscope`` 필드에 함께 돌려준다.
 
     Phase 3 (item 5): mjs not found / invalid output 시 stars={} 강제 fallback,
     모든 에러 경로에 stars/ming_gong/sihua 포함으로 adapters fail-open 안전.
@@ -150,6 +154,8 @@ def calculate_ziwei_chart(
         "calendar": calendar,
         "isLeapMonth": is_leap_month,
     }
+    if target_date:
+        input_data["target_date"] = target_date
 
     try:
         proc = subprocess.run(

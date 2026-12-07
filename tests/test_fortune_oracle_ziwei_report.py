@@ -80,7 +80,15 @@ _SYNTHETIC_CHART = {
         {"index": 10, "branch": "戌", "ganzhi": "丙戌", "range": [106, 115], "palace_name": "夫妻"},
         {"index": 11, "branch": "亥", "ganzhi": "丁亥", "range": [116, 125], "palace_name": "兄弟"},
     ],
+    # iztro horoscope("2026-12-07") 형식: 허세 37세 → 卯(3) 36~45세 대한.
+    "horoscope": {"target_date": "2026-12-07", "age_divide": "normal", "nominal_age": 37,
+                  "decadal_index": 3, "decadal_ganzhi": "己卯"},
 }
+
+
+def _horoscope(target_date, nominal_age, decadal_index, decadal_ganzhi):
+    return {"target_date": target_date, "age_divide": "normal", "nominal_age": nominal_age,
+            "decadal_index": decadal_index, "decadal_ganzhi": decadal_ganzhi}
 
 FORBIDDEN_TERMS = (
     "단수격", "변사", "횡액", "이별수", "파국", "송사", "집안 우환",
@@ -101,7 +109,7 @@ def _report(**changes):
         "birth_date": "1990-05-17",
         "birth_time": "09:30",
         "gender": "male",
-        "current_year": 2026,
+        "reference_date": "2026-12-07",
     }
     kwargs.update(changes)
     return build_ziwei_report(**kwargs)
@@ -127,11 +135,12 @@ def test_ready_payload_covers_twelve_palaces_and_current_daxian():
     ]
     assert ming["is_empty"] is False and ming["borrowed_stars"] == [] and ming["borrowing_note"] == ""
 
-    # 2026 - 1990 = 36세 → 전택궁(卯, 36~45세)
+    # iztro 허세 37세(2026-12-07) → 전택궁(卯, 36~45세)
     current = report["current_daxian"]
     assert current is not None
     assert current["palace_id"] == "property" and current["palace_name"] == "전택궁"
-    assert current["age_from"] == 36 and current["age_to"] == 45 and current["current_age"] == 36
+    assert current["age_from"] == 36 and current["age_to"] == 45 and current["nominal_age"] == 37
+    assert report["reference_date"] == "2026-12-07" and report["nominal_age"] == 37
     assert sum(p["is_current_daxian"] for p in report["palaces"]) == 1
     assert report["palaces"][9]["is_current_daxian"] is True
     assert report["limits"] == list(LIMITS)
@@ -141,6 +150,7 @@ def test_current_daxian_ganzhi_stays_separate_from_palace_ganzhi():
     # 합성 입력: 卯(3) 궁의 궁 천간은 己, 대한 간지는 辛卯로 서로 다르게 둔다.
     chart = _chart()
     chart["daxian"][3]["ganzhi"] = "辛卯"
+    chart["horoscope"]["decadal_ganzhi"] = "辛卯"
     report = _report(ziwei_chart=chart)
     current = report["current_daxian"]
     palace = next(p for p in report["palaces"] if p["is_current_daxian"])
@@ -246,6 +256,15 @@ def test_invalid_birth_date_returns_unavailable(birth_date):
     _chart(palace_stems={k: v for k, v in _SYNTHETIC_CHART["palace_stems"].items() if k != "3"}),
     _chart(palace_stems={**_SYNTHETIC_CHART["palace_stems"], "3": ""}),
     _chart(palace_stems={**_SYNTHETIC_CHART["palace_stems"], "3": "X"}),
+    # iztro 운한이 대한 구간·간지와 어긋나거나 다른 나이 규칙이면 추측하지 않는다.
+    _chart(horoscope="bad"),
+    _chart(horoscope=_horoscope("2026-13-07", 37, 3, "己卯")),
+    _chart(horoscope={**_horoscope("2026-12-07", 37, 3, "己卯"), "age_divide": "birthday"}),
+    _chart(horoscope=_horoscope("2026-12-07", 0, None, None)),
+    _chart(horoscope=_horoscope("2026-12-07", 37, 2, "戊寅")),
+    _chart(horoscope=_horoscope("2026-12-07", 37, 3, "戊寅")),
+    _chart(horoscope=_horoscope("2026-12-07", 37, None, None)),
+    _chart(horoscope=_horoscope("2026-12-07", 3, 0, "戊子")),
 ])
 def test_malformed_chart_is_rejected_without_guessing(bad_chart):
     report = _report(ziwei_chart=bad_chart)
@@ -253,28 +272,70 @@ def test_malformed_chart_is_rejected_without_guessing(bad_chart):
     assert report["reason"] and report["palaces"] == [] and report["current_daxian"] is None
 
 
-def test_missing_or_out_of_range_year_leaves_current_daxian_none():
-    no_year = _report(current_year=None)
-    assert no_year["status"] == "ready"
-    assert no_year["current_daxian"] is None
-    assert not any(p["is_current_daxian"] for p in no_year["palaces"])
+def test_missing_or_mismatched_horoscope_leaves_current_daxian_none():
+    no_horoscope = _report(ziwei_chart=_chart(horoscope=None))
+    assert no_horoscope["status"] == "ready"
+    assert no_horoscope["current_daxian"] is None and no_horoscope["nominal_age"] is None
+    assert not any(p["is_current_daxian"] for p in no_horoscope["palaces"])
+    assert "기준일 운한 계산을 받지 못해" in no_horoscope["summary"][1]
 
-    too_young = _report(current_year=1992)  # 연 나이 2세 < 6세
-    assert too_young["status"] == "ready"
-    assert too_young["current_daxian"] is None
+    other_day = _report(reference_date="2026-12-08")
+    assert other_day["status"] == "ready" and other_day["current_daxian"] is None
+
+    childhood = _report(ziwei_chart=_chart(horoscope=_horoscope("1992-03-01", 3, None, None)),
+                        reference_date="1992-03-01")
+    assert childhood["status"] == "ready" and childhood["current_daxian"] is None
+    assert childhood["summary"][1] == "1992-03-01 기준 허세 3세는 이 명반의 대한 구간에 들어 있지 않습니다."
+
+
+def test_current_daxian_follows_iztro_nominal_age_not_calendar_year_age():
+    # 2025-06-01: 연 나이 2025-1990=35(옛 규칙 → 寅 26~35)이지만 음력 설이 지나
+    # iztro 허세는 36 → 卯 36~45. 현재 대한은 iztro 값을 따라야 한다.
+    after_new_year = _report(
+        ziwei_chart=_chart(horoscope=_horoscope("2025-06-01", 36, 3, "己卯")),
+        reference_date="2025-06-01")
+    assert after_new_year["current_daxian"]["branch"] == "卯"
+    assert after_new_year["current_daxian"]["nominal_age"] == 36
+    assert "2025-06-01 기준 허세 36세" in after_new_year["summary"][1]
+    # 2025-01-28(음력 설 전날): 허세 35 → 寅 26~35.
+    before_new_year = _report(
+        ziwei_chart=_chart(horoscope=_horoscope("2025-01-28", 35, 2, "戊寅")),
+        reference_date="2025-01-28")
+    assert before_new_year["current_daxian"]["branch"] == "寅"
+    assert not any("연 나이" in line for line in after_new_year["summary"])
+
+
+@pytest.mark.skipif(not BRIDGE_SCRIPT.exists(), reason="iztro 어댑터 스크립트가 필요합니다")
+@pytest.mark.parametrize("target_date, nominal_age, branch", [
+    ("2025-01-28", 35, "寅"),  # 음력 2024년 12월 29일
+    ("2025-01-29", 36, "卯"),  # 음력 2025년 정월 초하루(설)
+    ("2025-06-01", 36, "卯"),  # 연 나이 35세지만 허세 36세
+    ("2025-12-31", 36, "卯"),
+])
+def test_real_iztro_current_daxian_switches_at_lunar_new_year(target_date, nominal_age, branch):
+    raw = calculate_ziwei_chart("1990-05-17", "09:30", gender="male", target_date=target_date)
+    if not raw.get("ok"):
+        pytest.skip("node 또는 iztro 패키지가 설치되지 않았습니다")
+    assert raw["horoscope"]["target_date"] == target_date
+    assert raw["horoscope"]["age_divide"] == "normal"
+    report = build_ziwei_report(raw, birth_date="1990-05-17", birth_time="09:30",
+                                gender="male", reference_date=target_date)
+    assert report["status"] == "ready"
+    assert report["nominal_age"] == nominal_age
+    assert report["current_daxian"]["branch"] == branch
 
 
 @pytest.mark.skipif(not BRIDGE_SCRIPT.exists(), reason="iztro 어댑터 스크립트가 필요합니다")
 def test_real_iztro_bridge_produces_valid_twelve_palaces_for_synthetic_profiles():
-    male_raw = calculate_ziwei_chart("1990-05-17", "09:30", gender="male")
-    female_raw = calculate_ziwei_chart("1990-05-17", "09:30", gender="female")
+    male_raw = calculate_ziwei_chart("1990-05-17", "09:30", gender="male", target_date="2026-12-07")
+    female_raw = calculate_ziwei_chart("1990-05-17", "09:30", gender="female", target_date="2026-12-07")
     if not male_raw.get("ok") or not female_raw.get("ok"):
         pytest.skip("node 또는 iztro 패키지가 설치되지 않았습니다")
 
     male = build_ziwei_report(male_raw, birth_date="1990-05-17", birth_time="09:30",
-                              gender="male", current_year=2026)
+                              gender="male", reference_date="2026-12-07")
     female = build_ziwei_report(female_raw, birth_date="1990-05-17", birth_time="09:30",
-                                gender="female", current_year=2026)
+                                gender="female", reference_date="2026-12-07")
     assert male["status"] == "ready" and female["status"] == "ready"
     assert len(male["palaces"]) == 12 and len(female["palaces"]) == 12
     assert male["empty_palace_count"] >= 1

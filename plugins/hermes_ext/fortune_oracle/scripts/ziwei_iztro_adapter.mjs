@@ -447,6 +447,25 @@ function calculateZiwei(params) {
   daxian.sort((a, b) => (a.range && b.range ? a.range[0] - b.range[0] : 0));
 
   // ============================================================
+  // 15. 기준일 운한 (iztro horoscope) — 현재 대한은 iztro의 허세(명목 나이)
+  //     규칙(기본 ageDivide: normal, 음력 설에 나이 증가)으로만 고른다.
+  // ============================================================
+  let horoscope = null;
+  if (typeof params.target_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params.target_date)) {
+    const h = chart.horoscope(params.target_date);
+    const nominalAge = h.age.nominalAge;
+    const inDecadal = chart.palaces.some(p =>
+      p.decadal && nominalAge >= p.decadal.range[0] && nominalAge <= p.decadal.range[1]);
+    horoscope = {
+      target_date: params.target_date,
+      age_divide: astro.getConfig().ageDivide,
+      nominal_age: nominalAge,
+      decadal_index: inDecadal ? iztroIdxToBridge(h.decadal.index) : null,
+      decadal_ganzhi: inDecadal ? h.decadal.heavenlyStem + h.decadal.earthlyBranch : null,
+    };
+  }
+
+  // ============================================================
   // Build output
   // ============================================================
   return {
@@ -473,6 +492,7 @@ function calculateZiwei(params) {
     palace_stems: palaceStems,
     changsheng12: changsheng12,
     daxian,
+    horoscope,
     disclaimer: '이 결과는 오락과 자기성찰 용도이며 의학, 투자, 법률 결정을 지시하지 않습니다.',
     warnings: [],
   };
