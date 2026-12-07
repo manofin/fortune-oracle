@@ -243,7 +243,7 @@ function empty() {
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   clearShare(); clearIntegrated(); hidePremiumInterest(true);
   clearDailySections();
-  clearNatalMarkers(); clearDayun(); clearSeun();
+  clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   $("reading-panel").hidden = true; $("empty-state").hidden = false; document.body.dataset.state = "empty";
   $("reading-title").textContent = "나의 하루"; $("reading-date").textContent = ""; $("reading-date").removeAttribute("datetime");
   ["full-text", "month-text", "keywords", "day-relation", "score", "pillars", "element-bars", "day-pillar", "reading-date-label", "reading-timezone", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
@@ -414,7 +414,7 @@ let monthResizeObserver = null;
 function clearResults() {
   clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
-  clearNatalMarkers(); clearDayun(); clearSeun();
+  clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
   ["pillars", "element-bars", "day-pillar", "chart-warning", "compat-text", "full-text", "month-text", "reading-timezone"].forEach(id => $(id).replaceChildren());
@@ -837,9 +837,164 @@ function drawSeun(data) {
   $("seun-all").hidden = false;
   $("seun-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
 }
+const ZIWEI_STATUS = new Set(["ready", "insufficient_input", "unavailable"]);
+const ZIWEI_PALACE_IDS = new Set([
+  "ming", "brothers", "spouse", "children", "wealth", "health",
+  "travel", "friends", "career", "property", "fortune", "parents",
+]);
+function clearZiwei() {
+  $("ziwei-details").open = false;
+  $("ziwei-details").hidden = true;
+  $("ziwei-all").open = false;
+  $("ziwei-all").hidden = true;
+  $("ziwei-summary-label").textContent = "계산값 · 12궁 배치";
+  $("ziwei-lede").textContent = "";
+  $("ziwei-overview").replaceChildren();
+  $("ziwei-overview").hidden = true;
+  $("ziwei-borrowing-rule").textContent = "";
+  $("ziwei-borrowing-rule").hidden = true;
+  $("ziwei-palaces").replaceChildren();
+  $("ziwei-limits").textContent = "";
+}
+function validZiweiStar(star) {
+  return star && typeof star.hanja === "string" && star.hanja.length > 0 &&
+    typeof star.korean === "string" && star.korean.length > 0 &&
+    typeof star.brightness === "string" && typeof star.brightness_label === "string" &&
+    typeof star.sihua === "string";
+}
+function validZiweiPalace(palace, index) {
+  return palace && palace.order === index + 1 && ZIWEI_PALACE_IDS.has(palace.id) &&
+    typeof palace.name === "string" && palace.name.length > 0 &&
+    typeof palace.hanja === "string" && typeof palace.domain === "string" &&
+    Number.isInteger(palace.branch_index) && palace.branch_index >= 0 && palace.branch_index <= 11 &&
+    typeof palace.branch === "string" && typeof palace.branch_korean === "string" &&
+    DAYUN_PILLAR.test(palace.ganzhi || "") && typeof palace.ganzhi_korean === "string" &&
+    typeof palace.is_body_palace === "boolean" &&
+    Array.isArray(palace.main_stars) && palace.main_stars.every(validZiweiStar) &&
+    typeof palace.is_empty === "boolean" && palace.is_empty === (palace.main_stars.length === 0) &&
+    typeof palace.opposite_palace_id === "string" && typeof palace.opposite_palace_name === "string" &&
+    Array.isArray(palace.borrowed_stars) && palace.borrowed_stars.every(validZiweiStar) &&
+    typeof palace.borrowing_note === "string" &&
+    Number.isInteger(palace.daxian_age_from) && Number.isInteger(palace.daxian_age_to) &&
+    palace.daxian_age_to >= palace.daxian_age_from &&
+    DAYUN_PILLAR.test(palace.daxian_ganzhi || "") && typeof palace.daxian_ganzhi_korean === "string" &&
+    typeof palace.is_current_daxian === "boolean" &&
+    typeof palace.reading === "string" && typeof palace.reflection === "string";
+}
+function formatZiweiStar(star) {
+  const details = [star.hanja];
+  if (star.brightness_label) details.push(star.brightness_label);
+  if (star.sihua) details.push(star.sihua);
+  return `${star.korean}(${details.join("·")})`;
+}
+function drawZiwei(data) {
+  clearZiwei();
+  if (!data || data.schema_version !== 1 || data.rule_version !== "ziwei-display-v1" ||
+      !ZIWEI_STATUS.has(data.status)) return;
+  if (data.status !== "ready") {
+    $("ziwei-details").hidden = false;
+    $("ziwei-summary-label").textContent = "계산 보류";
+    $("ziwei-lede").textContent = typeof data.reason === "string" && data.reason
+      ? data.reason : "자미두수 12궁을 표시하지 못했습니다.";
+    return;
+  }
+  if (!Array.isArray(data.palaces) || data.palaces.length !== 12 ||
+      !data.palaces.every(validZiweiPalace)) return;
+  if (new Set(data.palaces.map(p => p.id)).size !== 12) return;
+  if (!Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
+  const currentPalaces = data.palaces.filter(p => p.is_current_daxian);
+  const currentDaxian = data.current_daxian;
+  if (currentDaxian === null) {
+    if (currentPalaces.length !== 0) return;
+  } else {
+    if (!currentDaxian || typeof currentDaxian !== "object" || currentPalaces.length !== 1 ||
+        currentPalaces[0].id !== currentDaxian.palace_id ||
+        !DAYUN_PILLAR.test(currentDaxian.ganzhi || "") || typeof currentDaxian.ganzhi_korean !== "string" ||
+        currentDaxian.ganzhi !== currentPalaces[0].daxian_ganzhi ||
+        currentDaxian.age_from !== currentPalaces[0].daxian_age_from ||
+        currentDaxian.age_to !== currentPalaces[0].daxian_age_to) return;
+  }
+
+  const ming = data.palaces[0];
+  const mingStarsLabel = ming.main_stars.length
+    ? ming.main_stars.map(s => s.korean).join("·")
+    : "공궁(대궁 차성)";
+  const daxianBrief = currentDaxian
+    ? ` · 현재 대한 ${currentDaxian.palace_name} ${currentDaxian.age_from}~${currentDaxian.age_to}세`
+    : (data.wuxing_ju ? ` · ${data.wuxing_ju}` : "");
+
+  $("ziwei-details").hidden = false;
+  $("ziwei-summary-label").textContent = `명궁 ${ming.branch}(${ming.branch_korean}) ${mingStarsLabel}${daxianBrief}`;
+  $("ziwei-lede").textContent = data.summary[0] || "";
+
+  const box = $("ziwei-overview");
+  const top = reportElement("div", "ziwei-overview-top");
+  const focus = currentPalaces[0] || ming;
+  top.append(
+    reportElement("span", "ziwei-overview-label", currentPalaces.length ? "현재 대한 · 생활 영역" : "명궁 · 기본 기질"),
+    reportElement("strong", "ziwei-overview-title", `${focus.name} (${focus.domain})`)
+  );
+  box.append(top);
+  const meta = currentDaxian
+    ? `궁 간지 ${focus.ganzhi}(${focus.ganzhi_korean}) · 대한 ${currentDaxian.ganzhi}(${currentDaxian.ganzhi_korean}) ${currentDaxian.age_from}~${currentDaxian.age_to}세`
+    : `${focus.ganzhi} ${focus.ganzhi_korean}` + (data.wuxing_ju ? ` · ${data.wuxing_ju}` : "");
+  box.append(reportElement("p", "ziwei-overview-meta", meta));
+  const focusStarsText = focus.main_stars.length
+    ? `주성: ${focus.main_stars.map(formatZiweiStar).join(", ")}`
+    : focus.borrowed_stars.length
+      ? `공궁 · 대궁(${focus.opposite_palace_name}) 차성: ${focus.borrowed_stars.map(formatZiweiStar).join(", ")}`
+      : "공궁 (주성 없음)";
+  box.append(reportElement("p", "ziwei-overview-stars", focusStarsText));
+  if (focus.reading) box.append(reportElement("p", "ziwei-overview-reading", focus.reading));
+  if (focus.reflection) box.append(reportElement("p", "ziwei-reflection", `살펴볼 질문: ${focus.reflection}`));
+  box.hidden = false;
+
+  const borrowingSummary = data.summary.find(line => line.includes("대궁 차성")) || "";
+  $("ziwei-borrowing-rule").textContent = borrowingSummary;
+  $("ziwei-borrowing-rule").hidden = !borrowingSummary;
+
+  const list = $("ziwei-palaces");
+  data.palaces.forEach(palace => {
+    const item = document.createElement("li");
+    item.className = "ziwei-palace";
+    item.dataset.palace = palace.id;
+    if (palace.is_current_daxian) {
+      item.classList.add("is-current");
+      item.setAttribute("aria-current", "true");
+    }
+    const head = reportElement("div", "ziwei-palace-head");
+    head.append(
+      reportElement("strong", "ziwei-palace-name", `${palace.name} · ${palace.domain}`),
+      reportElement("span", "ziwei-palace-pos", `궁 간지 ${palace.ganzhi}(${palace.ganzhi_korean}) · 대한 ${palace.daxian_ganzhi}(${palace.daxian_ganzhi_korean}) ${palace.daxian_age_from}~${palace.daxian_age_to}세`)
+    );
+    const badges = [];
+    if (palace.is_current_daxian) badges.push("현재 대한");
+    if (palace.is_body_palace) badges.push("신궁");
+    if (palace.is_empty) badges.push("공궁 · 대궁 차성");
+    if (badges.length) {
+      const badgeWrap = reportElement("div", "ziwei-palace-badges");
+      badges.forEach(label => badgeWrap.append(reportElement("span", "ziwei-badge", label)));
+      head.append(badgeWrap);
+    }
+    item.append(head);
+
+    const starLine = palace.main_stars.length
+      ? `주성: ${palace.main_stars.map(formatZiweiStar).join(", ")}`
+      : palace.borrowed_stars.length
+        ? `주성 없음(공궁) · 대궁(${palace.opposite_palace_name}) 차성: ${palace.borrowed_stars.map(formatZiweiStar).join(", ")}`
+        : `주성 없음(공궁) · 대궁(${palace.opposite_palace_name}) 주성 없음`;
+    item.append(reportElement("p", "ziwei-palace-stars", starLine));
+    if (palace.borrowing_note) item.append(reportElement("p", "ziwei-borrowing-note", palace.borrowing_note));
+    item.append(reportElement("p", "ziwei-palace-reading", palace.reading));
+    item.append(reportElement("p", "ziwei-palace-reflection", `살펴볼 질문: ${palace.reflection}`));
+    list.append(item);
+  });
+  $("ziwei-all").hidden = false;
+  $("ziwei-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
+}
 function drawChart(result) {
   $("pillars").replaceChildren(); $("element-bars").replaceChildren();
-  if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); $("chart-section").hidden = true; return; }
+  if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei(); $("chart-section").hidden = true; return; }
   const counts = {목:0, 화:0, 토:0, 금:0, 수:0};
   Object.entries(PILLAR_LABELS).forEach(([key, label]) => {
     const cell = document.createElement("div"); cell.className = "pillar";
@@ -866,6 +1021,7 @@ function drawChart(result) {
   drawNatalMarkers(result.natal_markers);
   drawDayun(result.dayun);
   drawSeun(result.seun);
+  drawZiwei(result.ziwei);
 }
 function drawMonth(data) {
   monthResizeObserver?.disconnect();

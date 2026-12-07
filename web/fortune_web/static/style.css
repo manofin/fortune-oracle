@@ -246,6 +246,30 @@ summary::marker { color: var(--green); }
 .seun-month-pillar { font-family: FortuneKorean, serif; color: var(--ink); }
 .seun-month-god { color: var(--green); }
 @media (max-width: 560px) { .seun-month { grid-template-columns: 1fr auto; } }
+.ziwei { border-top: 1px solid var(--line); margin-top: 1rem; }
+.ziwei > summary span { display: block; font-size: var(--small); font-weight: 400; color: var(--muted); }
+.ziwei > p { font-size: .875rem; color: var(--muted); }
+.ziwei-overview { margin-top: .6rem; padding: .9rem 1rem; border: 1px solid var(--line); background: var(--white); }
+.ziwei-overview-top { display: flex; flex-wrap: wrap; gap: .35rem .6rem; align-items: baseline; }
+.ziwei-overview-label { font-size: var(--small); color: var(--muted); }
+.ziwei-overview-title { font-family: FortuneKorean, serif; font-size: 1.15rem; color: var(--green); }
+.ziwei-overview-meta { margin-top: .2rem; font-size: var(--small); font-variant-numeric: tabular-nums; color: var(--muted); }
+.ziwei-overview-stars { margin-top: .35rem; font-size: .9rem; color: var(--ink); }
+.ziwei-overview-reading { margin-top: .45rem; line-height: 1.6; }
+.ziwei-overview .ziwei-reflection { margin-top: .65rem; padding: .55rem .8rem; border-inline-start: 2px solid var(--green); background: var(--soft); }
+.ziwei-all { margin-top: .7rem; }
+.ziwei-palaces { list-style: none; margin: .45rem 0 0; padding: 0; display: grid; gap: .55rem; }
+.ziwei-palace { padding: .65rem .75rem; border: 1px solid var(--line); background: var(--white); }
+.ziwei-palace.is-current { background: var(--soft); border-inline-start: 3px solid var(--green); }
+.ziwei-palace-head { display: flex; flex-wrap: wrap; gap: .25rem .6rem; align-items: baseline; justify-content: space-between; }
+.ziwei-palace-name { font-size: .95rem; color: var(--ink); }
+.ziwei-palace-pos { font-size: var(--small); font-variant-numeric: tabular-nums; color: var(--muted); }
+.ziwei-palace-badges { display: flex; flex-wrap: wrap; gap: .3rem; width: 100%; margin-top: .2rem; }
+.ziwei-badge { font-size: .75rem; padding: .1rem .45rem; border: 1px solid var(--line); border-radius: 999px; color: var(--green); background: var(--paper); }
+.ziwei-palace-stars { margin-top: .35rem; font-size: var(--small); font-weight: 600; color: var(--green); }
+.ziwei-borrowing-note { margin-top: .25rem; font-size: var(--small); color: var(--muted); }
+.ziwei-palace-reading { margin-top: .3rem; font-size: .875rem; line-height: 1.55; color: var(--ink); }
+.ziwei-palace-reflection { margin-top: .35rem; font-size: var(--small); color: var(--muted); }
 .element-bars { display: grid; gap: .4rem; margin-top: 1rem; }
 .element-bars .bar { display: grid; grid-template-columns: 1.5rem 1fr 1.5rem; gap: .5rem; align-items: center; font-size: var(--small); }
 .track { background: var(--soft); }
