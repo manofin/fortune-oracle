@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 import sys
 import os
+from random import Random
 
 # 플러그인 경로 추가
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../plugins"))
@@ -112,6 +113,42 @@ class TestClassifyStrength:
         scores = {"목": 1.0, "화": 1.0, "토": 1.0, "금": 1.0, "수": 1.0}
         result = classify_strength(scores, "")
         assert result == "unknown"
+
+
+def test_balanced_yongshen_keeps_dominant_earth_in_caution():
+    pillars = {"year": "乙丑", "month": "己丑", "day": "丁卯", "time": "丙午"}
+    result = calculate_yongshen(pillars)
+
+    assert result.strength == "balanced"
+    assert result.strength_score == {"목": 2.5, "화": 3.5, "토": 4.5, "금": 1.0, "수": 2.5}
+    assert result.favorable_elements == ["목", "금"]
+    assert result.caution_elements == ["토", "화"]
+    assert "목/금 보완 권장" in result.reasoning
+    assert "토/화 기운이 평균보다 강해 주의" in result.reasoning
+
+
+def test_yongshen_element_selection_across_synthetic_pillars():
+    stems = "甲乙丙丁戊己庚辛壬癸"
+    branches = "子丑寅卯辰巳午未申酉戌亥"
+    cycle = [stems[i % len(stems)] + branches[i % len(branches)] for i in range(60)]
+    random = Random(17)
+    covered = set()
+
+    for _ in range(4096):
+        pillars = {key: random.choice(cycle) for key in ("year", "month", "day", "time")}
+        result = calculate_yongshen(pillars)
+        favorable = set(result.favorable_elements)
+        caution = set(result.caution_elements)
+        mean_score = sum(result.strength_score.values()) / len(ALL_ELEMENTS)
+
+        assert favorable.isdisjoint(caution), pillars
+        assert len(favorable) == len(result.favorable_elements), pillars
+        assert len(caution) == len(result.caution_elements), pillars
+        assert all(result.strength_score[e] < mean_score for e in favorable), pillars
+        assert caution == {e for e, score in result.strength_score.items() if score > mean_score}, pillars
+        covered.add((result.strength, result.day_master_element))
+
+    assert covered == {(tier, e) for tier in ("weak", "balanced", "strong") for e in ALL_ELEMENTS}
 
 
 # ---------------------------------------------------------------------------

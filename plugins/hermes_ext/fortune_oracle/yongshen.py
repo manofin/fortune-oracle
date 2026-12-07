@@ -238,7 +238,7 @@ def _classify_strength(
 def _determine_favorable(
     day_master_element: str,
     strength: str,
-    element_counts: Dict[str, int],
+    strength_scores: Dict[str, float],
 ) -> Tuple[List[str], List[str], List[str]]:
     """favorable / caution / reasoning 결정.
 
@@ -250,37 +250,32 @@ def _determine_favorable(
 
     reasoning: List[str] = [f"일간 {day_master_element} 기준"]
 
-    sheng_of_dm = next((e for e, t in _SHENG.items() if t == day_master_element), None)
-    ke_by_dm = next((e for e, t in _KE.items() if t == day_master_element), None)
-    dm_sheng_target = _SHENG.get(day_master_element, "")
-    ke_of_dm = next((e for e, t in _KE.items() if t == day_master_element), None)
-
-    dominant = [e for e, c in element_counts.items() if c >= 2]
-    if dominant:
-        reasoning.append(f"{'/'.join(dominant)} 기운이 두드러짐")
+    sheng_of_dm = next(e for e, target in _SHENG.items() if target == day_master_element)
+    ke_by_dm = next(e for e, target in _KE.items() if target == day_master_element)
+    dm_sheng_target = _SHENG[day_master_element]
 
     if strength == "weak":
-        # 약한 일간 → 생해주는 기운이 favorable
-        favorable = [e for e in [sheng_of_dm, day_master_element] if e]
-        caution = [e for e in [ke_by_dm, dm_sheng_target] if e]
-        reasoning.append("일간이 약함 — 생조(生助) 기운이 도움")
+        preferred = [sheng_of_dm, day_master_element]
+        reasoning.append("일간이 약함")
     elif strength == "strong":
-        # 강한 일간 → 설기/극 기운이 favorable (억부)
-        favorable = [e for e in [dm_sheng_target, ke_by_dm] if e]
-        caution = [e for e in [sheng_of_dm, day_master_element] if e]
-        reasoning.append("일간이 강함 — 설기(泄氣)/극 기운이 균형")
-    else:  # balanced
-        # 균형 → 상생 흐름 강화
-        favorable = [e for e in [sheng_of_dm, dm_sheng_target] if e]
-        caution = [e for e, c in element_counts.items() if c >= 3]
-        reasoning.append("균형 — 상생 흐름이 안정을 유지")
+        preferred = [dm_sheng_target, ke_by_dm]
+        reasoning.append("일간이 강함")
+    else:
+        preferred = [sheng_of_dm, dm_sheng_target]
+        reasoning.append("일간 강도가 균형 범위에 있음")
 
-    # 중복 제거
-    favorable = list(dict.fromkeys([e for e in favorable if e]))
-    caution = list(dict.fromkeys([e for e in caution if e]))
+    # 같은 가중 점수의 평균을 기준으로 보완과 주의를 판정한다.
+    mean_score = sum(strength_scores.values()) / len(strength_scores)
+    ranked = sorted(strength_scores, key=strength_scores.__getitem__)
+    # 강약별 후보를 우선하고, 남는 자리는 강도 점수가 낮은 순서로 채운다.
+    candidates = dict.fromkeys(preferred + ranked)
+    favorable = [e for e in candidates if strength_scores[e] < mean_score][:2]
+    caution = [e for e in reversed(ranked) if strength_scores[e] > mean_score]
 
     if favorable:
         reasoning.append(f"{'/'.join(favorable)} 보완 권장")
+    if caution:
+        reasoning.append(f"{'/'.join(caution)} 기운이 평균보다 강해 주의")
 
     return (favorable, caution, reasoning)
 
@@ -354,9 +349,7 @@ def calculate_yongshen(
             if stems:
                 hidden_contrib.append(f"{branch}지장간: {','.join(stems)}")
 
-    # element_counts (favorable/caution 결정에 활용)
-    element_counts = count_elements_from_eight_char(eight_char)
-    favorable, caution, reasoning = _determine_favorable(dm_element, strength, element_counts)
+    favorable, caution, reasoning = _determine_favorable(dm_element, strength, score_dict)
 
     # confidence: strength에 따라 결정
     if strength == "balanced":
