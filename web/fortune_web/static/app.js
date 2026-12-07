@@ -14,6 +14,7 @@ let csrf = "", profile = null, generation = 0, pending = new AbortController(), 
 let sessionReady = false, sessionInitialization = null, saving = false, busyState = false;
 let sessionController = null, sessionGeneration = 0, saveOperation = null, browserStateChannel = null;
 let shareSource = null, shareFile = null, shareVersion = 0, dateAvailable = false, formStartedDay = "";
+let birthTimePrecision = "exact";
 let pendingDatedGeneration = null;
 const downloadUrls = new Set();
 let integratedReport = null, integratedPages = [], integratedPage = 0, integratedShareVersion = 0;
@@ -287,6 +288,7 @@ function showProfileError(error) {
   $(control).focus();
 }
 function fillForm(value) {
+  birthTimePrecision = value.birth_time_precision || "exact";
   $("display-name").value = value.display_name || "";
   $("birth-calendar").value = value.birth_calendar || "solar";
   syncBirthCalendar("birth");
@@ -912,7 +914,23 @@ function drawChart(result) {
       row.append(name, track, num); return row;
     }));
   }
-  $("chart-warning").textContent = result.warnings.join(" "); $("chart-section").hidden = false;
+  const warning = $("chart-warning");
+  warning.textContent = result.warnings.join(" ");
+  if (result.shichen_boundary_notice && result.warnings.includes(result.shichen_boundary_notice)) {
+    const edit = reportElement("button", "text-button", "정확한 시각 직접 입력하기");
+    edit.type = "button";
+    edit.addEventListener("click", () => {
+      const input = $("birth-time");
+      $("unknown-time").checked = false;
+      input.disabled = false;
+      if (birthTimePrecision === "shichen") input.value = "";
+      birthTimePrecision = "exact";
+      input.scrollIntoView({block:"center"});
+      input.focus({preventScroll:true});
+    });
+    warning.append(" ", edit);
+  }
+  $("chart-section").hidden = false;
   drawNatalMarkers(result.natal_markers);
   drawDayun(result.dayun);
   drawSeun(result.seun);
@@ -1000,8 +1018,14 @@ function clearBirthTimeError() {
   showError("birth-time-error", "");
   $("birth-time").removeAttribute("aria-invalid");
 }
-$("birth-time").addEventListener("input", clearBirthTimeError);
-$("unknown-time").addEventListener("change", () => { clearBirthTimeError(); $("birth-time").disabled = $("unknown-time").checked; if ($("unknown-time").checked) $("birth-time").value = ""; });
+$("birth-form").addEventListener("reset", () => { birthTimePrecision = "exact"; });
+$("birth-time").addEventListener("input", () => { birthTimePrecision = "exact"; clearBirthTimeError(); });
+$("unknown-time").addEventListener("change", () => {
+  birthTimePrecision = "exact";
+  clearBirthTimeError();
+  $("birth-time").disabled = $("unknown-time").checked;
+  if ($("unknown-time").checked) $("birth-time").value = "";
+});
 $("birth-form").addEventListener("input", () => {
   const day = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
   if (csrf && formStartedDay !== day) { formStartedDay = day; measure("form_started", "entry"); }
@@ -1019,6 +1043,7 @@ $("birth-form").addEventListener("submit", async event => {
   data.timezone = $("birth-zone").value === "custom" ? $("birth-zone-custom").value : $("birth-zone").value;
   data.birth_leap_month = $("birth-calendar").value === "lunar" && $("birth-leap-month").checked;
   data.birth_time = $("unknown-time").checked ? "" : $("birth-time").value;
+  if (data.birth_time && birthTimePrecision === "shichen") data.birth_time_precision = "shichen";
   const operation = {}; saveOperation = operation;
   saving = true; syncSaveButton(); showError("form-error", "");
   let mine = null;
@@ -1319,7 +1344,7 @@ const WIZARD_STEPS = ["gender", "date", "time", "name", "confirm"];
 const WIZARD_HOURS = [["자시","23~1시",null],["축시","1~3시","02:00"],["인시","3~5시","04:00"],["묘시","5~7시","06:00"],
   ["진시","7~9시","08:00"],["사시","9~11시","10:00"],["오시","11~13시","12:00"],["미시","13~15시","14:00"],
   ["신시","15~17시","16:00"],["유시","17~19시","18:00"],["술시","19~21시","20:00"],["해시","21~23시","22:00"]];
-const wizard = {step:0, gender:"unknown", calendar:"solar", date:"", leap:false, time:"", timeLabel:"", name:""};
+const wizard = {step:0, gender:"unknown", calendar:"solar", date:"", leap:false, time:"", precision:"exact", timeLabel:"", name:""};
 function wizardShow(index) {
   wizard.step = index;
   document.querySelectorAll("#entry-wizard .wizard-step").forEach((section, i) => { section.hidden = i !== index; });
@@ -1338,7 +1363,7 @@ function wizardShow(index) {
 }
 function wizardOpen() {
   if (profile || !$("entry-wizard").showModal) return false;
-  Object.assign(wizard, {gender:"unknown", calendar:"solar", date:"", leap:false, time:"", timeLabel:"", name:""});
+  Object.assign(wizard, {gender:"unknown", calendar:"solar", date:"", leap:false, time:"", precision:"exact", timeLabel:"", name:""});
   for (const id of ["wizard-year", "wizard-month", "wizard-day", "wizard-name", "wizard-time"]) $(id).value = "";
   $("wizard-leap").checked = false; $("wizard-zi").hidden = true; wizardCalendar("solar");
   showError("wizard-date-error", "");
@@ -1379,6 +1404,7 @@ function wizardSummary() {
 }
 function wizardFillForm() {
   $("birth-form").reset();
+  birthTimePrecision = wizard.precision;
   $("display-name").value = wizard.name;
   $("birth-calendar").value = wizard.calendar; syncBirthCalendar("birth");
   $("birth-leap-month").checked = wizard.leap;
@@ -1393,6 +1419,7 @@ WIZARD_HOURS.forEach(([name, range, time]) => {
   button.append(reportElement("strong", "", name), reportElement("span", "", range));
   button.addEventListener("click", () => {
     if (!time) { $("wizard-zi").hidden = false; $("wizard-zi").querySelector("button").focus(); return; }
+    wizard.precision = "shichen";
     wizard.time = time; wizard.timeLabel = `${name} (${range}) · ${time}으로 계산`; wizardShow(3);
   });
   $("wizard-hours").append(button);
@@ -1404,6 +1431,7 @@ $("entry-wizard").addEventListener("click", event => {
   else if (target.dataset.calendar) wizardCalendar(target.dataset.calendar);
   else if ("time" in target.dataset) {
     wizard.time = target.dataset.time;
+    wizard.precision = wizard.time ? "shichen" : "exact";
     wizard.timeLabel = wizard.time ? `자시 (23~1시) · ${wizard.time}으로 계산` : "";
     wizardShow(3);
   }
@@ -1417,6 +1445,7 @@ $("wizard-date-next").addEventListener("click", () => {
 });
 $("wizard-time-next").addEventListener("click", () => {
   if (!$("wizard-time").value) { $("wizard-time").focus(); return; }
+  wizard.precision = "exact";
   wizard.time = $("wizard-time").value; wizard.timeLabel = `${wizard.time} (직접 입력)`; wizardShow(3);
 });
 $("wizard-name-next").addEventListener("click", () => { wizard.name = $("wizard-name").value.trim(); wizardShow(4); });

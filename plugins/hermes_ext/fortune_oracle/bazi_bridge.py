@@ -44,6 +44,11 @@ _MAX_STDOUT_BYTES = 8 * 1024
 # Dataclasses
 # ---------------------------------------------------------------------------
 
+# Inclusive local clock hours. The wizard asks which side of midnight for 子.
+SHICHEN_HOURS = {f"{hour:02d}:00": (hour - 1, hour) for hour in range(2, 24, 2)}
+SHICHEN_HOURS.update({"23:30": (23, 23), "00:30": (0, 0)})
+
+
 @dataclass
 class BaziInput:
     """사주 계산 입력. birth_date는 필수."""
@@ -54,6 +59,7 @@ class BaziInput:
     timezone: str = "Asia/Seoul"
     gender: str = "unknown"
     birth_time_known: Optional[bool] = None
+    birth_time_precision: str = "exact"
 
     def __post_init__(self):
         supplied = bool(self.birth_time)
@@ -75,6 +81,10 @@ class BaziInput:
             return "birth_date 형식 오류: YYYY-MM-DD 형식이어야 합니다."
         if not re.match(r"^\d{1,2}:\d{2}$", self.birth_time):
             return "birth_time 형식 오류: HH:MM 형식이어야 합니다."
+        if self.birth_time_precision not in ("exact", "shichen"):
+            return "출생시각 입력 방식을 확인해 주세요."
+        if self.birth_time_precision == "shichen" and (not self.birth_time_known or self.birth_time not in SHICHEN_HOURS):
+            return "선택한 시진의 대표 시각을 확인해 주세요."
         parts = self.birth_time.split(":")
         if int(parts[0]) > 23 or int(parts[1]) > 59:
             return "birth_time 값 오류: 올바른 시각이 필요합니다."
@@ -305,22 +315,24 @@ def calculate_bazi(bazi_input: BaziInput, reference_date: Optional[str] = None) 
         input_dict["longitude"] = bazi_input.longitude
     if isinstance(reference_date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", reference_date):
         input_dict["seun_reference"] = reference_date
+    from datetime import datetime, timedelta, timezone
+    from .birth_clock import civil_day_utc_bounds, resolve_wall_time
+
+    def term_clock(moment):
+        reference = moment.astimezone(timezone(timedelta(hours=8)))
+        return {key: getattr(reference, key) for key in ('year', 'month', 'day', 'hour', 'minute', 'second')}
+
+    wall = datetime.fromisoformat(bazi_input.birth_date)
     if bazi_input.birth_time_known:
-        from datetime import datetime, timedelta, timezone
-        from .birth_clock import resolve_wall_time
         h, m = map(int, bazi_input.birth_time.split(':'))
-        wall = datetime.fromisoformat(bazi_input.birth_date).replace(hour=h, minute=m)
-        reference = resolve_wall_time(wall, bazi_input.timezone).astimezone(timezone(timedelta(hours=8)))
-        input_dict['term_reference'] = {key: getattr(reference, key) for key in
-                                        ('year', 'month', 'day', 'hour', 'minute', 'second')}
+        input_dict['term_reference'] = term_clock(resolve_wall_time(wall.replace(hour=h, minute=m), bazi_input.timezone))
+        if bazi_input.birth_time_precision == "shichen":
+            first, last = SHICHEN_HOURS[bazi_input.birth_time]
+            bounds = civil_day_utc_bounds(wall.date(), bazi_input.timezone, first_hour=first, last_hour=last)
+            input_dict['shichen_interval'] = [term_clock(moment) for moment in bounds]
     else:
-        from datetime import date, timedelta, timezone
-        from .birth_clock import civil_day_utc_bounds
-        bounds = civil_day_utc_bounds(date.fromisoformat(bazi_input.birth_date), bazi_input.timezone)
-        input_dict['term_interval'] = [
-            {key: getattr(moment.astimezone(timezone(timedelta(hours=8))), key)
-             for key in ('year', 'month', 'day', 'hour', 'minute', 'second')}
-            for moment in bounds]
+        bounds = civil_day_utc_bounds(wall.date(), bazi_input.timezone)
+        input_dict['term_interval'] = [term_clock(moment) for moment in bounds]
     input_json = json.dumps(input_dict, ensure_ascii=False)
 
     # 5. subprocess 실행 (shell=False, command list)
@@ -407,6 +419,7 @@ def calculate_bazi_from_profile(profile: Dict[str, Any],
         timezone=str(profile.get("timezone", "Asia/Seoul")),
         gender=str(profile.get("gender", "unknown")),
         birth_time_known=bool(profile.get("birth_time")),
+        birth_time_precision=profile.get("birth_time_precision", "exact"),
     )
     return calculate_bazi(bazi_input, reference_date=reference_date)
 

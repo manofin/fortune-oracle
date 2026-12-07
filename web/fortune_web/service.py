@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import math
 import re
 
-from hermes_ext.fortune_oracle.bazi_bridge import BaziInput, calculate_bazi_from_profile
+from hermes_ext.fortune_oracle.bazi_bridge import BaziInput, SHICHEN_HOURS, calculate_bazi_from_profile
 from hermes_ext.fortune_oracle.daily_reading import prepare_daily_reading, prepare_kline_reading
 from hermes_ext.fortune_oracle.daily_fortune_engine import (
     build_personalized_daily, daily_display_lines, daily_display_sections,
@@ -51,7 +51,7 @@ class InvalidProfile(ValueError):
 
 
 def validate_birth(payload, *, allow_location=False):
-    accepted = FIELDS | CALENDAR_FIELDS
+    accepted = FIELDS | CALENDAR_FIELDS | {"birth_time_precision"}
     if allow_location is True:
         accepted |= LOCATION_FIELDS
     if not isinstance(payload, dict) or set(payload) - accepted:
@@ -69,6 +69,11 @@ def validate_birth(payload, *, allow_location=False):
     if clock and not re.fullmatch(r"[0-9]{2}:[0-9]{2}", clock):
         raise InvalidProfile("출생시각은 숫자 HH:MM 형식으로 입력해 주세요.", "birth_time")
     profile = {field: payload.get(field, "").strip() for field in FIELDS}
+    precision = payload.get("birth_time_precision", "exact")
+    if precision not in ("exact", "shichen") or (precision == "shichen" and clock not in SHICHEN_HOURS):
+        raise InvalidProfile("출생시각 입력 방식과 시진의 대표 시각을 확인해 주세요.", "birth_time")
+    if precision == "shichen":
+        profile["birth_time_precision"] = precision
     if len(profile["display_name"]) > 30:
         raise InvalidProfile("날짜·시각·별명의 길이를 확인해 주세요.")
     if any(ord(ch) < 32 for ch in profile["display_name"]):
@@ -173,8 +178,16 @@ def chart(profile, now=None):
                                birth_time=profile.get("birth_time"), gender=profile.get("gender"),
                                reference_date=today.isoformat())
     free = {"dayun": free_dayun(dayun), "seun": free_seun(seun), "ziwei": free_ziwei(ziwei)}
+    boundary = result.time_basis.get("shichen_boundary")
+    notice = {}
+    warnings = result.warnings
+    if boundary in ("month", "year_month"):
+        pillars = "년·월주" if boundary == "year_month" else "월주"
+        text = f"선택한 시진 범위 안에 절입 시각이 걸려 있어 실제 출생 시각에 따라 {pillars}가 달라질 수 있어요."
+        notice["shichen_boundary_notice"] = text
+        warnings = [*warnings, text]
     return {"ok": True, "computed": True, "pillars": result.eight_char,
-            "elements": result.elements, "warnings": result.warnings,
+            "elements": result.elements, "warnings": warnings, **notice,
             "natal_markers": evaluate_natal_markers(result.eight_char),
             **free,
             # Chapter 01 of the paid reading is built from the projected free

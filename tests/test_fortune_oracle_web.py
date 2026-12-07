@@ -73,6 +73,9 @@ def test_register_first_reading_return_delete_and_other_browser_isolation(app):
     {"birth_time": "12:65"}, {"timezone": "invalid/zone"}, {"birth_date": 19900517},
     {"display_name": "x" * 31}, {"gender": "bad"}, {"owner_id": "other"},
     {"display_name": "a\nb"},
+    {"birth_time_precision": "rough"}, {"birth_time_precision": None},
+    {"birth_time_precision": " exact "}, {"birth_time_precision": "shichen"},
+    {"birth_time_precision": "shichen", "birth_time": ""},
     {"birth_date": "2024-11-03", "birth_time": "01:30", "timezone": "America/New_York"},
 ])
 def test_bad_input_does_not_replace_profile(app, change):
@@ -81,6 +84,42 @@ def test_bad_input_does_not_replace_profile(app, change):
     result = client.put("/api/profile", headers=headers, json={**PROFILE, **change})
     assert result.status_code == 400
     assert client.get("/api/session").json["profile"]["birth_date"] == PROFILE["birth_date"]
+
+
+@pytest.mark.parametrize("day,clock,precision,month,notice", [
+    ("2026-12-07", "11:30", None, "己亥", ""),
+    ("2026-12-07", "12:30", "exact", "庚子", ""),
+    ("2026-12-07", "12:00", None, "庚子", ""),
+    ("2026-12-07", "12:00", "shichen", "庚子", "월주"),
+    ("2026-12-07", "", None, "", ""),
+    ("2026-12-06", "12:00", "shichen", "己亥", ""),
+    ("2024-02-04", "18:00", "shichen", "丙寅", "년·월주"),
+])
+def test_chart_for_saved_shichen_or_direct_time(app, day, clock, precision, month, notice, monkeypatch):
+    from datetime import date
+    from fortune_web import service
+
+    class FixtureDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 7)
+
+    monkeypatch.setattr(service, "date", FixtureDate)
+    client = app.test_client()
+    headers = session(client)
+    payload = {**PROFILE, "birth_date": day, "birth_time": clock}
+    if precision:
+        payload["birth_time_precision"] = precision
+    assert client.put("/api/profile", headers=headers, json=payload).status_code == 200
+    saved = client.get("/api/session").json["profile"]
+    assert saved.get("birth_time_precision", "exact") == (precision or "exact")
+    response = client.get("/api/chart")
+    assert response.status_code == 200 and response.json["pillars"]["month"] == month
+    warnings = response.json["warnings"]
+    boundary = [w for w in warnings if "선택한 시진 범위" in w]
+    assert boundary == ([f"선택한 시진 범위 안에 절입 시각이 걸려 있어 실제 출생 시각에 따라 {notice}가 달라질 수 있어요."] if notice else [])
+    if not clock:
+        assert any("미확정" in warning for warning in warnings)
 
 
 def test_unknown_birth_time_can_register_without_fabricated_daily_result(app):
