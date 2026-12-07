@@ -13,6 +13,8 @@ from hermes_ext.fortune_oracle.dayun_report import build_dayun_report
 from hermes_ext.fortune_oracle.localization import local_today, reading_zone
 from hermes_ext.fortune_oracle.seun_report import build_seun_report
 from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
+from hermes_ext.fortune_oracle.ziwei_bridge import calculate_ziwei_chart
+from hermes_ext.fortune_oracle.ziwei_report import build_ziwei_report
 
 
 ZONE_LABELS = {"Asia/Seoul": "한국 시간", "Asia/Tokyo": "일본 시간",
@@ -150,6 +152,16 @@ def chart(profile, now=None):
     result = calculate_bazi_from_profile(profile, reference_date=today.isoformat())
     if result.ok is not True or not result.eight_char or not result.elements:
         return {"ok": False, "computed": False, "text": "계산 결과가 아님\n팔자 계산을 완료하지 못했습니다. 출생정보를 확인해 주세요."}
+    ziwei_raw = None
+    if profile.get("birth_time") and profile.get("gender") in ("male", "female"):
+        try:
+            ziwei_raw = calculate_ziwei_chart(
+                birth_date=profile["birth_date"],
+                birth_time=profile["birth_time"],
+                gender=profile["gender"],
+            )
+        except Exception:
+            ziwei_raw = None
     return {"ok": True, "computed": True, "pillars": result.eight_char,
             "elements": result.elements, "warnings": result.warnings,
             "natal_markers": evaluate_natal_markers(result.eight_char),
@@ -157,6 +169,11 @@ def chart(profile, now=None):
                                         profile.get("birth_date"), profile.get("gender"),
                                         current_year=today.year),
             "seun": build_seun_report(result.eight_char, result.seun, today.isoformat()),
+            "ziwei": build_ziwei_report(ziwei_raw,
+                                        birth_date=profile.get("birth_date"),
+                                        birth_time=profile.get("birth_time"),
+                                        gender=profile.get("gender"),
+                                        current_year=today.year),
             "text": "간지는 출생정보로 계산했습니다. 성향과 조언은 전통적 해석입니다."}
 
 
