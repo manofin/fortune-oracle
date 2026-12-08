@@ -13,6 +13,7 @@ from pathlib import Path
 import sys
 from urllib.parse import urlsplit
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -188,6 +189,7 @@ def main():
             assert page.locator("#natal-marker-results dt").all_text_contents() == LABELS
 
         def save(birth, clock):
+            open_birth_form(page)
             page.locator("#display-name").fill("합성검토")
             page.locator("#birth-date").fill(birth)
             page.locator("#unknown-time").set_checked(not clock)

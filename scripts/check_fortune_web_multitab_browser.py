@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import Error, expect, sync_playwright
 
 
@@ -64,6 +65,7 @@ def main():
             return page
 
         def register(page, name="가상여러탭"):
+            open_birth_form(page)
             page.locator("#display-name").fill(name)
             page.locator("#birth-date").fill("1990-05-17")
             page.locator("#save-button").click()
@@ -162,6 +164,7 @@ def main():
                    if urlsplit(request.url).path == "/api/profile" and request.method == "PUT" else None)
         sibling.reload()
         sibling.wait_for_function("() => window.sessionHeld === true")
+        open_birth_form(sibling)
         sibling.locator("#display-name").fill("가상오래된제출")
         sibling.locator("#birth-date").fill("1990-05-17")
         sibling.locator("#birth-form").evaluate("node => node.requestSubmit()")
@@ -189,6 +192,7 @@ def main():
             else:
                 route.fallback()
         owner.route("**/api/profile", hold_committed_put)
+        open_birth_form(owner)
         owner.locator("#display-name").fill("가상먼저저장")
         owner.locator("#save-button").click()
         owner.wait_for_function("() => window.putCommitted === true")

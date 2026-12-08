@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlparse
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import sync_playwright, expect
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -47,6 +48,7 @@ with sync_playwright() as p:
     b.screenshot(path=str(args.output / "desktop-entry.png"), full_page=True)
     passed.append("mobile and desktop layout without horizontal overflow")
 
+    open_birth_form(a)
     expect(a.locator("#unknown-time")).to_be_checked()
     expect(a.locator("#birth-time")).to_be_disabled()
     expect(a.locator("#birth-calendar")).to_have_accessible_name("생년월일 달력")
@@ -59,6 +61,7 @@ with sync_playwright() as p:
     passed.append("birth date has an accessible label and native required/min/max validation; unknown time disables its input")
 
     def register(page, name, birthday, clock="12:30"):
+        open_birth_form(page)
         page.locator("#display-name").fill(name)
         page.locator("#birth-date").fill(birthday)
         page.locator("#unknown-time").set_checked(not clock)

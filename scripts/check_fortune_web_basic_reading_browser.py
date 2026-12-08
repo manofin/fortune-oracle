@@ -12,6 +12,7 @@ from pathlib import Path
 import time
 from urllib.parse import urlsplit
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -235,6 +236,7 @@ def main():
             ("synthetic-a", "1990-05-15", "07:30", "male"),
             ("synthetic-b", "1988-03-02", "", "unknown"),
         ):
+            open_birth_form(page)
             page.locator("#display-name").fill("가상검토")
             page.locator("#birth-date").fill(birthday)
             page.locator("#unknown-time").set_checked(not clock)

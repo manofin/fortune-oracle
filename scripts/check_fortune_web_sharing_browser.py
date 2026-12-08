@@ -58,6 +58,8 @@ def main():
         crawler.route("**/*", only_local)
         preview = crawler.new_page(); preview.goto(args.url + "/?from=card")
         assert preview.locator('meta[property="og:image"]').get_attribute("content") == image
+        expect(preview.locator("#profile-card")).to_be_hidden()
+        expect(preview.locator("#entry-help")).to_be_visible()
         assert not crawler.cookies()
         passed.append("JavaScript-free crawler receives generic image metadata without session cookies")
         await_cleanup = """async () => {

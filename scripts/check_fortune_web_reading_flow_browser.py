@@ -23,6 +23,7 @@ import threading
 import time
 from urllib.parse import urlparse
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import expect, sync_playwright
 from werkzeug.serving import make_server
 
@@ -86,8 +87,9 @@ def check_edit_cycles(page, output):
                 if not hit or bar.is_visible():
                     failures.append((width, viewport, action, hit, bar.is_visible()))
             if action == "abandon":
-                # There is no cancel control: leave the edit without submitting and resume reading.
+                # Back closes the edit and returns to the report.
                 page.go_back()
+                expect(page.locator("#profile-card")).to_be_hidden()
                 chapter.evaluate("el => el.scrollIntoView({block:'start'})")
                 expect(bar).to_be_visible()
             elif not failures:
@@ -144,6 +146,7 @@ def main():
             assert page.evaluate("fetch('/healthz').then(r=>r.json()).then(r=>r.version)") == "local-preview"
 
             # --- register a synthetic chart -------------------------------------
+            open_birth_form(page)
             page.locator("#display-name").fill(PROFILE["display_name"])
             page.locator("#birth-date").fill(PROFILE["birth_date"])
             page.locator("#unknown-time").uncheck()

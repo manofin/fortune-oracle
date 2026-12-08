@@ -10,6 +10,7 @@ from pathlib import Path
 import struct
 from urllib.parse import urlparse
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -49,6 +50,7 @@ def main():
         assert page.locator("body").get_attribute("data-birth-location-enabled") == "true", "Enable the preview's location flag explicitly"
 
         def register(unknown=False):
+            open_birth_form(page)
             page.locator("#display-name").fill("가상<나>")
             page.locator("#birth-date").fill("1996-04-18")
             page.locator("#gender").select_option("female")
@@ -118,6 +120,7 @@ def main():
         passed.append("PNG pagination preserves leading/trailing spaces, blank lines, CRLF, long words and Unicode graphemes")
 
         # New fields remain explicit, numeric and independent of the selected timezone.
+        open_birth_form(page)
         page.locator(".birth-location summary").click()
         page.locator("#birthplace-text").fill("가상 도시")
         page.locator("#birth-latitude").fill("37.5665")

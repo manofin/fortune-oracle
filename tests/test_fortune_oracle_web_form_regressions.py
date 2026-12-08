@@ -12,11 +12,14 @@ def test_form_jump_uses_card_and_preserves_input_focus():
     assert "preventDefault" not in handler
     result = subprocess.run(["node", "-e", """
 const calls = [], frames = [], listeners = [];
-const $ = id => ({focus: options => calls.push([id, options])});
+let viewBeforeForm;
+const location = {hash:""}, viewFromAddress = () => undefined;
+const card = {hidden:true};
+const $ = id => id === "profile-card" ? card : ({focus: options => calls.push([id, options])});
 const requestAnimationFrame = callback => frames.push(callback);
 const document = {querySelectorAll: selector => {
  if (selector !== 'a[href="#form-card"]') throw Error(selector);
- return [0, 1, 2].map(() => ({addEventListener: (type, callback) => {
+ return [0, 1].map(() => ({addEventListener: (type, callback) => {
   if (type !== "click") throw Error(type);
   listeners.push(callback);
  }}));
@@ -25,6 +28,8 @@ const document = {querySelectorAll: selector => {
 for (const click of listeners) {
  for (let repeat = 0; repeat < 2; repeat++) {
   click({preventDefault() { throw Error("Native navigation blocked"); }});
+  if (card.hidden) throw Error("Card must open before navigation");
+  card.hidden = true;
   if (calls.length || frames.length !== 1) throw Error("Focus must wait for navigation");
   frames.shift()();
   if (JSON.stringify(calls.splice(0)) !== JSON.stringify([
@@ -34,7 +39,7 @@ for (const click of listeners) {
 }
 """], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    assert (STATIC / "index.html").read_text().count('href="#form-card"') == 3
+    assert (STATIC / "index.html").read_text().count('href="#form-card"') == 2
     assert 'id="form-card"' in (STATIC / "index.html").read_text()
     assert "#form-card { scroll-margin-top: 20px; }" in (STATIC / "style.css").read_text()
 

@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import Error, expect, sync_playwright
 
 
@@ -272,6 +273,7 @@ def main():
                 if urlsplit(request.url).path == "/api/profile" and request.method == "PUT" else None)
 
         def fill_form(name):
+            open_birth_form(page)
             page.locator("#display-name").fill(name)
             page.locator("#birth-date").fill("1990-05-17")
             page.locator("#unknown-time").uncheck()
@@ -333,6 +335,7 @@ def main():
         retry_held = []
         retry_page.route("**/api/session", fail_first_session)
         retry_page.goto(base)
+        open_birth_form(retry_page)
         retry_page.locator("#display-name").fill("세션재시도")
         retry_page.locator("#birth-date").fill("1990-05-17")
         retry_page.locator("#display-name").press("Enter")
@@ -376,6 +379,7 @@ def main():
         page.locator("#open-share").click()
         expect_share_card_rendered(page)
         page.locator("#close-share").click()
+        open_birth_form(page)
         page.locator("#birth-zone").select_option("custom")
         page.locator("#birth-zone-custom").fill("Not/A_Real_Zone")
         with page.expect_response(lambda response: urlsplit(response.url).path == "/api/profile"
@@ -428,6 +432,7 @@ def main():
           const svg = document.querySelector('#kline-chart svg');
           return Math.abs(svg.viewBox.baseVal.width - svg.getBoundingClientRect().width) < 1;
         }""")
+        open_birth_form(page)
         page.locator("#birth-zone").select_option("custom")
         page.locator("#birth-zone-custom").fill("Not/A_Real_Zone")
         with page.expect_response(lambda response: urlsplit(response.url).path == "/api/profile"
@@ -514,6 +519,7 @@ def main():
             else:
                 route.continue_()
         page.route("**/api/profile", hold_profile_put)
+        open_birth_form(page)
         page.locator("#display-name").fill("저장시간초과")
         page.locator("#save-button").click()
         expect(page.locator("#form-error")).to_contain_text("응답이 지연", timeout=20000)
@@ -558,6 +564,7 @@ def main():
             else:
                 route.continue_()
         page.route("**/api/profile", hold_completed_put)
+        open_birth_form(page)
         page.locator("#display-name").fill("삭제전늦은저장")
         page.locator("#save-button").click()
         for _ in range(250):

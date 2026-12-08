@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 from urllib.parse import urlparse
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -63,6 +64,7 @@ def main():
             expect(page.locator("#share-canvas")).to_be_visible(timeout=15000)
 
         def register():
+            open_birth_form(page)
             page.locator("#display-name").fill("가상<친구>")
             page.locator("#birth-date").fill("1990-05-17")
             page.locator("#unknown-time").uncheck(); page.locator("#birth-time").fill("12:30")
@@ -204,7 +206,7 @@ def main():
         page.locator("#close-share").click()
         passed.append("D-day computes the inclusive maximum date, preserves the basic interpretation and labels the selected situation action")
 
-        page.locator("#compat-details summary").click()
+        page.locator("#compat-details > summary").click()
         page.locator("#partner-date").fill("1997-08-19")
         expect(page.locator("#partner-zone")).to_have_value("한국 시간")
         page.locator("#partner-zone").fill("America/New_York")

@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -52,6 +53,7 @@ def main():
         expect(page.locator("#premium-interest")).to_be_hidden()
         passed.append("default screen omits report tab, location inputs and optional PNG script")
 
+        open_birth_form(page)
         page.locator("#display-name").fill("가상 기본 사용자")
         page.locator("#birth-date").fill("1996-04-18")
         page.locator("#gender").select_option("female")
@@ -98,6 +100,7 @@ def main():
         page.reload()
         expect(page.locator("#daily-result")).to_be_visible(timeout=30000)
         expect(page.locator("#display-name")).to_have_value("가상 기본 사용자")
+        open_birth_form(page)
         page.locator("#display-name").fill("가상 수정 사용자")
         page.locator("#save-button").click()
         expect(page.locator("#reading-title")).to_have_text("가상 수정 사용자님의 하루")
