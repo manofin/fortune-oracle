@@ -182,11 +182,19 @@ form .primary, form .secondary { margin-top: 1.25rem; }
 #daily-evidence { max-width: var(--read-measure); }
 #daily-evidence p { line-height: 1.75; }
 #daily-guidance h4 { color: var(--green); font-size: .875rem; margin-bottom: .1rem; }
-.daily-theme { margin-bottom: .45rem; }
-.daily-practice { border-block: 1px solid var(--line); padding-block: .35rem; display: grid; gap: .35rem; }
+/* Daily card in three Gestalt zones, grouped by spacing and one shared surface rather than rules:
+   focal (date, keywords, day pillar, theme) -> action (해볼 일 + 주의할 점) -> quiet meta (index, details, share). */
+#daily-result .reading-lead { margin-block: .6rem 1rem; padding: 0; border: 0; background: none; }
+#daily-result #keywords { font-size: clamp(1.65rem, 3.4vw, 2.25rem); font-weight: 760; letter-spacing: -.05em; line-height: 1.15; }
+.daily-theme { margin-bottom: 1rem; }
+#day-relation { font-weight: 600; }
+.daily-practice { padding: .85rem 1rem; display: grid; gap: .7rem; background: var(--soft); border-radius: .6rem; box-shadow: 0 1px 2px rgb(25 47 41 / 8%); }
 .daily-practice section { display: grid; grid-template-columns: 5.1rem 1fr; gap: .3rem; align-items: baseline; }
 .daily-qualifier { color: var(--muted); font-size: .875rem; }
 .interpretation-index { padding-block: .35rem; }
+#daily-result .interpretation-index { margin-top: 1rem; }
+#daily-result .score-row > :first-child, #daily-result .full-reading > summary { color: var(--muted); }
+#daily-result .full-reading { border-top: 0; }
 .score-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
 .score-row > :first-child { font-weight: 620; font-size: .875rem; }
 .score-row strong { font-variant-numeric: tabular-nums; font-size: 1.15rem; }
@@ -376,15 +384,16 @@ dialog h2 { font-size: 1.4rem; margin-bottom: .75rem; }
   #daily-result .reading-lead {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    margin-block: .1rem .25rem;
+    margin-block: .35rem .7rem;
   }
-  .daily-theme { margin-bottom: .3rem; }
+  .daily-theme { margin-bottom: .75rem; }
   .daily-theme h4, .daily-theme p { display: inline; }
   .daily-theme h4 { margin-inline-end: .45em; }
-  .daily-practice { padding-block: .35rem; gap: .35rem; }
+  .daily-practice { padding: .7rem .75rem; gap: .55rem; }
   .daily-practice section { display: block; }
   .daily-practice h4 { display: inline; margin-inline-end: .45em; }
   .daily-practice section p { display: inline; }
+  #daily-result .interpretation-index { margin-top: .75rem; }
   .interpretation-index {
     display: flex;
     flex-wrap: wrap;
@@ -694,7 +703,7 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .reading-progress { position: sticky; top: 0; z-index: 3; height: 4px; margin: -28px -28px 20px; background: var(--soft); border-radius: 12px 12px 0 0; overflow: hidden; }
 .reading-progress-fill { display: block; block-size: 100%; inline-size: 0; background: var(--green); transition: inline-size .12s linear; }
 
-.reading-lead { margin: 22px 0 8px; padding: 20px 18px; border-left: 3px solid var(--accent); background: var(--soft); }
+.integrated-result .reading-lead { margin: 22px 0 8px; padding: 20px 18px; border-left: 3px solid var(--accent); background: var(--soft); }
 .lead-conclusion { font-size: 22px; font-weight: 720; letter-spacing: -.03em; text-wrap: balance; }
 .lead-analogy { margin-top: 10px; font-size: 16px; color: var(--muted); }
 .lead-boundary { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 16px 0 0; font-size: 14px; }
@@ -770,7 +779,7 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 
 @media (max-width: 620px) {
   .reading-progress { margin: -20px -20px 18px; }
-  .reading-lead { padding: 16px 14px; }
+  .integrated-result .reading-lead { padding: 16px 14px; }
   .lead-conclusion { font-size: 20px; }
   .chapter-question { font-size: 20px; }
   .chapter-body > p { font-size: 16px; }
