@@ -121,6 +121,19 @@ def create_app(config=None):
             # Measurement must not break registration or expose the input in logs.
             app.logger.warning("fortune-web: measurement unavailable")
 
+    def todays_interest(token):
+        day = metrics.metric_day(app.config["NOW"])
+        found = {"day": day, "premium_interest": [], "product_sample_interest": []}
+        try:
+            for event, view in store.interests(token, day) if token else ():
+                # Retired labels stay in old receipts; never offer them to the page.
+                if view in metrics.CLIENT_EVENTS[event]:
+                    found[event].append(view)
+        except Exception:
+            # Display only: an unknown state must not block the session.
+            app.logger.warning("fortune-web: interest state unavailable")
+        return found
+
     @app.before_request
     def boundaries():
         if not request.path.startswith("/api/"):
@@ -255,7 +268,8 @@ def create_app(config=None):
                        "birth_date_input": profile["birth_date"], **profile}
         measure(token, "visit", "entry")
         response = jsonify(ok=True, profile=profile, csrf=csrf(token), storage="this_browser", retention_days=90,
-                           reading_window=service.reading_window(profile, app.config["NOW"]))
+                           reading_window=service.reading_window(profile, app.config["NOW"]),
+                           interest=todays_interest(g.token if g.record is not None else None))
         if g.record is None:
             response.set_cookie(app.config["COOKIE_NAME"], token, max_age=app.config["SESSION_LIFETIME"],
                                 secure=app.config["COOKIE_SECURE"], httponly=True, samesite="Lax", path="/")

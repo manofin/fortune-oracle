@@ -81,6 +81,16 @@ class WebStore:
         with self.connect() as db:
             db.execute("DELETE FROM web_sessions WHERE id = ?", (self.key(token),))
 
+    def interests(self, token, day):
+        """This live session's explicit interest receipts for one KST day (read only)."""
+        with self.connect() as db:
+            rows = db.execute("""SELECT r.event, r.view FROM metric_receipts r
+                JOIN web_sessions s ON s.id = r.session_id
+                WHERE r.session_id = ? AND r.day = ? AND s.expires > ?
+                AND r.event IN ('premium_interest', 'product_sample_interest')
+                ORDER BY r.event, r.view""", (self.key(token), day, int(time.time()))).fetchall()
+        return [(row["event"], row["view"]) for row in rows]
+
     def record_event(self, token, day, event, view):
         """At most once per browser/day/event/view; late events cannot revive a session.
 
