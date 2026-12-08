@@ -1,6 +1,7 @@
 """Local-only browser regressions for session readiness and client state."""
 import argparse
 import json
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -15,15 +16,229 @@ def discard_routes(routes):
             pass
 
 
-def expect_share_card_rendered(page):
+# Stage trace for every share-card open: font loads, preview draw, PNG encoding and
+# status changes, each tagged with the share generation and a performance.now() stamp.
+SHARE_TRACE = """(() => {
+  const trace = window.cardTrace = [];
+  const dialogOpen = () => !!document.getElementById('share-dialog')?.open;
+  const generation = () => typeof shareVersion === 'number' ? shareVersion : null;
+  const record = (stage, version = generation()) => {
+    trace.push([version, Math.round(performance.now()), stage]);
+    if (trace.length > 200) trace.shift();
+  };
+  const load = FontFaceSet.prototype.load;
+  FontFaceSet.prototype.load = function (font, ...args) {
+    if (!dialogOpen()) return load.call(this, font, ...args);
+    const version = generation();
+    record('font ' + font, version);
+    const result = load.call(this, font, ...args);
+    result.then(() => record('font loaded ' + font, version),
+                error => record('font failed ' + font + ': ' + error?.message, version));
+    return result;
+  };
+  const draw = CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+    if (this.canvas.id !== 'share-canvas') return draw.apply(this, args);
+    record('draw');
+    try { const result = draw.apply(this, args); record('drawn'); return result; }
+    catch (error) { record('draw threw: ' + error?.message); throw error; }
+  };
+  const encode = HTMLCanvasElement.prototype.toBlob;
+  HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+    if (!dialogOpen()) return encode.call(this, callback, ...args);
+    const version = generation();
+    record('toBlob', version);
+    return encode.call(this, blob => { record(blob ? 'PNG ' + blob.size : 'PNG null', version); callback(blob); }, ...args);
+  };
+  document.addEventListener('DOMContentLoaded', () => {
+    const status = document.getElementById('share-status'), dialog = document.getElementById('share-dialog');
+    if (!status || !dialog) return;
+    new MutationObserver(() => record('status ' + (dialog.open ? '' : '(closed) ') + status.textContent))
+      .observe(status, {childList: true, characterData: true, subtree: true});
+    dialog.addEventListener('close', () => record('close event'));
+  });
+})()"""
+
+
+def share_diagnostics(page):
+    try:
+        return page.evaluate("""() => ({
+          open: $('share-dialog').open, generation: shareVersion, status: $('share-status').textContent,
+          canvasHidden: $('share-canvas').hidden, canvasWidth: $('share-canvas').width,
+          downloadDisabled: $('download-share').disabled, nativeHidden: $('native-share').hidden,
+          shareFile: shareFile && {name: shareFile.name, size: shareFile.size},
+          fonts: document.fonts.status, now: Math.round(performance.now()),
+          trace: (window.cardTrace || []).slice(-40)
+        })""")
+    except Error as error:
+        return {"unavailable": str(error)}
+
+
+def share_failure(page, label, error):
+    state = share_diagnostics(page)
+    print(json.dumps({"share_failure": label, "error": str(error).splitlines()[0][:300], "state": state},
+                     ensure_ascii=False), file=sys.stderr, flush=True)
+    return AssertionError(f"[{label}] {error}\nshare stage trace: {json.dumps(state, ensure_ascii=False)}")
+
+
+def expect_share_card_rendered(page, label="share card"):
     # The app replaces the loading text with either its success message or the render error.
-    status = page.wait_for_function("""() => {
-      const status = document.getElementById('share-status').textContent;
-      return status === '카드를 만들고 있습니다…' ? false : {status};
-    }""", timeout=15000).json_value()["status"]
-    assert status == "미리보기를 확인한 뒤 나눠 보세요.", f"Share card render failed: {status!r}"
-    expect(page.locator("#download-share")).to_be_enabled()
-    expect(page.locator("#share-canvas")).to_be_visible()
+    try:
+        status = page.wait_for_function("""() => {
+          const status = document.getElementById('share-status').textContent;
+          return status === '카드를 만들고 있습니다…' ? false : {status};
+        }""", timeout=15000).json_value()["status"]
+        assert status == "미리보기를 확인한 뒤 나눠 보세요.", f"Share card render failed: {status!r}"
+        expect(page.locator("#download-share")).to_be_enabled()
+        expect(page.locator("#share-canvas")).to_be_visible()
+        assert page.evaluate("shareFile instanceof File && shareFile.size > 0"), "ready card without a PNG file"
+    except (AssertionError, Error) as error:
+        raise share_failure(page, label, error) from error
+
+
+def check_share_render_paths(page):
+    """Fault-inject each share-card stage; every case must end in one consistent state."""
+    launch, close, status = page.locator("#open-share"), page.locator("#close-share"), page.locator("#share-status")
+    loading = "카드를 만들고 있습니다…"
+
+    failures = []
+
+    def guarded(label, steps):
+        # Run every case even after a failure so one run reports each broken stage.
+        try:
+            steps()
+        except (AssertionError, Error) as error:
+            failures.append(str(error) if "share stage trace" in str(error) else str(share_failure(page, label, error)))
+        finally:
+            page.evaluate("""async () => {
+              delete document.fonts.load; delete navigator.share; delete navigator.canShare;
+              delete $('share-canvas').getContext('2d').drawImage; delete window.releaseOld;
+              const dialog = $('share-dialog');
+              if (dialog.open) {
+                const closed = new Promise(resolve => dialog.addEventListener('close', resolve, {once:true}));
+                dialog.close(); await closed;
+              }
+            }""")
+
+    def expect_failure(message):
+        expect(status).to_have_text(message)
+        expect(page.locator("#share-canvas")).to_be_hidden()
+        expect(page.locator("#download-share")).to_be_disabled()
+        expect(page.locator("#native-share")).to_be_hidden()
+        assert page.evaluate("shareFile === null"), f"failed card kept a PNG file: {message}"
+        close.click()
+
+    hold_font = """() => {
+      document.fonts.load = function (...args) {
+        delete this.load;
+        return new Promise((resolve, reject) => {
+          window.releaseFont = fail => fail ? reject(new Error('font-probe')) : resolve(this.load(...args));
+        });
+      };
+    }"""
+
+    def delayed_font():
+        page.evaluate(hold_font)
+        launch.click()
+        expect(status).to_have_text(loading)
+        expect(page.locator("#share-canvas")).to_be_hidden()
+        expect(page.locator("#download-share")).to_be_disabled()
+        # Cross the old 5 s visibility budget while the success oracle is waiting.
+        page.evaluate("() => { setTimeout(() => window.releaseFont(false), 5500); }")
+        expect_share_card_rendered(page, "delayed font 5.5s")
+        close.click()
+
+    def rejected_font():
+        page.evaluate(hold_font)
+        launch.click()
+        expect(status).to_have_text(loading)
+        page.evaluate("() => window.releaseFont(true)")
+        expect_failure("font-probe")
+
+    def stale_png(fail):
+        page.evaluate("""() => {
+          const proto = HTMLCanvasElement.prototype, encode = proto.toBlob;
+          proto.toBlob = function (callback, ...args) {
+            proto.toBlob = encode;
+            encode.call(this, blob => { window.releaseOld = fail => callback(fail ? null : blob); }, ...args);
+          };
+        }""")
+        launch.click()
+        page.wait_for_function("() => typeof window.releaseOld === 'function'")
+        expect(status).to_have_text(loading)
+        page.evaluate("""() => {
+          window.closedOnce = new Promise(resolve =>
+            $('share-dialog').addEventListener('close', resolve, {once:true}));
+          $('close-share').click();
+          $('open-share').click();
+        }""")
+        page.evaluate("async () => { await window.closedOnce; }")
+        expect_share_card_rendered(page, f"reopen before stale {'null' if fail else 'PNG'}")
+        page.evaluate("""fail => {
+          window.newFile = shareFile;
+          window.releaseOld(fail);
+          delete window.releaseOld;
+        }""", fail)
+        expect_share_card_rendered(page, f"after stale {'null' if fail else 'PNG'}")
+        assert page.evaluate("shareFile === window.newFile && shareFile.size > 0"), "stale encode replaced the file"
+        close.click()
+
+    def null_blob():
+        page.evaluate("""() => {
+          const proto = HTMLCanvasElement.prototype, encode = proto.toBlob;
+          proto.toBlob = callback => { proto.toBlob = encode; callback(null); };
+        }""")
+        launch.click()
+        expect_failure("이미지를 만들지 못했습니다. 다시 시도해 주세요.")
+
+    def draw_throws():
+        page.evaluate("""() => {
+          const ctx = $('share-canvas').getContext('2d');
+          ctx.drawImage = () => { delete ctx.drawImage; throw new Error('preview-probe'); };
+        }""")
+        launch.click()
+        expect_failure("preview-probe")
+
+    def can_share_throws():
+        page.evaluate("""() => {
+          Object.defineProperties(navigator, {
+            share: {configurable:true, value:async () => {}},
+            canShare: {configurable:true, value:() => { throw new Error('native-probe'); }}
+          });
+        }""")
+        launch.click()
+        expect_share_card_rendered(page, "canShare throws")
+        expect(page.locator("#native-share")).to_be_hidden()
+        assert page.evaluate("$('share-dialog').dataset.nativeShare") == "false"
+        close.click()
+
+    def error_after_close():
+        # close() queues its event; a rejection settling first must not rewrite the closed dialog.
+        page.evaluate(hold_font)
+        launch.click()
+        expect(status).to_have_text(loading)
+        page.evaluate("""async () => {
+          const closed = new Promise(resolve => $('share-dialog').addEventListener('close', resolve, {once:true}));
+          $('share-dialog').close();
+          window.releaseFont(true);
+          await closed;
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }""")
+        assert not page.evaluate("$('share-dialog').open")
+        closed_status = page.evaluate("$('share-status').textContent")
+        assert closed_status == loading, f"closed dialog status rewritten to {closed_status!r}"
+        assert page.evaluate("shareFile === null")
+        launch.click()
+        expect_share_card_rendered(page, "reopen after closed-dialog error")
+        close.click()
+
+    for label, steps in (("delayed font 5.5s", delayed_font), ("font reject", rejected_font),
+                         ("reopen stale PNG", lambda: stale_png(False)),
+                         ("reopen stale null", lambda: stale_png(True)),
+                         ("toBlob null", null_blob), ("drawImage throws", draw_throws),
+                         ("canShare throws", can_share_throws), ("closed-dialog error", error_after_close)):
+        guarded(label, steps)
+    assert not failures, f"{len(failures)} share-card stage case(s) failed:\n" + "\n".join(failures)
 
 
 def main():
@@ -40,6 +255,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
         context = browser.new_context(viewport={"width": 390, "height": 844})
+        context.add_init_script(SHARE_TRACE)
 
         def only_local(route):
             if urlsplit(route.request.url).netloc == origin.netloc:
@@ -98,6 +314,7 @@ def main():
         passed.append("existing cookie: a guarded submit waits for bootstrap and saves exactly once")
 
         retry = browser.new_context(viewport={"width": 390, "height": 844})
+        retry.add_init_script(SHARE_TRACE)
         retry.route("**/*", only_local)
         retry_page = retry.new_page()
         retry_page.on("pageerror", lambda error: errors.append(str(error)))
@@ -132,6 +349,9 @@ def main():
         assert len(retry_sessions) == 2
         assert len(retry_puts) == 1
         passed.append("failed session leaves a working same-form retry; second session and first PUT succeed without reload")
+        check_share_render_paths(retry_page)
+        passed.append("share card: delayed/rejected font, stale reopen PNG/null, toBlob null, drawImage and "
+                      "canShare exceptions and a closed-dialog error each end in one consistent state")
         retry.close()
 
         page.route("**/api/session", lambda route: held.append(route))

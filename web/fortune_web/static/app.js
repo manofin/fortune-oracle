@@ -1253,16 +1253,23 @@ $("open-share").addEventListener("click", async () => {
     const canvas = document.createElement("canvas");
     const blob = await FortuneShareCard.render(canvas, source);
     if (version !== shareVersion || !$("share-dialog").open) return;
-    shareFile = new File([blob], `fortune-${source.date}.png`, {type:"image/png"});
+    const file = new File([blob], `fortune-${source.date}.png`, {type:"image/png"});
     $("share-canvas").width = canvas.width; $("share-canvas").height = canvas.height;
     $("share-canvas").getContext("2d").drawImage(canvas, 0, 0);
     $("share-canvas").setAttribute("aria-label", `${source.date}. ${source.keywords.join(", ")}. 경험적 해석 지수 ${Math.round(source.score)}점. 예측 확률이 아닙니다.`);
+    // Publish the file only once the preview drew, so a failed preview never leaves a downloadable PNG.
+    shareFile = file;
     $("share-canvas").hidden = false; $("share-placeholder").hidden = true; $("download-share").disabled = false;
-    const nativeShareAvailable = !!(navigator.share && navigator.canShare && navigator.canShare({files:[shareFile]}));
+    let nativeShareAvailable = false;
+    // A throwing capability probe only hides native sharing; the ready PNG download stays usable.
+    try { nativeShareAvailable = !!(navigator.share && navigator.canShare && navigator.canShare({files:[file]})); } catch (_) {}
     $("native-share").hidden = !nativeShareAvailable;
     $("share-dialog").dataset.nativeShare = String(nativeShareAvailable);
     $("share-status").textContent = "미리보기를 확인한 뒤 나눠 보세요.";
-  } catch (err) { if (version === shareVersion) $("share-status").textContent = err.message; }
+  } catch (err) {
+    // close() queues its event; a failure settling before it must not rewrite a closed dialog.
+    if (version === shareVersion && $("share-dialog").open) $("share-status").textContent = err.message;
+  }
 });
 $("close-share").addEventListener("click", () => $("share-dialog").close());
 $("share-dialog").addEventListener("close", event => {
