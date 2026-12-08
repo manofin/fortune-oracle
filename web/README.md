@@ -93,6 +93,17 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 .venv/bin/python web/metrics_report.py --database /path/to/approved-copy.sqlite3
 ```
 
+### 클릭 시험 보고
+
+운영 배포 기록에서 같은 커밋이 적용된 온전한 KST 날짜를 확인한 뒤 세 옵션을 함께 입력한다. 시작일과 종료일을 모두 포함한다.
+
+```bash
+.venv/bin/python web/metrics_report.py --database /path/to/approved-copy.sqlite3 \
+  --from-day 2026-12-01 --to-day 2026-12-07 --deployed-commit "$DEPLOYED_COMMIT"
+```
+
+보고서는 `metric_counts`만 읽는다. 배포 SHA는 보고용 태그이며 날짜별 합계에서는 배포를 식별할 수 없다. 날짜·이벤트·화면별 세션 합계와 고유 풀이 세션 수의 하한을 함께 제공한다. 상품별 열람 합계가 100 미만이면 관심/열람 비율을 `표본 부족`으로 표시한다. 계측된 행이 없는 상품·채널·테마는 해당 목록에 나타나지 않는다. 판정 기준과 해석 범위는 [가격 클릭 시험 사전 판정 기준](../docs/PRICING_EXPERIMENT_PROTOCOL.md)을 따른다.
+
 ## 상품 샘플·관심 표시
 
 `/samples`는 대표 상품 하나(#20)의 목차, 가설 가격, 1장(서장)을 보여 준다. 서장은 가상 성인 인물 ‘하루’의 가상 출생정보(1992-03-08 09:15 양력·여성·한국 시간, 기준일 2026-12-07)로 `premium_intro`를 계산한 결과를 정적 HTML에 옮긴 것이며, `tests/test_fortune_oracle_web_paywall_boundary.py`가 엔진 출력과 같은지 검사한다. 페이지 조회는 사주·자미두수·서양·베딕·외부 모델을 호출하지 않는다. 샘플 열람에 출생정보나 연락처는 필요하지 않다.
