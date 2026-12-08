@@ -68,7 +68,7 @@ def test_consecutive_actions_differ_for_every_natal_and_daily_pillar():
             previous = action
 
 
-def test_practice_uses_stem_on_unchanged_branch_element_and_natal_branch_for_caution():
+def test_practice_combines_stem_ten_god_branch_relation_and_natal_branch():
     chart = SimpleNamespace(
         ok=True, eight_char={"year": "庚午", "month": "戊寅", "day": "壬午"},
         elements={element: 1 for element in "목화토금수"},
@@ -80,17 +80,109 @@ def test_practice_uses_stem_on_unchanged_branch_element_and_natal_branch_for_cau
     assert first["day_element"] == second["day_element"] == "수"
     assert first["relation"] == second["relation"] == "same"
     assert first["score"] == second["score"]
-    assert "가장 중요하게 볼 기준" in first["sections"]["action"]["text"]
+    # 신 is 정인 for 임: the stem picks the task, the same-element branch the check.
+    assert "자료를 덮고 예를 하나" in first["sections"]["action"]["text"]
+    assert engine._RELATION_CHECK["same"] in first["sections"]["action"]["text"]
+    assert "일진 천간 신의 십신(정인)" in "\n".join(first["lines"])
+    # 임 is 비견; 子 clashes with natal 午, replacing the relation check.
     assert "이미 시도한 방법" in second["sections"]["action"]["text"]
+    assert engine._NATAL_BRANCH_CHECK["육충"] in second["sections"]["action"]["text"]
+    assert engine._RELATION_CHECK["same"] not in second["sections"]["action"]["text"]
     assert "일진 천간 임의 십신(비견)" in "\n".join(second["lines"])
     assert "육충" in "\n".join(second["lines"])
-    assert "어떤 시간을 조정할 수 있는지" in second["sections"]["caution"]["text"]
 
     chart.eight_char["day"] = "壬寅"  # No clash or harmony with 子.
     other = engine._daily_from_chart(PROFILES["A"], chart, datetime.date(2026, 10, 5), "종합")
-    assert other["sections"]["action"] == second["sections"]["action"]
-    assert other["sections"]["caution"] != second["sections"]["caution"]
+    assert "이미 시도한 방법" in other["sections"]["action"]["text"]
+    assert engine._RELATION_CHECK["same"] in other["sections"]["action"]["text"]
+    assert other["sections"]["action"] != second["sections"]["action"]
+    assert other["sections"]["caution"] == second["sections"]["caution"]
     assert "육충" not in "\n".join(other["lines"])
+
+    chart.eight_char["day"] = "壬午"
+    harmony = engine._daily_from_chart(PROFILES["A"], chart, datetime.date(2026, 10, 12), "종합")
+    assert harmony["day_pillar"] == "기미"  # 午未 harmony.
+    assert engine._NATAL_BRANCH_CHECK["육합"] in harmony["sections"]["action"]["text"]
+    assert "육합" in "\n".join(harmony["lines"])
+
+
+def _actions(natal_day, dates):
+    chart = SimpleNamespace(
+        ok=True, eight_char={"year": "庚午", "month": "戊寅", "day": natal_day},
+        elements={element: 1 for element in "목화토금수"},
+    )
+    return [engine._daily_from_chart(PROFILES["A"], chart, day, "종합")["sections"]["action"]["text"]
+            for day in dates]
+
+
+def test_action_variety_over_30_and_60_days_for_every_natal_pillar():
+    # Issue #20 / PR #52: free daily actions must not cycle a small shared pool.
+    dates = [T + datetime.timedelta(days=i) for i in range(60)]
+    for natal_date in dates:
+        natal_day = _day_pillar_for(natal_date)
+        actions = _actions(natal_day, dates)
+        assert len(set(actions[:30])) == 30, natal_day
+        assert len(set(actions[30:])) == 30, natal_day
+        assert len(set(actions)) >= 50, natal_day
+        assert max(actions.count(action) for action in actions) <= 2, natal_day
+        assert all(a != b for a, b in zip(actions, actions[1:])), natal_day
+        last_seen = {}
+        for index, action in enumerate(actions):
+            if action in last_seen:
+                assert index - last_seen[action] >= 30, (natal_day, index, action)
+            last_seen[action] = index
+
+
+def test_safety_cautions_and_wording_survive_the_variety_patch():
+    dates = [T + datetime.timedelta(days=i) for i in range(60)]
+    for natal_date in dates:
+        chart = SimpleNamespace(
+            ok=True, eight_char={"year": "庚午", "month": "戊寅", "day": _day_pillar_for(natal_date)},
+            elements={element: 1 for element in "목화토금수"},
+        )
+        for target in dates:
+            reading = engine._daily_from_chart(PROFILES["A"], chart, target, "종합")
+            caution = reading["sections"]["caution"]["text"]
+            if reading["relation"] == "wealth":
+                assert "이익을 보장하지 않습니다" in caution
+            if reading["relation"] == "pressure":
+                assert "건강 상태를 판단" in caution
+    copy = [*engine._RELATION_CHECK.values(), *engine._NATAL_BRANCH_CHECK.values(),
+            *(text for triple in engine._STEM_PRACTICE.values() for text in triple)]
+    for text in copy:
+        assert text.endswith(("세요.", "니다.")), text
+        for banned in ("반드시", "틀림없", "보장됩니다", "확실히", "불운", "재앙", "사고", "질병", "치료", "위험"):
+            assert banned not in text, (banned, text)
+
+
+def test_channel_message_stays_within_reviewed_length_for_every_combination():
+    # The added follow-up check must not push the short message past its budget.
+    dates = [T + datetime.timedelta(days=i) for i in range(60)]
+    for basis in ({}, {"solar_terms": "date_only_uncertain"}, {"solar_terms": "civil_day_interval_confirmed"}):
+        for natal_date in dates:
+            chart = SimpleNamespace(
+                ok=True, eight_char={"year": "庚午", "month": "戊寅", "day": _day_pillar_for(natal_date)},
+                elements={"목": 3, "화": 2, "토": 1, "금": 0, "수": 2}, dayun=None, time_basis=basis,
+            )
+            for aspect in engine.ASPECT_TITLE:
+                for target in dates:
+                    reading = engine._daily_from_chart(PROFILES["A"], chart, target, aspect)
+                    text = engine.render_daily_channel_text(reading)
+                    assert len(text) < 400, (aspect, reading["day_pillar"], len(text))
+
+
+def test_same_day_stem_with_different_day_branch_gets_different_actions_on_some_days():
+    dates = [T + datetime.timedelta(days=i) for i in range(60)]
+    for stem in "甲乙丙丁戊己庚辛壬癸":
+        branches = "子寅辰午申戌" if stem in "甲丙戊庚壬" else "丑卯巳未酉亥"
+        series = {branch: _actions(stem + branch, dates) for branch in branches}
+        for left in branches:
+            for right in branches:
+                if left < right:
+                    differing = sum(a != b for a, b in zip(series[left], series[right]))
+                    assert differing >= 10, (stem + left, stem + right, differing)
+    # Different day stems never share an action on the same date.
+    assert all(a != b for a, b in zip(_actions("甲辰", dates), _actions("丙辰", dates)))
 
 
 class TestDayPillar(unittest.TestCase):

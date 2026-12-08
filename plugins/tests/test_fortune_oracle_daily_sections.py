@@ -40,10 +40,14 @@ LEGACY_DISCLAIMER = (
 # Only the three reviewed Korean paragraphs change in the everyday-copy pilot.
 # Retain the original fixture so the calculation/evidence fallback stays audited.
 REVIEWED_LINES = [*LEGACY_LINES]
-REVIEWED_LINES[1:4] = [
-    "이날의 해석: 돈이나 시간을 쓸 때 확인할 조건을 살펴봅니다.",
-    "해볼 일: 돈을 쓰거나 약속을 정할 일이 있다면, 금액이나 날짜 같은 조건 하나를 확인해 보세요.",
+REVIEWED_LINES[1:5] = [
+    "이날의 해석: 돌발 요청에 대응할 순서를 살펴봅니다.",
+    "해볼 일: 급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요. 들일 시간·비용의 한도도 정해 두세요.",
     "주의할 점: 좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요.",
+    # Issue #20: the legacy calculation evidence is kept verbatim as a prefix;
+    # the ten-god and branch-relation basis for the action is appended.
+    LEGACY_LINES[4] + " 일진 천간 경의 십신(편관)으로 할 일을 골랐습니다. "
+    "일진 지지(술)의 오행 관계(내가 제어하는 오행)로 마무리 제안을 골랐습니다.",
 ]
 
 
@@ -58,7 +62,8 @@ def chart(stem="甲", *, basis=None, dayun=None):
 def test_reviewed_copy_preserves_legacy_calculation_evidence_and_web_contract():
     reading = engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
     assert reading["lines"] == REVIEWED_LINES
-    assert reading["lines"][:1] + reading["lines"][4:] == LEGACY_LINES[:1] + LEGACY_LINES[4:]
+    assert reading["lines"][:1] + reading["lines"][5:] == LEGACY_LINES[:1] + LEGACY_LINES[5:]
+    assert reading["lines"][4].startswith(LEGACY_LINES[4] + " ")
     assert reading["disclaimer"] == LEGACY_DISCLAIMER
     assert reading["score"] == 66.2
     with patch("hermes_ext.fortune_oracle.bazi_bridge.calculate_bazi_from_profile", return_value=chart()):

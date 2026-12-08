@@ -32,7 +32,7 @@ def test_short_message_preserves_complete_action_caution_and_calculation(stem):
     reading = engine._daily_from_chart(PROFILE, chart(stem), TARGET, "종합")
     original = deepcopy(reading)
     text = engine.render_daily_channel_text(reading)
-    action, caution = engine.RELATION_PRACTICE[reading["relation"]]
+    action, caution = (reading["sections"][key]["text"] for key in ("action", "caution"))
     assert f"해볼 일: {action}" in text and f"주의할 점: {caution}" in text
     assert reading["date"] in text and reading["day_pillar"] in text
     assert "계산된" in text.splitlines()[0] and "경험적 해석" in text.splitlines()[0]
@@ -62,7 +62,7 @@ def test_detailed_practice_override_is_labelled_without_mutating_or_using_positi
     original = deepcopy(reading)
     lines = engine.daily_display_lines(reading, action_override="조건 하나를 메모하세요.",
                                        caution_override="점수만으로 조건을 판단하지 마세요.")
-    action, caution = engine.RELATION_PRACTICE[reading["relation"]]
+    action, caution = (reading["sections"][key]["text"] for key in ("action", "caution"))
     assert f"해볼 일: {action}" not in lines
     assert f"주의할 점: {caution}" not in lines
     assert "해볼 일 (선택한 상황에 맞춘 제안 · 별도 점수·성공 확률 아님): 조건 하나를 메모하세요." in lines

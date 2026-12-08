@@ -174,85 +174,101 @@ RELATION_LINE = {
     "unknown": "관계를 확인할 수 없어 일반적인 점검 주제로만 읽습니다.",
 }
 
-RELATION_THEME = {
-    "same": "선택할 때 중요하게 볼 기준을 살펴봅니다.",
-    "output": "내 생각을 어떻게 전할지 살펴봅니다.",
-    "input": "새로 배운 내용을 어떻게 써볼지 살펴봅니다.",
-    "pressure": "해야 할 일과 쉬는 시간을 함께 살펴봅니다.",
-    "wealth": "돈이나 시간을 쓸 때 확인할 조건을 살펴봅니다.",
-    "unknown": "계산 관계를 확인하지 못해 일반적인 제안만 제공합니다.",
+# Second sentence of the daily action: a follow-up check chosen by the element
+# relation between the day master and the daily branch. It is appended to the
+# stem's ten-god task, so the pair (ten god, branch relation) selects the action.
+_RELATION_CHECK = {
+    "same": "가장 중요하게 본 기준도 메모해 두세요.",
+    "output": "남에게 설명할 핵심을 한 줄로 정리해 두세요.",
+    "input": "다시 써볼 방법 하나를 골라 두세요.",
+    "pressure": "할 범위를 정하고 쉴 시간도 남겨 두세요.",
+    "wealth": "들일 시간·비용의 한도도 정해 두세요.",
+    "unknown": "다음에 할 일 하나를 정해 두세요.",
 }
 
-# Themes remain neutral when D-day replaces the action/caution pair. Suggestions
-# name a possible everyday situation without asserting that it has happened.
-RELATION_PRACTICE = {
-    "same": ("고를 일이 있다면, 가장 중요하게 볼 기준 하나를 적어 보세요.", "상대도 나와 같은 기준을 가졌다고 단정하지 마세요."),
-    "output": ("전할 말이 있다면, 핵심을 한 문장으로 적고 보내기 전에 읽어 보세요.", "내 뜻이 그대로 전달됐다고 단정하지 마세요."),
-    "input": ("배울 일이 있다면, 자료 하나를 읽고 바로 써볼 내용을 한 줄로 적어 보세요.", "자료를 더 찾는 데만 시간을 쓰고 실행을 미루지 않도록 살펴보세요."),
-    "pressure": ("해야 할 일이 있다면, 언제까지 어디까지 할지 정하고 쉴 시간을 남겨 보세요.", "이 점수로 건강 상태를 판단하거나 쉬어야 할 때 무리하지 마세요."),
-    "wealth": ("돈을 쓰거나 약속을 정할 일이 있다면, 금액이나 날짜 같은 조건 하나를 확인해 보세요.", "좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요."),
-    "unknown": ("지금 할 수 있는 작은 일 하나를 골라 보세요.", "계산되지 않은 상황을 추측하지 마세요."),
+# A clash (육충) or harmony (육합) between the natal day branch and the daily
+# branch replaces the relation check, so charts sharing a day stem differ.
+_NATAL_BRANCH_CHECK = {
+    "육충": "겹치는 일정은 옮길 시간을 표시해 두세요.",
+    "육합": "함께 정할 일은 합의한 것부터 짚어 두세요.",
+}
+
+# Safety cautions that must survive on money (재성) and pressure (관성) days: a
+# score never guarantees gain and never judges health. They replace the ten-god
+# caution on those days only.
+_RELATION_SAFETY_CAUTION = {
+    "wealth": "좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요.",
+    "pressure": "이 점수로 건강 상태를 판단하거나 쉬어야 할 때 무리하지 마세요.",
+}
+
+_RELATION_LABEL = {
+    "same": "같은 오행", "output": "내가 돕는 오행", "input": "나를 돕는 오행",
+    "pressure": "나를 제어하는 오행", "wealth": "내가 제어하는 오행", "unknown": "확인되지 않은 관계",
 }
 
 # Theme, action and caution for the daily stem's ten-god role. Each action
 # specifies a different task, even when two roles share an element.
 _STEM_PRACTICE = {
     "비견": ("혼자 시도해 볼 범위를 살펴봅니다.",
-           "막힌 일이 있다면, 도움을 청하기 전에 이미 시도한 방법을 적어 보세요.",
-           "혼자 해결하기로 한 일이 다른 사람의 일정까지 늦추지 않는지 살펴보세요."),
+           "막힌 일이 있다면, 이미 시도한 방법부터 적어 보세요.",
+           "혼자 붙잡은 일이 다른 사람의 일정을 늦추지 않는지 살펴보세요."),
     "겁재": ("함께 일할 때의 역할 분담을 살펴봅니다.",
-           "같이 할 일이 있다면, 누가 무엇을 맡을지 서로 확인해 보세요.",
+           "같이 할 일이 있다면, 누가 무엇을 맡을지 확인해 보세요.",
            "상의하기 전에 상대 몫까지 정해 두지 마세요."),
     "식신": ("생각을 작은 결과물로 옮기는 과정을 살펴봅니다.",
-           "만들고 싶은 것이 있다면, 첫 부분만 손으로 그리거나 써 보세요.",
-           "초안에서 세부를 다듬느라 전체 흐름을 놓치지 않도록 살펴보세요."),
+           "만들고 싶은 것이 있다면, 첫 부분만 써 보세요.",
+           "세부를 다듬느라 전체 흐름을 놓치지 않도록 살펴보세요."),
     "상관": ("익숙한 방식에서 바꿔볼 부분을 살펴봅니다.",
-           "불편한 절차가 있다면, 한 단계를 덜어낸 대안을 적어 보세요.",
+           "불편한 절차가 있다면, 뺄 수 있는 단계를 찾아보세요.",
            "절차를 바꾸기 전에 그 단계가 생긴 이유를 확인해 보세요."),
     "편재": ("여러 선택지에 들어가는 자원을 살펴봅니다.",
-           "새 제안이 있다면, 지금 하던 일과 각각 얼마나 시간이 드는지 비교해 보세요.",
-           "새 일을 수락하기 전에 이미 잡힌 일정과 겹치는지 살펴보세요."),
+           "새 제안이 있다면, 하던 일과 드는 시간을 비교해 보세요.",
+           "새 일을 맡기 전에 잡힌 일정과 겹치는지 살펴보세요."),
     "정재": ("반복해서 나가는 비용을 살펴봅니다.",
-           "정기 결제가 있다면, 다음 결제 전에 최근 한 달 동안 얼마나 썼는지 확인해 보세요.",
-           "이용 횟수만으로 판단하기 전에 해지나 변경 조건도 살펴보세요."),
+           "정기 결제가 있다면, 최근 한 달 사용액을 확인해 보세요.",
+           "이용 횟수만 보지 말고 해지·변경 조건도 살펴보세요."),
     "편관": ("돌발 요청에 대응할 순서를 살펴봅니다.",
-           "급한 요청이 있다면, 바로 처리할 부분과 기다려도 되는 부분을 나눠 보세요.",
-           "요청이 급해 보여도 마감 시각을 짐작해서 움직이지 마세요."),
+           "급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요.",
+           "급해 보여도 마감 시각을 짐작해서 움직이지 마세요."),
     "정관": ("맡은 일의 완료 기준을 살펴봅니다.",
-           "제출할 일이 있다면, 받는 사람이 요구한 형식과 항목을 대조해 보세요.",
+           "제출할 일이 있다면, 요구한 형식과 항목을 대조해 보세요.",
            "기준이 모호한 부분은 일을 끝내기 전에 확인해 보세요."),
     "편인": ("익숙한 설명 밖에서 다른 관점을 살펴봅니다.",
-           "막힌 질문이 있다면, 다른 분야에서 비슷한 문제를 어떻게 푸는지 찾아보세요.",
-           "다른 분야의 방법을 옮겨 쓰기 전에 조건이 맞는지 확인해 보세요."),
+           "막힌 질문이 있다면, 다른 분야의 비슷한 사례를 찾아보세요.",
+           "다른 분야의 방법은 조건이 맞는지 먼저 확인해 보세요."),
     "정인": ("받은 설명을 내 말로 정리하는 과정을 살펴봅니다.",
-           "최근 배운 내용이 있다면, 자료를 덮고 기억나는 예를 하나 적어 보세요.",
-           "기억이 흐릿한 부분은 추측으로 채우기 전에 원문을 확인해 보세요."),
+           "배운 내용이 있다면, 자료를 덮고 예를 하나 적어 보세요.",
+           "흐릿한 부분은 추측하지 말고 원문을 확인해 보세요."),
 }
 
 
 def _daily_practice(natal_day: str, daily_pillar: str, relation: str) -> tuple[str, str, str, str]:
-    """Select theme, action, caution and the additional calculation evidence."""
-    stem, branch = daily_pillar
-    theme = RELATION_THEME[relation]
-    action, caution = RELATION_PRACTICE[relation]
-    evidence = []
-    previous_branch = _BRANCHES[_BRANCHES.index(branch) - 1]
-    # When the branch element holds, use the changing stem instead. Branch
-    # actions are distinct by relation; stem actions are distinct by ten god.
-    if _branch_element(branch) == _branch_element(previous_branch):
-        master = _STEM_HANZI[_to_korean_stem(natal_day[0])]
-        ten_god = get_ten_god(master, _STEM_HANZI[stem])["name"]
-        theme, action, caution = _STEM_PRACTICE[ten_god]
-        evidence.append(f"지지 오행이 전날과 같아 일진 천간 {stem}의 십신({ten_god})을 제안에 반영했습니다.")
+    """Select theme, action, caution and the calculation evidence.
 
-    branch_pair = frozenset({_BRANCH_HANZI.get(_to_korean_branch(natal_day[1:2])), _BRANCH_HANZI[branch]})
-    if branch_pair in LIU_CHONG:
-        caution = "일정이 겹치는 경우, 약속을 바꾸기 전에 어떤 시간을 조정할 수 있는지 확인해 보세요."
-        evidence.append("출생 일지와 이날 지지는 육충 관계로, 일정 조정에 대한 주의에 반영했습니다.")
-    elif branch_pair in LIU_HE:
-        caution = "함께 정하는 일이 있다면, 동의한 부분과 아직 조율할 부분을 구분해 보세요."
-        evidence.append("출생 일지와 이날 지지는 육합 관계로, 합의 범위에 대한 주의에 반영했습니다.")
-    return theme, action, caution, " ".join(evidence)
+    Deterministic: the daily stem's ten god picks the task, theme and caution
+    (money and pressure relations keep their safety caution);
+    the branch element relation picks the follow-up check, unless the natal day
+    branch clashes or combines with the daily branch. Within one 60-day cycle a
+    (stem, branch element) pair recurs at most once, 30 days later.
+    """
+    stem, branch = daily_pillar
+    master = _STEM_HANZI[_to_korean_stem(natal_day[0])]
+    ten_god = get_ten_god(master, _STEM_HANZI[stem])["name"]
+    theme, task, caution = _STEM_PRACTICE[ten_god]
+    check = _RELATION_CHECK[relation]
+    caution = _RELATION_SAFETY_CAUTION.get(relation, caution)
+    evidence = [f"일진 천간 {stem}의 십신({ten_god})으로 할 일을 골랐습니다."]
+
+    natal_branch = _to_korean_branch(natal_day[1:2])
+    branch_pair = frozenset({_BRANCH_HANZI.get(natal_branch), _BRANCH_HANZI[branch]})
+    natal_relation = "육충" if branch_pair in LIU_CHONG else "육합" if branch_pair in LIU_HE else ""
+    if natal_relation:
+        check = _NATAL_BRANCH_CHECK[natal_relation]
+        evidence.append(f"출생 일지({natal_branch})와 이날 지지({branch})는 {natal_relation} 관계로, "
+                        "이를 마무리 제안에 반영했습니다.")
+    else:
+        evidence.append(f"일진 지지({branch})의 오행 관계({_RELATION_LABEL[relation]})로 마무리 제안을 골랐습니다.")
+    return theme, f"{task} {check}", caution, " ".join(evidence)
 
 
 def _score_for(
