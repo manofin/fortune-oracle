@@ -82,24 +82,29 @@ window.FortuneIntegratedCard = (() => {
       if (pageCount > 100) throw new Error("결과가 너무 길어 이미지로 만들 수 없습니다. 화면의 원문을 확인해 주세요.");
       for (let page = 0; page < pageCount; page++) {
         check();
-        ctx.fillStyle = "#fbf7ef"; ctx.fillRect(0, 0, 1080, 1350);
-        ctx.fillStyle = "#151a2e"; ctx.fillRect(0, 0, 1080, 156);
+        // The same almanac palette as the daily share card (PR #60): warm paper, a forest
+        // header, the terracotta 日 seal and sage lettering; the body stays forest ink.
+        ctx.fillStyle = "#f6f2ea"; ctx.fillRect(0, 0, 1080, 1350);
+        ctx.fillStyle = "#17241d"; ctx.fillRect(0, 0, 1080, 156);
+        ctx.fillStyle = "#a6422d"; ctx.fillRect(80, 30, 40, 42);
+        ctx.fillStyle = "#f6f2ea"; ctx.font = "650 28px FortuneKorean, serif"; ctx.textAlign = "center";
+        ctx.textBaseline = "middle"; ctx.fillText("日", 100, 52);
         ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-        ctx.font = "26px Pretendard, FortuneKorean, sans-serif"; ctx.fillStyle = "#e8bd62";
-        ctx.fillText("FORTUNE ORACLE", 80, 58);
+        ctx.font = "26px Pretendard, FortuneKorean, sans-serif"; ctx.fillStyle = "#a3d5b8";
+        ctx.fillText("FORTUNE ORACLE", 136, 61);
         ctx.font = "44px Pretendard, FortuneKorean, sans-serif"; ctx.fillStyle = "#fffdf8";
-        ctx.fillText("여러 관점으로 읽는 나", 80, 120);
-        ctx.fillStyle = "#1e2233"; ctx.font = "38px Pretendard, FortuneKorean, sans-serif";
+        ctx.fillText("여러 관점으로 읽는 나", 80, 128);
+        ctx.fillStyle = "#192f29"; ctx.font = "38px Pretendard, FortuneKorean, sans-serif";
         const content = contents[page];
         content.forEach((row, index) => ctx.fillText(row.text, 80, 228 + index * 54));
-        ctx.strokeStyle = "#e9e1d0"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(80, 1230); ctx.lineTo(1000, 1230); ctx.stroke();
-        ctx.font = "26px Pretendard, FortuneKorean, sans-serif"; ctx.fillStyle = "#5d6170";
+        ctx.strokeStyle = "#ddd5c5"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(80, 1230); ctx.lineTo(1000, 1230); ctx.stroke();
+        ctx.font = "26px Pretendard, FortuneKorean, sans-serif"; ctx.fillStyle = "#53675c";
         ctx.fillText("출생 성향 리포트 · 결과 원문", 80, 1288);
         ctx.textAlign = "right"; ctx.fillText(`${page + 1} / ${pageCount}`, 1000, 1288);
         if (page + 1 === pageCount) {
           const line = homeLine(ctx, homeLabel);
           if (line) {
-            ctx.textAlign = "left"; ctx.font = homeFont(line.size); ctx.fillStyle = "#8c6b2f";
+            ctx.textAlign = "left"; ctx.font = homeFont(line.size); ctx.fillStyle = "#174d3d";
             ctx.fillText(line.text, 80, 1318);
           }
         }

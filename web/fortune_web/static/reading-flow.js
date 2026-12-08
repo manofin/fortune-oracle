@@ -11,6 +11,10 @@ window.FortuneReadingFlow = (() => {
   let frame = 0, saveTimer = 0, statusTimer = 0, ro = null;
   let dismissed = false;       // a choice was made for this report: the bar stays away
   let restoring = false;       // no autosave while the saved position is being applied
+  // One chapter at a time is the default: a long report reads like turning pages.
+  // A reader who prefers one long scroll can switch; the choice lasts for this page
+  // only and is never stored, so the saved record keeps its documented shape.
+  let paged = true;
 
   const storage = (() => {
     try {
@@ -215,11 +219,9 @@ window.FortuneReadingFlow = (() => {
         link.dataset.chapter = chapter.id;
         link.append(Object.assign(document.createElement("span"), {className: "toc-num", textContent: String(chapter.number).padStart(2, "0")}),
                     document.createTextNode(chapter.title));
-        link.addEventListener("click", () => {
-          state.current = chapter.id;
-          setCurrent(chapter.id);
-          savePosition(chapter.id);
-          maybeShowBar();
+        link.addEventListener("click", event => {
+          event.preventDefault();
+          goTo(chapter.id);
         });
         item.append(link);
         list.append(item);
@@ -316,6 +318,7 @@ window.FortuneReadingFlow = (() => {
   }
 
   function currentChapterId() {
+    if (paged) return state.current;          // the page on screen is the chapter being read
     const top = window.scrollY + 140;
     let current = state.chapters[0].id;
     for (const chapter of state.chapters) {
@@ -328,9 +331,10 @@ window.FortuneReadingFlow = (() => {
   function updateProgress() {
     const bar = $("reading-progress");
     if (!bar || !state || isHidden()) return;
-    const range = reportRange();
+    const range = paged ? null : reportRange();
     let percent = 0;
-    if (range) {
+    if (paged) percent = pagedPercent();
+    else if (range) {
       percent = range.end > range.start
         ? Math.round(Math.min(1, Math.max(0, (window.scrollY - range.start) / (range.end - range.start))) * 100)
         : 100;                                  // the whole report fits on one screen
@@ -345,6 +349,92 @@ window.FortuneReadingFlow = (() => {
       if (!restoring) savePosition(current, true);
     }
     maybeShowBar();
+  }
+
+  // Paged progress: finished chapters plus how far down the open one the reader is.
+  function pagedPercent() {
+    const index = state.chapters.findIndex(chapter => chapter.id === state.current);
+    const element = state.elements.get(state.current);
+    if (index < 0 || !element) return 0;
+    const pager = $("chapter-pager");
+    const box = element.getBoundingClientRect();
+    const bottom = pager && !pager.hidden ? Math.max(box.bottom, pager.getBoundingClientRect().bottom) : box.bottom;
+    const start = box.top + window.scrollY - 16;
+    const end = bottom + window.scrollY - window.innerHeight + 16;
+    const within = end > start
+      ? Math.min(1, Math.max(0, (window.scrollY - start) / (end - start)))
+      : (window.scrollY >= end ? 1 : 0);
+    return Math.round((index + within) / state.chapters.length * 100);
+  }
+
+  function smooth() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  }
+
+  // Paged mode shows only the current chapter; the pager names the next one.
+  function applyPage() {
+    if (!state) return;
+    const index = state.chapters.findIndex(chapter => chapter.id === state.current);
+    state.chapters.forEach(chapter => {
+      const element = state.elements.get(chapter.id);
+      if (element) element.hidden = paged && chapter.id !== state.current;
+    });
+    $("integrated-chapters")?.classList.toggle("is-paged", paged);
+    const pager = $("chapter-pager");
+    if (pager) {
+      pager.hidden = !paged;
+      const prev = state.chapters[index - 1], next = state.chapters[index + 1];
+      const prevButton = $("chapter-prev"), nextButton = $("chapter-next");
+      prevButton.hidden = !prev;
+      prevButton.dataset.chapter = prev ? prev.id : "";
+      if (prev) prevButton.setAttribute("aria-label", `이전 장 · ${chapterLabel(prev)}`);
+      nextButton.hidden = !next;
+      nextButton.dataset.chapter = next ? next.id : "";
+      nextButton.textContent = next ? `다음 장 · ${chapterLabel(next)} →` : "";
+      $("chapter-count").textContent = `${index + 1} / ${state.chapters.length}`;
+    }
+    const mode = $("reading-mode");
+    if (mode) mode.hidden = false;
+    const label = $("reading-mode-label");
+    if (label) label.textContent = paged ? "한 장씩 읽는 중" : "전체를 이어서 읽는 중";
+    const toggle = $("reading-mode-toggle");
+    if (toggle) toggle.textContent = paged ? "전체 한 번에 보기" : "한 장씩 보기";
+  }
+
+  function chapterLabel(chapter) {
+    return `${String(chapter.number).padStart(2, "0")} ${chapter.title}`;
+  }
+
+  // One entry point for the TOC, the pager and the mode switch: show the chapter,
+  // bring its top into view, remember it and name it in the address.
+  function goTo(id) {
+    if (!state || !state.elements.has(id)) return;
+    state.current = id;
+    applyPage();
+    setCurrent(id);
+    savePosition(id);
+    try { history.replaceState(history.state, "", `${location.pathname}${location.search}#chapter-${id}`); }
+    catch (_) { /* the address is a convenience, the page already moved */ }
+    const element = state.elements.get(id);
+    element.scrollIntoView({block: "start", behavior: smooth()});
+    element.focus({preventScroll: true});
+    // Paged progress depends on the open chapter; a continuous report follows its scroll events,
+    // so measuring here would briefly mark the chapter the reader is leaving.
+    if (paged) updateProgress();
+  }
+
+  function setMode(next) {
+    if (!state || paged === next) return;
+    paged = next;
+    goTo(state.current);
+  }
+
+  function wirePager() {
+    const go = event => { const id = event.currentTarget.dataset.chapter; if (id) goTo(id); };
+    const prev = $("chapter-prev"), next = $("chapter-next"), toggle = $("reading-mode-toggle");
+    if (prev) prev.onclick = go;
+    if (next) next.onclick = go;
+    if (toggle) toggle.onclick = () => setMode(!paged);
   }
 
   function onScroll() {
@@ -387,6 +477,7 @@ window.FortuneReadingFlow = (() => {
     const element = chapter && state.elements.get(chapter.id);
     if (!element) return false;
     state.current = chapter.id;
+    applyPage();                    // a paged report must show the chapter before it is scrolled to
     setCurrent(chapter.id);
     element.scrollIntoView({block: "start", behavior: "auto"});
     return true;
@@ -445,7 +536,8 @@ window.FortuneReadingFlow = (() => {
     if (!state || dismissed || isHidden()) return;
     const index = state.chapters.findIndex(chapter => chapter.id === state.current);
     // Below the report (including the profile form), current still names the last chapter.
-    const last = state.elements.get(state.chapters[state.chapters.length - 1].id);
+    // A paged report only lays out the open chapter, so that is the end in view.
+    const last = state.elements.get(paged ? state.current : state.chapters[state.chapters.length - 1].id);
     if (index >= state.chapters.length - 3 && last.getBoundingClientRect().bottom > 0) showBar();
     else if (!$("read-cta")?.hidden) hideBar();
   }
@@ -498,6 +590,8 @@ window.FortuneReadingFlow = (() => {
     if (panel) panel.hidden = false;
     $("reading-progress").hidden = false;
     wireBar(options);
+    wirePager();
+    applyPage();
     window.addEventListener("scroll", onScroll, {passive: true});
     window.addEventListener("resize", onScroll, {passive: true});
     const restored = restorePosition(stored);
@@ -520,11 +614,14 @@ window.FortuneReadingFlow = (() => {
     hideBar();
     const status = $("read-cta-status");
     if (status) status.textContent = "";
-    ["reading-lead", "reading-toc", "reading-toc-note", "integrated-chapters", "reading-glossary", "reading-progress"].forEach(id => {
+    ["reading-lead", "reading-toc", "reading-toc-note", "reading-mode", "chapter-pager", "integrated-chapters", "reading-glossary", "reading-progress"].forEach(id => {
       const node = $(id);
       if (node) node.hidden = true;
     });
     ["reading-lead", "reading-toc", "integrated-chapters", "glossary-list"].forEach(id => $(id)?.replaceChildren());
+    $("integrated-chapters")?.classList.remove("is-paged");
+    const count = $("chapter-count");
+    if (count) count.textContent = "";
     const summary = $("integrated-summary-section");
     if (summary) summary.removeAttribute("hidden");
     $("integrated-themes")?.removeAttribute("hidden");

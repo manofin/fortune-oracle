@@ -257,7 +257,7 @@ function busy(value) {
   ["open-share", "date-submit", "compat-submit"].forEach(id => $(id).disabled = value);
   $("date-submit").disabled = value || !dateAvailable;
   $("open-integrated-share").disabled = value || !integratedReport;
-  document.querySelectorAll("[data-view]").forEach(b => b.disabled = value);
+  document.querySelectorAll("[data-view], [data-goto-view]").forEach(b => b.disabled = value);
   syncSaveButton();
 }
 async function api(path, options = {}) {
@@ -289,6 +289,7 @@ function empty() {
   $("reading-title").textContent = "나의 하루"; $("reading-date").textContent = ""; $("reading-date").removeAttribute("datetime");
   ["full-text", "month-text", "month-days", "month-day", "keywords", "day-relation", "score", "pillars", "natal-summary", "element-bars", "day-pillar", "reading-date-label", "reading-timezone", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
+  resetChartDeck(); hideViewPager();
   $("compat-form").reset(); $("partner-time").disabled = true; $("date-form").reset();
   $("compat-details").open = false; $("dday-details").open = false;
   showError("reading-error", "");
@@ -476,6 +477,75 @@ function clearResults() {
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
   ["pillars", "natal-summary", "element-bars", "day-pillar", "chart-warning", "compat-text", "full-text", "month-text", "month-days", "month-day", "kline-chart", "reading-timezone"].forEach(id => $(id).replaceChildren());
+  resetChartDeck(); hideViewPager();
+}
+// Page-by-page reading. '나의 팔자' is a small card deck (one focused page at a
+// time, with title pills on top and a pager below), and every main view ends with
+// a button naming the next view. Display only: nothing here is stored or sent.
+const CHART_PAGES = [
+  {id:"origin", title:"원국 · 십성"}, {id:"markers", title:"신살 · 귀인"}, {id:"flow", title:"대운 · 세운 · 명궁"}];
+let chartPage = "origin", chartDeckAll = false;
+function smoothScroll() {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+function chartPageReady(id) {
+  // A page is offered only when something on it was drawn for this chart.
+  return [...$("chart-page-" + id).children].some(node =>
+    !node.hidden && (node.tagName === "DETAILS" || node.childNodes.length > 0));
+}
+function syncChartDeck() {
+  const ready = CHART_PAGES.filter(page => chartPageReady(page.id));
+  if (!ready.some(page => page.id === chartPage)) chartPage = ready[0]?.id || "origin";
+  const deck = ready.length > 1, paged = deck && !chartDeckAll;
+  $("chart-section").classList.toggle("is-paged", paged);
+  $("chart-deck-head").hidden = !deck;
+  CHART_PAGES.forEach(page => {
+    $("chart-page-" + page.id).hidden = paged && page.id !== chartPage;
+    const pill = document.querySelector(`[data-chart-page="${page.id}"]`);
+    const number = ready.indexOf(page);
+    pill.hidden = number < 0;
+    pill.querySelector(".chart-tab-num").textContent = number < 0 ? "" : `${number + 1}/${ready.length}`;
+    pill.setAttribute("aria-pressed", String(paged && page.id === chartPage));
+  });
+  $("chart-deck-mode").textContent = chartDeckAll ? "한 장씩 보기" : "전체 보기";
+  const index = ready.findIndex(page => page.id === chartPage);
+  const prev = ready[index - 1], next = ready[index + 1];
+  $("chart-pager").hidden = !paged;
+  $("chart-prev").hidden = !prev; $("chart-prev").dataset.chartGo = prev ? prev.id : "";
+  $("chart-prev").textContent = prev ? `← 이전 · ${prev.title}` : "";
+  $("chart-next").hidden = !next; $("chart-next").dataset.chartGo = next ? next.id : "";
+  $("chart-next").textContent = next ? `다음: ${next.title} →` : "";
+  $("chart-count").textContent = paged ? `${index + 1} / ${ready.length}` : "";
+}
+function showChartPage(id, turn = false) {
+  if (!CHART_PAGES.some(page => page.id === id)) return;
+  chartPage = id; chartDeckAll = false; syncChartDeck();
+  if (!turn) return;
+  // Turning from the bottom pager starts the new page at its top, like a book.
+  $("chart-section").scrollIntoView({block:"start", behavior:smoothScroll()});
+  $("chart-page-" + id).focus({preventScroll:true});
+}
+function resetChartDeck() { chartPage = "origin"; syncChartDeck(); }
+const VIEW_PAGES = ["today", "tomorrow", "month", "integrated"];
+const VIEW_TITLES = {today:"오늘", tomorrow:"내일", month:"이번 달 흐름", integrated:"통합 성향"};
+const VIEW_NEXT_LABELS = {tomorrow:"내일 보기", month:"이번 달 흐름", integrated:"통합 성향"};
+function hideViewPager() {
+  $("view-pager").hidden = true; $("view-count").textContent = "";
+  ["view-next", "view-prev"].forEach(id => { $(id).dataset.gotoView = ""; $(id).textContent = ""; });
+}
+function drawViewPager(view) {
+  const views = VIEW_PAGES.filter(name => name !== "integrated" || integratedEnabled);
+  const index = views.indexOf(view);
+  if (index < 0) { hideViewPager(); return; }
+  const next = views[index + 1], prev = views[index - 1];
+  // The last view sends the reader back to the start instead of to a dead end.
+  $("view-next").dataset.gotoView = next || views[0];
+  $("view-next").textContent = next ? `다음 · ${VIEW_NEXT_LABELS[next]} →` : `← ${VIEW_TITLES[views[0]]}로 돌아가기`;
+  $("view-prev").hidden = !prev || !next;
+  $("view-prev").dataset.gotoView = prev && next ? prev : "";
+  $("view-prev").textContent = prev && next ? `← 이전 · ${VIEW_TITLES[prev]}` : "";
+  $("view-count").textContent = `${index + 1} / ${views.length}`;
+  $("view-pager").hidden = false;
 }
 function reportElement(tag, className, text) {
   const node = document.createElement(tag); if (className) node.className = className;
@@ -1023,6 +1093,7 @@ function drawChart(result) {
   drawDayun(result.dayun);
   drawSeun(result.seun);
   drawZiwei(result.ziwei);
+  syncChartDeck();
 }
 function drawMonth(data) {
   monthResizeObserver?.disconnect();
@@ -1112,7 +1183,7 @@ async function loadView(view) {
     if (view === "month") { drawMonth(result); measure("reading_viewed", view); showPremiumInterest(); return; }
     drawDaily(result, view);
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }
-  finally { if (mine === generation) busy(false); }
+  finally { if (mine === generation) { drawViewPager(view); busy(false); } }
 }
 let viewBeforeForm;
 document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventListener("click", () => {
@@ -1208,6 +1279,18 @@ document.querySelectorAll("[data-view]").forEach(button => button.addEventListen
   rememberView(button.dataset.view);
   loadView(button.dataset.view);
 }));
+document.querySelectorAll("[data-goto-view]").forEach(button => button.addEventListener("click", () => {
+  const view = button.dataset.gotoView;
+  if (!VIEW_PAGES.includes(view) || busyState || deleting || !profile) return;
+  rememberView(view);
+  loadView(view);
+  // The next view starts at its own top, the way a turned page does.
+  $("reading-panel").scrollIntoView({block:"start", behavior:smoothScroll()});
+  $("reading-title").focus({preventScroll:true});
+}));
+document.querySelectorAll("[data-chart-page]").forEach(button => button.addEventListener("click", () => showChartPage(button.dataset.chartPage)));
+["chart-prev", "chart-next"].forEach(id => $(id).addEventListener("click", event => showChartPage(event.currentTarget.dataset.chartGo, true)));
+$("chart-deck-mode").addEventListener("click", () => { chartDeckAll = !chartDeckAll; syncChartDeck(); });
 document.querySelectorAll("[data-premium-interest]").forEach(button => button.addEventListener("click", () => recordPremiumInterest(button)));
 // Issue #18: phones show chapter titles and 무료/잠김 states; the one-line scope of
 // each chapter opens on request so the paid section stays within one screen.

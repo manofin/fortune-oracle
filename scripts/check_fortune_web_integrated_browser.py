@@ -74,6 +74,10 @@ def main():
         assert page.locator("#integrated-text").text_content() == actual["text"]
         for private in ("가상<나>", "1996-04-18", "09:30"):
             assert private not in actual["text"]
+        # Chapters read one at a time: turn from 01 to 02 with the pager, which names it.
+        expect(page.locator("#chapter-next")).to_contain_text("다음 장 · 02")
+        page.locator("#chapter-next").click()
+        expect(page.locator("#chapter-temperament")).to_be_visible()
         why = page.locator("#chapter-temperament .chapter-why")
         why.locator("summary").click()
         expect(why.locator("ul").first).to_be_visible()
