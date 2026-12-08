@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 import time
 
 import pytest
@@ -12,7 +14,8 @@ import pytest
 from test_fortune_oracle_web import app, session, PROFILE
 from fortune_web.metrics import metric_day
 from fortune_web.storage import WebStore
-from metrics_report import read_counts
+import metrics_report
+from metrics_report import read_counts, read_experiment
 
 
 @pytest.mark.parametrize("payload", [
@@ -125,3 +128,96 @@ def test_report_reads_aggregates_only_without_mutating_the_database(tmp_path):
     with pytest.raises(sqlite3.OperationalError):
         read_counts(missing)
     assert not missing.exists()
+
+
+@pytest.fixture
+def experiment_db(tmp_path):
+    path = tmp_path / "daily counts.sqlite3"
+    # An aggregate-only copy deliberately omits profiles, sessions and receipts.
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE metric_counts (day, event, view, count, PRIMARY KEY(day, event, view))")
+        db.executemany("INSERT INTO metric_counts VALUES (?, ?, ?, ?)", [
+            ("2026-10-27", "visit", "entry", 999),
+            ("2026-10-28", "visit", "entry", 150),
+            ("2026-10-29", "visit", "entry", 50),
+            ("2026-10-30", "reading_viewed", "today", 999),
+            ("2026-10-28", "profile_saved", "entry", 110),
+            ("2026-10-28", "reading_viewed", "today", 100),
+            ("2026-10-28", "reading_viewed", "tomorrow", 10),
+            ("2026-10-29", "reading_viewed", "today", 20),
+            ("2026-10-28", "channel_visit", "threads", 12),
+            ("2026-10-29", "channel_visit", "threads", 3),
+            ("2026-10-29", "channel_visit", "friend", 1),
+            ("2026-10-28", "product_sample_viewed", "precise_topic_v1", 99),
+            ("2026-10-29", "product_sample_viewed", "precise_topic_v1", 1),
+            ("2026-10-28", "product_sample_interest", "precise_topic_v1", 8),
+            ("2026-10-29", "product_sample_interest", "precise_topic_v1", 2),
+            ("2026-10-29", "product_sample_viewed", "question_fixture", 99),
+            ("2026-10-29", "product_sample_interest", "self_manual_v1", 1),
+            ("2026-10-28", "premium_interest", "career", 4),
+            ("2026-10-29", "premium_interest", "career", 2),
+            ("2026-10-29", "premium_interest", "ziwei", 1),
+            ("2026-10-28", "form_started", "entry", 150),
+        ])
+    return path
+
+
+def test_experiment_report_aggregates_inclusive_window_without_mutation(experiment_db):
+    before = experiment_db.read_bytes()
+    report = read_experiment(experiment_db, "2026-10-28", "2026-10-29", "60e5773")
+    assert report["timezone"] == "Asia/Seoul"
+    assert report["window"] == {"from_day": "2026-10-28", "to_day": "2026-10-29", "deployed_commit": "60e5773"}
+    assert report["totals"] == {"visit": 200, "profile_saved": 110, "reading_viewed": 130}
+    assert report["sample"] == {"minimum": 100, "reading_viewed_distinct_lower_bound": 100, "status": "하한 충족"}
+    assert report["channel_visit"] == {"threads": 15, "friend": 1}
+    assert report["product_sample_viewed"] == {"precise_topic_v1": 100, "question_fixture": 99}
+    assert report["product_sample_interest"] == {"precise_topic_v1": 10, "self_manual_v1": 1}
+    assert report["premium_interest"] == {"career": 6, "ziwei": 1}
+    assert report["product_click_to_view"] == {
+        "precise_topic_v1": {"interest": 10, "views": 100, "ratio": 0.1, "status": "탐색 지표"},
+        "question_fixture": {"interest": 0, "views": 99, "ratio": None, "status": "표본 부족"},
+        "self_manual_v1": {"interest": 1, "views": 0, "ratio": None, "status": "표본 부족"},
+    }
+    assert any("구매 전환율이 아님" in note for note in report["caveats"])
+    assert any("동일 세션 기준 한계" in note for note in report["caveats"])
+    assert experiment_db.read_bytes() == before
+
+
+def test_experiment_sample_uses_largest_reading_bucket_and_handles_empty_window(experiment_db):
+    with sqlite3.connect(experiment_db) as db:
+        db.execute("UPDATE metric_counts SET count = 99 WHERE event = 'reading_viewed' AND count = 100")
+    report = read_experiment(experiment_db, "2026-10-28", "2026-10-29", "60e5773")
+    assert report["totals"]["reading_viewed"] == 129
+    assert report["sample"] == {"minimum": 100, "reading_viewed_distinct_lower_bound": 99, "status": "표본 부족"}
+
+    empty = read_experiment(experiment_db, "2026-10-31", "2026-10-31", "60e5773")
+    assert empty["totals"] == {"visit": 0, "profile_saved": 0, "reading_viewed": 0}
+    assert empty["sample"]["reading_viewed_distinct_lower_bound"] == 0
+    assert empty["sample"]["status"] == "표본 부족"
+    assert empty["product_click_to_view"] == {}
+
+
+@pytest.mark.parametrize("window", [
+    ("2026-02-29", "2026-10-29", "60e5773"),
+    ("20261028", "2026-10-29", "60e5773"),
+    ("2026-10-30", "2026-10-29", "60e5773"),
+    ("2026-10-28", "2026-10-29", "main"),
+])
+def test_experiment_report_rejects_invalid_window(experiment_db, window):
+    with pytest.raises(ValueError):
+        read_experiment(experiment_db, *window)
+
+
+def test_report_cli_preserves_legacy_json_and_requires_complete_experiment_window(experiment_db):
+    command = [sys.executable, "-B", metrics_report.__file__, "--database", str(experiment_db)]
+    legacy = subprocess.run(command, capture_output=True, text=True, check=True)
+    assert legacy.stdout == json.dumps({
+        "timezone": "Asia/Seoul", "unit": "unique browser sessions per day/event/view",
+        "counts": read_counts(experiment_db),
+    }, ensure_ascii=False, indent=2) + "\n"
+    window = ["--from-day", "2026-10-28", "--to-day", "2026-10-29", "--deployed-commit", "60e5773"]
+    incomplete = subprocess.run(command + window[:2], capture_output=True, text=True)
+    assert incomplete.returncode == 2
+    assert "must be supplied together" in incomplete.stderr
+    experiment = subprocess.run(command + window, capture_output=True, text=True, check=True)
+    assert json.loads(experiment.stdout) == read_experiment(experiment_db, *window[1::2])
