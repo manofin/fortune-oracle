@@ -373,7 +373,11 @@ dialog h2 { font-size: 1.4rem; margin-bottom: .75rem; }
     border-inline: 0;
   }
   .result-top { margin-bottom: .1rem; }
-  .reading-lead { margin-block: .1rem .25rem; }
+  #daily-result .reading-lead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-block: .1rem .25rem;
+  }
   .daily-theme { margin-bottom: .3rem; }
   .daily-theme h4, .daily-theme p { display: inline; }
   .daily-theme h4 { margin-inline-end: .45em; }
@@ -381,7 +385,22 @@ dialog h2 { font-size: 1.4rem; margin-bottom: .75rem; }
   .daily-practice section { display: block; }
   .daily-practice h4 { display: inline; margin-inline-end: .45em; }
   .daily-practice section p { display: inline; }
-  .interpretation-index { padding-block: .35rem; }
+  .interpretation-index {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .15rem .65rem;
+  }
+  .interpretation-index .field-note { margin-top: 0; }
+  .daily-share {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: .65rem;
+    margin-top: .35rem;
+  }
+  .daily-share #open-share { margin-top: 0; padding-inline: .65rem; }
+  .daily-share .field-note { margin-top: 0; }
   /* Keep readable text while making use of each line. Semantic headings and
      subsequent paragraphs remain separate elements in the document. */
   .daily-evidence-section h4 { display: inline; margin-inline-end: .45em; }
