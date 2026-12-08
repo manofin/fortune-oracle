@@ -191,7 +191,7 @@ function rememberView(view) {
   if (readingViews.includes(view)) history.replaceState(history.state, "", location.pathname + "#view-" + view);
 }
 function forgetView() {
-  if (viewFromAddress()) history.replaceState(history.state, "", location.pathname);
+  if (viewFromAddress() || location.hash === "#form-card") history.replaceState(history.state, "", location.pathname);
 }
 function connectBrowserState() {
   if (browserStateChannel || !window.BroadcastChannel) return;
@@ -216,7 +216,10 @@ function measure(event, view) {
     headers:{"Content-Type":"application/json", "X-CSRF-Token":csrf}, body:JSON.stringify({event, view})}),
     null, EVENT_REQUEST_TIMEOUT_MS).catch(() => {});
 }
-function showError(id, message) { $(id).textContent = message; $(id).hidden = !message; }
+function showError(id, message) {
+  if (id === "form-error" && message && $("profile-card").hidden) $("status").textContent = message;
+  $(id).textContent = message; $(id).hidden = !message;
+}
 // Display only: colour each stem/branch by its 오행. The server computes the pillars; this never changes them.
 const ELEMENT_CLASS = {목:"wood", 화:"fire", 토:"earth", 금:"metal", 수:"water"};
 const STEMS = [["甲","갑","목"],["乙","을","목"],["丙","병","화"],["丁","정","화"],["戊","무","토"],["己","기","토"],["庚","경","금"],["辛","신","금"],["壬","임","수"],["癸","계","수"]];
@@ -245,6 +248,7 @@ function koreanDate(iso) {
   return `${m}월 ${d}일 (${"일월화수목금토"[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
 }
 function syncSaveButton() {
+  $("cancel-profile").disabled = saving || deleting;
   $("save-button").disabled = busyState || saving || deleting || (!sessionReady && !!sessionInitialization);
 }
 function busy(value) {
@@ -275,6 +279,8 @@ async function api(path, options = {}) {
   }, signal);
 }
 function empty() {
+  $("profile-card").hidden = true;
+  if ($("entry-wizard").open) $("entry-wizard").close();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   clearShare(); clearIntegrated(); hidePremiumInterest(true);
   clearDailySections();
@@ -301,6 +307,7 @@ function syncBirthZone() {
   $("birth-zone-custom").required = custom;
 }
 function showProfileError(error) {
+  $("profile-card").hidden = false;
   const id = {birth_date:"birth-date", birth_time:"birth-time", timezone:"birth-zone"}[error.field];
   if (!id) { showError("form-error", error.message); return; }
   const control = id === "birth-zone" && $("birth-zone").value === "custom" ? "birth-zone-custom" : id;
@@ -342,11 +349,15 @@ async function bootstrap() {
     if (channelEntry && !channelMeasured) { channelMeasured = true; measure("channel_visit", channelEntry); }
     setReadingWindow(data.reading_window);
     if (profile) {
+      if ($("entry-wizard").open) $("entry-wizard").close();
       fillForm(profile);
       restorePremiumInterest(data.interest);
       if (!integratedEnabled && viewFromAddress() === "integrated") forgetView();
       await loadView(viewFromAddress() || "today");
-    } else { forgetView(); empty(); }
+    } else {
+      // A slow session response can arrive after the user has opened the form.
+      forgetView(); document.body.dataset.state = "empty";
+    }
   })();
   sessionInitialization = initialization;
   syncSaveButton();
@@ -996,6 +1007,7 @@ function drawChart(result) {
     const edit = reportElement("button", "text-button", "정확한 시각 직접 입력하기");
     edit.type = "button";
     edit.addEventListener("click", () => {
+      $("profile-card").hidden = false;
       const input = $("birth-time");
       $("unknown-time").checked = false;
       input.disabled = false;
@@ -1102,7 +1114,10 @@ async function loadView(view) {
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }
   finally { if (mine === generation) busy(false); }
 }
+let viewBeforeForm;
 document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventListener("click", () => {
+  $("profile-card").hidden = false;
+  if (location.hash !== "#form-card") viewBeforeForm = viewFromAddress();
   // Keep native hash navigation and history, including repeated anchor clicks.
   // Focus the one required field; the nickname is optional (#19 folds optional fields).
   requestAnimationFrame(() => $("birth-date").focus({preventScroll:true}));
@@ -1155,7 +1170,7 @@ $("birth-form").addEventListener("submit", async event => {
     if (!sessionReady) {
       try { await bootstrap(); }
       catch (_) {
-        if (saveOperation === operation) showError("form-error", "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요.");
+        if (saveOperation === operation) showProfileError(new Error("서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));
         return;
       }
     }
@@ -1168,6 +1183,7 @@ $("birth-form").addEventListener("submit", async event => {
     if (mine !== generation || saveOperation !== operation) return;
     profile = result.profile;
     fillForm(profile);
+    $("profile-card").hidden = true;
     // A saved profile starts a new report: the previous report's chapter must not be restored.
     window.FortuneReadingFlow?.forget();
     setReadingWindow(result.reading_window);
@@ -1562,13 +1578,47 @@ $("wizard-name").addEventListener("keydown", event => { if (event.key === "Enter
 $("wizard-back").addEventListener("click", () => wizardShow(Math.max(0, wizard.step - 1)));
 $("wizard-close").addEventListener("click", () => $("entry-wizard").close());
 $("wizard-submit").addEventListener("click", () => {
-  wizardFillForm(); $("entry-wizard").close(); $("birth-form").requestSubmit();
+  wizardFillForm();
+  $("entry-wizard").close();
+  if (!$("birth-form").checkValidity()) $("profile-card").hidden = false;
+  $("birth-form").requestSubmit();
 });
 $("wizard-full-form").addEventListener("click", () => {
   wizardFillForm(); $("entry-wizard").close();
+  $("profile-card").hidden = false;
   $("form-card").scrollIntoView({block:"start"}); $("birth-zone").focus({preventScroll:true});
 });
-document.querySelector(".hero .cta").addEventListener("click", event => { if (wizardOpen()) event.preventDefault(); });
+const entryCta = document.querySelector(".hero .cta");
+entryCta.addEventListener("click", event => {
+  event.preventDefault();
+  if (wizardOpen()) $("profile-card").hidden = true;
+  else {
+    $("profile-card").hidden = false;
+    $("birth-date").focus();
+  }
+});
+function discardProfileEdit() {
+  if (profile) fillForm(profile);
+  else {
+    $("birth-form").reset(); $("birth-time").disabled = true; syncBirthZone();
+  }
+  for (const id of ["birth-date", "birth-time", "birth-zone", "birth-zone-custom"]) {
+    $(id).removeAttribute("aria-invalid");
+  }
+  for (const id of ["form-error", "birth-date-error", "birth-time-error", "birth-zone-error"]) showError(id, "");
+  $("profile-card").hidden = true;
+}
+addEventListener("hashchange", event => {
+  if (new URL(event.oldURL).hash === "#form-card" && location.hash !== "#form-card" && !$("profile-card").hidden) discardProfileEdit();
+});
+$("cancel-profile").addEventListener("click", () => {
+  discardProfileEdit();
+  if (location.hash === "#form-card") {
+    if (profile && viewBeforeForm) rememberView(viewBeforeForm);
+    else forgetView();
+  }
+  (profile ? document.querySelector(".profile-actions a") : entryCta).focus();
+});
 connectBrowserState();
 bootstrap().catch(err => showError("form-error", err.name === "TimeoutError"
   ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));

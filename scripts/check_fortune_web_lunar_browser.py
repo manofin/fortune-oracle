@@ -8,6 +8,7 @@ import os
 import pytest
 from threading import Thread
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import sync_playwright, expect
 from werkzeug.serving import make_server
 
@@ -46,6 +47,7 @@ def test_lunar_register_reload_edit_partner_and_solar_reset(tmp_path, width):
                 request.continue_()
         context.route("**/*", route)
         page.goto(url)
+        open_birth_form(page)
         expect(page.locator("#birth-calendar")).to_be_visible()
         page.locator("#birth-calendar").select_option("lunar")
         # A lunar February 30 must not be constrained by Gregorian type=date.
@@ -66,6 +68,7 @@ def test_lunar_register_reload_edit_partner_and_solar_reset(tmp_path, width):
         page.reload()
         expect(page.locator("#birth-date")).to_have_value("2023-02-01")
         expect(page.locator("#birth-leap-month")).to_be_checked()
+        open_birth_form(page)
         page.locator("#display-name").fill("가상 음력")
         with page.expect_response("**/api/profile"):
             page.locator('#birth-form button[type="submit"]').click()
@@ -86,7 +89,8 @@ def test_lunar_register_reload_edit_partner_and_solar_reset(tmp_path, width):
         expect(sibling.locator("#birth-date")).to_have_value("2023-02-01")
         expect(sibling.locator("#birth-leap-month")).to_be_checked()
         sibling.locator("#natal-markers > summary").click()
-        expect(sibling.locator("#natal-marker-results h4")).to_have_text(["원진", "도화"])
+        expect(sibling.locator("#natal-marker-results h4")).to_have_text(["원진", "도화", "십이신살", "귀인·특수 신살"])
+        open_birth_form(page)
         page.locator("#birth-calendar").select_option("solar")
         expect(page.locator("#birth-leap-month")).not_to_be_checked()
         page.locator("#birth-date").fill("2023-03-22")

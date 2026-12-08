@@ -127,6 +127,7 @@ body[data-state=reading] .hero-body { display: none; }
 body[data-state=reading] .workspace { grid-area: 1 / 1; }
 body[data-state=reading] .intro { grid-area: 1 / 2; }
 body[data-state=reading] .layout { grid-template-columns: minmax(0, 1fr) minmax(16rem, .52fr); gap: clamp(1.75rem, 4vw, 4.5rem); }
+body:not([data-state=reading]) .layout:has(#profile-card[hidden]) > .workspace { grid-area: 1 / 1 / 2 / -1; }
 .workspace, .intro, .field-row > *, .section-top > *, .reading-heading > * { min-width: 0; }
 .section-top, .field-row, .reading-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
 .field-row { flex-wrap: wrap; }

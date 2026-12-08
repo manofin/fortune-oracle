@@ -43,6 +43,8 @@ def main():
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(base)
             page.evaluate("document.fonts.ready")
+            expect(page.locator("#profile-card")).to_have_attribute("hidden", "")
+            expect(page.locator("#birth-form")).to_be_hidden()
             return context, page
 
         wizard_sel = "#entry-wizard"
@@ -128,8 +130,27 @@ def main():
             assert sent["timezone"] == "한국 시간" and sent["birth_calendar"] == "solar", sent
             expect(page.locator(wizard_sel)).to_be_hidden()
             expect(page.locator("#reading-title")).to_be_visible(timeout=20000)
+            card = page.locator("#profile-card")
+            expect(card).to_be_hidden()
+            page.get_by_role("link", name="정보 수정").click()
+            expect(card).to_be_visible()
+            expect(page.locator("#birth-date")).to_be_focused()
+            page.locator("#display-name").fill("취소할 변경")
+            page.locator("#cancel-profile").click()
+            expect(card).to_be_hidden()
+            expect(page.locator("#display-name")).to_have_value("합성검토")
             # With a saved profile the CTA no longer opens the wizard.
             assert page.evaluate("wizardOpen()") is False
+            page.get_by_role("link", name="정보 수정").click()
+            expect(card).to_be_visible()
+            page.locator("#delete-button").click()
+            page.locator("#confirm-delete").click()
+            expect(page.locator("#empty-state")).to_be_visible()
+            expect(card).to_have_attribute("hidden", "")
+            expect(card).to_be_hidden()
+            page.locator(".hero .cta").click()
+            step(page, "gender")
+            checks.append(f"edit-cancel-delete-reenter-{width}")
             checks.append(f"solar-sijin-{width}-{scheme}")
             context.close()
 
@@ -162,6 +183,7 @@ def main():
             expect(page.locator(wizard_sel)).to_be_hidden()
             page.locator(".hero .cta").click()
             page.locator(f'{wizard_sel} [data-gender="unknown"]').click()
+            expect(page.locator("#wizard-year")).to_be_focused()
             page.locator("#wizard-year").fill("2000"); page.locator("#wizard-month").fill("2")
             page.locator("#wizard-day").fill("4"); page.locator("#wizard-date-next").click()
             page.locator("#wizard-hours button", has_text="해시").click()
@@ -186,6 +208,7 @@ def main():
         context, page = new_page(390)
         page.locator(".hero .cta").click()
         page.locator(f'{wizard_sel} [data-gender="male"]').click()
+        expect(page.locator("#wizard-year")).to_be_focused()
         page.locator("#wizard-year").fill("2000"); page.locator("#wizard-month").fill("2")
         page.locator("#wizard-day").fill("4"); page.locator("#wizard-date-next").click()
         page.locator("#wizard-hours button", has_text="해시").click()
@@ -217,8 +240,12 @@ def main():
                 edit.press("Enter")
             else:
                 edit.click()
+            expect(page.locator("#profile-card")).to_be_visible()
             expect(page.locator("#birth-time")).to_be_focused()
             expect(page.locator("#birth-time")).to_be_in_viewport()
+            if width == 320:
+                page.locator("#cancel-profile").click()
+                expect(page.locator("#profile-card")).to_be_hidden()
             layouts.append(f"{width}-boundary-action")
         page.locator("#birth-time").fill("22:00")
         sent = saved_profile(page, lambda: page.locator("#save-button").click())

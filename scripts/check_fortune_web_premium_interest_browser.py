@@ -18,6 +18,7 @@ import tempfile
 import threading
 from urllib.parse import urlsplit
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import Error, expect, sync_playwright
 from werkzeug.serving import make_server
 
@@ -117,6 +118,7 @@ def main():
         # reading failed. The subsequent retry uses the real local calculation.
         page.route("**/api/readings/today", lambda route: route.fulfill(
             status=503, json={"ok": False, "computed": False, "text": "가상 무료 풀이 실패"}))
+        open_birth_form(page)
         page.locator("#display-name").fill("가상<관심검증>")
         page.locator("#birth-date").fill("1990-05-17")
         page.locator("#unknown-time").uncheck()

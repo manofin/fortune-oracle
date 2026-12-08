@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -66,6 +67,7 @@ def main():
         panel = page.locator("#dayun-details")
 
         def save(clock, gender):
+            open_birth_form(page)
             page.locator("#display-name").fill("합성검토")
             page.locator("#birth-date").fill("1990-05-17")
             page.locator("#unknown-time").set_checked(not clock)
