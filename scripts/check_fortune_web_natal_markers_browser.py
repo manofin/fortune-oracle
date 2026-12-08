@@ -13,7 +13,7 @@ from pathlib import Path
 import sys
 from urllib.parse import urlsplit
 
-from fortune_web_browser_forms import open_birth_form
+from fortune_web_browser_forms import open_birth_form, open_chart_page
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -181,6 +181,7 @@ def main():
         panel = page.locator("#natal-markers")
 
         def open_panel():
+            open_chart_page(page, "markers")
             expect(panel).to_be_visible()
             if not panel.evaluate("el => el.open"):
                 panel.locator("summary").click()

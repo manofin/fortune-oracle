@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fortune_web_browser_forms import open_birth_form
+from fortune_web_browser_forms import open_birth_form, open_chart_page
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -83,12 +83,14 @@ def main():
             return result
 
         def open_panel():
+            open_chart_page(page, "flow")
             expect(panel).to_be_visible()
             if not panel.evaluate("el => el.open"):
                 panel.locator(":scope > summary").click()
             expect(page.locator("#ziwei-lede")).to_be_visible()
 
         def close_panel():
+            open_chart_page(page, "flow")
             if panel.evaluate("el => el.open"):
                 panel.locator(":scope > summary").click()
 

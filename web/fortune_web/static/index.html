@@ -98,7 +98,9 @@
           <section id="reading-lead" class="reading-lead" aria-label="한 줄 결론" hidden></section>
           <nav id="reading-toc" class="reading-toc" aria-label="리포트 목차" hidden></nav>
           <p id="reading-toc-note" class="reading-toc-note" hidden>이 리포트는 전 장 무료입니다. 정밀 풀이 목차의 ‘무료·잠김’ 표시는 판매 준비 중인 유료 리포트에만 적용됩니다.</p>
+          <div id="reading-mode" class="reading-mode" hidden><span id="reading-mode-label" class="reading-mode-label">한 장씩 읽는 중</span><button id="reading-mode-toggle" class="text-button" type="button">전체 한 번에 보기</button></div>
           <div id="integrated-chapters" class="reading-chapters" hidden></div>
+          <nav id="chapter-pager" class="page-turn" aria-label="장 넘기기" hidden><button id="chapter-prev" class="page-turn-prev" type="button">← 이전 장</button><span id="chapter-count" class="page-turn-count" aria-live="polite"></span><button id="chapter-next" class="page-turn-next" type="button"></button></nav>
           <details id="reading-glossary" class="reading-glossary" hidden><summary>자주 나오는 말 12가지</summary><dl id="glossary-list"></dl></details>
           <section aria-labelledby="integrated-methods-title" class="integrated-methods-section"><h4 id="integrated-methods-title">이번 풀이에 사용한 체계</h4><div id="integrated-methods" class="integrated-methods"></div></section>
           <section id="integrated-summary-section" class="integrated-summary-section" aria-labelledby="integrated-summary-title"><h4 id="integrated-summary-title">나를 살펴보는 실마리</h4><ul id="integrated-summary"></ul></section>
@@ -111,10 +113,14 @@
         </article>
         <section id="chart-section" class="birth-chart" hidden>
           <div class="section-top"><h3>나의 팔자</h3><span class="small-label">계산값</span></div>
+          <div id="chart-deck-head" class="chart-deck-head" hidden><div class="chart-tabs" role="group" aria-label="나의 팔자 페이지"><button type="button" data-chart-page="origin" aria-pressed="true"><span class="chart-tab-num" aria-hidden="true"></span>원국 · 십성</button><button type="button" data-chart-page="markers" aria-pressed="false"><span class="chart-tab-num" aria-hidden="true"></span>신살 · 귀인</button><button type="button" data-chart-page="flow" aria-pressed="false"><span class="chart-tab-num" aria-hidden="true"></span>대운 · 세운 · 명궁</button></div><button id="chart-deck-mode" class="text-button" type="button">전체 보기</button></div>
+          <div id="chart-page-origin" class="chart-page" role="region" aria-label="원국 · 십성" tabindex="-1">
           <div id="pillars" class="pillars"></div>
           <div id="natal-summary" class="natal-summary"></div>
           <div id="element-bars" class="element-bars" aria-label="계산된 사주 글자의 오행 개수"></div>
           <p id="chart-warning" class="field-note"></p>
+          </div>
+          <div id="chart-page-markers" class="chart-page" role="region" aria-label="신살 · 귀인" tabindex="-1">
           <div id="natal-hits" class="natal-summary"></div>
           <details id="natal-markers" class="natal-markers" hidden>
             <summary>내 사주에서 보는 신살</summary>
@@ -123,6 +129,8 @@
             <div id="natal-marker-results"></div>
             <p class="field-note">이름이 붙은 자리는 성격·길흉·사건을 판정하는 값이 아닙니다.</p>
           </details>
+          </div>
+          <div id="chart-page-flow" class="chart-page" role="region" aria-label="대운 · 세운 · 명궁" tabindex="-1">
           <details id="dayun-details" class="dayun" hidden>
             <summary>대운 흐름 <span id="dayun-summary-label">계산값 · 절기 기반</span></summary>
             <p id="dayun-lede" class="field-note"></p>
@@ -142,7 +150,10 @@
             <div id="ziwei-overview" class="ziwei-overview" hidden></div>
             <p id="ziwei-limits" class="field-note"></p>
           </details>
+          </div>
+          <nav id="chart-pager" class="page-turn is-compact" aria-label="나의 팔자 넘기기" hidden><button id="chart-prev" class="page-turn-prev" type="button"></button><span id="chart-count" class="page-turn-count" aria-live="polite"></span><button id="chart-next" class="page-turn-next" type="button"></button></nav>
         </section>
+        <nav id="view-pager" class="view-pager" aria-label="다음 풀이로 넘기기" hidden><p class="view-pager-label"><span id="view-count"></span> 이 풀이를 다 읽었다면</p><button id="view-next" class="view-pager-next" type="button" data-goto-view=""></button><button id="view-prev" class="text-button" type="button" data-goto-view=""></button></nav>
         <section class="special-readings" aria-labelledby="more-title">
           <h3 id="more-title" class="more-title">더 살펴보기</h3>
           <details id="dday-details" data-icon="日"><summary>중요한 날을 앞두고 있다면 <span>D-day</span></summary>

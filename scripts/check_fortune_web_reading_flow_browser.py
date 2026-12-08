@@ -7,6 +7,10 @@ position across reloads and tab switches, inline glossary terms, the bottom
 choice bar (shown only near the end, with its answer visible outside the bar),
 the share-card home address and the first-screen font weight.
 
+The report reads one chapter at a time by default: a chapter is opened from the
+table of contents or the bottom pager (which names the next chapter), and a
+toggle switches to the whole report in one scroll.
+
 Every request stays on 127.0.0.1; screenshots are written to --output.
 
     python3 scripts/check_fortune_web_reading_flow_browser.py --output qa-out/issue12
@@ -54,6 +58,13 @@ def chapter_top(page, chapter):
     return page.locator(f"#chapter-{chapter}").bounding_box()["y"]
 
 
+def turn_to(page, chapter):
+    """Open a chapter the way a reader does: its title in the table of contents."""
+    page.locator(f'#reading-toc a[data-chapter="{chapter}"]').click()
+    expect(page.locator(f"#chapter-{chapter}")).to_be_visible()
+    page.wait_for_timeout(600)      # let the smooth scroll to the chapter top settle
+
+
 def check_edit_cycles(page, output):
     failures = []
     bar, save = page.locator("#read-cta"), page.locator("#save-button")
@@ -61,7 +72,7 @@ def check_edit_cycles(page, output):
     for width, height, reduced in ((320, 640, 360), (390, 844, 480)):
         for action in ("abandon", "save"):
             page.set_viewport_size({"width": width, "height": height})
-            chapter.evaluate("el => el.scrollIntoView({block:'start'})")
+            turn_to(page, "resources")
             expect(bar).to_be_visible()
             page.locator('.profile-actions a[href="#form-card"]').click()
             expect(bar).to_be_hidden()
@@ -90,7 +101,7 @@ def check_edit_cycles(page, output):
                 # Back closes the edit and returns to the report.
                 page.go_back()
                 expect(page.locator("#profile-card")).to_be_hidden()
-                chapter.evaluate("el => el.scrollIntoView({block:'start'})")
+                turn_to(page, "resources")
                 expect(bar).to_be_visible()
             elif not failures:
                 with page.expect_response(lambda res: res.url.endswith("/api/profile") and
@@ -100,7 +111,9 @@ def check_edit_cycles(page, output):
                 expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
                 expect(bar).to_be_hidden()
                 page.locator('[data-view="integrated"]').click()
-                expect(chapter).to_be_visible(timeout=40000)
+                # A saved profile starts a new report: it opens at chapter 01, not the old page.
+                expect(page.locator("#chapter-intro")).to_be_visible(timeout=40000)
+                expect(chapter).to_be_hidden()
             else:
                 page.go_back()
     assert not failures, f"(width, height, action, save hit, CTA visible): {failures}"
@@ -155,12 +168,52 @@ def main():
             page.locator("#save-button").click()
             expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
             page.locator('[data-view="integrated"]').click()
-            expect(page.locator("#chapter-temperament")).to_be_visible(timeout=40000)
+            expect(page.locator("#chapter-intro")).to_be_visible(timeout=40000)
             passed.append("real integrated report renders with chapters")
 
             data = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
             assert data["computed"] and len(data["chapters"]) == 7
             assert page.locator(".reading-chapter").count() == 7
+            ids = [chapter["id"] for chapter in data["chapters"]]
+
+            # --- one chapter at a time (default) ---------------------------------
+            assert page.locator(".reading-chapter:visible").count() == 1
+            expect(page.locator("#chapter-temperament")).to_be_hidden()
+            expect(page.locator("#chapter-pager")).to_be_visible()
+            expect(page.locator("#chapter-prev")).to_be_hidden()
+            expect(page.locator("#chapter-count")).to_have_text("1 / 7")
+            second_title = f"02 {data['chapters'][1]['title']}"
+            expect(page.locator("#chapter-next")).to_have_text(f"다음 장 · {second_title} →")
+            expect(page.locator("#reading-mode-toggle")).to_have_text("전체 한 번에 보기")
+            for width in (320, 390):
+                page.set_viewport_size({"width": width, "height": 844})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                for control in ("#chapter-next", "#reading-mode-toggle", "#reading-toc a[data-chapter]"):
+                    box = page.locator(control).first.bounding_box()
+                    assert box["height"] >= 44 - .01, (width, control, box)
+            page.screenshot(path=str(args.output / "390-paged-first.png"))
+            page.locator("#chapter-next").click()
+            expect(page.locator("#chapter-temperament")).to_be_visible()
+            expect(page.locator("#chapter-intro")).to_be_hidden()
+            expect(page.locator("#chapter-count")).to_have_text("2 / 7")
+            expect(page.locator("#chapter-prev")).to_be_visible()
+            assert page.evaluate("location.hash") == "#chapter-temperament"
+            current = page.locator('.toc-list a[aria-current="location"]')
+            assert current.count() == 1 and current.get_attribute("data-chapter") == "temperament"
+            page.wait_for_timeout(700)
+            assert page.evaluate(f"JSON.parse(localStorage.getItem('{POSITION_KEY}'))['chapter']") == "temperament"
+            assert page.evaluate("document.activeElement.id") == "chapter-temperament"
+            assert -80 <= chapter_top(page, "temperament") <= 240, chapter_top(page, "temperament")
+            page.locator("#chapter-prev").click()
+            expect(page.locator("#chapter-intro")).to_be_visible()
+            expect(page.locator("#chapter-temperament")).to_be_hidden()
+            passed.append("paged reading shows one chapter; the pager names the next chapter, moves both ways and updates hash, TOC and position")
+
+            # --- the whole report in one scroll, on request ---------------------
+            page.locator("#reading-mode-toggle").click()
+            expect(page.locator("#reading-mode-toggle")).to_have_text("한 장씩 보기")
+            assert page.locator(".reading-chapter:visible").count() == 7
+            expect(page.locator("#chapter-pager")).to_be_hidden()
             for width in (320, 390):
                 page.set_viewport_size({"width": width, "height": 844})
                 numbers = page.locator(".chapter-number").evaluate_all("""nodes => nodes.map(node => {
@@ -169,6 +222,11 @@ def main():
                   return [node.textContent, range.getClientRects().length];
                 })""")
                 assert numbers == [[f"{number:02}", 1] for number in range(1, 8)]
+            page.locator("#reading-mode-toggle").click()
+            expect(page.locator("#reading-mode-toggle")).to_have_text("전체 한 번에 보기")
+            assert page.locator(".reading-chapter:visible").count() == 1
+            expect(page.locator("#chapter-intro")).to_be_visible()
+            passed.append("the mode toggle shows all seven chapters in one scroll and returns to one chapter at a time")
             assert page.locator(".lead-conclusion").text_content() == data["lead"]["conclusion"]
             assert page.locator(".lead-analogy").text_content() == data["lead"]["analogy"]
             assert page.locator(".chapter-question").first.text_content().strip().startswith("01")
@@ -190,32 +248,30 @@ def main():
             passed.append("folding TOC groups collapse and expand")
 
             # --- the bar waits for the last theme -------------------------------
-            page.evaluate("document.getElementById('chapter-work').scrollIntoView({block:'start'})")
-            page.wait_for_timeout(400)
+            turn_to(page, "work")
             expect(page.locator("#read-cta")).to_be_hidden()      # still in the theme chapters
-            page.evaluate("document.getElementById('chapter-resources').scrollIntoView({block:'start'})")
+            turn_to(page, "resources")
             expect(page.locator("#read-cta")).to_be_visible(timeout=10000)
             expect(page.locator("#read-cta-free")).to_be_visible()
             assert "마지막 장" in page.locator(".read-cta-copy").text_content()
             passed.append("the choice bar stays hidden until the last theme, then appears")
 
             # --- leaving the last chapters hides the bar again (issue #17) ------
-            page.evaluate("document.getElementById('chapter-work').scrollIntoView({block:'start'})")
+            turn_to(page, "work")
             expect(page.locator("#read-cta")).to_be_hidden(timeout=10000)
             assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--read-cta-space').trim()") == "0px"
-            page.evaluate("document.getElementById('chapter-resources').scrollIntoView({block:'start'})")
+            turn_to(page, "resources")
             expect(page.locator("#read-cta")).to_be_visible(timeout=10000)   # not dismissed, so it returns
             passed.append("the choice bar hides when reading moves back before the last chapters")
 
             # --- progress runs over the report, not the whole document ----------
+            turn_to(page, ids[0])
             page.evaluate("window.scrollTo(0, 0)")
             page.wait_for_timeout(400)
             before = int(page.locator("#reading-progress").get_attribute("aria-valuenow"))
-            page.evaluate("document.getElementById('chapter-relationships').scrollIntoView({block:'start'})")
-            page.wait_for_timeout(400)
+            turn_to(page, "relationships")
             middle = int(page.locator("#reading-progress").get_attribute("aria-valuenow"))
-            page.evaluate("document.getElementById('chapter-resources').scrollIntoView({block:'start'})")
-            page.wait_for_timeout(400)
+            turn_to(page, "resources")
             after = int(page.locator("#reading-progress").get_attribute("aria-valuenow"))
             assert before <= middle < after, (before, middle, after)
             assert after < 100, after            # the last chapter is still ahead
@@ -223,12 +279,16 @@ def main():
             assert current.count() == 1
             assert current.get_attribute("data-chapter") == "resources"
             assert page.evaluate("getComputedStyle(document.getElementById('reading-progress-fill')).width") != "0px"
+            turn_to(page, ids[-1])
+            expect(page.locator("#chapter-next")).to_be_hidden()          # the last chapter has no next page
+            expect(page.locator("#chapter-count")).to_have_text("7 / 7")
             page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
             page.wait_for_timeout(400)
             assert int(page.locator("#reading-progress").get_attribute("aria-valuenow")) == 100
             passed.append("progress bar follows the report (start 0, last chapter 100) and one TOC entry is aria-current")
 
             # --- inline glossary term -------------------------------------------
+            turn_to(page, page.locator(".term").first.evaluate("el => el.closest('.reading-chapter').dataset.chapter"))
             term = page.locator(".term").first
             term.click()
             assert term.get_attribute("aria-expanded") == "true"
@@ -243,7 +303,7 @@ def main():
             passed.append("first mention expands and the 12-term glossary is present")
 
             # --- saved position survives a reload and a wait --------------------
-            page.evaluate("document.getElementById('chapter-work').scrollIntoView({block:'start'})")
+            turn_to(page, "work")
             page.wait_for_timeout(700)
             stored = page.evaluate(f"JSON.parse(localStorage.getItem('{POSITION_KEY}'))")
             assert stored and stored["chapter"] == "work" and time.time() * 1000 - stored["at"] < 300000
@@ -251,6 +311,7 @@ def main():
             page.reload()
             expect(page.locator('[data-view="integrated"]')).to_have_attribute("aria-pressed", "true")
             expect(page.locator("#chapter-work")).to_be_visible(timeout=40000)
+            assert page.locator(".reading-chapter:visible").count() == 1       # restored as one page
             page.wait_for_timeout(600)
             assert -80 <= chapter_top(page, "work") <= 240, chapter_top(page, "work")
             # Nothing may overwrite the restored chapter while the page settles.
@@ -282,7 +343,7 @@ def main():
             passed.append("scrolling another tab keeps the stored chapter and leaves no bar or progress behind")
 
             # --- bottom choice bar must not cover the last line ------------------
-            page.evaluate("document.getElementById('chapter-resources').scrollIntoView({block:'start'})")
+            turn_to(page, ids[-1])
             page.locator("#read-cta").wait_for(state="visible", timeout=10000)
             for width, height, name in ((320, 640, "320"), (390, 844, "390")):
                 page.set_viewport_size({"width": width, "height": height})
@@ -372,6 +433,8 @@ def main():
             expect(page.locator("#integrated-result")).to_be_visible(timeout=20000)
             expect(page.locator("#integrated-themes")).to_be_visible()
             expect(page.locator("#reading-toc")).to_be_hidden()
+            expect(page.locator("#chapter-pager")).to_be_hidden()
+            expect(page.locator("#reading-mode")).to_be_hidden()
             expect(page.locator("#read-cta")).to_be_hidden()
             assert page.locator("#integrated-themes .integrated-theme").count() == 4
             page.unroute("**/api/readings/integrated")
@@ -385,7 +448,8 @@ def main():
 
             page.set_viewport_size({"width": 390, "height": 844})
             page.locator('[data-view="integrated"]').click()
-            expect(page.locator("#chapter-temperament")).to_be_visible(timeout=40000)
+            expect(page.locator("#reading-toc")).to_be_visible(timeout=40000)
+            turn_to(page, "temperament")
             page.locator("#chapter-temperament").scroll_into_view_if_needed()
             page.wait_for_timeout(300)
             page.screenshot(path=str(args.output / "390-chapter.png"))

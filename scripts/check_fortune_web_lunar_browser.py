@@ -8,7 +8,7 @@ import os
 import pytest
 from threading import Thread
 
-from fortune_web_browser_forms import open_birth_form
+from fortune_web_browser_forms import open_birth_form, open_chart_page
 from playwright.sync_api import sync_playwright, expect
 from werkzeug.serving import make_server
 
@@ -88,6 +88,7 @@ def test_lunar_register_reload_edit_partner_and_solar_reset(tmp_path, width):
         sibling.goto(url)
         expect(sibling.locator("#birth-date")).to_have_value("2023-02-01")
         expect(sibling.locator("#birth-leap-month")).to_be_checked()
+        open_chart_page(sibling, "markers")
         sibling.locator("#natal-markers > summary").click()
         expect(sibling.locator("#natal-marker-results h4")).to_have_text(["원진", "도화", "십이신살", "귀인·특수 신살"])
         open_birth_form(page)

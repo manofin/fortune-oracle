@@ -14,3 +14,16 @@ def open_birth_form(page):
         page.locator(".skip-input").press("Enter")
     expect(card).to_be_visible()
     expect(page.locator("#birth-date")).to_be_focused()
+
+
+def open_chart_page(page, name):
+    """'나의 팔자' shows one page at a time; turn to the page holding the panel under test.
+
+    Pages: ``origin`` (원국 · 십성), ``markers`` (신살 · 귀인), ``flow`` (대운 · 세운 · 명궁).
+    """
+    pill = page.locator(f'#chart-section [data-chart-page="{name}"]')
+    expect(pill).to_be_visible()
+    if pill.get_attribute("aria-pressed") != "true":
+        pill.click()
+    expect(pill).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(f"#chart-page-{name}")).to_be_visible()
