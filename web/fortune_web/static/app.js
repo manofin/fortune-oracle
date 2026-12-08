@@ -77,6 +77,13 @@ function refreshPremiumDay() {
   clearPremiumRequests(); premiumConfirmed.clear(); premiumDay = day;
   clearPremiumMessages(); updatePremiumButtons();
 }
+function restorePremiumInterest(interest) {
+  // Server receipts only; a different KST day (or an older API) restores nothing.
+  refreshPremiumDay();
+  if (interest?.day !== premiumDay || !Array.isArray(interest.premium_interest)) return;
+  interest.premium_interest.filter(theme => PREMIUM_THEMES.has(theme)).forEach(theme => premiumConfirmed.add(theme));
+  updatePremiumButtons();
+}
 function showPremiumInterest() {
   if (!profile || deleting) return;
   refreshPremiumDay(); updatePremiumButtons(); $("premium-interest").hidden = false;
@@ -336,6 +343,7 @@ async function bootstrap() {
     setReadingWindow(data.reading_window);
     if (profile) {
       fillForm(profile);
+      restorePremiumInterest(data.interest);
       if (!integratedEnabled && viewFromAddress() === "integrated") forgetView();
       await loadView(viewFromAddress() || "today");
     } else { forgetView(); empty(); }

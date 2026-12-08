@@ -27,6 +27,8 @@
     // A session GET may set a cookie. Always drain it before replacing a session
     // or deleting one; merely ignoring its JSON would not prevent a cookie race.
     let sessionFlight = null, browserStateChannel = null;
+    // Today's receipts from the latest session response. Memory only.
+    let interest = null;
 
     function connectBrowserState() {
       if (browserStateChannel || !window.BroadcastChannel) return;
@@ -129,6 +131,7 @@
         if (status !== 200 || data?.ok !== true || typeof data.csrf !== "string" || !/^[a-f0-9]{64}$/.test(data.csrf)) {
           throw new Error("session_unconfirmed");
         }
+        interest = data.interest;
         return data.csrf;
       })();
       sessionFlight = flight;
@@ -183,7 +186,10 @@
         if (status !== 202 || data?.ok !== true) throw new Error("unconfirmed");
         if (kind === "view") {
           p.viewed = true;
-          message(p, "샘플 조회를 기록했어요. 성인 확인 후 이 가격에 관심을 표시할 수 있어요.");
+          p.confirmed = interest?.day === requestDay && Array.isArray(interest.product_sample_interest)
+            && interest.product_sample_interest.includes(p.id);
+          message(p, p.confirmed ? "오늘 이미 관심을 남겼어요. 결제나 알림 신청은 진행되지 않아요."
+            : "샘플 조회를 기록했어요. 성인 확인 후 이 가격에 관심을 표시할 수 있어요.");
         } else {
           p.confirmed = true;
           message(p, "관심을 기록했어요. 결제나 알림 신청은 진행되지 않아요.");
