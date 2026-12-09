@@ -120,7 +120,9 @@ def fact_lines(card, *, detailed=False):
             door, star = token(values.get("door")), token(values.get("star"))
             if token(palace) and (door or star):
                 lines.append(f"Palace {token(palace)}: door {door or 'unavailable'}, star {star or 'unavailable'}")
-        lines.append("Basis: kinqimen question-time chart in Asia/Seoul; this is not a birth chart.")
+        backend = token(card.backend)
+        if backend and facts.get("solar_term_source") == "skyfield-de440s":
+            lines.append(f"Basis: {backend} (DE440s) question-time chart in Asia/Seoul; this is not a birth chart.")
     return lines
 
 

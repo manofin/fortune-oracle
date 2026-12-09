@@ -30,9 +30,9 @@ def cards():
             OracleMethodCard(method="ziwei", status="partial", backend="iztro",
                             calculation_mode="computed", facts={"ming_gong": {"branch": "子"},
                                 "stars": {"0": ["太陽"]}, "sihua": {"祿": {"star": "太陽"}}}),
-            OracleMethodCard(method="qimen", status="runnable", backend="kinqimen",
-                            calculation_mode="computed", facts={"ganzhi": "甲子", "palaces": {
-                                "坎": {"door": "休", "star": "蓬"}}})]
+            OracleMethodCard(method="qimen", status="runnable", backend="qimen-chaibu-v1",
+                            calculation_mode="computed", facts={"ganzhi": "甲子", "solar_term_source": "skyfield-de440s",
+                                "palaces": {"坎": {"door": "休門", "star": "天蓬"}}})]
 
 
 def test_all_five_english_charts_preserve_facts_and_show_limits():

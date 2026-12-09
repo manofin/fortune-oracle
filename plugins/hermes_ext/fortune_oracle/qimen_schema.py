@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Fortune Oracle — Qimen Dunjia schema (Phase 35 + Gate 4.1).
-
-Dataclass 기반 결과 모델. kinqimen의 raw dict를 structured한 형태로 변환한다.
-Gate 4.1: 격국(格局) 분석을 위한 QimenGeju 데이터 계약 추가 (판별 로직은 Subphase 4.2에서 구현).
-"""
+"""Question-time Qimen query, chart, formations and result."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -35,7 +32,10 @@ class QimenQuery:
     hour: int
     minute: int = 0
     question: str = ""
-    method: str = "拆補"  # 기본 拆補 (option=1)
+    method: str | int = "拆補"
+    four_pillars: Optional[Mapping[str, str]] = None
+    option: Optional[int] = None
+    pan_style: Optional[str] = None
 
     def validate(self) -> Optional[str]:
         """검증 실패 시 오류 메시지 반환, 성공 시 None."""
@@ -54,28 +54,36 @@ class QimenQuery:
 
 @dataclass
 class QimenPalace:
-    """단일 궁위의 데이터."""
+    """One palace. Center 5 keeps its earth stem and hosts no rotating layers."""
     palace_name: str = ""
-    sky_stem: str = ""       # 천판
+    sky_stem: Optional[str] = ""     # 천판
     earth_stem: str = ""     # 지판
-    door: str = ""           # 八門
-    star: str = ""           # 九星
-    god: str = ""            # 八神
-    life_phase: str = ""     # 장생운(천판 기준)
+    door: Optional[str] = ""         # 八門
+    star: Optional[str] = ""         # 九星
+    god: Optional[str] = ""          # 八神
+    life_phase: Optional[str] = None  # Legacy 長生運 layer, unavailable in v1.
+    palace_num: Optional[int] = None
+    attached_earth_stem: Optional[str] = None
+    attached_heaven_stem: Optional[str] = None
+
+    @property
+    def heaven_stem(self) -> Optional[str]:
+        return self.sky_stem
+
+    @property
+    def deity(self) -> Optional[str]:
+        return self.god
 
 
 @dataclass
 class QimenGeju:
-    """기문둔갑 격국(格局) 분석 결과 컨테이너 (Gate 4.1: 데이터 계약 전용).
-
-    판별 로직(복음/反吟, 길격/흉격)은 Subphase 4.2의 interpreter 계층에서 구현.
-    이 dataclass는 순수 데이터 홀더이며, 계산을 수행하지 않는다.
-    """
+    """The seven native formation results and their Korean reading."""
     fuyin: bool = False                    # 伏吟 (천반/지반 중복·정체 패턴)
     fanyin: bool = False                   # 反吟 (반대·충돌 패턴)
     detected_ji_ge: List[str] = field(default_factory=list)   # 검출된 길격 (e.g. "生門得位")
     detected_xiong_ge: List[str] = field(default_factory=list) # 검출된 흉격
     summary: str = ""                      # 안전한 한줄 요약 (disclaimer와 함께 사용)
+    formations: Dict[str, Dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass
@@ -94,10 +102,25 @@ class QimenChart:
     tian_yi: str = ""        #天乙
     horse_star: Dict[str, str] = field(default_factory=dict)  #馬星
     palaces: Dict[str, QimenPalace] = field(default_factory=dict)
-    geju: Optional[QimenGeju] = None       # Gate 4.1 추가: 격국 분석 결과 (기본 None, 하위 호환)
+    geju: Optional[QimenGeju] = None
+    zhi_fu_palace: Optional[int] = None
+    zhi_shi_palace: Optional[int] = None
+    four_pillars: Dict[str, str] = field(default_factory=dict)
+    four_pillars_source: str = ""
+    void_branches: List[str] = field(default_factory=list)
+    void_palaces: List[int] = field(default_factory=list)
+    rule_version: str = ""
+    solar_term_source: str = ""
 
-    def get_palace(self, name: str) -> Optional[QimenPalace]:
-        return self.palaces.get(name)
+    def get_palace(self, name: str | int) -> Optional[QimenPalace]:
+        """Look up a palace by trigram or Luo Shu number."""
+        if isinstance(name, str) and name in self.palaces:
+            return self.palaces[name]
+        return next(
+            (p for p in self.palaces.values()
+             if p.palace_num is not None and name in (p.palace_num, str(p.palace_num))),
+            None,
+        )
 
     def palace_list(self) -> List[QimenPalace]:
         """구궁 배열 순서로 palace 반환."""

@@ -1,14 +1,17 @@
-#!/usr/bin/env python3
-"""Fortune Oracle — Qimen Bridge tests (Phase 35).
-
-Tests qimen_schema, qimen_bridge with both real and stub scenarios.
-"""
-
-import sys
+"""Exercise the public question-time bridge and its Chai Bu chart contract."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import sys
+from threading import Barrier
+from types import ModuleType
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
 
+from hermes_ext.fortune_oracle import ephemeris, qimen_chaibu
+from hermes_ext.fortune_oracle.qimen_bridge import bridge_available, calculate_qimen
+from hermes_ext.fortune_oracle.qimen_interpreter import format_qimen_at
 from hermes_ext.fortune_oracle.qimen_schema import (
     EIGHT_PALACES,
     PALACE_GRID,
@@ -18,12 +21,7 @@ from hermes_ext.fortune_oracle.qimen_schema import (
     QimenQuery,
     QimenResult,
 )
-from hermes_ext.fortune_oracle.qimen_bridge import (
-    calculate_qimen,
-    bridge_available,
-    _ensure_kinqimen,
-    _scoped_kinqimen_config,
-)
+from hermes_ext.fortune_oracle.solar_terms import SOLAR_TERMS, SolarTermInstant
 
 
 # --- Schema tests ---
@@ -81,81 +79,154 @@ def test_eight_palaces():
     assert "中" not in EIGHT_PALACES  # 중앙은 팔괘에 포함 안됨
 
 
-# --- Bridge tests ---
+# Pillars of the synthetic QMV1-01 question in the golden fixture.
+PILLARS = {"year": "癸卯", "month": "乙丑", "day": "戊戌", "hour": "庚申"}
 
-def test_qimen_bridge_input_validation():
-    q = QimenQuery(1800, 5, 28, 12, 30)
-    result = calculate_qimen(q)
-    assert result.ok is False
+
+@pytest.fixture
+def dahan(monkeypatch):
+    # Pin just the astronomical observation. The civil-clock and board rules
+    # still run in the core profile, which has no local Skyfield or DE440s.
+    term = next(term for term in SOLAR_TERMS if term.hanja == "大寒")
+    monkeypatch.setattr(qimen_chaibu, "current_solar_term",
+                        lambda local: SolarTermInstant(term, local.replace(month=1, day=20)))
+
+
+def assert_golden_chart(result, pillars_source):
+    assert result.ok, (result.error_code, result.message)
+    chart = result.chart
+    assert chart is not None
+    assert chart.rule_version == "qimen-chaibu-v1"
+    assert chart.solar_term_source == "skyfield-de440s"
+    assert chart.method == "拆補"
+    assert (chart.ju_day, chart.pai_ju, chart.jie_qi) == ("戊癸日", "陽遁三局上元", "大寒")
+    assert chart.four_pillars == PILLARS
+    assert chart.four_pillars_source == pillars_source
+    assert all(pillar in chart.ganzhi for pillar in PILLARS.values())
+    assert (chart.xun_shou, chart.zhi_fu_stem, chart.tian_yi) == ("甲寅", "癸", "天禽")
+    assert (chart.zhi_fu_star, chart.zhi_fu_palace) == ("天任", 2)
+    assert (chart.zhi_shi_door, chart.zhi_shi_palace) == ("生門", 2)
+    assert chart.horse_star == {"時馬": "寅", "宮": "8"}
+    assert chart.void_branches == ["子", "丑"] and chart.void_palaces == [1, 8]
+    assert all(branch in chart.xun_kong for branch in chart.void_branches)
+
+    board = qimen_chaibu.calculate_qimen_board(
+        jie_qi="大寒", **{name + "_pillar": pillar for name, pillar in PILLARS.items()}
+    )
+    assert chart.geju is not None
+    assert chart.geju.formations == qimen_chaibu.detect_qimen_formations(board)
+    assert len(chart.palaces) == len(chart.palace_list()) == 9
+    for number, trigram in enumerate("坎坤震巽中乾兌艮離", 1):
+        palace = chart.get_palace(number)
+        assert palace is not None
+        assert palace is chart.get_palace(trigram)
+        assert (palace.palace_num, palace.palace_name) == (number, trigram)
+        expected = board["palaces"][str(number)]
+        for field in ("earth_stem", "heaven_stem", "door", "star", "deity",
+                      "attached_earth_stem", "attached_heaven_stem"):
+            assert getattr(palace, field) == expected[field], (number, field)
+        assert palace.earth_stem
+        assert (palace.sky_stem, palace.god) == (palace.heaven_stem, palace.deity)
+        wheels = (palace.heaven_stem, palace.door, palace.star, palace.deity)
+        if number == 5:
+            # The rotating layers of the center are hosted outside it.
+            assert wheels == (None, None, None, None)
+        else:
+            assert all(wheels), number
+        assert palace.life_phase is None  # No life-phase calculation in v1.
+    assert chart.get_palace(2).attached_earth_stem == chart.get_palace(5).earth_stem
+    assert chart.get_palace(8).attached_heaven_stem == chart.get_palace(5).earth_stem
+
+
+def test_bridge_projects_synthetic_board_and_preserves_supplied_pillars(dahan):
+    # Deliberately use a different civil day/hour, so ignoring the supplied
+    # pillars cannot accidentally produce the same chart.
+    query = QimenQuery(2024, 2, 1, 9, four_pillars=PILLARS)
+    result = calculate_qimen(query)
+    assert result.query == query
+    assert_golden_chart(result, "provided")
+
+
+@pytest.mark.parametrize("query", [
+    QimenQuery(1800, 5, 28, 12, 30),
+    QimenQuery(2026, 5, 28, 12, 60),
+    QimenQuery(2026, 2, 30, 12),
+])
+def test_qimen_bridge_input_validation(query):
+    result = calculate_qimen(query)
+    assert not result.ok and result.chart is None
     assert result.error_code == "INVALID_INPUT"
 
 
-def test_qimen_bridge_empty_question_allowed():
-    q = QimenQuery(2026, 5, 28, 12, 30, question="")
-    result = calculate_qimen(q)
-    # Should not fail on empty question — either ok or DEPENDENCY_MISSING
-    assert result.error_code != "INVALID_INPUT"
+@pytest.mark.parametrize("style", [
+    {"method": "置閏"}, {"method": "zhirun"}, {"method": "2"},
+    {"option": 2}, {"pan_style": "置閏"},
+])
+def test_zhirun_is_unsupported_even_without_kernel(style, monkeypatch, tmp_path):
+    monkeypatch.setenv("FORTUNE_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
+    result = calculate_qimen(QimenQuery(2026, 5, 28, 12, **style))
+    assert not result.ok and result.chart is None
+    assert result.error_code == "UNSUPPORTED_METHOD"
+    assert "置閏" in result.message
 
 
-def test_bridge_available_is_bool():
-    avail = bridge_available()
-    assert isinstance(avail, bool)
+def test_missing_kernel_has_bounded_dependency_failure(monkeypatch, tmp_path):
+    monkeypatch.setenv("FORTUNE_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
+    result = calculate_qimen(QimenQuery(2026, 5, 28, 12))
+    assert not result.ok and result.chart is None
+    assert result.error_code == "DEPENDENCY_MISSING"
+    assert result.message == ephemeris.EphemerisUnavailable("JPL DE440s is not provisioned").public_blocker()
+    assert bridge_available() is False
 
 
-def test_ensure_kinqimen_returns_bool():
-    result = _ensure_kinqimen()
-    assert isinstance(result, bool)
-    # Second call should return same result (cached)
-    result2 = _ensure_kinqimen()
-    assert result == result2
+def test_concurrent_calculations_never_access_host_config(dahan, monkeypatch):
+    # A check only at the end would miss a temporary replacement and restore.
+    accesses = []
+
+    def observed(method):
+        def call(self, key, *args):
+            if key == "config":
+                accesses.append(method.__name__)
+            return method(self, key, *args)
+        return call
+
+    class ObservedModules(dict):
+        __contains__ = observed(dict.__contains__)
+        __getitem__ = observed(dict.__getitem__)
+        __setitem__ = observed(dict.__setitem__)
+        __delitem__ = observed(dict.__delitem__)
+        get = observed(dict.get)
+        pop = observed(dict.pop)
+        setdefault = observed(dict.setdefault)
+
+    modules = ObservedModules(sys.modules)
+    sentinel = ModuleType("config")
+    dict.__setitem__(modules, "config", sentinel)
+    start = Barrier(8)
+
+    def calculate_at(hour):
+        start.wait(timeout=10)
+        return calculate_qimen(QimenQuery(2024, 2, 4, hour))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "modules", modules)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(calculate_at, range(0, 16, 2)))
+
+    assert all(result.ok for result in results)
+    assert len({result.chart.four_pillars["hour"] for result in results}) == 8
+    assert not accesses
+    assert dict.get(modules, "config") is sentinel
 
 
-def test_qimen_bridge_invalid_minute():
-    q = QimenQuery(2026, 5, 28, 12, 60)
-    result = calculate_qimen(q)
-    assert result.ok is False
-    assert result.error_code == "INVALID_INPUT"
-
-
-def test_scoped_config_is_context_manager(monkeypatch):
-    """_scoped_kinqimen_config가 context manager로 동작하고 sys.modules를 복원하는지 확인."""
-    import sys
-    from types import ModuleType
-    from hermes_ext.fortune_oracle import qimen_bridge
-
-    # This tests module scoping, independently of the optional calculator.
-    scoped_config = ModuleType("kinqimen.config")
-    original_config = ModuleType("host_config")
-    monkeypatch.setattr(qimen_bridge, "_QI_CONFIG_MODULE", scoped_config)
-    monkeypatch.setitem(sys.modules, "config", original_config)
-
-    # 기존 상태 확인
-    original_config = sys.modules.get("config")
-
-    # scoped 호출
-    with _scoped_kinqimen_config():
-        # 컨텍스트 내부에서는 config가 설정되어 있어야 함
-        assert sys.modules.get("config") is scoped_config
-
-    # 컨텍스트 외부에서는 원상복원
-    after_config = sys.modules.get("config")
-    if original_config is not None:
-        assert after_config is original_config
-    else:
-        assert after_config is None or "config" not in sys.modules
-
-
-def test_scoped_config_does_not_leak(monkeypatch):
-    """scoped config가 여러 번 호출되어도 leak이 없는지 확인."""
-    import sys
-    from types import ModuleType
-    from hermes_ext.fortune_oracle import qimen_bridge
-
-    scoped_config = ModuleType("kinqimen.config")
-    monkeypatch.setattr(qimen_bridge, "_QI_CONFIG_MODULE", scoped_config)
-    monkeypatch.delitem(sys.modules, "config", raising=False)
-
-    for _ in range(5):
-        with _scoped_kinqimen_config():
-            assert sys.modules.get("config") is scoped_config
-        assert "config" not in sys.modules
+@pytest.mark.astronomy
+def test_question_time_chart_and_reading_with_de440s():
+    # QMV1-01 at its Seoul civil time, shortly before the 立春 boundary.
+    assert bridge_available() is True
+    query = QimenQuery(2024, 2, 4, 16, 45)
+    result = calculate_qimen(query)
+    assert_golden_chart(result, "local-civil")
+    reading = format_qimen_at("2024-02-04 16:45")
+    assert "Asia/Seoul" in reading
+    assert result.chart.jie_qi in reading and result.chart.pai_ju in reading
+    assert "구궁" in reading and QIMEN_DISCLAIMER in reading

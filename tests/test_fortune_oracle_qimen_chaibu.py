@@ -172,7 +172,8 @@ def test_invalid_board_inputs():
         calculate_qimen_at(datetime(2024, 3, 10, 2, 30), tz="America/New_York")
 
 
-def _concurrent_median_us(calculate):
+def _assert_warm_board_timings(calculate, label):
+    expected_boards = {case["id"]: calculate(case) for case in ADOPTED}
     start = Barrier(16)
 
     def worker(offset):
@@ -190,14 +191,27 @@ def _concurrent_median_us(calculate):
     assert len(samples) == 320
     # Verify after the burst so a subsequent call mutating earlier results is caught.
     for _, case, board in samples:
+        assert board == expected_boards[case["id"]], case["id"]
         _assert_reference(board, _reference(case))
-    return median(duration for duration, _, _ in samples) / 1000
+    concurrent_us = median(duration for duration, _, _ in samples) / 1000
+    print(f"{label} median across 320 concurrent calls: {concurrent_us:.1f} µs")
+    # Concurrent wall time includes the wait to resume on a busy CI runner.
+    assert concurrent_us < 50_000
+
+    durations = []
+    for i in range(50):
+        case = ADOPTED[i % len(ADOPTED)]
+        then = perf_counter_ns()
+        board = calculate(case)
+        durations.append(perf_counter_ns() - then)
+        assert board == expected_boards[case["id"]], case["id"]
+    sequential_us = median(durations) / 1000
+    print(f"{label} median across 50 warm single-thread calls: {sequential_us:.1f} µs")
+    assert sequential_us < 1_000
 
 
 def test_mixed_boards_in_16_threads():
-    latency = _concurrent_median_us(lambda case: _calculate(_reference(case)))
-    print(f"Offline median across 320 concurrent board calls: {latency:.1f} µs")
-    assert latency < 1000
+    _assert_warm_board_timings(lambda case: _calculate(_reference(case)), "Offline")
 
 
 @pytest.mark.astronomy
@@ -210,11 +224,10 @@ def test_timestamp_boards_with_de440s():
         assert board["solar_term_source"] == "skyfield-de440s"
         assert board["four_pillars_source"] == "local-civil"
 
-    latency = _concurrent_median_us(
-        lambda case: calculate_qimen_at(datetime.fromisoformat(case["timestamp"]), tz=zone)
+    _assert_warm_board_timings(
+        lambda case: calculate_qimen_at(datetime.fromisoformat(case["timestamp"]), tz=zone),
+        "DE440s",
     )
-    print(f"Warm DE440s median across 320 concurrent timestamp calls: {latency:.1f} µs")
-    assert latency < 1000
 
     # The exact boundary, presented in three different clocks. Supplied pillars
     # remain authoritative even when the local wall clock implies other pillars.
