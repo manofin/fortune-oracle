@@ -1,0 +1,198 @@
+"""Run with pytest. FORTUNE_PREVIEW_PYTHON optionally selects the preview interpreter."""
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+
+import pytest
+from playwright.sync_api import expect, sync_playwright
+
+from fortune_web_browser_forms import open_birth_form
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_playwright() as playwright:
+        yield playwright.chromium.launch()
+
+
+@pytest.fixture(scope="module")
+def preview(request):
+    enabled = getattr(request, "param", True)
+    env = {key: value for key, value in os.environ.items() if not key.startswith("FORTUNE_")}
+    env["FORTUNE_WEB_INTEGRATED_ENABLED"] = str(int(enabled))
+    with subprocess.Popen([os.getenv("FORTUNE_PREVIEW_PYTHON", sys.executable),
+                           "web/preview.py", "--port", "0"], cwd=ROOT, env=env,
+                          stdout=subprocess.PIPE, text=True) as server:
+        try:
+            match = re.search(r"http://127\.0\.0\.1:\d+", server.stdout.readline())
+            assert match, "preview did not report a loopback URL"
+            yield match.group()
+        finally:
+            server.send_signal(signal.SIGINT)
+            server.wait(timeout=15)
+
+
+def register(page):
+    open_birth_form(page)
+    page.locator("#birth-date").fill("1992-08-14")
+    page.locator("#unknown-time").uncheck()
+    page.locator("#birth-time").fill("10:30")
+    page.locator("#gender").select_option("male")
+    page.locator("#save-button").click()
+    expect(page.locator("#daily-result")).to_be_visible(timeout=30000)
+
+
+@pytest.fixture
+def page(browser, preview, request):
+    width = getattr(request, "param", 390)
+    context = browser.new_context(viewport={"width": width, "height": 844}, is_mobile=True,
+                                  has_touch=True, reduced_motion="reduce")
+    try:
+        context.route("**/*", lambda route: route.continue_() if
+                      route.request.url.startswith(preview + "/") else route.abort())
+        tab = context.new_page()
+        tab.goto(preview)
+        expect(tab.locator("#view-pager")).to_be_hidden()
+        register(tab)
+        yield tab
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("page", [320, 390], indirect=True)
+def test_mobile_buttons(page):
+    for button, visible, hidden in [("next", "markers", "origin"), ("prev", "origin", "markers")]:
+        page.locator("#chart-" + button).tap()
+        expect(page.locator("#chart-page-" + visible)).to_be_visible()
+        expect(page.locator("#chart-page-" + hidden)).to_be_hidden()
+    for button, count, view in [("next", 2, "tomorrow"), ("prev", 1, "today"),
+                                ("next", 2, "tomorrow"), ("next", 3, "month"),
+                                ("next", 4, "integrated"), ("next", 1, "today")]:
+        page.locator("#view-" + button).tap()
+        expect(page.locator("#view-count")).to_have_text(f"{count} / 4", timeout=30000)
+        expect(page.locator(f'[data-view="{view}"]')).to_have_attribute("aria-pressed", "true")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.parametrize("action", ["rerender", "edit", "delete"])
+def test_chart_mode_reset(page, action):
+    page.locator("#chart-deck-mode").tap()
+    expect(page.locator("#chart-page-markers")).to_be_visible()
+    expect(page.locator("#chart-pager")).to_be_hidden()
+    if action == "rerender":
+        page.locator("#view-next").tap()
+        expect(page.locator("#view-count")).to_have_text("2 / 4")
+    elif action == "edit":
+        open_birth_form(page)
+        page.locator("#birth-date").fill("1995-05-25")
+        page.locator("#save-button").tap()
+        expect(page.locator("#profile-card")).to_be_hidden()
+    else:
+        page.locator("#delete-button").tap()
+        page.locator("#confirm-delete").tap()
+        expect(page.locator("#empty-state")).to_be_visible()
+        expect(page.locator("#view-pager")).to_be_hidden()
+        register(page)
+    expect(page.locator("#chart-count")).to_have_text("1 / 3")
+    expect(page.locator("#chart-page-markers")).to_be_hidden()
+
+
+@pytest.mark.parametrize("status, body", [(503, {"text": "점검 중"}), (200, {"ok": False, "text": "계산 실패"})])
+def test_failed_reading(page, status, body):
+    page.route("**/api/readings/tomorrow", lambda route: route.fulfill(status=status, json=body))
+    page.locator("#view-next").tap()
+    expect(page.locator("#reading-error")).to_have_text(body["text"])
+    expect(page.locator("#view-pager")).to_be_hidden()
+    page.locator('[data-view="today"]').tap()
+    expect(page.locator("#view-count")).to_have_text("1 / 4")
+
+
+def test_delete_during_request(page):
+    held = []
+    page.route("**/api/readings/tomorrow", lambda route: held.append(route))
+    with page.expect_request("**/api/readings/tomorrow"):
+        page.locator("#view-next").tap()
+    expect(page.locator("#view-pager")).to_be_hidden()
+    page.locator("#delete-button").tap()
+    page.locator("#confirm-delete").tap()
+    expect(page.locator("#empty-state")).to_be_visible()
+    held[0].fulfill(json={"ok": False, "text": "늦은 응답"})
+    expect(page.locator("#view-pager")).to_be_hidden()
+    expect(page.locator("#reading-error")).to_be_hidden()
+
+
+def test_back_forward(page):
+    for count in (2, 3):
+        page.locator("#view-next").tap()
+        expect(page.locator("#view-count")).to_have_text(f"{count} / 4")
+    page.go_back()
+    expect(page.locator("#view-count")).to_have_text("2 / 4")
+    expect(page).to_have_url(re.compile(r"#view-tomorrow$"))
+    page.go_forward()
+    expect(page.locator("#month-result")).to_be_visible()
+    expect(page).to_have_url(re.compile(r"#view-month$"))
+    page.evaluate("location.hash = 'view-integrated'")
+    expect(page.locator("#integrated-result")).to_be_visible(timeout=10000)
+    page.go_back()
+    expect(page.locator("#month-result")).to_be_visible()
+    page.go_forward()
+    expect(page.locator("#integrated-result")).to_be_visible(timeout=10000)
+    expect(page).to_have_url(re.compile(r"#view-integrated$"))
+
+
+def test_chapter_hash(page):
+    page.evaluate("location.hash = 'chapter-resources'")
+    expect(page.locator("#chapter-resources")).to_be_visible(timeout=10000)
+    expect(page.locator("#chapter-prev")).to_be_visible()
+    previous = page.locator("#chapter-prev").get_attribute("data-chapter")
+    page.locator("#chapter-prev").tap()
+    expect(page.locator("#chapter-resources")).to_be_hidden()
+    expect(page.locator(f"#chapter-{previous}")).to_be_visible()
+    expect(page).to_have_url(re.compile(rf"#chapter-{previous}$"))
+    page.go_back()
+    expect(page.locator("#chapter-resources")).to_be_visible()
+    expect(page).to_have_url(re.compile(r"#chapter-resources$"))
+    page.go_forward()
+    expect(page.locator(f"#chapter-{previous}")).to_be_visible()
+    expect(page).to_have_url(re.compile(rf"#chapter-{previous}$"))
+
+
+def test_back_from_profile_edit_preserves_dated_reading(page):
+    page.locator("#dday-details > summary").tap()
+    page.locator("#date-submit").tap()
+    expect(page.locator("#daily-result")).to_be_visible()
+    expect(page.locator("#keyword-title")).to_have_text("그날을 준비하는 키워드")
+    open_birth_form(page)
+    expect(page).to_have_url(re.compile(r"#form-card$"))
+    page.go_back()
+    expect(page.locator("#profile-card")).to_be_hidden()
+    expect(page).to_have_url(re.compile(r"#view-dday$"))
+    expect(page.locator("#daily-result")).to_be_visible()
+    expect(page.locator("#keyword-title")).to_have_text("그날을 준비하는 키워드")
+
+
+@pytest.mark.parametrize("preview", [False], indirect=True)
+def test_disabled_pager(page):
+    requests = []
+    page.on("request", lambda req: requests.append(req.url))
+    for button, count in [("next", 2), ("prev", 1), ("next", 2), ("next", 3), ("next", 1)]:
+        page.locator("#view-" + button).tap()
+        expect(page.locator("#view-count")).to_have_text(f"{count} / 3")
+    for fragment in ("view-integrated", "chapter-resources"):
+        page.locator('[data-view="month"]').tap()
+        expect(page.locator("#month-result")).to_be_visible()
+        page.evaluate("fragment => location.hash = fragment", fragment)
+        expect(page).to_have_url(re.compile(r"/$"))
+        expect(page.locator("#view-count")).to_have_text("1 / 3")
+        page.go_back()
+        expect(page.locator("#month-result")).to_be_visible()
+        expect(page).to_have_url(re.compile(r"#view-month$"))
+        page.go_forward()
+        expect(page.locator("#daily-result")).to_be_visible()
+        expect(page).to_have_url(re.compile(r"/$"))
+    assert not any(url.endswith("/api/readings/integrated") for url in requests)

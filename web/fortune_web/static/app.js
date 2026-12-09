@@ -187,8 +187,11 @@ function viewFromAddress() {
   if (location.hash.startsWith("#chapter-")) return "integrated";
   return readingViews.find(view => location.hash === "#view-" + view);
 }
-function rememberView(view) {
-  if (readingViews.includes(view)) history.replaceState(history.state, "", location.pathname + "#view-" + view);
+function rememberView(view, push = false) {
+  const hash = "#view-" + view;
+  if (!readingViews.includes(view) || location.hash === hash) return;
+  if (push) history.pushState(history.state, "", hash);
+  else history.replaceState(history.state, "", hash);
 }
 function forgetView() {
   if (viewFromAddress() || location.hash === "#form-card") history.replaceState(history.state, "", location.pathname);
@@ -525,7 +528,7 @@ function showChartPage(id, turn = false) {
   $("chart-section").scrollIntoView({block:"start", behavior:smoothScroll()});
   $("chart-page-" + id).focus({preventScroll:true});
 }
-function resetChartDeck() { chartPage = "origin"; syncChartDeck(); }
+function resetChartDeck() { chartPage = "origin"; chartDeckAll = false; syncChartDeck(); }
 const VIEW_PAGES = ["today", "tomorrow", "month", "integrated"];
 const VIEW_TITLES = {today:"오늘", tomorrow:"내일", month:"이번 달 흐름", integrated:"통합 성향"};
 const VIEW_NEXT_LABELS = {tomorrow:"내일 보기", month:"이번 달 흐름", integrated:"통합 성향"};
@@ -1219,7 +1222,7 @@ function drawMonth(data) {
 }
 
 async function loadView(view) {
-  if (deleting || (view === "integrated" && !integratedEnabled)) return;
+  if (!profile || deleting || (view === "integrated" && !integratedEnabled)) return;
   const mine = cancelPending(); busy(true); showError("reading-error", "");
   $("empty-state").hidden = true; $("reading-panel").hidden = false; document.body.dataset.state = "reading";
   $("reading-title").textContent = profile.display_name ? `${profile.display_name}님의 하루` : "나의 하루";
@@ -1242,16 +1245,18 @@ async function loadView(view) {
       if (mine !== generation) return;
       if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("통합 리포트 형식을 확인하지 못했습니다. 오늘의 풀이는 다른 탭에서 볼 수 있습니다.");
       if (result.ok !== true || result.computed !== true) { showError("reading-error", typeof result.text === "string" ? result.text : "통합 풀이에 사용할 계산 근거가 없습니다."); return; }
-      drawIntegrated(result); return;
+      drawIntegrated(result);
+    } else {
+      const [result, chart] = await Promise.all([api(view === "month" ? "/api/kline" : `/api/readings/${view}`), api("/api/chart")]);
+      if (mine !== generation) return;
+      drawChart(chart);
+      if (!result.ok || (view !== "month" && !result.computed)) { showError("reading-error", result.text); return; }
+      if (view === "month") { drawMonth(result); measure("reading_viewed", view); showPremiumInterest(); }
+      else drawDaily(result, view);
     }
-    const [result, chart] = await Promise.all([api(view === "month" ? "/api/kline" : `/api/readings/${view}`), api("/api/chart")]);
-    if (mine !== generation) return;
-    drawChart(chart);
-    if (!result.ok || (view !== "month" && !result.computed)) { showError("reading-error", result.text); return; }
-    if (view === "month") { drawMonth(result); measure("reading_viewed", view); showPremiumInterest(); return; }
-    drawDaily(result, view);
+    drawViewPager(view);
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }
-  finally { if (mine === generation) { drawViewPager(view); busy(false); } }
+  finally { if (mine === generation) busy(false); }
 }
 let viewBeforeForm;
 document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventListener("click", () => {
@@ -1344,13 +1349,13 @@ $("birth-form").addEventListener("submit", async event => {
   }
 });
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
-  rememberView(button.dataset.view);
+  rememberView(button.dataset.view, true);
   loadView(button.dataset.view);
 }));
 document.querySelectorAll("[data-goto-view]").forEach(button => button.addEventListener("click", () => {
   const view = button.dataset.gotoView;
   if (!VIEW_PAGES.includes(view) || busyState || deleting || !profile) return;
-  rememberView(view);
+  rememberView(view, true);
   loadView(view);
   // The next view starts at its own top, the way a turned page does.
   $("reading-panel").scrollIntoView({block:"start", behavior:smoothScroll()});
@@ -1760,7 +1765,18 @@ function discardProfileEdit() {
   $("profile-card").hidden = true;
 }
 addEventListener("hashchange", event => {
-  if (new URL(event.oldURL).hash === "#form-card" && location.hash !== "#form-card" && !$("profile-card").hidden) discardProfileEdit();
+  const fromForm = new URL(event.oldURL).hash === "#form-card";
+  if (fromForm && location.hash !== "#form-card" && !$("profile-card").hidden) discardProfileEdit();
+  if (!profile || deleting || saving || location.hash === "#form-card") return;
+  let view = viewFromAddress();
+  if (!view && location.hash) return;
+  if (view === "integrated" && !integratedEnabled) { forgetView(); view = "today"; }
+  view ||= "today";
+  // A traversal between different fragments fires hashchange as well as popstate.
+  if (view === "integrated" && window.FortuneReadingFlow?.restoreHash()) return;
+  // D-day and compatibility results have no pressed reading tab.
+  if (fromForm && view === viewBeforeForm) return;
+  if (document.querySelector('[data-view][aria-pressed="true"]')?.dataset.view !== view) loadView(view);
 });
 $("cancel-profile").addEventListener("click", () => {
   discardProfileEdit();

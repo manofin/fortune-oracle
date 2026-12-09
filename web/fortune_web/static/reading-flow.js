@@ -413,14 +413,21 @@ window.FortuneReadingFlow = (() => {
 
   // One entry point for the TOC, the pager and the mode switch: show the chapter,
   // bring its top into view, remember it and name it in the address.
-  function goTo(id) {
+  function goTo(id, updateAddress = true) {
     if (!state || !state.elements.has(id)) return;
+    const previous = state.current;
     state.current = id;
     applyPage();
     setCurrent(id);
     savePosition(id);
-    try { history.replaceState(history.state, "", `${location.pathname}${location.search}#chapter-${id}`); }
-    catch (_) { /* the address is a convenience, the page already moved */ }
+    const hash = "#chapter-" + id;
+    if (updateAddress && location.hash !== hash) {
+      try {
+        // Preserve the actual starting chapter even when the report was opened via its tab.
+        if (!location.hash.startsWith("#chapter-")) history.replaceState(history.state, "", "#chapter-" + previous);
+        history.pushState(history.state, "", hash);
+      } catch (_) { /* History may be unavailable. Keep the reader on the selected chapter. */ }
+    }
     const element = state.elements.get(id);
     element.scrollIntoView({block: "start", behavior: smooth()});
     element.focus({preventScroll: true});
@@ -429,10 +436,18 @@ window.FortuneReadingFlow = (() => {
     if (paged) updateProgress();
   }
 
+  function restoreHash() {
+    if (!state || !location.hash.startsWith("#chapter-")) return false;
+    const id = location.hash.slice("#chapter-".length);
+    if (!state.elements.has(id)) return false;
+    goTo(id, false);
+    return true;
+  }
+
   function setMode(next) {
     if (!state || paged === next) return;
     paged = next;
-    goTo(state.current);
+    goTo(state.current, false);
   }
 
   function wirePager() {
@@ -600,7 +615,7 @@ window.FortuneReadingFlow = (() => {
     applyPage();
     window.addEventListener("scroll", onScroll, {passive: true});
     window.addEventListener("resize", onScroll, {passive: true});
-    const restored = restorePosition(stored);
+    const restored = restoreHash() || restorePosition(stored);
     const anchorY = restored ? window.scrollY : null;
     restoring = true;
     updateProgress();
@@ -636,5 +651,5 @@ window.FortuneReadingFlow = (() => {
     state = null;
   }
 
-  return Object.freeze({attach, detach, forget: forgetPosition});
+  return Object.freeze({attach, detach, restoreHash, forget: forgetPosition});
 })();
