@@ -49,14 +49,16 @@ def kernel_path():
 
 
 @lru_cache(maxsize=2)
-def _load(path, size, mtime):
+def _load(path, file_identity):
     try:
         from skyfield.api import load, load_file
-        with Path(path).open('rb') as file:
+        # Resolve once per file identity. Hash and open the same symlink target.
+        target = Path(path).resolve(strict=True)
+        with target.open('rb') as file:
             digest = hashlib.file_digest(file,'sha256').hexdigest()
         if digest != KERNEL_SHA256:
             raise EphemerisUnavailable('JPL kernel integrity check failed')
-        kernel = load_file(path)
+        kernel = load_file(str(target))
         return kernel,load.timescale(builtin=True)
     except ImportError:
         raise EphemerisUnavailable('Skyfield is not installed') from None
@@ -66,9 +68,12 @@ def _load(path, size, mtime):
 
 def resources():
     try:
-        path = kernel_path().resolve(strict=True)
+        path = kernel_path().absolute()
         stat = path.stat()
-        return _load(str(path),stat.st_size,stat.st_mtime_ns)
+        # stat follows symlinks. A replaced or modified target invalidates
+        # the cache even if its replacement has the same size and mtime.
+        identity = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+        return _load(str(path), identity)
     except FileNotFoundError:
         raise EphemerisUnavailable('JPL DE440s is not provisioned') from None
     except OSError:
