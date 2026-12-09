@@ -31,6 +31,8 @@ from .astro_method_card import (
     STATUS_PARTIAL,
     STATUS_RUNNABLE,
 )
+from .vedic_ephemeris import mean_lunar_node
+from .western_markers import evaluate_western_markers
 from .western_schema import (
     WesternChart,
     WesternPlanet,
@@ -38,6 +40,7 @@ from .western_schema import (
     PLANET_NAMES,
     MAJOR_ASPECTS,
     TROPICAL_SIGNS,
+    longitude_separation,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,20 +60,6 @@ def backend_info() -> Dict[str, str]:
 # ---------------------------------------------------------------------------
 # 내장 stub 알고리즘 (Meeus 기반 근사)
 # ---------------------------------------------------------------------------
-
-# Julian day 계산
-def _julian_day(year: int, month: int, day: float) -> float:
-    """Julian day 계산 (Meeus)."""
-    if month <= 2:
-        year -= 1
-        month += 12
-    A = math.floor(year / 100)
-    B = 2 - A + math.floor(A / 4)
-    return (
-        math.floor(365.25 * (year + 4716))
-        + math.floor(30.6001 * (month + 1))
-        + day + B - 1524.5
-    )
 
 # 행성 경도 계산 (tropical, ecliptic longitude)
 def _sun_longitude(jd: float) -> float:
@@ -176,21 +165,7 @@ def _planet_longitude(jd: float, planet: str) -> float:
 
     return 0.0
 
-def _is_retrograde(jd: float, planet: str) -> bool:
-    """역행 여부 단순 추정 (±1일 비교)."""
-    lon1 = _planet_longitude(jd - 1, planet)
-    lon2 = _planet_longitude(jd + 1, planet)
-    delta = (lon2 - lon1) % 360
-    return delta > 180  # 역행이면 delta > 180
-
-def _longitude_to_sign_degree(lon: float) -> tuple:
-    """경도를 별자리 + 도수로 변환."""
-    sign_idx = int(lon) // 30
-    degree = lon - sign_idx * 30
-    sign = TROPICAL_SIGNS[sign_idx % 12]
-    return sign, round(degree, 2)
-
-# Ascendant / Midheaven 계산 (단순화)
+# Retained for compatibility with earlier Vedic bridge imports.
 def _ascendant_longitude(jd: float, lat: float, lon: float, tz_offset_hours: float) -> float:
     """Ascendant 경도 계산 (근사)."""
     # sidereal time 계산
@@ -212,42 +187,21 @@ def _ascendant_longitude(jd: float, lat: float, lon: float, tz_offset_hours: flo
     asc = (asc + 180) % 360
     return asc
 
-def _midheaven_longitude(jd: float, lon: float) -> float:
-    """Midheaven 경도 계산 (근사)."""
-    T = (jd - 2451545.0) / 36525.0
-    GMST = 280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * T * T
-    LMST = (GMST + lon) % 360
-
-    obliquity = 23.4393 - 0.0130 * T
-    epsilon = math.radians(obliquity)
-    theta = math.radians(LMST)
-
-    mc = math.degrees(math.atan2(math.sin(theta), math.cos(theta) * math.cos(epsilon)))
-    mc = (mc + 180) % 360
-    return mc
-
 # Aspect 계산
 def _detect_aspects(planets: List[WesternPlanet], orb_table: Optional[Dict[str, float]] = None) -> List[WesternAspect]:
     """주요 aspect 감지."""
     if orb_table is None:
-        orb_table = {
-            "conjunction": 8.0,
-            "opposition": 8.0,
-            "trine": 8.0,
-            "square": 7.0,
-            "sextile": 6.0,
-        }
+        orb_table = {}
 
     aspects = []
     for i, p1 in enumerate(planets):
         for p2 in planets[i + 1:]:
             lon1 = TROPICAL_SIGNS.index(p1.sign) * 30 + p1.degree if p1.sign in TROPICAL_SIGNS else 0
             lon2 = TROPICAL_SIGNS.index(p2.sign) * 30 + p2.degree if p2.sign in TROPICAL_SIGNS else 0
-
+            separation = longitude_separation(lon1, lon2)
             for aspect_name, info in MAJOR_ASPECTS.items():
                 target = info["angle"]
                 orb_limit = orb_table.get(aspect_name, info["orb_default"])
-                separation = abs((lon1 - lon2 + 180) % 360 - 180)
                 diff = abs(separation - target)
                 if diff <= orb_limit:
                     aspects.append(WesternAspect(
@@ -258,6 +212,15 @@ def _detect_aspects(planets: List[WesternPlanet], orb_table: Optional[Dict[str, 
                     ))
     aspects.sort(key=lambda item: (item.orb, item.planet1, item.planet2))
     return aspects
+
+
+def _aspect_details(aspects: List[WesternAspect]) -> List[Dict[str, Any]]:
+    return [
+        {"planet1": aspect.planet1, "planet2": aspect.planet2,
+         "type": aspect.aspect_type, "orb": aspect.orb}
+        for aspect in aspects
+    ]
+
 
 # ---------------------------------------------------------------------------
 # 주 계산 함수
@@ -298,12 +261,18 @@ def calculate_western_chart(
                 warnings.append("요청한 하우스 체계 또는 극지 지평선 계산을 지원하지 않습니다. 행성 위치만 표시합니다.")
         else:
             warnings.append("위치가 없어 ASC/MC/하우스는 계산하지 않았습니다.")
+        aspects = _detect_aspects(planets, orb_table)
+        north_node, _ = mean_lunar_node(float(t.tt))
+        markers = evaluate_western_markers(
+            computed, _aspect_details(aspects), mean_node_longitude=north_node, orb_table=orb_table,
+        )
         return WesternChart(ok=True,status=STATUS_RUNNABLE if houses else STATUS_PARTIAL,
             input_summary=birth_input.birth_datetime,planets=planets,ascendant=asc,midheaven=mc,
-            houses=houses,house_system=house_system,aspects=_detect_aspects(planets,orb_table),
+            houses=houses,house_system=house_system,aspects=aspects, western_markers=markers,
             warnings=warnings,backend="skyfield-jpl-de440s",
             provenance={"ephemeris":"DE440s","sha256":KERNEL_SHA256,"source":KERNEL_URL,
                         "frame":"apparent geocentric tropical ecliptic of date",
+                        "node":"mean tropical lunar node (USNO Circ. 179, TT)",
                         "targets":{p["name"]:p["target"] for p in computed},
                         "time_conversion":"IANA to UTC; ambiguous/nonexistent times rejected",
                         "retrograde":"centered 2-hour longitude difference",
@@ -339,14 +308,14 @@ def calculate_western_method_card(
                        (("Ascendant", chart.ascendant), ("Midheaven", chart.midheaven)) if value}
     facts["house_cusps"] = list(chart.houses)
     facts["house_system"] = chart.house_system
-    facts["aspect_details"] = [{"planet1": aspect.planet1, "planet2": aspect.planet2,
-                                "type": aspect.aspect_type, "orb": aspect.orb} for aspect in chart.aspects]
+    facts["aspect_details"] = _aspect_details(chart.aspects)
     if chart.ascendant:
         facts["ascendant"] = chart.ascendant.format_kr()
     if chart.midheaven:
         facts["midheaven"] = chart.midheaven.format_kr()
     if chart.aspects:
         facts["aspects"] = [a.korean_description for a in chart.aspects[:5]]
+    facts["western_markers"] = chart.western_markers
 
     # interpretation은 interpreter에서 처리하므로 여기서는 빈 문자열
     return AstroMethodCard(

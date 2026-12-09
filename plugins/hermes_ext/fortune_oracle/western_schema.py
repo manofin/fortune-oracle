@@ -66,6 +66,12 @@ KOREAN_ASPECT_MAP: Dict[str, str] = {
     "square": "직각", "sextile": "육합",
 }
 
+
+def longitude_separation(left: float, right: float) -> float:
+    """Shortest unsigned arc in degrees, independent of the order of the planets."""
+    difference = abs(left - right) % 360
+    return min(difference, 360 - difference)
+
 # ---------------------------------------------------------------------------
 # Dataclasses
 # ---------------------------------------------------------------------------
@@ -126,6 +132,7 @@ class WesternChart:
     disclaimer: str = WESTERN_DISCLAIMER
     backend: str = ""
     provenance: Dict[str, Any] = field(default_factory=dict)
+    western_markers: Dict[str, Any] = field(default_factory=dict)
 
     def planet_dict(self) -> Dict[str, WesternPlanet]:
         """name → planet dict."""
