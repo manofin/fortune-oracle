@@ -41,7 +41,7 @@ def run(checkout, *args, env=None):
 
 
 def test_inventory_names_real_tests_and_leaves_offline_checks_in_core():
-    assert len(runner.ASTRONOMY_TESTS) == 17
+    assert len(runner.ASTRONOMY_TESTS) == 22
     for nodeid in runner.ASTRONOMY_TESTS:
         filename, *names = nodeid.split("::")
         body = ast.parse((REPO / filename).read_text()).body
@@ -73,8 +73,11 @@ def test_astronomy_collects_only_its_inventory_modules():
     assert runner.profile_paths("astronomy") == sorted({
         nodeid.split("::", 1)[0] for nodeid in runner.ASTRONOMY_TESTS
     })
-    assert len(runner.profile_paths("astronomy")) == 5
-    assert all(not path.startswith("tests/") for path in runner.profile_paths("astronomy"))
+    assert len(runner.profile_paths("astronomy")) == 7
+    assert {path for path in runner.profile_paths("astronomy") if path.startswith("tests/")} == {
+        "tests/test_fortune_oracle_solar_terms.py",
+        "tests/test_fortune_oracle_solar_terms_comparison.py",
+    }
 
 
 @pytest.mark.parametrize("profile,expected", [("core", "offline"), ("astronomy", "numeric")])

@@ -32,6 +32,11 @@ GUARD_FILES = (
 # Collection fails if an entry is renamed or removed: update this inventory
 # deliberately when changing the optional calculation contract.
 ASTRONOMY_TESTS = frozenset({
+    "tests/test_fortune_oracle_solar_terms.py::test_all_terms_cross_the_apparent_solar_longitude_within_one_second",
+    "tests/test_fortune_oracle_solar_terms.py::test_published_2026_term_times",
+    "tests/test_fortune_oracle_solar_terms.py::test_current_term_boundaries_and_timezones",
+    "tests/test_fortune_oracle_solar_terms.py::test_concurrent_year_lookups_and_warm_cache_speed",
+    "tests/test_fortune_oracle_solar_terms_comparison.py::test_all_terms_against_lunar_javascript",
     "plugins/tests/test_fortune_oracle_ephemeris.py::test_sample_comparison_uses_both_computed_mercury_positions",
     "plugins/tests/test_fortune_oracle_birth_clock.py::test_solar_term_table_cross_checked_against_jpl_longitude",
     "plugins/tests/test_fortune_oracle_combined_english.py::test_actual_english_four_method_calculation_and_provenance",
