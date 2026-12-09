@@ -27,7 +27,7 @@ Python 의존성과 Node 의존성은 별개다. Python 설치만으로 `lunar-j
 .venv/bin/python -B scripts/run_fortune_tests.py --profile guard
 ```
 
-`core`는 웹 HTTP·세션·삭제·공유·보안 경계와 실제 Node 계산, 엔진·렌더링 계약을 검사한다. 선택적 천체 계산을 요구하는 **정확히 16개 테스트**만 별도 `astronomy` 프로필로 분리한다. 해당 모듈의 의존성 누락·개인정보·부분 계산 검사들은 계속 core에서 실행된다. 분리 목록의 테스트가 삭제되거나 이름이 바뀌면 collection을 실패시켜 목록 수정을 요구한다. 요구 패키지나 잠금 파일과 일치하는 Node 브리지가 없으면 설치 명령과 함께 중단한다. 테스트용 Python 의존성은 전이 의존성까지 고정하며, Node 설치에서는 패키지 lifecycle script를 실행하지 않는다.
+`core`는 웹 HTTP·세션·삭제·공유·보안 경계와 실제 Node 계산, 엔진·렌더링 계약을 검사한다. Skyfield와 DE440s가 필요한 테스트만 별도 `astronomy` 프로필로 분리한다. 해당 모듈의 의존성 누락·개인정보·부분 계산 검사들은 계속 core에서 실행된다. 분리 목록의 테스트가 삭제되거나 이름이 바뀌면 collection을 실패시켜 목록 수정을 요구한다. 요구 패키지나 잠금 파일과 일치하는 Node 브리지가 없으면 설치 명령과 함께 중단한다. 테스트용 Python 의존성은 전이 의존성까지 고정하며, Node 설치에서는 패키지 lifecycle script를 실행하지 않는다.
 
 `guard`는 공개 파일·비밀값 검사기의 가상 저장소 회귀를 따로 실행한다. 어떤 프로필도 skip을 허용하지 않으며 skip이 하나라도 있으면 프로필 명령이 실패한다. 각 프로필은 선택·제외 수와 skip 사유를 출력한다. CI의 [Core and guard tests](../.github/workflows/core-tests.yml)는 push/PR마다 Python 3.14 core·guard와 별도 Python 3.14 astronomy job을 실행한다.
 
@@ -79,7 +79,7 @@ PYTHONPATH=plugins .venv-astronomy/bin/python -m hermes_ext.fortune_oracle.ephem
   --ephemeris "$FORTUNE_TEST_EPHEMERIS_DIR/de440s.bsp"
 ```
 
-`astronomy`는 목록에 든 5개 모듈만 수집하고 NASA 기준 경도·하우스·시간대, 베딕 항성황도 회귀, 실제 통합 풀이의 계산 출처를 확인하는 16개 assertion을 실행한다. 의존성 부족을 skip이나 성공 결과로 바꾸지 않는다. 공개 NASA fixture의 두 시점·다섯 천체 비교는 최대 경도 잔차 약 `0.0000151°`로 기존 허용치 `0.001°` 안에 들었다. 이는 계산 구현의 회귀 근거이며 운세 해석의 예측 정확도를 검증하지 않는다. 테스트가 끝나면 위 명령이 만든 임시 천체력 디렉터리만 삭제할 수 있다.
+`astronomy`는 목록에 든 모듈만 수집해 NASA 기준 경도·하우스·시간대, 베딕 항성황도, 실제 통합 풀이의 계산 출처를 검증한다. 24절기는 2024–2027년의 96개 경계 시각에서 겉보기 태양 황경을 확인하고 UTC+8 기준 `lunar-javascript`의 절입 시각과 초 단위로 비교한다. 의존성 부족을 skip이나 성공 결과로 바꾸지 않는다. 공개 NASA fixture의 두 시점·다섯 천체 비교는 최대 경도 잔차 약 `0.0000151°`로 기존 허용치 `0.001°` 안에 들었다. 이는 계산 구현의 회귀 근거이며 운세 해석의 예측 정확도를 검증하지 않는다. 테스트가 끝나면 위 명령이 만든 임시 천체력 디렉터리만 삭제할 수 있다.
 
 기문 계산도 선택 사항이다. 기본 웹 설치에는 `kinqimen`을 추가하지 않는다. 모듈 격리 단위검사 통과가 실제 기문 계산의 검증을 뜻하지는 않는다.
 
