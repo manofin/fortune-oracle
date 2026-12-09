@@ -426,13 +426,31 @@ def build_lead(claims) -> dict:
             "boundary": [dict(item) for item in BOUNDARY]}
 
 
+def method_takeaway(claims_by_theme) -> str:
+    """Summarize one named, available theme without selecting away other poles."""
+    for theme_id, copy in CHAPTERS.items():
+        claims = claims_by_theme.get(theme_id, [])
+        poles = list(dict.fromkeys(c.get("pole") for c in claims
+                                  if c.get("pole") in POLE_LABELS))
+        if not poles:
+            continue
+        prefix = f"이번 {copy['title']} 풀이에서는 "
+        if len(poles) == 1:
+            return prefix + POLE_READING[theme_id][poles[0]]
+        joined = _join_poles(poles)
+        return prefix + joined + _particle(joined, "을", "를") + " 함께 읽어, 한 가지 성향으로 좁히지 않았습니다."
+    return ""
+
+
 def _evidence_for(theme, evidence_by_id):
     rows = []
     seen = set()
     for claim in theme.get("claims", []):
         for evidence_id in claim.get("evidence_ids", []):
             fact = evidence_by_id.get(evidence_id)
-            key = (fact["label"], fact["value"]) if fact else None
+            # Equal displayed values may support different rules (e.g. tied
+            # element counts). Keep each evidence identity for the why block.
+            key = fact["id"] if fact else None
             if fact and key not in seen:
                 seen.add(key)
                 rows.append(fact)
@@ -446,9 +464,10 @@ def _basis_sentence(theme, evidence_by_id, labels, scopes) -> str:
     parts, seen = [], set()
     for fact in facts:
         method = fact["method"]
-        if fact["id"] in seen:
+        display_key = (method, fact["label"], fact["value"])
+        if display_key in seen:
             continue
-        seen.add(fact["id"])
+        seen.add(display_key)
         parts.append(f"{method_label(method, labels)} {fact['label']} {fact['value']}")
     used = []
     for method in ("bazi", "ziwei", "western", "vedic"):
@@ -463,8 +482,15 @@ def _basis_sentence(theme, evidence_by_id, labels, scopes) -> str:
 
 def _why(theme, evidence_by_id, labels, scopes) -> dict:
     facts = _evidence_for(theme, evidence_by_id)
-    positions = [f"{method_label(fact['method'], labels)} · {fact['label']}: {fact['value']}"
-                 for fact in facts]
+    positions = []
+    for fact in facts:
+        poles = list(dict.fromkeys(claim.get("pole") for claim in theme.get("claims", [])
+                                  if fact["id"] in claim.get("evidence_ids", [])
+                                  and claim.get("pole") in POLE_LABELS))
+        line = f"{method_label(fact['method'], labels)} · {fact['label']}: {fact['value']}"
+        if poles:
+            line += f" → 이 풀이의 해석 규칙에서 {_join_poles(poles)} 주제로 연결했습니다."
+        positions.append(line)
     rules = []
     for claim in theme.get("claims", []):
         rule = claim.get("rule_id")
@@ -564,6 +590,13 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
         # borrowing one side's example.
         key = pole or "tie"
         count = count_word(len(leaders))
+        practice = PRACTICES.get(theme["id"], {}).get(key, "").format(
+            count=count, poles=_list_poles(leaders)
+        ) if claims else ""
+        if theme.get("differences"):
+            poles = list(dict.fromkeys(c["pole"] for c in claims if c.get("pole") in POLE_LABELS))
+            practice += (f" 해본 뒤에는 {_list_poles(poles)} 중 어느 관점이 그 장면에 맞았는지도 "
+                         "짧게 적어 보세요. 맞는 설명이 없으면 그렇게 남겨도 됩니다.")
         chapters.append({
             "id": theme["id"], "group": "themes", "number": number,
             "title": copy.get("title", theme["title"]),
@@ -571,8 +604,7 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
             "basis": _basis_sentence(theme, evidence_by_id, labels, scopes),
             "paragraphs": _theme_paragraphs(theme, claims, labels),
             "scene": SCENES.get(theme["id"], {}).get(key, "").format(count=count) if claims else "",
-            "practice": PRACTICES.get(theme["id"], {}).get(key, "").format(count=count, poles=_list_poles(leaders))
-            if claims else "",
+            "practice": practice,
             "closing": copy.get("closing", "") if claims else "",
             "claim_ids": [claim["id"] for claim in claims],
             "why": _why(theme, evidence_by_id, labels, scopes),
@@ -622,7 +654,9 @@ def build_basis_chapter(methods, number) -> dict:
     paragraphs = []
     for method in methods:
         if method["used_in_reading"]:
-            paragraphs.append(f"{method['label']}: {method['calculation_basis']}")
+            takeaway = method.get("takeaway", "")
+            paragraphs.append(f"{method['label']}: " + (f"{takeaway} " if takeaway else "")
+                              + method["calculation_basis"])
         else:
             paragraphs.append(f"{method['label']}: {method['reason']}")
     return {

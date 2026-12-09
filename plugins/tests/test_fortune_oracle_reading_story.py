@@ -159,6 +159,60 @@ def test_each_chapter_explains_why_in_a_folded_block(full_report):
     assert any("일간 오행" in position for position in temperament["why"]["positions"])
 
 
+def test_why_links_each_computed_value_only_to_its_own_reading(monkeypatch):
+    result = build(monkeypatch, mixed_cards())
+    chapter = next(c for c in result["chapters"] if c["id"] == "temperament")
+    positions = chapter["why"]["positions"]
+    bazi = next(p for p in positions if p.startswith("사주 ·"))
+    western = next(p for p in positions if p.startswith("서양 점성술 ·"))
+    assert "庚 · 금 →" in bazi and "일관성과 안정" in bazi
+    assert "학습과 유연한 전환" not in bazi
+    assert "쌍둥이자리 5.00° →" in western and "학습과 유연한 전환" in western
+    assert "일관성과 안정" not in western
+    assert all("베딕" not in p for p in positions)
+
+
+def test_agreement_and_difference_are_connected_to_reflection_and_practice(monkeypatch):
+    result = build(monkeypatch, mixed_cards())
+    chapter = next(c for c in result["chapters"] if c["id"] == "temperament")
+    paragraphs = " ".join(chapter["paragraphs"])
+    assert "자미두수·서양 점성술은 기질의 중심을 ‘학습과 유연한 전환’" in paragraphs
+    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 읽었습니다" in paragraphs
+    assert "둘 중 하나를 고르라는 뜻이 아니라" in paragraphs
+    assert "일관성과 안정" in chapter["practice"] and "학습과 유연한 전환" in chapter["practice"]
+    assert "맞는 설명이 없으면" in chapter["practice"]
+    assert chapter["practice"] in result["text"]
+    common = build(monkeypatch, four_cards())
+    common_chapter = next(c for c in common["chapters"] if c["id"] == "temperament")
+    assert len(common_chapter["paragraphs"]) == 1
+    assert "어느 관점이" not in common_chapter["practice"]
+
+
+def test_tied_element_evidence_keeps_both_readings_in_why(monkeypatch):
+    # 甲午 甲寅 丙午 己酉 = 목 3, 화 3, 토 1, 금 1.
+    cards = [card("bazi", {"eight_char": {"year": "甲午", "month": "甲寅", "day": "丙午", "time": "己酉"},
+                           "elements": {"목": 3, "화": 3, "토": 1, "금": 1, "수": 0}})]
+    result = build(monkeypatch, cards)
+    theme = next(t for t in result["themes"] if t["id"] == "resources")
+    assert {c["pole"] for c in theme["claims"]} == {"adaptation", "initiative"}
+    chapter = next(c for c in result["chapters"] if c["id"] == "resources")
+    positions = chapter["why"]["positions"]
+    assert len(positions) == 2
+    assert any("→" in p and "학습과 유연한 전환" in p for p in positions)
+    assert any("→" in p and "표현과 새로운 시도" in p for p in positions)
+    assert chapter["basis"].count("팔자 오행 개수의 최다 항목") == 1
+
+
+def test_takeaways_are_in_the_plain_text_and_handle_vowel_particles(monkeypatch):
+    result = build(monkeypatch, [card("ziwei", {"ming_gong": {"index": 0},
+                                               "stars": {"0": ["天機", "紫微"]}})])
+    method = next(m for m in result["methods"] if m["method"] == "ziwei")
+    assert "‘표현과 새로운 시도’를 함께" in method["takeaway"]
+    basis = next(c for c in result["chapters"] if c["id"] == "basis")
+    assert any(method["takeaway"] in p for p in basis["paragraphs"])
+    assert method["takeaway"] in result["text"]
+
+
 def test_glossary_has_twelve_findable_terms(full_report):
     glossary = full_report["glossary"]
     assert len(glossary) == 12
