@@ -540,24 +540,35 @@ dialog h2 { font-size: 1.4rem; margin-bottom: .75rem; }
 .integrated-intro > p:not(.eyebrow) { font-size: 16px; color: var(--muted); }
 .integrated-intro > .field-note { font-size: 14px !important; margin-bottom: 0; }
 .integrated-result h4 { font-size: 20px; margin: 0 0 16px; }
-.integrated-methods-section,
 .integrated-summary-section { margin-top: 28px; }
-.integrated-methods-section > .field-note { margin: -6px 0 14px; }
-.integrated-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
-.integrated-method { padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); min-width: 0; }
-details.integrated-method[open] { grid-column: 1 / -1; border-color: var(--green); }
-.method-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; min-height: 44px; }
+/* How each system calculated the reading: folded below the chapters (read the
+   result first), one compact row per system that opens on demand. */
+.integrated-methods-section { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 10px; padding: 0 16px; background: var(--paper); }
+.integrated-methods-section > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 48px; padding: 8px 0; cursor: pointer; list-style: none; }
+.integrated-methods-section > summary::-webkit-details-marker { display: none; }
+.integrated-methods-section > summary::after { content: "+"; grid-column: 2; grid-row: 1 / span 2; font-size: 20px; line-height: 1; color: var(--green); }
+.integrated-methods-section[open] > summary::after { content: "−"; }
+.integrated-methods-section > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.methods-summary-title { font-size: 15px; font-weight: 700; }
+.methods-summary-hint { font-size: 13px; color: var(--muted); }
+.methods-legend { margin: 0 0 10px; font-size: 13px !important; line-height: 1.6; }
+.methods-legend strong { color: var(--green); }
+.integrated-methods { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-items: start; padding-bottom: 14px; }
+.integrated-method { padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); min-width: 0; }
+details.integrated-method[open] { border-color: var(--green); padding-bottom: 12px; }
+.method-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; min-height: 44px; padding: 8px 0; }
 summary.method-heading { cursor: pointer; list-style: none; }
 summary.method-heading::-webkit-details-marker { display: none; }
-summary.method-heading:focus-visible { outline: 2px solid var(--green); outline-offset: 5px; border-radius: 2px; }
-.method-label { font-size: 16px; font-weight: 700; }
-.method-takeaway, .method-reason, .method-choice { flex-basis: 100%; font-size: 14px; line-height: 1.7; }
+summary.method-heading:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.method-label { font-size: 15px; font-weight: 700; }
+.method-takeaway, .method-reason { flex-basis: 100%; font-size: 13px; line-height: 1.6; }
 .method-takeaway { color: var(--ink); }
+details:not([open]) > .method-heading .method-takeaway { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; }
 .method-reason { color: var(--muted); }
-.method-choice { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--green); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
-.method-toggle-mark::before { content: "+"; display: inline-block; font-size: 20px; line-height: 1; text-decoration: none; }
+.method-toggle-mark { margin-left: auto; color: var(--green); }
+.method-toggle-mark::before { content: "+"; display: inline-block; font-size: 20px; line-height: 1; }
 details[open] > .method-heading .method-toggle-mark::before { content: "−"; }
-.method-state { display: inline-block; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 14px; background: var(--soft); color: var(--green); }
+.method-state { display: inline-block; padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 13px; background: var(--soft); color: var(--green); }
 .integrated-method[data-state=partial] .method-state { color: var(--ink); }
 .integrated-method[data-state=unavailable] .method-state { color: var(--muted); background: var(--white); }
 .method-reading { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 16px; }
@@ -715,12 +726,7 @@ a.premium-toc-title:hover { color: var(--accent); }
   #share-dialog .share-privacy { margin-top: 10px; padding-top: 10px; }
   .integrated-result { padding: 20px; }
   .integrated-intro h3 { font-size: 24px; }
-  .integrated-methods { grid-template-columns: 1fr; gap: 8px; }
-  .integrated-method { padding: 12px; }
   .integrated-summary-section { padding: 18px; }
-}
-@media (max-width: 360px) {
-  .integrated-methods { grid-template-columns: 1fr; }
 }
 @media (max-width: 620px) and (max-height: 700px) {
   .share-preview { padding: 12px; }
@@ -754,12 +760,22 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .toc-toggle::after { content: "▾"; font-size: 12px; color: var(--muted); transition: transform .15s ease; }
 .toc-toggle[aria-expanded="false"]::after { transform: rotate(-90deg); }
 .toc-count { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--muted); }
-.toc-list { list-style: none; margin: 0; padding: 0 16px 12px; display: grid; gap: 2px; }
-.toc-list a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: 6px; font-size: 15px; text-decoration: none; }
-.toc-list a:hover { background: var(--soft); }
-.toc-list a[aria-current="location"] { background: var(--soft); font-weight: 700; color: var(--green); }
-.toc-list a[aria-current="location"]::after { content: "읽는 중"; margin-left: auto; font-size: 12px; color: var(--muted); }
-.toc-num { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+.toc-list { list-style: none; margin: 0; padding: 0 12px 12px; display: grid; gap: 6px; }
+/* Each entry reads as a control, not a line of prose: bordered surface, chevron,
+   48px target. --control keeps the outline at >= 3:1 against the TOC panel. */
+.toc-list a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px 8px 17px; border: 1px solid var(--control); border-radius: 8px; background: var(--white); color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; transition: background-color .12s ease, border-color .12s ease; }
+.toc-list a::after { content: "›"; margin-left: auto; padding-left: 4px; font-size: 22px; line-height: 1; color: var(--green); }
+@media (hover: hover) { .toc-list a:hover { border-color: var(--green); background: var(--soft); } }
+.toc-list a:active { background: var(--soft); border-color: var(--accent); }
+.toc-list a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.toc-title { min-width: 0; overflow-wrap: anywhere; }
+.toc-num { flex-shrink: 0; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 700; color: var(--muted); }
+/* The chapter being read: solid forest fill (sage in dark mode) with the
+   terracotta bar; label and badge invert, all >= 7:1 in both schemes. */
+.toc-list a[aria-current="location"] { border-color: var(--green); border-left-color: var(--accent); border-left-width: 6px; padding-left: 12px; background: var(--green); color: var(--on-green); font-weight: 800; }
+.toc-list a[aria-current="location"] .toc-num { color: var(--on-green); }
+.toc-list a[aria-current="location"]::after { content: "읽는 중"; flex-shrink: 0; padding: 3px 9px; border-radius: 999px; background: var(--on-green); color: var(--green); font-size: 12px; font-weight: 800; line-height: 1.4; white-space: nowrap; }
+.toc-list a[aria-current="location"]:hover { background: var(--green); }
 .reading-toc-note { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); font-size: 14px; line-height: 1.6; color: var(--green); }
 
 .reading-chapters { display: grid; gap: 8px; margin-top: 18px; }
@@ -828,7 +844,9 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 }
 @media (max-width: 360px) {
   .read-cta-actions { grid-template-columns: 1fr; }
-  .toc-list a[aria-current="location"]::after { content: ""; }
+  .toc-list { padding-inline: 8px; }
+  .toc-list a { padding-inline: 13px 8px; gap: 8px; }
+  .toc-list a[aria-current="location"] { padding-left: 8px; }
 }
 
 /* Page-by-page reading: one chapter, one chart page, one view at a time.

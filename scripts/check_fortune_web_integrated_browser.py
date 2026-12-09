@@ -14,6 +14,67 @@ from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import sync_playwright, expect
 
 
+CONTRAST = """(fg, bg) => {
+  const lum = color => {
+    const [r, g, b] = color.match(/[\\d.]+/g).slice(0, 3).map(Number).map(v => v / 255)
+      .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+  return (a + 0.05) / (b + 0.05);
+}"""
+
+
+def check_toc_styles(page, output, passed):
+    """Every TOC entry looks like a control; the current one stands out in both schemes."""
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.locator("#reading-toc").scroll_into_view_if_needed()
+            page.wait_for_timeout(300)            # let the .12s colour transition settle before sampling
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (scheme, width)
+            facts = page.evaluate(f"""() => {{
+              const contrast = {CONTRAST};
+              const links = [...document.querySelectorAll('#reading-toc .toc-list a')];
+              const current = links.filter(link => link.getAttribute('aria-current') === 'location');
+              const other = links.find(link => !link.hasAttribute('aria-current'));
+              const panel = getComputedStyle(document.getElementById('reading-toc')).backgroundColor;
+              const cur = getComputedStyle(current[0]), pill = getComputedStyle(current[0], '::after');
+              const rest = getComputedStyle(other), chevron = getComputedStyle(other, '::after');
+              const clipped = links.filter(link => {{
+                const box = link.getBoundingClientRect();
+                return box.left < 0 || box.right > innerWidth || link.scrollWidth > link.clientWidth + 1
+                  || [...link.children].some(child => {{
+                    const r = child.getBoundingClientRect(); return r.left < box.left || r.right > box.right; }});
+              }}).length;
+              return {{
+                current: current.length, clipped,
+                heights: links.map(link => link.getBoundingClientRect().height),
+                label: contrast(cur.color, cur.backgroundColor),
+                fill: contrast(cur.backgroundColor, panel),
+                pill: contrast(pill.color, pill.backgroundColor), pillText: pill.content,
+                bar: parseFloat(cur.borderLeftWidth),
+                restText: contrast(rest.color, rest.backgroundColor),
+                restBorder: contrast(rest.borderTopColor, panel),
+                restBorderWidth: parseFloat(rest.borderTopWidth),
+                chevron: chevron.content,
+              }};
+            }}""")
+            label = (scheme, width, facts)
+            assert facts["current"] == 1 and facts["clipped"] == 0, label
+            assert min(facts["heights"]) >= 44 - .01, label
+            assert facts["label"] >= 4.5 and facts["pill"] >= 4.5 and facts["restText"] >= 4.5, label
+            assert facts["fill"] >= 3 and facts["restBorder"] >= 3 and facts["restBorderWidth"] >= 1, label
+            assert facts["pillText"] == '"읽는 중"' and facts["chevron"] == '"›"' and facts["bar"] >= 5, label
+            page.locator("#reading-toc").screenshot(path=str(output / f"{width}-{scheme}-toc.png"), animations="disabled")
+        page.locator("#integrated-methods-section").scroll_into_view_if_needed()
+        page.screenshot(path=str(output / f"{width}-{scheme}-methods-folded.png"), animations="disabled")
+    page.emulate_media(color_scheme="light")
+    page.set_viewport_size({"width": 390, "height": 844})
+    passed.append("TOC entries are bordered 44px+ controls; the current one is filled with an AA label and pill in light and dark at 320/390px")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8884")
@@ -77,12 +138,26 @@ def main():
             ['#integrated-methods', '#integrated-chapters'].every(selector =>
               el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING)""")
         assert page.locator("#integrated-result p").first.text_content() == actual["cross_summary"]
+        # The reading comes first: TOC, chapters, pager and glossary all precede the
+        # folded "이번 풀이에 사용한 체계" block, which stays closed until asked for.
+        assert page.locator("#integrated-methods-section").evaluate("""el =>
+            ['#reading-toc', '#integrated-chapters', '#chapter-pager', '#reading-glossary'].every(selector =>
+              el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_PRECEDING)
+            && !el.open""")
+        expect(page.locator("#integrated-methods")).to_be_hidden()
+        lead_box = page.locator("#reading-lead").bounding_box()
+        toc_box = page.locator("#reading-toc").bounding_box()
+        assert toc_box["y"] - (lead_box["y"] + lead_box["height"]) < 120, (lead_box, toc_box)
+        passed.append("cross-summary leads, the TOC follows it directly and method detail is folded below the chapters")
         for private in ("가상<나>", "1996-04-18", "09:30"):
             assert private not in actual["text"]
         # Chapters read one at a time: turn from 01 to 02 with the pager, which names it.
         expect(page.locator("#chapter-next")).to_contain_text("다음 장 · 02")
         page.locator("#chapter-next").click()
         expect(page.locator("#chapter-temperament")).to_be_visible()
+        check_toc_styles(page, args.output, passed)
+        page.locator("#integrated-methods-section > summary").press("Enter")
+        expect(page.locator("#integrated-methods")).to_be_visible()
         panels = page.locator("#integrated-methods")
         facts = {fact["id"]: fact for fact in actual["evidence"]}
         assert panels.locator("details[open]").count() == 0
@@ -190,6 +265,8 @@ def main():
         assert page.locator("#integrated-result img").count() == 0
         expect(page.locator(".integrated-method").nth(3)).to_contain_text("풀이에서 제외")
         method = page.locator('details.integrated-method[data-method="bazi"]')
+        expect(page.locator("#integrated-methods-section")).not_to_have_attribute("open", "")
+        page.locator("#integrated-methods-section > summary").click()
         method.locator("summary").click()
         expect(method.locator(".method-reading")).to_be_visible()
         expect(method.locator(".method-takeaway")).to_have_count(0)

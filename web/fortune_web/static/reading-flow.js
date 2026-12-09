@@ -218,7 +218,7 @@ window.FortuneReadingFlow = (() => {
         link.href = `#chapter-${chapter.id}`;
         link.dataset.chapter = chapter.id;
         link.append(Object.assign(document.createElement("span"), {className: "toc-num", textContent: String(chapter.number).padStart(2, "0")}),
-                    document.createTextNode(chapter.title));
+                    Object.assign(document.createElement("span"), {className: "toc-title", textContent: chapter.title}));
         link.addEventListener("click", event => {
           event.preventDefault();
           goTo(chapter.id);
