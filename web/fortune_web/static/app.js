@@ -13,6 +13,7 @@ if (location.search) history.replaceState(history.state, "", location.pathname +
 let csrf = "", profile = null, generation = 0, pending = new AbortController(), deleting = false;
 let sessionReady = false, sessionInitialization = null, saving = false, busyState = false;
 let sessionController = null, sessionGeneration = 0, saveOperation = null, browserStateChannel = null;
+let inviteRequest = null;
 let shareSource = null, shareFile = null, shareVersion = 0, dateAvailable = false, formStartedDay = "";
 let birthTimePrecision = "exact";
 let pendingDatedGeneration = null;
@@ -204,6 +205,9 @@ function connectBrowserState() {
       if (event.data === "profile-invalidated") {
         forgetView();
         invalidateBrowserState("다른 탭에서 출생정보가 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.");
+      } else if (event.data === "compat-invite-changed") {
+        resetInviteControls();
+        if ($("compat-details").open) updateInvite("GET");
       }
     };
   } catch (_) { /* Browsers that block channels still revalidate restored pages. */ }
@@ -282,6 +286,7 @@ async function api(path, options = {}) {
   }, signal);
 }
 function empty() {
+  resetInviteControls();
   $("profile-card").hidden = true;
   if ($("entry-wizard").open) $("entry-wizard").close();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
@@ -375,6 +380,8 @@ async function bootstrap() {
     if (epoch !== sessionGeneration || controller.signal.aborted) return;
     csrf = data.csrf; profile = data.profile;
     sessionReady = true;
+    const startReading = location.hash === "#start-reading";
+    if (startReading) history.replaceState(history.state, "", location.pathname);
     if (sharedEntry && !entryMeasured) { entryMeasured = true; measure("shared_link_visit", "card"); }
     if (channelEntry && !channelMeasured) { channelMeasured = true; measure("channel_visit", channelEntry); }
     setReadingWindow(data.reading_window);
@@ -387,6 +394,7 @@ async function bootstrap() {
     } else {
       // A slow session response can arrive after the user has opened the form.
       forgetView(); document.body.dataset.state = "empty";
+      if (startReading && !$("entry-wizard").open && $("profile-card").hidden) entryCta.click();
     }
   })();
   sessionInitialization = initialization;
@@ -1411,6 +1419,8 @@ $("birth-form").addEventListener("submit", async event => {
     if (mine !== generation || saveOperation !== operation) return;
     profile = result.profile;
     fillForm(profile);
+    resetInviteControls();
+    if ($("compat-details").open) updateInvite("GET");
     $("profile-card").hidden = true;
     // A saved profile starts a new report: the previous report's chapter must not be restored.
     window.FortuneReadingFlow?.forget();
@@ -1664,6 +1674,62 @@ $("date-form").addEventListener("submit", event => {
 $("partner-unknown-time").addEventListener("change", () => {
   $("partner-time").disabled = $("partner-unknown-time").checked;
   if ($("partner-unknown-time").checked) $("partner-time").value = "";
+});
+function displayInvite(active, url = "") {
+  $("invite-url").value = url;
+  $("invite-link").hidden = $("invite-copy").hidden = !url;
+  $("invite-revoke").hidden = $("invite-replace-note").hidden = !active;
+  $("invite-create").textContent = active ? "초대 링크 새로 만들기" : "초대 링크 만들기";
+}
+function resetInviteControls() {
+  inviteRequest?.abort(); inviteRequest = null;
+  displayInvite(false);
+  $("invite-controls").disabled = false;
+  $("invite-owner-status").textContent = "";
+}
+async function updateInvite(method) {
+  if (!profile || deleting || inviteRequest) return;
+  const controller = new AbortController();
+  inviteRequest = controller;
+  const controls = $("invite-controls"), status = $("invite-owner-status");
+  controls.disabled = true;
+  status.textContent = "";
+  try {
+    const data = await api("/api/compat/invite", {method, signal:controller.signal});
+    if (controller !== inviteRequest) return;
+    if (method === "GET") {
+      displayInvite(data.active, data.active ? $("invite-url").value : "");
+    } else {
+      const created = method === "POST";
+      displayInvite(created, created ? new URL(data.url, location.origin).href : "");
+      status.textContent = created ? "링크를 복사해 상대에게 보내세요." : "초대 링크를 취소했어요.";
+      try { browserStateChannel?.postMessage("compat-invite-changed"); } catch (_) { /* optional coordination */ }
+      controls.disabled = false;
+      $(created ? "invite-copy" : "invite-create").focus();
+    }
+  } catch (err) {
+    if (controller !== inviteRequest) return;
+    // A lost mutation response can follow a committed write. Keep revoke available.
+    displayInvite(![401, 404, 409].includes(err.status));
+    status.textContent = err.status ? err.message : "초대 링크 상태를 확인하지 못했어요. 다시 시도해 주세요.";
+  } finally {
+    if (controller === inviteRequest) { inviteRequest = null; controls.disabled = false; }
+  }
+}
+$("compat-details").addEventListener("toggle", () => { if ($("compat-details").open) updateInvite("GET"); });
+$("invite-create").addEventListener("click", () => updateInvite("POST"));
+$("invite-revoke").addEventListener("click", () => updateInvite("DELETE"));
+$("invite-copy").addEventListener("click", async () => {
+  const input = $("invite-url"), url = input.value;
+  if (!url || deleting) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    if (url === input.value) $("invite-owner-status").textContent = "초대 링크를 복사했어요.";
+  } catch (_) {
+    if (url !== input.value) return;
+    input.focus(); input.select();
+    $("invite-owner-status").textContent = "선택된 주소를 복사해 주세요.";
+  }
 });
 $("compat-form").addEventListener("submit", event => {
   event.preventDefault(); if (deleting) return;

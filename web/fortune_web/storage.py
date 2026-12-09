@@ -4,9 +4,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import sqlite3
 import time
+
+
+INVITE_LIFETIME = 72 * 60 * 60
 
 
 class WebStore:
@@ -25,6 +29,11 @@ class WebStore:
             db.execute("""CREATE TABLE IF NOT EXISTS metric_counts (
                 day TEXT NOT NULL, event TEXT NOT NULL, view TEXT NOT NULL, count INTEGER NOT NULL,
                 PRIMARY KEY (day, event, view))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS compat_invites (
+                token_hash TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL UNIQUE REFERENCES web_sessions(id) ON DELETE CASCADE,
+                expires_at INTEGER NOT NULL)""")
+            db.execute("CREATE INDEX IF NOT EXISTS compat_invite_expiry ON compat_invites(expires_at)")
 
     @contextmanager
     def connect(self):
@@ -42,17 +51,23 @@ class WebStore:
     def key(token):
         return hashlib.sha256(token.encode()).hexdigest()
 
+    @staticmethod
+    def _purge_expired(db):
+        now = int(time.time())
+        db.execute("DELETE FROM compat_invites WHERE expires_at <= ?", (now,))
+        return db.execute("DELETE FROM web_sessions WHERE expires <= ?", (now,)).rowcount
+
     def create(self, lifetime):
         token = secrets.token_hex(32)
         with self.connect() as db:
-            db.execute("DELETE FROM web_sessions WHERE expires <= ?", (int(time.time()),))
+            self._purge_expired(db)
             db.execute("INSERT INTO web_sessions(id, expires) VALUES (?, ?)",
                        (self.key(token), int(time.time()) + lifetime))
         return token
 
     def purge_expired(self):
         with self.connect() as db:
-            return db.execute("DELETE FROM web_sessions WHERE expires <= ?", (int(time.time()),)).rowcount
+            return self._purge_expired(db)
 
     def find(self, token):
         if not token or len(token) != 64:
@@ -80,6 +95,48 @@ class WebStore:
     def delete(self, token):
         with self.connect() as db:
             db.execute("DELETE FROM web_sessions WHERE id = ?", (self.key(token),))
+
+    def create_invite(self, session_token):
+        """Rotate the owner's one invitation without copying any profile fields."""
+        token = secrets.token_urlsafe(24)
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            changed = db.execute("""INSERT INTO compat_invites(token_hash, session_id, expires_at)
+                SELECT ?, id, ? FROM web_sessions WHERE id = ? AND expires > ? AND profile IS NOT NULL
+                ON CONFLICT(session_id) DO UPDATE SET
+                    token_hash = excluded.token_hash, expires_at = excluded.expires_at""",
+                (self.key(token), now + INVITE_LIFETIME, self.key(session_token), now)).rowcount
+        return token if changed else None
+
+    def has_invite(self, session_token):
+        with self.connect() as db:
+            row = db.execute("""SELECT min(i.expires_at, s.expires) FROM compat_invites i
+                JOIN web_sessions s ON s.id = i.session_id WHERE i.session_id = ?""",
+                (self.key(session_token),)).fetchone()
+        return row is not None and row[0] > int(time.time())
+
+    def revoke_invite(self, session_token):
+        with self.connect() as db:
+            return bool(db.execute("DELETE FROM compat_invites WHERE session_id = ? AND expires_at > ?",
+                                   (self.key(session_token), int(time.time()))).rowcount)
+
+    def find_invite(self, token, *, include_profile=False):
+        """Only a calculation needs the owner's private profile; previews test liveness."""
+        if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32}", token):
+            return None
+        key = self.key(token)
+        with self.connect() as db:
+            row = db.execute("""SELECT min(i.expires_at, s.expires) AS expires_at,
+                CASE WHEN ? THEN s.profile END AS profile FROM compat_invites i
+                JOIN web_sessions s ON s.id = i.session_id WHERE i.token_hash = ?""",
+                (include_profile, key)).fetchone()
+            if row is None:
+                return None
+            if row["expires_at"] <= int(time.time()):
+                db.execute("DELETE FROM compat_invites WHERE token_hash = ?", (key,))
+                return None
+        return {"profile": json.loads(row["profile"])} if include_profile else {}
 
     def interests(self, token, day):
         """This live session's explicit interest receipts for one KST day (read only)."""

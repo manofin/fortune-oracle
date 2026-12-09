@@ -19,6 +19,8 @@ COLUMNS = {
                         ("event", "TEXT", 1, None, 3), ("view", "TEXT", 1, None, 4)),
     "metric_counts": (("day", "TEXT", 1, None, 1), ("event", "TEXT", 1, None, 2),
                       ("view", "TEXT", 1, None, 3), ("count", "INTEGER", 1, None, 0)),
+    "compat_invites": (("token_hash", "TEXT", 0, None, 1), ("session_id", "TEXT", 1, None, 0),
+                       ("expires_at", "INTEGER", 1, None, 0)),
 }
 EVENTS = {**CLIENT_EVENTS, "visit": {"entry"}, "profile_saved": {"entry"}}
 # A backup taken before a label was retired must stay restorable.
@@ -74,13 +76,16 @@ def _source(path, end):
 
 def _validate(db):
     objects = dict(db.execute("SELECT name, type FROM sqlite_master WHERE type != 'index'"))
-    if objects != {name: "table" for name in COLUMNS}:
+    # Backups from before compatibility invites contain the other three tables.
+    tables = COLUMNS.keys() if "compat_invites" in objects else COLUMNS.keys() - {"compat_invites"}
+    if objects != dict.fromkeys(tables, "table"):
         raise ValueError("Unsupported database schema")
-    for table, expected in COLUMNS.items():
+    for table in tables:
         # Table names are constants, never database-provided SQL.
-        if tuple(tuple(row)[1:] for row in db.execute(f"PRAGMA table_info({table})")) != expected:
+        if tuple(tuple(row)[1:] for row in db.execute(f"PRAGMA table_info({table})")) != COLUMNS[table]:
             raise ValueError("Unsupported database columns")
-        expected_keys = [(0, 0, "web_sessions", "session_id", "id", "NO ACTION", "CASCADE", "NONE")] if table == "metric_receipts" else []
+        expected_keys = ([(0, 0, "web_sessions", "session_id", "id", "NO ACTION", "CASCADE", "NONE")]
+                         if table in {"metric_receipts", "compat_invites"} else [])
         if [tuple(row) for row in db.execute(f"PRAGMA foreign_key_list({table})")] != expected_keys:
             raise ValueError("Unsupported database foreign keys")
     if tuple(db.execute("PRAGMA integrity_check(1)").fetchone()) != ("ok",):

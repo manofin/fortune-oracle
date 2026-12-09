@@ -170,6 +170,18 @@
             </form>
           </details>
           <details id="compat-details" data-icon="合"><summary>우리의 닮은 점과 다른 점 <span>두 사람 궁합</span></summary>
+            <fieldset id="invite-controls" class="invite-controls input-group">
+              <legend>상대가 직접 입력하도록 초대하기</legend>
+              <p class="field-note">내 생년월일·출생시각·팔자는 상대에게 보이지 않아요 · 72시간 뒤 자동 만료 · 내 정보 삭제 시 즉시 무효</p>
+              <div id="invite-link" hidden><label for="invite-url">공유할 초대 링크</label><input id="invite-url" type="text" readonly autocomplete="off"></div>
+              <div class="invite-actions">
+                <button type="button" id="invite-copy" class="primary" hidden>링크 복사</button>
+                <button type="button" id="invite-create" class="secondary">초대 링크 만들기</button>
+                <button type="button" id="invite-revoke" class="text-button" hidden>링크 취소</button>
+              </div>
+              <p id="invite-replace-note" class="field-note" hidden>새로 만들면 이전 링크는 바로 취소돼요.</p>
+              <p id="invite-owner-status" class="status" role="status"></p>
+            </fieldset>
             <p class="field-note">내 정보와 상대의 사주를 비교합니다. 상대에게 동의를 받은 정보만 입력해 주세요. 이름은 받지 않고, 상대의 입력과 결과는 저장하지 않습니다.</p>
             <form id="compat-form" autocomplete="off">
               <label for="partner-calendar">상대 생년월일 달력</label>
