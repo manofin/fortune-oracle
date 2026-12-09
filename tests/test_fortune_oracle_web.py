@@ -166,6 +166,11 @@ def test_unknown_birth_time_can_register_without_fabricated_daily_result(app):
             assert rule["status"] == "detected"
             assert rule["evidence"] == [dict(position="day", branch="戌", reference_position="day",
                                               reference_stem="戊")]
+        elif rule["id"] == "special_goegang":
+            assert rule["status"] == "detected"
+            assert rule["evidence"] == [{"position": "day", "pillar": "戊戌"}]
+        elif rule["id"] == "special_baekho":
+            assert rule["status"] == "not_detected" and not rule["evidence"]
         else:
             assert rule["status"] == "insufficient_input"
     assert set(chart["natal_profile"]["pillars"]) == {"day"}

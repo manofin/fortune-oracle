@@ -38,7 +38,9 @@ SOURCES = (
 )
 LABELS = ["두 기둥의 지지 조합", "년지 기준", "일지 기준", "간이 기준 · 자·오·묘·유",
           "겁살", "재살", "천살", "지살", "연살(도화)", "월살", "망신살",
-          "장성살", "반안살", "역마살", "육해살", "화개살", "천을귀인", "태극귀인", "문곡귀인", "천주귀인", "정록(건록)", "현침살"]
+          "장성살", "반안살", "역마살", "육해살", "화개살", "천을귀인", "태극귀인", "문곡귀인", "천주귀인", "정록(건록)",
+          "문창귀인", "학당귀인", "암록", "금여", "월덕귀인", "천덕귀인", "삼기귀인",
+          "현침살", "괴강살", "백호대살", "양인살", "홍염살", "귀문관살"]
 # 년지 午(寅午戌) 기준 십이신살 자리와 화면 표기. The module table is checked by
 # tests; this list keeps the rendering check readable.
 SPIRIT_TARGETS = (("亥", "해"), ("子", "자"), ("丑", "축"), ("寅", "인"),
@@ -82,7 +84,19 @@ def inspect_complete_reading(page, panel):
         "조건에 맞음 · 년간 庚 → 월주 사(巳)",
         "조건에 맞는 자리 없음",
         "조건에 맞음 · 일간 己 → 년주 오(午)",
+        "조건에 맞는 자리 없음",  # 문창귀인
+        "조건에 맞는 자리 없음",  # 학당귀인
+        "조건에 맞는 자리 없음",  # 암록
+        "조건에 맞는 자리 없음",  # 금여
+        "조건에 맞음 · 년주 경(庚)",  # 월덕귀인
+        "조건에 맞음 · 월주 신(辛)",  # 천덕귀인
+        "조건에 맞는 자리 없음",  # 삼기귀인
         "조건에 맞음 · 년주 오(午) / 월주 신(辛)",
+        "조건에 맞는 자리 없음",  # 괴강살
+        "조건에 맞는 자리 없음",  # 백호대살
+        "조건에 맞는 자리 없음",  # 양인살
+        "조건에 맞음 · 시주 진(辰)",  # 홍염살
+        "조건에 맞음 · 년주 오(午) ↔ 일주 축(丑)",  # 귀문관살
     ]
     assert visible_results[:16] == expected, visible_results
     criteria = values.locator("small.marker-criterion")
@@ -91,6 +105,9 @@ def inspect_complete_reading(page, panel):
         "일주 축(丑) 기준으로 오(午) 자리를 찾습니다.",
         *[f"년주 오(午) 기준으로 {korean}({hanja}) 자리를 찾습니다."
           for hanja, korean in SPIRIT_TARGETS],
+        "일간 己 → 지지 유(酉)", "일간 己 → 지지 유(酉)", "일간 己 → 지지 미(未)", "일간 己 → 지지 신(申)",
+        "월지 巳 → 천간 경(庚)", "월지 巳 → 천간 신(辛)", "년·월·일 또는 월·일·시의 연속된 천간 기준",
+        "일주 己丑 기준", "일주 己丑 기준", "일간 己 · 양간에만 적용", "일간 己 → 지지 진(辰)",
     ]
     criterion_layout = criteria.evaluate_all("""elements => elements.map(el => ({
         display: getComputedStyle(el).display,
@@ -106,7 +123,7 @@ def inspect_complete_reading(page, panel):
     assert "모임을 앞두고 있다면" in reflections[1]
     assert "십이신살을 성격이나 운의 길흉을 판정하는 값이 아니라" in reflections[2]
     assert all(word not in panel.inner_text() for word in ("강도", "상위", "성공 확률"))
-    return {"case": "actual_chart_complete", "passed": True, "rules": 22,
+    return {"case": "actual_chart_complete", "passed": True, "rules": len(visible_results),
             "visible_results": visible_results, "criteria": criteria.all_text_contents(),
             "criterion_layout": criterion_layout, "conditional_reflections": 3}
 
@@ -246,7 +263,11 @@ def main():
         expect(page.locator("#pillars .pillar-fact")).to_have_count(12)
         expect(page.locator("#natal-summary")).to_contain_text("일간 물상 · 기토")
         expect(page.locator("#natal-hits")).to_contain_text("십이신살 · 천살")
-        expect(page.locator("#natal-hits")).to_contain_text("귀인·특수 신살 · 천을귀인")
+        expect(page.locator("#natal-hits p")).to_have_text([
+            "십이신살 · 천살 · 월살 · 망신살 · 장성살",
+            "귀인 · 천을귀인 · 태극귀인 · 문곡귀인 · 정록(건록) · 월덕귀인 · 천덕귀인",
+            "특수 신살 · 현침살 · 홍염살 · 귀문관살",
+        ])
         checks.append(inspect_complete_reading(page, panel))
 
         for scheme in ("light", "dark"):
@@ -267,6 +288,8 @@ def main():
                 assert summary_geometry["pageWidth"] <= width, summary_geometry
                 assert not summary_geometry["textOutside"] and not summary_geometry["clipped"], summary_geometry
                 open_panel()
+                hits_layout = measure_panel(page.locator("#natal-hits"))
+                assert not hits_layout["textOutside"] and not hits_layout["clipped"], hits_layout
                 panel.scroll_into_view_if_needed()
                 geometry = measure_panel(panel)
                 assert geometry["pageWidth"] <= width, geometry
@@ -333,17 +356,49 @@ def main():
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         checks.append({"case": "injected_repeated_positions_preserved", "passed": True, "wonjin_pairs": 4})
 
+        # Check the remaining positive evidence shapes with synthetic pillar sets.
+        # These fixtures enter through /api/chart, like the live preview response.
+        for view, pillars, examples in (
+            ("today", ("甲子", "戊辰", "庚戌", "乙酉"), {
+                "삼기귀인": "천상삼기 · 년간 甲 → 월간 戊 → 일간 庚",
+                "괴강살": "일주 경술(庚戌)", "양인살": "일간 庚 → 지지 유(酉)",
+            }),
+            ("tomorrow", ("甲辰", "丁卯", "甲辰", "壬申"), {
+                "금여": "년주 진(辰) / 일주 진(辰)", "천덕귀인": "월지 卯 → 지지 신(申)",
+                "백호대살": "일주 갑진(甲辰)",
+            }),
+            ("today", ("戊戌", "辛酉", "乙丑", "壬午"), {
+                "문창귀인": "일간 乙 → 지지 오(午)", "학당귀인": "일간 乙 → 지지 오(午)",
+                "암록": "일간 乙 → 지지 술(戌)", "귀문관살": "일주 축(丑) ↔ 시주 오(午) (인접)",
+            }),
+        ):
+            fixture = deepcopy(actual)
+            fixture["pillars"] = dict(zip(("year", "month", "day", "time"), pillars))
+            fixture["natal_markers"] = evaluate_natal_markers(fixture["pillars"])
+            fixture["natal_profile"] = build_natal_profile(fixture["pillars"])
+            state["override"] = fixture
+            next_view(view)
+            open_panel()
+            for label, basis in examples.items():
+                value = page.locator("#natal-marker-results dd").nth(LABELS.index(label))
+                expect(value.locator("span")).to_have_text("조건에 맞음")
+                expect(value).to_contain_text(basis)
+                expect(page.locator("#natal-hits")).to_contain_text(label)
+            geometry = measure_panel(panel)
+            assert geometry["pageWidth"] <= 320 and not geometry["textOutside"] and not geometry["clipped"], geometry
+        checks.append({"case": "injected_v4_detected_axes_and_adjacent_pairs", "passed": True})
+
         # A new tab clears the previous facts before its pending chart returns.
         state["override"] = None
         state["hold"] = True
         with page.expect_request(lambda r: urlsplit(r.url).path == "/api/chart"):
-            page.locator('[data-view="today"]').click()
+            page.locator('[data-view="tomorrow"]').click()
         assert_cleared()
         expect(page.locator("#natal-summary")).to_be_empty()
         assert len(state["held"]) == 1
         state["hold"] = False
         state["held"].pop().continue_()
-        expect(page.locator('[data-view="today"]')).to_be_enabled(timeout=20000)
+        expect(page.locator('[data-view="tomorrow"]')).to_be_enabled(timeout=20000)
         open_panel()
         expect(page.locator("#natal-coverage")).to_contain_text("확인한 자리 년주·일주.")
         checks.append({"case": "tab_loading_clears_and_replaces_previous_marker_facts", "passed": True})
@@ -351,14 +406,14 @@ def main():
         legacy = deepcopy(actual)
         legacy.pop("natal_markers")
         state["override"] = legacy
-        next_view("tomorrow")
+        next_view("today")
         assert_cleared()
         expect(page.locator("#chart-section")).to_be_visible()
         checks.append({"case": "legacy_chart_keeps_chart_but_clears_marker_panel", "passed": True})
 
         for label in ("unknown_version", "partial_rules"):
             state["override"] = deepcopy(actual)
-            next_view("today")
+            next_view("tomorrow")
             open_panel()
             payload = deepcopy(actual)
             if label == "unknown_version":
@@ -366,12 +421,12 @@ def main():
             else:
                 payload["natal_markers"]["rules"].pop()
             state["override"] = payload
-            next_view("tomorrow")
+            next_view("today")
             assert_cleared()
             checks.append({"case": f"injected_{label}_clears_marker_panel", "passed": True})
 
         state["override"] = None
-        next_view("today")
+        next_view("tomorrow")
         open_panel()
         page.locator("#delete-button").click()
         with page.expect_response(lambda r: r.request.method == "DELETE"

@@ -785,7 +785,11 @@ function validStory(result) {
 const PILLAR_LABELS = {year:"년주", month:"월주", day:"일주", time:"시주"};
 const PLACEMENT_LABELS = {
   noble_cheoneul:"천을귀인", noble_taegeuk:"태극귀인", noble_mungok:"문곡귀인",
-  noble_cheonju:"천주귀인", noble_jeongrok:"정록(건록)", special_hyeonchim:"현침살",
+  noble_cheonju:"천주귀인", noble_jeongrok:"정록(건록)",
+  noble_munchang:"문창귀인", noble_hakdang:"학당귀인", noble_amrok:"암록", noble_geumyeo:"금여",
+  noble_woldeok:"월덕귀인", noble_cheondeok:"천덕귀인", noble_samgi:"삼기귀인",
+  special_hyeonchim:"현침살", special_goegang:"괴강살", special_baekho:"백호대살",
+  special_yangin:"양인살", special_hongyeom:"홍염살", special_gwimun:"귀문관살",
 };
 const MARKER_LABELS = {
   ...PLACEMENT_LABELS,
@@ -810,6 +814,7 @@ const MARKER_STATUS = {
   detected:"조건에 맞음", not_detected:"조건에 맞는 자리 없음",
   insufficient_input:"입력 부족", unsupported:"미지원",
 };
+const DAY_PILLAR_MARKERS = new Set(["special_goegang", "special_baekho"]);
 function clearNatalMarkers() {
   $("natal-markers").open = false;
   $("natal-markers").hidden = true;
@@ -817,23 +822,43 @@ function clearNatalMarkers() {
   $("natal-coverage").textContent = "";
   $("natal-hits").replaceChildren();
 }
-function branchName(branch) {
-  const value = glyph(branch, BRANCHES);
+function markerGlyph(character, kind) {
+  const value = glyph(character, kind === "stem" ? STEMS : BRANCHES);
   return value ? `${value.ko}(${value.han})` : "";
 }
 function validMarkerRule(rule) {
   if (!rule || !Object.hasOwn(MARKER_LABELS, rule.id) ||
       !Object.hasOwn(MARKER_STATUS, rule.status) || !Array.isArray(rule.evidence) ||
       (rule.status === "detected") !== (rule.evidence.length > 0)) return false;
-  const validPlace = (position, branch) => Object.hasOwn(PILLAR_LABELS, position) && !!branchName(branch);
-  if (rule.id === "wonjin_all_pairs") {
+  const validPosition = position => Object.hasOwn(PILLAR_LABELS, position);
+  const validPlace = (position, branch) => validPosition(position) && !!glyph(branch, BRANCHES);
+  if (rule.id === "wonjin_all_pairs" || rule.id === "special_gwimun") {
     return rule.evidence.every(match => Array.isArray(match?.positions) && match.positions.length === 2 &&
       Array.isArray(match.branches) && match.branches.length === 2 &&
-      match.positions.every((position, i) => validPlace(position, match.branches[i])));
+      match.positions.every((position, i) => validPlace(position, match.branches[i])) &&
+      (rule.id !== "special_gwimun" || typeof match.adjacent === "boolean"));
+  }
+  if (rule.id === "noble_samgi") {
+    return rule.evidence.every(match => ["천상삼기", "지하삼기", "인중삼기"].includes(match?.kind) &&
+      Array.isArray(match.positions) && match.positions.length === 3 && match.positions.every(validPosition) &&
+      Array.isArray(match.stems) && match.stems.length === 3 && match.stems.every(stem => glyph(stem, STEMS)));
+  }
+  if (DAY_PILLAR_MARKERS.has(rule.id)) {
+    return rule.target_kind === "pillar" && rule.evidence.every(match => match?.position === "day" && typeof match.pillar === "string" &&
+      pillarGlyphs(match.pillar));
   }
   if (rule.id === "special_hyeonchim") {
-    return rule.evidence.every(match => match && Object.hasOwn(PILLAR_LABELS, match.position) &&
-      match.reference_position === match.position && (glyph(match.stem, STEMS) || branchName(match.branch)));
+    return rule.evidence.every(match => match && validPosition(match.position) &&
+      match.reference_position === match.position && (glyph(match.stem, STEMS) || glyph(match.branch, BRANCHES)));
+  }
+  if (rule.reference_position === "month") {
+    const kind = rule.target_kind;
+    return rule.evidence.every(match => match && validPosition(match.position) && ["stem", "branch"].includes(kind) &&
+      markerGlyph(match[kind], kind) && match[kind] === rule[`target_${kind}`]);
+  }
+  if (rule.target_kind === "branch" && rule.reference_position === "day") {
+    return rule.evidence.every(match => match && validPlace(match.position, match.branch) &&
+      glyph(rule.reference_stem, STEMS) && match.branch === rule.target_branch);
   }
   if (Object.hasOwn(PLACEMENT_LABELS, rule.id)) {
     return rule.evidence.every(match => match && validPlace(match.position, match.branch) &&
@@ -842,33 +867,56 @@ function validMarkerRule(rule) {
   return rule.evidence.every(match => match && validPlace(match.position, match.branch));
 }
 function markerBasis(rule) {
-  const place = (position, branch) => `${PILLAR_LABELS[position]} ${branchName(branch)}`;
+  const place = (position, character, kind) => `${PILLAR_LABELS[position]} ${markerGlyph(character, kind)}`;
   const matches = rule.evidence.map(match => {
-    if (rule.id === "wonjin_all_pairs") {
-      return match.positions.map((position, i) => place(position, match.branches[i])).join(" ↔ ");
+    if (rule.id === "wonjin_all_pairs" || rule.id === "special_gwimun") {
+      const pair = match.positions.map((position, i) => place(position, match.branches[i])).join(" ↔ ");
+      return match.adjacent ? `${pair} (인접)` : pair;
+    }
+    if (rule.id === "noble_samgi") {
+      return `${match.kind} · ${match.positions.map((position, i) =>
+        PILLAR_LABELS[position][0] + "간 " + match.stems[i]).join(" → ")}`;
+    }
+    if (DAY_PILLAR_MARKERS.has(rule.id)) {
+      return `일주 ${pillarGlyphs(match.pillar).map(part => part.ko).join("")}(${match.pillar})`;
     }
     if (match.reference_stem) {
       const basis = match.reference_position === "day" ? "일간" : "년간";
       return `${basis} ${match.reference_stem} → ${place(match.position, match.branch)}`;
     }
-    if (match.stem) return `${PILLAR_LABELS[match.position]} ${glyph(match.stem, STEMS).ko}(${match.stem})`;
+    if (match.stem) return place(match.position, match.stem, "stem");
     return place(match.position, match.branch);
   });
   let criterion = "";
-  if (rule.reference_position) {
+  if (DAY_PILLAR_MARKERS.has(rule.id)) {
+    if (!matches.length) criterion = rule.reference_pillar ? `일주 ${rule.reference_pillar} 기준` : "일주가 정해져야 확인할 수 있습니다.";
+  } else if (rule.target_kind === "stem_sequence") {
+    if (!matches.length) criterion = "년·월·일 또는 월·일·시의 연속된 천간 기준";
+  } else if (rule.target_kind === "branch_pair") {
+    if (!matches.length) criterion = "두 기둥의 지지 조합 기준";
+  } else if (rule.reference_position === "month") {
+    const kind = rule.target_kind;
+    criterion = rule.reference_branch
+      ? `월지 ${rule.reference_branch} → ${kind === "stem" ? "천간" : "지지"} ${markerGlyph(rule[`target_${kind}`], kind)}`
+      : "월지가 정해져야 기준 글자를 고를 수 있습니다.";
+  } else if (rule.reference_position === "day" && rule.target_kind === "branch") {
+    if (rule.target_branch) criterion = `일간 ${rule.reference_stem} → 지지 ${markerGlyph(rule.target_branch, "branch")}`;
+    else if (rule.reference_stem) criterion = `일간 ${rule.reference_stem} · 양간에만 적용`;
+    else criterion = "일간이 정해져야 기준 글자를 고를 수 있습니다.";
+  } else if (rule.reference_position) {
     criterion = rule.target_branch
-      ? `${place(rule.reference_position, rule.reference_branch)} 기준으로 ${branchName(rule.target_branch)} 자리를 찾습니다.`
+      ? `${place(rule.reference_position, rule.reference_branch)} 기준으로 ${markerGlyph(rule.target_branch, "branch")} 자리를 찾습니다.`
       : `${PILLAR_LABELS[rule.reference_position]}가 정해져야 기준 글자를 고를 수 있습니다.`;
   }
   return {matches:matches.join(" / "), criterion};
 }
 function drawNatalMarkers(data) {
   clearNatalMarkers();
-  if (data?.schema_version !== 1 || data.rule_version !== "natal-markers-v3" ||
+  if (data?.schema_version !== 1 || data.rule_version !== "natal-markers-v4" ||
       !Array.isArray(data.coverage?.available_positions) || !Array.isArray(data.rules) ||
       !data.rules.every(validMarkerRule)) return;
   const rules = new Map(data.rules.map(rule => [rule.id, rule]));
-  if (!Object.keys(MARKER_LABELS).every(id => rules.has(id))) return;
+  if (rules.size !== data.rules.length || !Object.keys(MARKER_LABELS).every(id => rules.has(id))) return;
 
   const sections = [
     {title:"원진", ids:["wonjin_all_pairs"],
@@ -883,7 +931,7 @@ function drawNatalMarkers(data) {
       description:"년지(띠)가 속한 삼합을 기준으로 나머지 지지에 열두 이름을 붙입니다. 같은 글자도 일지 기준으로 보면 이름이 달라지므로, 이 화면은 년지 기준만 표시합니다.",
       reflection:"전통 풀이에서는 십이신살을 성격이나 운의 길흉을 판정하는 값이 아니라, 주의를 기울일 장면을 떠올리는 소재로 씁니다. 이름 하나로 사람이나 시기를 단정하지 마세요."},
     {title:"귀인·특수 신살", ids:Object.keys(PLACEMENT_LABELS),
-      description:"귀인은 일간과 년간에서 각 지지를 대조합니다. 정록은 일간 기준이며, 현침살은 원국에서 甲·辛·卯·午·申이 놓인 자리입니다."},
+      description:"천을·태극·문곡·천주는 일간과 년간을 각각 기준으로 보며, 정록은 일간을 봅니다. 현침살은 원국에 있는 甲·辛·卯·午·申의 자리입니다."},
   ];
   const nodes = sections.map(section => {
     const box = reportElement("section", "natal-marker");
@@ -904,7 +952,7 @@ function drawNatalMarkers(data) {
     return box;
   });
   const available = data.coverage.available_positions.map(key => PILLAR_LABELS[key]).join("·");
-  $("natal-coverage").textContent = `판정 규칙 v3 · 확인한 자리 ${available || "없음"}. ` +
+  $("natal-coverage").textContent = `판정 규칙 v4 · 확인한 자리 ${available || "없음"}. ` +
     (data.coverage.complete ? "" : "빠진 자리를 알게 되면 추가로 맞는 조합이 생길 수 있습니다.");
   const hits = data.rules.filter(rule => rule.status === "detected");
   const appendHits = (label, matches) => {
@@ -914,7 +962,8 @@ function drawNatalMarkers(data) {
     }
   };
   appendHits("십이신살", hits.filter(rule => rule.id.startsWith("spirit_")));
-  appendHits("귀인·특수 신살", hits.filter(rule => Object.hasOwn(PLACEMENT_LABELS, rule.id)));
+  appendHits("귀인", hits.filter(rule => rule.id.startsWith("noble_")));
+  appendHits("특수 신살", hits.filter(rule => rule.id.startsWith("special_")));
   $("natal-marker-results").replaceChildren(...nodes);
   $("natal-markers").hidden = false;
 }

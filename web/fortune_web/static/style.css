@@ -102,6 +102,7 @@ body:not([data-state=reading]) .skip-reading, body[data-state=reading] .skip-inp
 .natal-reading h5 { margin: 0; font-size: .9rem; }
 .natal-reading summary { cursor: pointer; padding-block: .6rem; }
 .natal-summary p { margin: .45rem 0; }
+#natal-hits p { word-break: keep-all; }
 .pillar + .pillar { border-inline-start: 1px solid var(--line); }
 .pillar > span { display: block; font-size: var(--small); color: var(--muted); padding-bottom: .5rem; }
 .pillar strong { display: block; font-size: 0; line-height: 0; }

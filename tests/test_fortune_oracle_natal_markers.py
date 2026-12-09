@@ -11,6 +11,16 @@ from hermes_ext.fortune_oracle.natal_markers import SPIRIT_ORDER, evaluate_natal
 
 POSITIONS = ("year", "month", "day", "time")
 BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
+STEMS = "甲乙丙丁戊己庚辛壬癸"
+CYCLE = tuple(STEMS[i % 10] + BRANCHES[i % 12] for i in range(60))
+V4_MARKERS = {
+    "noble_munchang": ("문창귀인", "文昌貴人"), "noble_hakdang": ("학당귀인", "學堂貴人"),
+    "noble_amrok": ("암록", "暗祿"), "noble_geumyeo": ("금여", "金輿"),
+    "noble_woldeok": ("월덕귀인", "月德貴人"), "noble_cheondeok": ("천덕귀인", "天德貴人"),
+    "noble_samgi": ("삼기귀인", "三奇貴人"), "special_goegang": ("괴강살", "魁罡殺"),
+    "special_baekho": ("백호대살", "白虎大殺"), "special_yangin": ("양인살", "羊刃殺"),
+    "special_hongyeom": ("홍염살", "紅艶殺"), "special_gwimun": ("귀문관살", "鬼門關殺"),
+}
 
 
 def chart(*branches):
@@ -31,7 +41,7 @@ def test_complete_negative_has_versioned_json_contract_without_invented_rules():
     result = evaluate_natal_markers(negative_chart())
     assert set(result) == {"schema_version", "rule_version", "coverage", "rules"}
     assert result["schema_version"] == 1
-    assert result["rule_version"] == "natal-markers-v3"
+    assert result["rule_version"] == "natal-markers-v4"
     assert result["coverage"] == {
         "expected_positions": list(POSITIONS), "available_positions": list(POSITIONS),
         "missing_positions": [], "invalid_positions": [], "complete": True,
@@ -40,8 +50,10 @@ def test_complete_negative_has_versioned_json_contract_without_invented_rules():
     assert [rule["id"] for rule in result["rules"]] == [
         "wonjin_all_pairs", "dohwa_year_triad", "dohwa_day_triad", "dohwa_broad_branches",
         *spirit_ids, "noble_cheoneul", "noble_taegeuk", "noble_mungok",
-        "noble_cheonju", "noble_jeongrok", "special_hyeonchim",
+        "noble_cheonju", "noble_jeongrok", "special_hyeonchim", *V4_MARKERS,
     ]
+    assert {rule["id"]: (rule["label"], rule["hanja"])
+            for rule in result["rules"] if rule["id"] in V4_MARKERS} == V4_MARKERS
     # The chart was chosen for a complete negative on the four older rules only.
     assert all(rule["status"] == "not_detected" and rule["evidence"] == []
                for rule in result["rules"][:4])
@@ -143,7 +155,7 @@ def test_broad_rule_preserves_all_four_eligible_branches_in_position_order():
 
 @pytest.mark.parametrize("position", POSITIONS)
 @pytest.mark.parametrize("missing", [None, "", "absent"])
-def test_any_missing_pillar_prevents_a_definitive_negative(position, missing):
+def test_incomplete_chart_only_rules_out_known_day_pillar_tables(position, missing):
     source = negative_chart()
     if missing == "absent":
         del source[position]
@@ -154,9 +166,9 @@ def test_any_missing_pillar_prevents_a_definitive_negative(position, missing):
     assert result["coverage"]["invalid_positions"] == []
     assert not result["coverage"]["complete"]
     assert all(rule["status"] == "insufficient_input" for rule in result["rules"][:4])
-    # A missing pillar prevents a definitive negative, but an observed twelve-spirit
-    # placement on an available pillar is still reported.
-    assert all(rule["status"] != "not_detected" for rule in result["rules"][4:])
+    # The fixture's known 甲戌 day settles the two day-pillar-only rules.
+    expected = {"special_goegang", "special_baekho"} if position != "day" else set()
+    assert {rule["id"] for rule in result["rules"] if rule["status"] == "not_detected"} == expected
 
 
 @pytest.mark.parametrize("malformed", [True, 0, 1.5, [], {}, ["甲寅", "乙卯"],
@@ -170,7 +182,8 @@ def test_malformed_values_are_not_salvaged_into_valid_branch_evidence(malformed)
     assert result["coverage"]["missing_positions"] == []
     assert result["coverage"]["available_positions"] == ["year", "day", "time"]
     assert all(rule["status"] == "insufficient_input" for rule in result["rules"][:4])
-    assert all(rule["status"] != "not_detected" for rule in result["rules"][4:])
+    assert {rule["id"] for rule in result["rules"] if rule["status"] == "not_detected"} == {
+        "special_goegang", "special_baekho"}
 
 
 @pytest.mark.parametrize("container", [None, [], "甲寅甲辰甲戌甲寅", 1, True])
@@ -230,7 +243,8 @@ def test_hour_alias_and_unknown_metadata_cannot_fill_missing_provider_positions(
     result = evaluate_natal_markers(source)
     assert result["coverage"]["missing_positions"] == ["time"]
     assert all(rule["status"] == "insufficient_input" for rule in result["rules"][:4])
-    assert all(rule["status"] != "not_detected" for rule in result["rules"][4:])
+    assert {rule["id"] for rule in result["rules"] if rule["status"] == "not_detected"} == {
+        "special_goegang", "special_baekho"}
     assert "strength" not in json.dumps(result)
 
 
@@ -359,3 +373,141 @@ def test_noble_tables_for_day_and_year_reference(stem, cheoneul, taegeuk, mungok
                              if e["position"] == "month"]
             references = ["day"] if name == "jeongrok" else ["day", "year"]
             assert month_matches == (references if branch in targets else [])
+
+
+@pytest.mark.parametrize("stem,munchang,hakdang,amrok,geumyeo,yangin,hongyeom", [
+    ("甲", "巳", "亥", "亥", "辰", "卯", "午"), ("乙", "午", "午", "戌", "巳", None, "午"),
+    ("丙", "申", "寅", "申", "未", "午", "寅"), ("丁", "酉", "酉", "未", "申", None, "未"),
+    ("戊", "申", "寅", "申", "未", "午", "辰"), ("己", "酉", "酉", "未", "申", None, "辰"),
+    ("庚", "亥", "巳", "巳", "戌", "酉", "戌"), ("辛", "子", "子", "辰", "亥", None, "酉"),
+    ("壬", "寅", "申", "寅", "丑", "子", "子"), ("癸", "卯", "卯", "丑", "寅", None, "申"),
+])
+def test_day_stem_tables_search_all_four_branches(stem, munchang, hakdang, amrok,
+                                                  geumyeo, yangin, hongyeom):
+    targets = {"noble_munchang": munchang, "noble_hakdang": hakdang, "noble_amrok": amrok,
+               "noble_geumyeo": geumyeo, "special_yangin": yangin, "special_hongyeom": hongyeom}
+    for index, branch in enumerate(BRANCHES):
+        pillars = chart(branch, BRANCHES[(index + 1) % 12], branch, branch)
+        pillars["day"] = stem + BRANCHES[2 * (index % 6) + STEMS.index(stem) % 2]
+        observed = rules(evaluate_natal_markers(pillars))
+        for rule_id, target in targets.items():
+            rule = observed[rule_id]
+            assert (rule["reference_position"], rule["reference_stem"]) == ("day", stem)
+            assert (rule["target_kind"], rule["target_branch"]) == ("branch", target)
+            matches = [{"position": pos, "branch": pillar[1]} for pos, pillar in pillars.items()
+                       if pillar[1] == target]
+            assert rule["evidence"] == matches
+            assert rule["status"] == ("detected" if matches else "not_detected")
+
+
+@pytest.mark.parametrize("stem", "乙丁己辛癸")
+def test_yangin_is_decidable_for_a_known_yin_day_even_with_only_one_pillar(stem):
+    rule = rules(evaluate_natal_markers({"day": stem + "丑"}))["special_yangin"]
+    assert rule["status"] == "not_detected" and not rule["evidence"]
+
+
+@pytest.mark.parametrize("month_branch,woldeok,kind,cheondeok", [
+    ("寅", "丙", "stem", "丁"), ("卯", "甲", "branch", "申"), ("辰", "壬", "stem", "壬"),
+    ("巳", "庚", "stem", "辛"), ("午", "丙", "branch", "亥"), ("未", "甲", "stem", "甲"),
+    ("申", "壬", "stem", "癸"), ("酉", "庚", "branch", "寅"), ("戌", "丙", "stem", "丙"),
+    ("亥", "甲", "stem", "乙"), ("子", "壬", "branch", "巳"), ("丑", "庚", "stem", "庚"),
+])
+def test_month_tables_search_only_the_prescribed_component(month_branch, woldeok, kind, cheondeok):
+    for i, pillar in enumerate(CYCLE):
+        # Sweep all 60 test pillars (including 辛 and 申) and every valid month stem.
+        month_stem = STEMS[2 * (i % 5) + BRANCHES.index(month_branch) % 2]
+        pillars = dict(year=pillar, month=month_stem + month_branch,
+                       day=CYCLE[(i + 7) % 60], time=pillar)
+        observed = rules(evaluate_natal_markers(pillars))
+        for rule_id, part, target in (("noble_woldeok", "stem", woldeok),
+                                      ("noble_cheondeok", kind, cheondeok)):
+            rule = observed[rule_id]
+            assert (rule["reference_position"], rule["reference_branch"]) == ("month", month_branch)
+            assert rule["target_kind"] == part and rule["target_" + part] == target
+            index = 0 if part == "stem" else 1
+            matches = [{"position": pos, part: value[index]} for pos, value in pillars.items()
+                       if value[index] == target]
+            assert rule["evidence"] == matches
+            assert rule["status"] == ("detected" if matches else "not_detected")
+
+
+def test_missing_reference_stays_insufficient_even_with_matching_glyphs_elsewhere():
+    result = rules(evaluate_natal_markers(dict(year="甲子", time="辛巳")))
+    assert all(result[key]["status"] == "insufficient_input" and not result[key]["evidence"]
+               for key in V4_MARKERS)
+
+
+def stem_chart(stems):
+    return {pos: stem + ("子" if stem in "甲丙戊庚壬" else "丑")
+            for pos, stem in zip(POSITIONS, stems)}
+
+
+@pytest.mark.parametrize("sequence,kind", [("甲戊庚", "천상삼기"), ("乙丙丁", "지하삼기"),
+                                         ("辛壬癸", "인중삼기")])
+@pytest.mark.parametrize("start", [0, 1])
+def test_samgi_records_each_forward_window_and_can_detect_with_unknown_time(sequence, kind, start):
+    pillars = stem_chart("己" + sequence if start else sequence + "己")
+    evidence = [{"kind": kind, "positions": list(POSITIONS[start:start + 3]), "stems": list(sequence)}]
+    samgi = rules(evaluate_natal_markers(pillars))["noble_samgi"]
+    assert samgi["status"] == "detected" and samgi["evidence"] == evidence
+    del pillars["time"]
+    partial = rules(evaluate_natal_markers(pillars))["noble_samgi"]
+    assert partial["status"] == ("insufficient_input" if start else "detected")
+    assert partial["evidence"] == ([] if start else evidence)
+
+
+@pytest.mark.parametrize("stems", ["庚戊甲己", "丁丙乙己", "癸壬辛己", "壬癸辛己", "甲己戊庚"])
+def test_samgi_requires_the_exact_consecutive_order(stems):
+    rule = rules(evaluate_natal_markers(stem_chart(stems)))["noble_samgi"]
+    assert rule["status"] == "not_detected" and not rule["evidence"]
+
+
+def test_samgi_cannot_bridge_an_unavailable_month():
+    pillars = stem_chart("甲己戊庚")
+    del pillars["month"]
+    rule = rules(evaluate_natal_markers(pillars))["noble_samgi"]
+    assert rule["status"] == "insufficient_input" and not rule["evidence"]
+
+
+@pytest.mark.parametrize("rule_id,eligible", [
+    ("special_goegang", ("庚辰", "庚戌", "壬辰", "戊戌")),
+    ("special_baekho", ("甲辰", "乙未", "丙戌", "丁丑", "戊辰", "壬戌", "癸丑")),
+])
+def test_day_pillar_only_tables_over_the_full_cycle(rule_id, eligible):
+    # Keep a qualifying pillar outside the day even when the day cannot match.
+    other = dict(year=eligible[0], month=eligible[1])
+    for day in CYCLE:
+        rule = rules(evaluate_natal_markers({**other, "day": day}))[rule_id]
+        assert rule["reference_position"] == "day" and rule["target_kind"] == "pillar"
+        assert rule["status"] == ("detected" if day in eligible else "not_detected")
+        assert rule["evidence"] == ([{"position": "day", "pillar": day}] if day in eligible else [])
+    missing = rules(evaluate_natal_markers(other))[rule_id]
+    assert missing["status"] == "insufficient_input" and not missing["evidence"]
+
+
+@pytest.mark.parametrize("pair", ["子酉", "丑午", "寅未", "卯申", "辰亥", "巳戌"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_gwimun_records_every_pair_and_actual_adjacency(pair, reverse):
+    left, right = pair[::-1] if reverse else pair
+    pillars = chart(left, right, left, right)
+    rule = rules(evaluate_natal_markers(pillars))["special_gwimun"]
+    assert rule["status"] == "detected"
+    assert rule["evidence"] == [
+        {"positions": ["year", "month"], "branches": [left, right], "adjacent": True},
+        {"positions": ["year", "time"], "branches": [left, right], "adjacent": False},
+        {"positions": ["month", "day"], "branches": [right, left], "adjacent": True},
+        {"positions": ["day", "time"], "branches": [left, right], "adjacent": True},
+    ]
+    del pillars["month"], pillars["day"]
+    partial = rules(evaluate_natal_markers(pillars))["special_gwimun"]
+    assert partial["status"] == "detected" and partial["evidence"] == [rule["evidence"][1]]
+
+
+@pytest.mark.parametrize("left,right", list(combinations(BRANCHES, 2)))
+def test_gwimun_pair_membership_is_distinct_from_wonjin(left, right):
+    result = rules(evaluate_natal_markers(chart(left, left, right, right)))
+    pair = left + right
+    assert (result["special_gwimun"]["status"] == "detected") == (
+        pair in ("子酉", "丑午", "寅未", "卯申", "辰亥", "巳戌"))
+    assert (result["wonjin_all_pairs"]["status"] == "detected") == (
+        pair in ("子未", "丑午", "寅酉", "卯申", "辰亥", "巳戌"))

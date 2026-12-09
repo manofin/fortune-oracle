@@ -61,11 +61,11 @@ def test_unselected_gender_reports_no_dayun_direction(app):  # noqa: F811
     assert dayun["cycles"] == []
 
 
-def test_chart_exposes_the_versioned_twelve_spirit_rules(app):  # noqa: F811
+def test_chart_exposes_versioned_natal_markers_and_the_twelve_spirit_rules(app):  # noqa: F811
     client = app.test_client()
     markers = _chart(client, session(client))["natal_markers"]
-    assert markers["rule_version"] == "natal-markers-v3"
-    assert len(markers["rules"]) == 22
+    assert markers["rule_version"] == "natal-markers-v4"
+    assert len(markers["rules"]) == 34
     spirits = [rule for rule in markers["rules"] if rule["id"].startswith("spirit_")]
     assert len(spirits) == 12
     assert all(rule["reference_position"] == "year" and rule["label"] and rule["hanja"]
@@ -79,5 +79,5 @@ def test_markup_and_script_wire_the_current_cycle_to_the_chart_response():
     assert 'id="dayun-current"' in html
     script = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "drawDayun(result.dayun)" in script
-    assert '"dayun-display-v1"' in script and '"natal-markers-v3"' in script
+    assert '"dayun-display-v1"' in script and '"natal-markers-v4"' in script
     assert "clearDayun()" in script

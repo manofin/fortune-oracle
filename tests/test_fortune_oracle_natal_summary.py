@@ -14,11 +14,13 @@ STEMS = "甲乙丙丁戊己庚辛壬癸"
 CYCLE = [STEMS[i % 10] + "子丑寅卯辰巳午未申酉戌亥"[i % 12] for i in range(60)]
 BANNED = re.compile(
     r"반드시|무조건|틀림없|확실히|절대로|필연|장담|보장|보증|확정|운명|백분율|퍼센트|[0-9]\s*%|"
-    r"불행|망한다|큰일|재앙|파멸|액운|흉운|사고수|사망|단명|요절|병마|이혼|질병|질환|수명|"
+    r"불행|망한다|큰일|재앙|파멸|액운|흉운|사고|수술|귀신|파탄|이별|흉폭|사망|단명|요절|병마|이혼|질병|질환|수명|"
     r"의학|진단|처방|치료|발병|투자|주식|매수|매도|수익|대박|부자|횡재|로또|당첨|★|☆|별점|점수|"
     r"대운|세운|월운|대궁|명궁|궁위"
 )
-MARKERS = {"태극귀인", "천을귀인", "문곡귀인", "천주귀인", "정록", "현침살"}
+NEW_MARKERS = {"삼기귀인", "괴강살", "백호대살", "월덕귀인", "천덕귀인", "문창귀인",
+               "학당귀인", "암록", "금여", "양인살", "홍염살", "귀문관살"}
+MARKERS = {"태극귀인", "천을귀인", "문곡귀인", "천주귀인", "정록", "현침살"} | NEW_MARKERS
 
 
 def summary(pillars):
@@ -26,15 +28,16 @@ def summary(pillars):
                                evaluate_natal_markers(pillars), calculate_yongshen(pillars))
 
 
-@pytest.mark.parametrize("day_index", range(10), ids=list(STEMS))
-@pytest.mark.parametrize("known_time", [True, False])
-def test_calculated_basis_and_language_across_pillars(day_index, known_time):
+def check_day_stem_summaries(day_index, known_time):
     tensions = set()
+    cited_markers = set()
     for i in range(60):
-        pillars = dict(year=CYCLE[i], month=CYCLE[(7 * i + 3) % 60],
+        # Vary the month stem independently of the year across decades of
+        # the cycle so the sample also contains consecutive 삼기 sequences.
+        pillars = dict(year=CYCLE[i], month=CYCLE[(7 * i + 3 + i // 10) % 60],
                        day=CYCLE[(day_index + 10 * (i % 6)) % 60])
         if known_time:
-            pillars["time"] = CYCLE[(11 * i + 8) % 60]
+            pillars["time"] = CYCLE[(11 * i + 8 + day_index) % 60]
         profile = build_natal_profile(pillars)
         markers = evaluate_natal_markers(pillars)
         yongshen = calculate_yongshen(pillars)
@@ -58,7 +61,9 @@ def test_calculated_basis_and_language_across_pillars(day_index, known_time):
         tensions.add(tension["text"])
         detected = {r.get("label") for r in markers["rules"] if r["status"] == "detected"} & MARKERS
         cited = {label for label in MARKERS if label in strength["text"]}
-        assert cited <= detected and bool(cited) == bool(detected)
+        assert cited <= detected and len(cited) == int(bool(detected))
+        assert all(f"{label} 관찰" in strength["basis"] for label in cited)
+        cited_markers.update(cited)
         counts = count_elements_from_eight_char(pillars)
         absent = "·".join(e for e in counts if not counts[e])
         if absent:
@@ -73,6 +78,15 @@ def test_calculated_basis_and_language_across_pillars(day_index, known_time):
         if yongshen.favorable_elements:
             assert f"보완 방향인 {'·'.join(yongshen.favorable_elements)}" in balance["text"]
     assert len(tensions) >= 5
+    return cited_markers
+
+
+@pytest.mark.parametrize("known_time", [True, False])
+def test_calculated_basis_and_language_across_pillars(known_time):
+    cited = set()
+    for day_index in range(10):
+        cited.update(check_day_stem_summaries(day_index, known_time))
+    assert NEW_MARKERS <= cited, NEW_MARKERS - cited
 
 
 def test_master_changes_the_scene_at_fixed_dominant_group():
