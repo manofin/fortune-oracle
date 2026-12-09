@@ -1,36 +1,50 @@
 """Calculation failures and approximations must remain visible through final rendering."""
+from datetime import datetime
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
 import pytest
 
 from hermes_ext.fortune_oracle import oracle_method_adapters as adapters
 from hermes_ext.fortune_oracle.oracle_input import UnifiedOracleInput
 from hermes_ext.fortune_oracle.oracle_method_card import OracleMethodCard
 from hermes_ext.fortune_oracle.oracle_renderer import render_final_reading
-from hermes_ext.fortune_oracle.qimen_schema import QimenResult, QimenChart, QimenPalace
 from hermes_ext.fortune_oracle.bazi_bridge import BaziResult
 
 INPUT = UnifiedOracleInput(birth_datetime="1990-05-15T07:30", gender="male",
                            latitude=37.5665, longitude=126.978, timezone="Asia/Seoul")
 
 
-def test_qimen_dependency_failure_is_blocked_not_reading():
-    with patch("hermes_ext.fortune_oracle.qimen_bridge.calculate_qimen",
-               return_value=QimenResult.error("DEPENDENCY_MISSING", "private-path")):
-        card = adapters.adapt_qimen(INPUT, question="진로")
+def test_qimen_dependency_failure_is_blocked_not_reading(tmp_path, monkeypatch):
+    monkeypatch.setenv("FORTUNE_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
+    card = adapters.adapt_qimen(INPUT, question="진로")
     assert card.status == "blocked" and not card.facts and not card.interpretation
     text = render_final_reading([card], include_qimen=True)
-    assert "계산할 수 없습니다" in text and "private-path" not in text
+    assert "계산할 수 없습니다" in text and "천체력 미설치(DE440s)" in text
+    assert str(tmp_path) not in text
 
 
 def test_qimen_calculated_facts_and_explicit_routing():
-    result = QimenResult(ok=True, chart=QimenChart(ganzhi="甲子", pai_ju="陽一局",
-                         palaces={"坎": QimenPalace(palace_name="坎", door="休", star="蓬")}))
-    with patch("hermes_ext.fortune_oracle.qimen_bridge.calculate_qimen", return_value=result):
-        card = adapters.adapt_qimen(INPUT, question="진로")
-    assert card.status == "runnable" and card.facts["palaces"]["坎"]["door"] == "休"
-    assert "甲子" in render_final_reading([card], include_qimen=True)
-    assert "kinqimen" in render_final_reading([card], include_qimen=True)
+    # Public question-time fixture QMV1-01, converted to the Seoul civil clock.
+    moment = datetime(2024, 2, 4, 16, 45, tzinfo=ZoneInfo("Asia/Seoul"))
+    with patch.object(adapters, "datetime") as clock:
+        clock.now.return_value = moment
+        card = adapters.adapt_qimen(INPUT, question="PRIVATE_QUESTION")
+    clock.now.assert_called_once_with(moment.tzinfo)
+    assert card.status == "runnable" and card.calculation_mode == "computed"
+    assert card.backend == "qimen-chaibu-v1" and card.facts["solar_term_source"] == "skyfield-de440s"
+    assert len(card.facts["palaces"]) == 9
+    assert card.facts["palaces"]["坎"] == {"door": "景門", "star": "天英"}
+    assert all(pillar in card.facts["ganzhi"] for pillar in ("癸卯", "乙丑", "戊戌", "庚申"))
+    korean = render_final_reading([card], include_qimen=True)
+    assert card.facts["ganzhi"] in korean and card.backend in korean
+    assert "반음(反吟)" in korean and "문박(門迫)" in card.interpretation
     assert "기문둔갑" not in render_final_reading([card])
+    english = render_final_reading([card], include_qimen=True, language="en")
+    assert "Basis: qimen-chaibu-v1 (DE440s) question-time chart in Asia/Seoul; this is not a birth chart." in english
+    assert f"Question-time pillars: {card.facts['ganzhi']}" in english
+    assert moment.isoformat(timespec="minutes") in english
+    assert "PRIVATE_QUESTION" not in english and INPUT.birth_datetime[:10] not in english
 
 
 def test_missing_bazi_facts_blocked():
@@ -142,13 +156,3 @@ def test_unattributed_or_approximate_only_route_is_not_a_successful_combined_rea
         result = combined_reading.prepare_combined_reading({},language='en')
     assert result['ok'] is False and result['methods'][0]['used_in_reading'] is False
     assert 'Reference only' in result['text'] and 'No calculated reading' in result['text']
-
-
-def test_question_chart_evidence_reports_request_time_in_english():
-    result = QimenResult(ok=True,chart=QimenChart(ganzhi='甲子',pai_ju='陽一局',
-                         palaces={'坎':QimenPalace(palace_name='坎',door='休',star='蓬')}))
-    with patch('hermes_ext.fortune_oracle.qimen_bridge.calculate_qimen',return_value=result):
-        card = adapters.adapt_qimen(INPUT,question='PRIVATE_QUESTION')
-    text = render_final_reading([card],include_qimen=True,language='en')
-    assert card.facts['question_time'] in text and 'Asia/Seoul' in text
-    assert 'PRIVATE_QUESTION' not in text and '1990-05-15' not in text

@@ -25,7 +25,9 @@ method 목록:
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 from .oracle_input import UnifiedOracleInput
 from .location_bridge import (
@@ -502,28 +504,30 @@ def adapt_qimen(
         )
 
     try:
-        from datetime import datetime, timedelta, timezone
+        from .ephemeris import exclusion_reason
         from .qimen_bridge import calculate_qimen
         from .qimen_schema import QimenQuery
         from .qimen_interpreter import format_qimen_result
-        now = datetime.now(timezone(timedelta(hours=9)))
+        now = datetime.now(ZoneInfo("Asia/Seoul"))
         result = calculate_qimen(QimenQuery(now.year, now.month, now.day, now.hour, now.minute,
                                            question=question))
         if not result.ok or not result.chart or not result.chart.palaces:
+            reason = exclusion_reason([result.message])
             return OracleMethodCard.blocked(
                 "qimen", result.error_code or ERR_CALCULATION_FAILED,
-                "기문 계산을 사용할 수 없습니다. 계산 환경과 입력을 확인해 주세요.",
+                reason or "기문 계산을 사용할 수 없습니다. 계산 환경과 입력을 확인해 주세요.",
             )
         chart = result.chart
-        text = format_qimen_result(result)
+        interpretation = chart.geju.summary if chart.geju and chart.geju.summary else format_qimen_result(result)[:300]
         return OracleMethodCard(
             method="qimen", label_ko="기문둔갑", status=STATUS_RUNNABLE,
             facts={"ganzhi": chart.ganzhi, "pai_ju": chart.pai_ju,
+                   "solar_term_source": chart.solar_term_source,
                    "question_time": now.isoformat(timespec='minutes'), "question_timezone":"Asia/Seoul",
                    "palaces": {name: {"door": palace.door, "star": palace.star}
                                for name, palace in chart.palaces.items()}},
-            interpretation=text[:300], confidence=0.6,
-            backend="kinqimen", calculation_mode="computed",
+            interpretation=interpretation, confidence=0.6,
+            backend=chart.rule_version, calculation_mode="computed",
             evidence=[f"질문 시각(KST): {now:%Y-%m-%d %H:%M}", f"간지: {chart.ganzhi}"],
             warnings=["기문둔갑은 질문 시각 기준이며 출생정보와 무관합니다."] + result.warnings,
         )

@@ -32,6 +32,7 @@ GUARD_FILES = (
 # Collection fails if an entry is renamed or removed: update this inventory
 # deliberately when changing the optional calculation contract.
 ASTRONOMY_TESTS = frozenset({
+    "tests/test_fortune_oracle_qimen_bridge.py::test_question_time_chart_and_reading_with_de440s",
     "tests/test_fortune_oracle_qimen_chaibu.py::test_timestamp_boards_with_de440s",
     "tests/test_fortune_oracle_qimen_chaibu.py::test_timestamp_revalidates_retargeted_kernel",
     "tests/test_fortune_oracle_solar_terms.py::test_all_terms_cross_the_apparent_solar_longitude_within_one_second",
@@ -56,6 +57,7 @@ ASTRONOMY_TESTS = frozenset({
     "plugins/tests/test_fortune_oracle_ephemeris_regression.py::test_whole_sign_ascendant_and_provenance",
     "plugins/tests/test_fortune_oracle_ephemeris_regression.py::test_polar_and_absent_coordinates_omit_houses",
     "plugins/tests/test_fortune_oracle_routing_evidence.py::test_astrology_calculation_sources_survive_adapter_and_renderer",
+    "plugins/tests/test_fortune_oracle_routing_evidence.py::test_qimen_calculated_facts_and_explicit_routing",
 })
 EXPECTED_CORE_SKIPS = frozenset()
 
