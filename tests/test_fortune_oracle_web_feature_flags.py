@@ -176,6 +176,36 @@ def test_solar_longitude_requires_its_own_opt_in_and_clears_on_opt_out(make_app,
     assert {"solar_longitude", "use_true_solar_time"}.isdisjoint(saved)
 
 
+def test_city_coordinates_and_solar_opt_in_can_be_saved_and_cleared_independently(make_app):
+    app = make_app(BIRTH_LOCATION_ENABLED=True)
+    city = {**LOCATION, "timezone": "Asia/Seoul"}
+    solar = {"use_true_solar_time": True, "solar_longitude": city["longitude"]}
+    client, headers = register(app, {**city, **solar})
+    saved = client.get("/api/session").json["profile"]
+    assert {**city, **solar}.items() <= saved.items()
+    correction = client.get("/api/chart").json["solar_time_correction"]
+    assert correction["applied"] is True and correction["longitude"] == city["longitude"]
+
+    assert client.put("/api/profile", headers=headers, json={**PROFILE, **city}).status_code == 200
+    saved = client.get("/api/session").json["profile"]
+    assert city.items() <= saved.items()
+    assert solar.keys().isdisjoint(saved)
+    correction = client.get("/api/chart").json["solar_time_correction"]
+    assert correction["reason"] == "disabled" and correction["longitude"] is None
+
+    assert client.put("/api/profile", headers=headers, json=PROFILE).status_code == 200
+    saved = client.get("/api/session").json["profile"]
+    assert (LOCATION.keys() | solar.keys()).isdisjoint(saved)
+
+
+@pytest.mark.parametrize("location", [False, True])
+def test_privacy_disclosure_matches_location_collection(make_app, location):
+    page = make_app(BIRTH_LOCATION_ENABLED=location).test_client().get("/privacy").text
+    assert ("도시 이름과 대표 좌표가 입력됩니다" in page) is location
+    assert ("출생 도시와 위도·경도 쌍은 현재 수집하지 않습니다" in page) is (not location)
+    assert "보정을 끄고 저장하면 보정용 경도를 지웁니다" in page
+
+
 @pytest.mark.parametrize("extra", [
     {"solar_longitude": 0}, {"use_true_solar_time": False, "solar_longitude": -78},
     {"use_true_solar_time": 1}, {"use_true_solar_time": "true"},
@@ -195,6 +225,8 @@ def test_invalid_solar_input_does_not_replace_profile(make_app, extra):
     ({"use_true_solar_time": True, "solar_longitude": 126.98, "birth_time": ""}, "unknown_time"),
     ({"use_true_solar_time": True, "solar_longitude": 126.98, "unknown_time": True,
       "birth_time": "00:30", "birth_time_precision": "shichen"}, "unknown_time"),
+    ({"use_true_solar_time": True, "solar_longitude": 126.98, "birth_time": "12:00",
+      "birth_time_precision": "shichen"}, "approximate_time"),
 ])
 def test_solar_correction_never_infers_location_or_birth_time(make_app, extra, reason):
     app = make_app(BIRTH_LOCATION_ENABLED=True)

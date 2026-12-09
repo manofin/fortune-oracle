@@ -16,6 +16,9 @@ let sessionController = null, sessionGeneration = 0, saveOperation = null, brows
 let inviteRequest = null;
 let shareSource = null, shareFile = null, shareVersion = 0, dateAvailable = false, formStartedDay = "";
 let birthTimePrecision = "exact";
+const birthLongitude = $(birthLocationEnabled ? "birth-longitude" : "solar-longitude");
+// Older profiles could save a different longitude (or none) for solar correction.
+let savedSolarLongitude;
 let pendingDatedGeneration = null;
 const downloadUrls = new Set();
 let integratedReport = null, integratedPages = [], integratedPage = 0, integratedShareVersion = 0;
@@ -305,7 +308,7 @@ function empty() {
 }
 function setBirthZone(value) {
   const label = TZ_LABEL[value] || value || "한국 시간";
-  $("birth-zone").value = Object.values(TZ_LABEL).includes(label) ? label : "custom";
+  $("birth-zone").value = [...$("birth-zone").options].some(option => option.value === label) ? label : "custom";
   $("birth-zone-custom").value = $("birth-zone").value === "custom" ? value : "";
   syncBirthZone();
 }
@@ -316,29 +319,89 @@ function syncBirthZone() {
   $("birth-zone-custom").disabled = !custom;
   $("birth-zone-custom").required = custom;
 }
-function syncSolarFields() {
-  const toggle = $("use-solar-time"), preset = $("solar-preset"), longitude = $("solar-longitude");
-  toggle.disabled = $("unknown-time").checked || birthTimePrecision === "shichen";
+function syncSolarFields(event) {
+  const toggle = $("use-solar-time"), preset = $("solar-preset");
+  const wasChecked = toggle.checked;
+  toggle.disabled = $("unknown-time").checked || !$("birth-time").value || birthTimePrecision === "shichen";
   if (toggle.disabled) toggle.checked = false;
+  if (!toggle.checked) {
+    savedSolarLongitude = undefined;
+    if ((wasChecked || event?.target === toggle) && birthLocationEnabled && !$("birth-latitude").value) {
+      birthLongitude.value = "";
+    }
+  }
   $("solar-time-note").textContent = toggle.disabled
     ? "정확한 출생시각을 입력하면 보정할 수 있어요."
     : "기본값은 현지 시계 시각입니다. 보정을 켜면 경도와 균시차를 반영합니다.";
-  $("solar-fields").hidden = !toggle.checked;
-  preset.disabled = !toggle.checked;
-  preset.required = toggle.checked;
-  const custom = toggle.checked && preset.value === "custom";
+  preset.disabled = !birthLocationEnabled && !toggle.checked;
+  $("solar-fields").hidden = preset.disabled;
+  if (preset.disabled) {
+    preset.value = "";
+    birthLongitude.value = "";
+  }
+  const citySelected = Boolean(preset.selectedOptions[0].dataset.zone);
+  $("birth-zone").disabled = citySelected;
+  $("birth-zone-note").textContent = citySelected
+    ? "도시의 시간대를 사용합니다. 시간대를 바꾸려면 출생 도시에서 ‘직접 입력’을 선택하세요."
+    : "다른 지역은 기타를 선택해 IANA 시간대를 입력하세요.";
+  const custom = !preset.disabled && preset.value === "custom";
   $("solar-custom").hidden = !custom;
-  longitude.disabled = !custom;
-  longitude.required = custom;
+  birthLongitude.disabled = !custom;
+  if (birthLocationEnabled) {
+    $("birthplace-text").disabled = $("birth-latitude").disabled = !custom;
+    const note = $("saved-solar-note");
+    note.hidden = !custom || savedSolarLongitude === undefined;
+    note.textContent = note.hidden ? "" : (savedSolarLongitude === null
+      ? "기존 진태양시 보정에는 경도가 없습니다."
+      : `기존 진태양시 보정에는 ${savedSolarLongitude}°를 사용합니다.`) + " 경도를 바꾸면 두 계산에 함께 적용됩니다.";
+  }
+}
+function setLocationFields(place, latitude, longitude) {
+  birthLongitude.value = longitude ?? "";
+  if (birthLocationEnabled) {
+    $("birthplace-text").value = place ?? "";
+    $("birth-latitude").value = latitude ?? "";
+  }
 }
 function restoreSolarFields(value) {
-  const preset = $("solar-preset"), longitude = value.solar_longitude;
+  const preset = $("solar-preset");
   $("use-solar-time").checked = value.use_true_solar_time === true;
-  const match = [...preset.options].find(option =>
-    option.dataset.zone === value.timezone && Number(option.value) === longitude);
-  preset.value = match?.value ?? (longitude == null ? "" : "custom");
-  $("solar-longitude").value = longitude ?? "";
+  const solar = value.solar_longitude;
+  const longitude = birthLocationEnabled ? value.longitude ?? solar : solar;
+  const place = birthLocationEnabled ? value.birthplace_text : "";
+  savedSolarLongitude = birthLocationEnabled && value.use_true_solar_time && value.longitude != null && value.longitude !== solar
+    ? solar ?? null : undefined;
+  // Only restore a full city when its name and both coordinates were actually saved.
+  const match = [...preset.options].find(({value: city, dataset}) =>
+    dataset.zone === value.timezone && Number(dataset.lon) === longitude &&
+    (!birthLocationEnabled || (city === place && Number(dataset.lat) === value.latitude && savedSolarLongitude === undefined)));
+  preset.value = match?.value ?? (longitude != null || place ? "custom" : "");
+  setLocationFields(place, value.latitude, longitude);
   syncSolarFields();
+}
+function addBirthLocation(data) {
+  const preset = $("solar-preset");
+  const solar = $("use-solar-time").checked && !$("use-solar-time").disabled;
+  if (solar) data.use_true_solar_time = true;
+  if (preset.disabled || !preset.value) return;
+  const zone = preset.selectedOptions[0].dataset.zone;
+  if (zone) data.timezone = zone;
+  const longitude = birthLongitude.value;
+  if (solar) {
+    const correction = savedSolarLongitude !== undefined ? savedSolarLongitude : longitude;
+    if (correction !== null && correction !== "") data.solar_longitude = Number(correction);
+  }
+  if (birthLocationEnabled) {
+    const place = $("birthplace-text").value.trim(), latitude = $("birth-latitude").value;
+    if ((latitude && !longitude) || (longitude && !latitude && !solar)) {
+      throw new Error("위도와 경도를 함께 입력하거나 두 항목을 모두 비워 주세요.");
+    }
+    if (place) data.birthplace_text = place;
+    if (latitude && longitude) {
+      data.latitude = Number(latitude);
+      data.longitude = Number(longitude);
+    }
+  }
 }
 function showProfileError(error) {
   $("profile-card").hidden = false;
@@ -365,10 +428,6 @@ function fillForm(value) {
   $("birth-time").disabled = !value.birth_time; setBirthZone(value.timezone);
   restoreSolarFields(value);
   $("gender").value = value.gender;
-  if (birthLocationEnabled) {
-    $("birthplace-text").value = value.birthplace_text || "";
-    $("birth-latitude").value = value.latitude ?? ""; $("birth-longitude").value = value.longitude ?? "";
-  }
 }
 async function bootstrap() {
   if (sessionInitialization) return sessionInitialization;
@@ -1396,7 +1455,9 @@ function clearBirthTimeError() {
   showError("birth-time-error", "");
   $("birth-time").removeAttribute("aria-invalid");
 }
-$("birth-form").addEventListener("reset", () => { birthTimePrecision = "exact"; queueMicrotask(syncSolarFields); });
+$("birth-form").addEventListener("reset", () => {
+  birthTimePrecision = "exact"; savedSolarLongitude = undefined; queueMicrotask(syncSolarFields);
+});
 $("birth-time").addEventListener("input", () => { birthTimePrecision = "exact"; clearBirthTimeError(); syncSolarFields(); });
 $("unknown-time").addEventListener("change", () => {
   birthTimePrecision = "exact";
@@ -1406,12 +1467,12 @@ $("unknown-time").addEventListener("change", () => {
   syncSolarFields();
 });
 $("use-solar-time").addEventListener("change", syncSolarFields);
+birthLongitude.addEventListener("input", () => { savedSolarLongitude = undefined; syncSolarFields(); });
 $("solar-preset").addEventListener("change", () => {
   const option = $("solar-preset").selectedOptions[0];
-  if (option.dataset.zone) {
-    setBirthZone(option.dataset.zone);
-    $("solar-longitude").value = option.value;
-  }
+  savedSolarLongitude = undefined;
+  if (option.value !== "custom") setLocationFields(option.value, option.dataset.lat, option.dataset.lon);
+  if (option.dataset.zone) setBirthZone(option.dataset.zone);
   syncSolarFields();
 });
 $("display-name").addEventListener("input", updateNameLimit);
@@ -1434,24 +1495,11 @@ $("birth-form").addEventListener("submit", async event => {
   data.birth_leap_month = $("birth-calendar").value === "lunar" && $("birth-leap-month").checked;
   data.birth_time = $("unknown-time").checked ? "" : $("birth-time").value;
   if (data.birth_time && birthTimePrecision === "shichen") data.birth_time_precision = "shichen";
-  if ($("use-solar-time").checked && !$("use-solar-time").disabled) {
-    data.use_true_solar_time = true;
-    const preset = $("solar-preset").value;
-    data.solar_longitude = Number(preset === "custom" ? $("solar-longitude").value : preset);
-  }
   const operation = {}; saveOperation = operation;
   saving = true; syncSaveButton(); showError("form-error", "");
   let mine = null;
   try {
-    if (birthLocationEnabled) {
-      const latitude = $("birth-latitude").value, longitude = $("birth-longitude").value;
-      if (Boolean(latitude) !== Boolean(longitude)) throw new Error("위도와 경도를 함께 입력하거나 두 항목을 모두 비워 주세요.");
-      if (latitude && longitude) { data.latitude = Number(latitude); data.longitude = Number(longitude); }
-      else { delete data.latitude; delete data.longitude; }
-      if (!data.birthplace_text) delete data.birthplace_text;
-    } else {
-      delete data.birthplace_text; delete data.latitude; delete data.longitude;
-    }
+    addBirthLocation(data);
     if (!sessionReady) {
       try { await bootstrap(); }
       catch (_) {
@@ -1941,7 +1989,8 @@ $("wizard-submit").addEventListener("click", () => {
 $("wizard-full-form").addEventListener("click", () => {
   wizardFillForm(); $("entry-wizard").close();
   $("profile-card").hidden = false;
-  $("form-card").scrollIntoView({block:"start"}); $("birth-zone").focus({preventScroll:true});
+  $("form-card").scrollIntoView({block:"start"});
+  ($("solar-preset").disabled ? $("birth-zone") : $("solar-preset")).focus({preventScroll:true});
 });
 const entryCta = document.querySelector(".hero .cta");
 entryCta.addEventListener("click", event => {
@@ -1989,14 +2038,7 @@ connectBrowserState();
 bootstrap().catch(err => showError("form-error", err.name === "TimeoutError"
   ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));
 
-$("birth-zone").addEventListener("change", () => {
-  syncBirthZone();
-  const preset = $("solar-preset");
-  if (preset.selectedOptions[0].dataset.zone) {
-    preset.value = "custom";
-    syncSolarFields();
-  }
-});
+$("birth-zone").addEventListener("change", syncBirthZone);
 for (const id of ["birth-date", "birth-zone", "birth-zone-custom"]) {
   $(id).addEventListener("input", () => {
     const field = id.startsWith("birth-zone") ? "birth-zone" : id;

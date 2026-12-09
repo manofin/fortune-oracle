@@ -269,48 +269,64 @@
           <input aria-describedby="birth-time-note birth-time-error" id="birth-time" name="birth_time" type="time" disabled>
           <p class="error" id="birth-time-error" role="alert" hidden></p>
           <p class="field-note" id="birth-time-note">출생시각을 모르면 시주와 대운은 계산하지 않아요.</p>
+          <label class="check"><input id="use-solar-time" type="checkbox" aria-describedby="solar-time-note" disabled> 진태양시로 일주·시주 계산하기</label>
+          <p id="solar-time-note" class="field-note">정확한 출생시각을 입력하면 보정할 수 있어요.</p>
+          <div id="solar-fields"{% if not birth_location_enabled %} hidden{% endif %}>
+            <label for="solar-preset">출생 도시</label>
+            <select id="solar-preset" aria-describedby="solar-preset-note"{% if not birth_location_enabled %} disabled{% endif %}>
+              <option value="">선택하지 않음</option>
+              <optgroup label="국내 도시">
+                <option data-lat="37.57" data-lon="126.98" data-zone="Asia/Seoul">서울</option>
+                <option data-lat="35.18" data-lon="129.08" data-zone="Asia/Seoul">부산</option>
+                <option data-lat="35.87" data-lon="128.60" data-zone="Asia/Seoul">대구</option>
+                <option data-lat="37.46" data-lon="126.71" data-zone="Asia/Seoul">인천</option>
+                <option data-lat="35.16" data-lon="126.85" data-zone="Asia/Seoul">광주</option>
+                <option data-lat="36.35" data-lon="127.38" data-zone="Asia/Seoul">대전</option>
+                <option data-lat="35.54" data-lon="129.31" data-zone="Asia/Seoul">울산</option>
+                <option data-lat="37.26" data-lon="127.03" data-zone="Asia/Seoul">수원</option>
+                <option data-lat="36.64" data-lon="127.49" data-zone="Asia/Seoul">청주</option>
+                <option data-lat="35.82" data-lon="127.15" data-zone="Asia/Seoul">전주</option>
+                <option data-lat="37.88" data-lon="127.73" data-zone="Asia/Seoul">춘천</option>
+                <option data-lat="33.50" data-lon="126.53" data-zone="Asia/Seoul">제주</option>
+              </optgroup>
+              <optgroup label="해외 도시">
+                <option data-lat="35.69" data-lon="139.69" data-zone="Asia/Tokyo">도쿄</option>
+                <option data-lat="39.90" data-lon="116.41" data-zone="Asia/Shanghai">베이징</option>
+                <option data-lat="31.23" data-lon="121.47" data-zone="Asia/Shanghai">상하이</option>
+                <option data-lat="25.03" data-lon="121.57" data-zone="Asia/Taipei">타이베이</option>
+                <option data-lat="40.71" data-lon="-74.01" data-zone="America/New_York">뉴욕</option>
+                <option data-lat="34.05" data-lon="-118.24" data-zone="America/Los_Angeles">로스앤젤레스</option>
+                <option data-lat="51.51" data-lon="-0.13" data-zone="Europe/London">런던</option>
+                <option data-lat="-33.87" data-lon="151.21" data-zone="Australia/Sydney">시드니</option>
+              </optgroup>
+              <option value="custom">직접 입력</option>
+            </select>
+            <p class="field-note" id="solar-preset-note">{% if birth_location_enabled %}도시를 고르면 시간대와 대표 좌표가 자동으로 설정됩니다. 도시와 좌표를 저장해 상승점 계산에 쓰고, 진태양시를 켜면 같은 경도로 시각을 보정합니다. 도시를 비우면 두 계산을 건너뜁니다.{% else %}도시를 고르면 시간대가 자동으로 설정됩니다. 진태양시를 켠 경우에만 해당 도시의 경도를 저장합니다. 도시 이름과 위도는 저장하지 않습니다.{% endif %}</p>
+            <div id="solar-custom" hidden>
+              {% if birth_location_enabled %}
+              <label for="birthplace-text">도시 이름 <span class="optional">선택</span></label>
+              <input id="birthplace-text" maxlength="80" autocomplete="off" disabled>
+              <div class="coordinate-fields">
+                <div><label for="birth-latitude">위도 (−90°~90°)</label><input id="birth-latitude" type="number" min="-90" max="90" step="any" aria-describedby="solar-longitude-note" disabled></div>
+                <div><label for="birth-longitude">경도 (−180°~180°)</label><input id="birth-longitude" type="number" min="-180" max="180" step="any" aria-describedby="solar-longitude-note saved-solar-note" disabled></div>
+              </div>
+              <p class="field-note" id="solar-longitude-note">진태양시 보정에는 경도만 있으면 됩니다. 상승점도 계산하려면 위도와 경도를 함께 입력하세요. 남위와 서경은 음수로 입력하세요.</p>
+              <p id="saved-solar-note" class="field-note" hidden></p>
+              {% else %}
+              <label for="solar-longitude">경도 (−180°~180°)</label>
+              <input id="solar-longitude" type="number" min="-180" max="180" step="any" autocomplete="off" aria-describedby="solar-longitude-note" disabled>
+              <p class="field-note" id="solar-longitude-note">동경은 양수, 서경은 음수로 입력해 주세요.</p>
+              {% endif %}
+            </div>
+          </div>
           <label for="birth-zone">출생지 시간대</label>
           <select aria-describedby="birth-zone-note birth-zone-error" id="birth-zone" name="timezone" required>
-            <option value="한국 시간" selected>한국 시간</option><option value="일본 시간">일본 시간</option><option value="미국 동부 시간">미국 동부 시간</option><option value="미국 서부 시간">미국 서부 시간</option><option value="영국 시간">영국 시간</option><option value="custom">기타(직접 입력)</option>
+            <option value="한국 시간" selected>한국 시간</option><option value="일본 시간">일본 시간</option><option value="Asia/Shanghai">중국 시간</option><option value="Asia/Taipei">대만 시간</option><option value="미국 동부 시간">미국 동부 시간</option><option value="미국 서부 시간">미국 서부 시간</option><option value="영국 시간">영국 시간</option><option value="Australia/Sydney">시드니 시간</option><option value="custom">기타(직접 입력)</option>
           </select>
           <label id="birth-zone-custom-label" for="birth-zone-custom" hidden>IANA 시간대</label>
           <input id="birth-zone-custom" aria-describedby="birth-zone-note birth-zone-error" placeholder="America/New_York" maxlength="64" autocomplete="off" hidden disabled>
           <p class="field-note" id="birth-zone-note">다른 지역은 기타를 선택해 IANA 시간대를 입력하세요.</p>
           <p class="error" id="birth-zone-error" role="alert" hidden></p>
-          <label class="check"><input id="use-solar-time" type="checkbox" aria-describedby="solar-time-note" disabled> 진태양시로 일주·시주 계산하기</label>
-          <p id="solar-time-note" class="field-note">정확한 출생시각을 입력하면 보정할 수 있어요.</p>
-          <div id="solar-fields" hidden>
-            <label for="solar-preset">경도 선택</label>
-            <select id="solar-preset" aria-describedby="solar-preset-note" disabled>
-              <option value="">도시 또는 직접 입력 선택</option>
-              <optgroup label="국내 도시">
-                <option value="126.98" data-zone="Asia/Seoul">서울 · 126.98°</option>
-                <option value="129.08" data-zone="Asia/Seoul">부산 · 129.08°</option>
-                <option value="128.60" data-zone="Asia/Seoul">대구 · 128.60°</option>
-                <option value="127.38" data-zone="Asia/Seoul">대전 · 127.38°</option>
-                <option value="126.85" data-zone="Asia/Seoul">광주 · 126.85°</option>
-                <option value="126.53" data-zone="Asia/Seoul">제주 · 126.53°</option>
-              </optgroup>
-              <optgroup label="해외 도시">
-                <option value="139.69" data-zone="Asia/Tokyo">도쿄 · 139.69°</option>
-                <option value="-74.01" data-zone="America/New_York">뉴욕 · −74.01°</option>
-                <option value="-118.24" data-zone="America/Los_Angeles">로스앤젤레스 · −118.24°</option>
-                <option value="-0.13" data-zone="Europe/London">런던 · −0.13°</option>
-              </optgroup>
-              <option value="custom">경도 직접 입력</option>
-            </select>
-            <p class="field-note" id="solar-preset-note">도시를 고르면 출생지 시간대도 함께 설정됩니다. 보정용으로는 경도만 저장합니다.</p>
-            <div id="solar-custom" hidden>
-              <label for="solar-longitude">경도 (−180°~180°)</label>
-              <input id="solar-longitude" type="number" min="-180" max="180" step="any" autocomplete="off" aria-describedby="solar-longitude-note" disabled>
-              <p class="field-note" id="solar-longitude-note">동경은 양수, 서경은 음수로 입력해 주세요.</p>
-            </div>
-          </div>
-          {% if birth_location_enabled %}<details class="birth-location"><summary>출생지 추가 <span class="optional">선택 · 상승점 계산에 사용</span></summary>
-            <label for="birthplace-text">출생 도시</label><input id="birthplace-text" name="birthplace_text" maxlength="80" placeholder="예: 서울" autocomplete="off">
-            <div class="coordinate-fields"><div><label for="birth-latitude">위도</label><input id="birth-latitude" name="latitude" type="number" min="-90" max="90" step="any" placeholder="예: 37.5665"></div><div><label for="birth-longitude">경도</label><input id="birth-longitude" name="longitude" type="number" min="-180" max="180" step="any" placeholder="예: 126.9780"></div></div>
-            <p class="field-note">도시명으로 위치를 추정하지 않습니다. 좌표는 두 항목을 함께 입력해 주세요. 비우면 위치가 필요한 계산을 제외하고, 출생지 시간대는 위에서 직접 지정합니다.</p>
-          </details>{% endif %}
           </fieldset><fieldset class="input-group"><legend class="sr-only">해석에 참고할 정보</legend>
           <label for="gender">성별 <span class="optional">선택 · 일부 전통 계산에 사용</span></label>
           <select id="gender" name="gender"><option value="unknown">선택하지 않음</option><option value="female">여성</option><option value="male">남성</option></select>

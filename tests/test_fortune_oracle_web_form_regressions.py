@@ -79,9 +79,12 @@ const elements = {};
 const $ = id => elements[id] ||= {value:"", hidden:false, disabled:false, required:false, setAttribute(k,v) {this[k]=v;}, focus() {this.focused=true;}};
 const showError = (id, message) => { $(id).message = message; };
 const TZ_LABEL = {"Asia/Seoul":"한국 시간"};
+$("birth-zone").options = [{value:"한국 시간"}, {value:"Asia/Taipei"}, {value:"custom"}];
 """ + source[start:end] + """
 setBirthZone("Asia/Seoul");
 if ($("birth-zone").value !== "한국 시간" || !$("birth-zone-custom").disabled) throw Error("default");
+setBirthZone("Asia/Taipei");
+if ($("birth-zone").value !== "Asia/Taipei" || !$("birth-zone-custom").disabled) throw Error("preset");
 setBirthZone("Europe/Paris");
 if ($("birth-zone").value !== "custom" || $("birth-zone-custom").value !== "Europe/Paris" || $("birth-zone-custom").disabled) throw Error("custom refill");
 showProfileError({field:"timezone", message:"invalid"});
