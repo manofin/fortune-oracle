@@ -146,9 +146,12 @@ def create_app(config=None):
         ingress_decision = ingress.consume(peer)
         if ingress_decision.error:
             return limited_response(ingress_decision)
-        token = request.cookies.get(app.config["COOKIE_NAME"], "")
+        # Recipient lookups use only the invite. Even when the browser already
+        # owns a session, these read-only requests never load or update it.
+        invite_lookup = request.endpoint in {"preview_compat_invite", "read_compat_invite"}
+        token = "" if invite_lookup else request.cookies.get(app.config["COOKIE_NAME"], "")
         try:
-            g.token, g.record = token, store.find(token)
+            g.token, g.record = token, None if invite_lookup else store.find(token)
         except Exception:
             if request.path == "/api/events" and request.method == "POST":
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
@@ -160,11 +163,15 @@ def create_app(config=None):
         if decision.error:
             return limited_response(decision)
         if request.method not in ("GET", "HEAD", "OPTIONS"):
-            if g.record is None:
-                return error("session_required", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
-            supplied_csrf = request.headers.get("X-CSRF-Token", "")
-            if not supplied_csrf.isascii() or not hmac.compare_digest(supplied_csrf, csrf(token)):
-                return error("csrf_invalid", "요청을 확인하지 못했습니다. 화면을 새로고침해 주세요.", 403)
+            if invite_lookup:
+                if not request.is_json:
+                    return error("invalid_request", "요청 형식을 확인해 주세요.", 415)
+            else:
+                if g.record is None:
+                    return error("session_required", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+                supplied_csrf = request.headers.get("X-CSRF-Token", "")
+                if not supplied_csrf.isascii() or not hmac.compare_digest(supplied_csrf, csrf(token)):
+                    return error("csrf_invalid", "요청을 확인하지 못했습니다. 화면을 새로고침해 주세요.", 403)
             origin = request.headers.get("Origin")
             expected_origin = public_origin or request.host_url.rstrip("/")
             if origin and origin.rstrip("/") != expected_origin:
@@ -198,19 +205,26 @@ def create_app(config=None):
             return response
         return jsonify(payload), 500
 
-    def require_profile(fn):
+    def calculation_slot(fn):
         @wraps(fn)
         def wrapped(*args, **kwargs):
-            if g.record is None:
-                return error("session_required", "계산 결과가 아님\n화면을 새로고침해 주세요.", 401)
-            if not g.record["profile"]:
-                return error("profile_required", "계산 결과가 아님\n출생정보를 먼저 등록해 주세요.", 409)
             if not calculations.acquire(timeout=app.config["CALCULATION_WAIT_SECONDS"]):
                 return error("busy", "계산 결과가 아님\n계산 요청이 많습니다. 잠시 후 다시 시도해 주세요.", 503)
             try:
                 return fn(*args, **kwargs)
             finally:
                 calculations.release()
+        return wrapped
+
+    def require_profile(fn):
+        calculate = calculation_slot(fn)
+        @wraps(fn)
+        def wrapped(*args, **kwargs):
+            if g.record is None:
+                return error("session_required", "계산 결과가 아님\n화면을 새로고침해 주세요.", 401)
+            if not g.record["profile"]:
+                return error("profile_required", "계산 결과가 아님\n출생정보를 먼저 등록해 주세요.", 409)
+            return calculate(*args, **kwargs)
         return wrapped
 
     def require_integrated(fn):
@@ -229,6 +243,11 @@ def create_app(config=None):
             integrated_enabled=app.config["INTEGRATED_ENABLED"],
             birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
         )
+
+    @app.get("/invite/")
+    def invite_page():
+        # The opaque invite is in the fragment; this document is identical for everyone.
+        return send_file(static / "invite.html")
 
     @app.get("/samples")
     @app.get("/samples/")
@@ -382,5 +401,60 @@ def create_app(config=None):
         except service.InvalidProfile as exc:
             return error("invalid_partner", str(exc), 400)
         return jsonify(result), 200 if result["ok"] else 503
+
+    def invalid_invite():
+        return error("invalid_invite", "만료되었거나 취소된 초대 링크예요.", 404)
+
+    @app.route("/api/compat/invite", methods=["GET", "POST", "DELETE"])
+    def manage_compat_invite():
+        if g.record is None:
+            return error("session_required", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+        if request.method in ("GET", "HEAD"):
+            return jsonify(ok=True, active=store.has_invite(g.token))
+        # Ownership comes solely from the verified session.
+        if request.get_data() and request.get_json(silent=True) != {}:
+            return error("invalid_request", "초대 링크 관리에는 추가 입력이 필요하지 않아요.", 400)
+        if request.method == "DELETE":
+            if not store.revoke_invite(g.token):
+                return invalid_invite()
+            return jsonify(ok=True)
+        if not g.record["profile"]:
+            return error("profile_required", "출생정보를 먼저 등록해 주세요.", 409)
+        token = store.create_invite(g.token)
+        if token is None:
+            return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+        return jsonify(ok=True, url="/invite/#" + token), 201
+
+    @app.post("/api/compat/invite/preview")
+    def preview_compat_invite():
+        payload = request.get_json(silent=True)
+        if (not isinstance(payload, dict) or set(payload) != {"token"}
+                or not store.invite_available(payload["token"])):
+            return invalid_invite()
+        # Free-form nicknames can themselves contain birth data.
+        return jsonify(ok=True, label="초대한 분")
+
+    @calculation_slot
+    def calculate_invite(token, partner):
+        profile = store.consume_invite_read(token)
+        if profile is None:
+            return invalid_invite()
+        result = service.invite_compatibility(profile, partner)
+        # A reserved read may finish at the cap, but never after revocation or TTL expiry.
+        if not store.invite_available(token, reserved=True):
+            return invalid_invite()
+        return jsonify(result), 200 if result["ok"] else 503
+
+    @app.post("/api/compat/invite/read")
+    def read_compat_invite():
+        payload = request.get_json(silent=True)
+        token = payload.pop("token", None) if isinstance(payload, dict) else None
+        if not store.invite_available(token):
+            return invalid_invite()
+        try:
+            partner = service.validate_compat_partner(payload)
+        except service.InvalidProfile as exc:
+            return error("invalid_partner", str(exc), 400, exc.field)
+        return calculate_invite(token, partner)
 
     return app

@@ -281,23 +281,55 @@ def dated_reading(profile, payload, now=None):
             "sections": daily_display_sections(reading, action_override=action, caution_override=caution)}
 
 
-def compatibility(profile, payload):
+def validate_compat_partner(payload):
     if not isinstance(payload, dict) or set(payload) != {"partner"}:
         raise InvalidProfile("비교할 상대의 출생정보만 입력해 주세요.")
     # A nickname is unnecessary for comparison and is not accepted at this boundary.
     partner = payload["partner"]
     if not isinstance(partner, dict) or set(partner) - ((FIELDS | CALENDAR_FIELDS) - {"display_name"}):
         raise InvalidProfile("상대 이름이나 사용자 ID는 받지 않습니다. 출생정보만 입력해 주세요.")
-    partner = validate_birth(partner)
+    return validate_birth(partner)
+
+
+def _compare_profiles(profile, partner):
     try:
-        result = build_compatibility(profile, partner)
+        return build_compatibility(profile, partner)
     except Exception:
-        result = {"ok": False}
+        return {"ok": False}
+
+
+def _comparison_unavailable():
+    return {"ok": False, "computed": False, "error": "calculation_unavailable",
+            "text": "계산 결과가 아님\n두 사람의 비교를 완료하지 못했습니다. 출생정보를 확인해 주세요."}
+
+
+def compatibility(profile, payload):
+    result = _compare_profiles(profile, validate_compat_partner(payload))
     if not result.get("ok"):
-        return {"ok": False, "computed": False, "error": "calculation_unavailable",
-                "text": "계산 결과가 아님\n두 사람의 비교를 완료하지 못했습니다. 출생정보를 확인해 주세요."}
+        return _comparison_unavailable()
     # Translate presentation only; structured calculation time zones stay canonical.
     text = result["text"]
     for zone, label in ZONE_LABELS.items():
         text = text.replace("출생 시간대: " + zone + "\n", "출생 시간대: " + label + "\n")
     return {**result, "text": text, "computed": True, "kind": "compatibility"}
+
+
+def invite_compatibility(profile, partner):
+    result = _compare_profiles(profile, partner)
+    if not result.get("ok"):
+        return _comparison_unavailable()
+    # Engine prose, charts and individual matches contain private natal data.
+    # Only the presence of each cross-chart relation selects the public reading.
+    relations = {match["relation"] for match in result["cross_relations"]}
+    lines = []
+    if "육합" in relations:
+        lines.append("두 사람의 지지를 비교했을 때 육합이 보였어요. 전통적으로 서로 어울리는 조합으로 읽어요. "
+                     "함께할 때 자연스럽게 손발이 맞았던 순간을 하나씩 떠올려 보세요.")
+    if "육충" in relations:
+        lines.append("두 사람의 지지를 비교했을 때 육충이 보였어요. 전통적으로 서로 다른 방향이 만나는 조합으로 읽어요. "
+                     "의견이 다를 때 각자 생각할 시간이 얼마나 필요한지 이야기해 보세요.")
+    if not lines:
+        lines.append("비교한 두 사람의 지지에서는 육합이나 육충이 보이지 않았어요. "
+                     "서로 편안함을 느끼는 일상의 습관을 하나씩 나눠 보세요.")
+    lines.append("육합과 육충은 사주에서 두 사람을 비교하는 한 가지 기준이에요. 관계의 미래를 예측하는 풀이는 아니에요.")
+    return {"ok": True, "computed": True, "text": "\n\n".join(lines)}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>두 사람의 궁합 · Fortune Oracle</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/invite.js" defer></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="topbar"><a class="brand" href="/" aria-label="Fortune Oracle 홈"><span class="brand-mark" aria-hidden="true">日</span> FORTUNE ORACLE</a></div>
+  </header>
+  <main class="invite-page">
+    <h1 id="invite-title">두 사람의 궁합</h1>
+    <p id="invite-intro" class="intro-copy" hidden>내 출생정보를 입력하면 두 사람의 사주에 합·충이 있는지를 바탕으로 한 관계 성향 요약만 볼 수 있어요. 초대한 분의 생년월일·출생시각·팔자 원문은 공개되지 않아요.</p>
+    <noscript><p>초대 링크를 확인하려면 자바스크립트를 켜 주세요.</p></noscript>
+    <form id="invite-form" class="form-card" method="post" autocomplete="off" hidden>
+      <fieldset id="invite-fields" class="input-group">
+        <legend>나의 출생정보</legend>
+        <label for="invite-calendar">생년월일 달력</label>
+        <select id="invite-calendar"><option value="solar">양력</option><option value="lunar">음력 (한국 달력)</option></select>
+        <label id="invite-leap-label" class="check" hidden><input id="invite-leap" type="checkbox" disabled> 윤달에 태어났어요</label>
+        <label for="invite-date">생년월일</label>
+        <input id="invite-date" type="date" min="1800-01-01" required>
+        <div class="field-row"><label for="invite-time">출생시각</label><label class="check"><input id="invite-unknown-time" type="checkbox" checked> 시각을 몰라요</label></div>
+        <input id="invite-time" type="time" required disabled>
+        <label for="invite-zone">출생지 시간대</label>
+        <input id="invite-zone" value="한국 시간" list="invite-zones" maxlength="64" required>
+        <datalist id="invite-zones"><option value="한국 시간"></option><option value="일본 시간"></option><option value="미국 동부 시간"></option><option value="미국 서부 시간"></option><option value="영국 시간"></option></datalist>
+        <p class="privacy-note">입력한 정보는 이 궁합을 계산할 때만 사용하고 저장하지 않아요. 궁합 조회 5회를 모두 쓰거나 링크를 만든 지 72시간이 지나면 링크가 자동으로 만료돼요.</p>
+        <button id="invite-submit" class="primary" type="submit">두 사람의 궁합 보기</button>
+      </fieldset>
+    </form>
+    <article id="invite-result" class="result-card" hidden>
+      <h2 id="invite-result-title" tabindex="-1">두 사람의 궁합 풀이</h2>
+      <p id="invite-text" class="preserve-lines"></p>
+    </article>
+    <p id="invite-status" class="status" role="status"></p>
+    <button id="invite-retry" class="text-button" type="button" hidden>다시 확인하기</button>
+    <a id="invite-start" class="cta" href="/#start-reading" hidden>내 사주로 오늘 보기 <span aria-hidden="true">→</span></a>
+  </main>
+  <footer><span>FORTUNE ORACLE</span><p><a href="/privacy">개인정보 처리방침</a></p></footer>
+</body>
+</html>
