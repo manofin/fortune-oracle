@@ -4,7 +4,7 @@
 IPCHUN_BOUNDARY_NOTE = '입춘 전후 연주 경계는 절기 exact flag에 의존합니다.'
 SOLAR_TERM_DAY_NOTE = '절기 당일 월주 경계는 검증된 허용오차 내 계산입니다.'
 JASI_BOUNDARY_NOTE = '子시(23:00-01:00) 처리: 야자시(夜子時, 23:00-) 지원은 PENDING입니다.'
-TRUE_SOLAR_TIME_NOTE = 'longitude 기반 진태양시는 현재 미지원입니다.'
+TRUE_SOLAR_TIME_NOTE = '일·시주는 현지 민간시가 기본입니다. 정확한 출생시각과 경도를 입력하고 진태양시를 선택하면 경도 차와 균시차를 적용합니다.'
 
 SUPPORTED_DATE_RANGE = (1800, 2100)
 DEFAULT_TIMEZONE = 'Asia/Seoul'

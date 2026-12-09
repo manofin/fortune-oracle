@@ -47,6 +47,7 @@ _MAX_STDOUT_BYTES = 8 * 1024
 # Inclusive local clock hours. The wizard asks which side of midnight for 子.
 SHICHEN_HOURS = {f"{hour:02d}:00": (hour - 1, hour) for hour in range(2, 24, 2)}
 SHICHEN_HOURS.update({"23:30": (23, 23), "00:30": (0, 0)})
+_PILLAR = re.compile("[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]")
 
 
 @dataclass
@@ -60,6 +61,7 @@ class BaziInput:
     gender: str = "unknown"
     birth_time_known: Optional[bool] = None
     birth_time_precision: str = "exact"
+    use_true_solar_time: bool = False
 
     def __post_init__(self):
         supplied = bool(self.birth_time)
@@ -83,6 +85,8 @@ class BaziInput:
             return "birth_time 형식 오류: HH:MM 형식이어야 합니다."
         if self.birth_time_precision not in ("exact", "shichen"):
             return "출생시각 입력 방식을 확인해 주세요."
+        if type(self.use_true_solar_time) is not bool:
+            return "진태양시 보정 선택을 확인해 주세요."
         if self.birth_time_precision == "shichen" and (not self.birth_time_known or self.birth_time not in SHICHEN_HOURS):
             return "선택한 시진의 대표 시각을 확인해 주세요."
         parts = self.birth_time.split(":")
@@ -102,8 +106,9 @@ class BaziInput:
                 civil_day_utc_bounds(wall.date(), self.timezone)
             if self.longitude is not None:
                 import math
-                if isinstance(self.longitude, bool) or not math.isfinite(self.longitude) or not -180 <= self.longitude <= 180:
-                    raise ValueError
+                if (isinstance(self.longitude, bool) or not isinstance(self.longitude, (int, float))
+                        or not -180 <= self.longitude <= 180 or not math.isfinite(self.longitude)):
+                    return '경도는 -180~180 범위의 숫자로 입력해 주세요.'
         except (ValueError, TypeError, KeyError):
             return '유효한 날짜·IANA 시간대와 중복되지 않는 출생시각이 필요합니다.'
         return None
@@ -127,7 +132,7 @@ def _valid_result_schema(data):
     for key, value in pillars.items():
         if value == "" and (key == "time" or key in uncertain):
             continue
-        if not isinstance(value, str) or len(value) != 2 or value[0] not in "甲乙丙丁戊己庚辛壬癸" or value[1] not in "子丑寅卯辰巳午未申酉戌亥":
+        if not isinstance(value, str) or not _PILLAR.fullmatch(value):
             return False
     if (not isinstance(counts, dict) or not counts
             or any(k not in {"목(木)", "화(火)", "토(土)", "금(金)", "수(水)"} or type(v) is not int or v < 0 for k, v in counts.items())
@@ -182,6 +187,8 @@ class BaziResult:
     warnings: List[str] = field(default_factory=list)
     error_code: str = ""
     message: str = ""
+    # Only the private chart endpoint should project the clock and longitude.
+    solar_time_correction: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "BaziResult":
@@ -235,6 +242,8 @@ class BaziResult:
                 lines.append("  ※ 일·시주는 출생지 민간시 기준이며 진태양시 보정은 적용하지 않았습니다."
                              if ec.get('time') else
                              "  ※ 일주는 출생지 민간 날짜 기준이며 진태양시 보정은 적용하지 않았습니다.")
+            elif self.time_basis.get('true_solar_time') is True:
+                lines.append("  ※ 일·시주는 경도와 균시차로 보정한 진태양시 기준입니다.")
             unknown_time = (not ec.get('time') and self.time_basis.get('solar_terms')
                             in ('civil_day_interval_confirmed', 'date_only_uncertain'))
             if unknown_time:
@@ -311,21 +320,23 @@ def calculate_bazi(bazi_input: BaziInput, reference_date: Optional[str] = None) 
         "gender": bazi_input.gender,
         "birth_time_known": bazi_input.birth_time_known,
     }
-    if bazi_input.longitude is not None:
-        input_dict["longitude"] = bazi_input.longitude
     if isinstance(reference_date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", reference_date):
         input_dict["seun_reference"] = reference_date
     from datetime import datetime, timedelta, timezone
-    from .birth_clock import civil_day_utc_bounds, resolve_wall_time
+    from zoneinfo import ZoneInfo
+    from .birth_clock import civil_day_utc_bounds, resolve_wall_time, solar_time_correction
 
     def term_clock(moment):
         reference = moment.astimezone(timezone(timedelta(hours=8)))
         return {key: getattr(reference, key) for key in ('year', 'month', 'day', 'hour', 'minute', 'second')}
 
     wall = datetime.fromisoformat(bazi_input.birth_date)
+    local = None
     if bazi_input.birth_time_known:
         h, m = map(int, bazi_input.birth_time.split(':'))
-        input_dict['term_reference'] = term_clock(resolve_wall_time(wall.replace(hour=h, minute=m), bazi_input.timezone))
+        instant = resolve_wall_time(wall.replace(hour=h, minute=m), bazi_input.timezone)
+        input_dict['term_reference'] = term_clock(instant)
+        local = instant.astimezone(ZoneInfo(bazi_input.timezone))
         if bazi_input.birth_time_precision == "shichen":
             first, last = SHICHEN_HOURS[bazi_input.birth_time]
             bounds = civil_day_utc_bounds(wall.date(), bazi_input.timezone, first_hour=first, last_hour=last)
@@ -333,6 +344,10 @@ def calculate_bazi(bazi_input: BaziInput, reference_date: Optional[str] = None) 
     else:
         bounds = civil_day_utc_bounds(wall.date(), bazi_input.timezone)
         input_dict['term_interval'] = [term_clock(moment) for moment in bounds]
+    correction = solar_time_correction(local, bazi_input.longitude, enabled=bazi_input.use_true_solar_time,
+                                       precision=bazi_input.birth_time_precision)
+    if correction["applied"]:
+        input_dict["solar_day_hour_clock"] = correction["true_solar_time"]
     input_json = json.dumps(input_dict, ensure_ascii=False)
 
     # 5. subprocess 실행 (shell=False, command list)
@@ -388,9 +403,22 @@ def calculate_bazi(bazi_input: BaziInput, reference_date: Optional[str] = None) 
 
     # 9. BaziResult 생성
     result = BaziResult.from_dict(data)
+    if result.ok:
+        if correction["applied"]:
+            civil = data.get("civil_day_hour")
+            if (result.time_basis.get("true_solar_time") is not True or not isinstance(civil, dict)
+                    or any(not isinstance(value, str) or not _PILLAR.fullmatch(value)
+                           for value in (civil.get("day"), civil.get("time")))):
+                return BaziResult.error("ENGINE_ERROR", "진태양시 보정 결과 형식 오류")
+            changes = {
+                label: {"before": civil[key], "after": result.eight_char[key]}
+                for label, key in (("hour", "time"), ("day", "day"))
+                if civil[key] != result.eight_char[key]
+            }
+            correction.update(pillar_changes=changes, pillars_changed=bool(changes))
+        result.solar_time_correction = correction
     if result.ok and result.dayun and result.dayun.get('start_reference'):
         from datetime import datetime, timedelta, timezone
-        from zoneinfo import ZoneInfo
         start = datetime.fromisoformat(result.dayun.pop('start_reference')).replace(tzinfo=timezone(timedelta(hours=8)))
         local_start = start.astimezone(ZoneInfo(bazi_input.timezone))
         result.dayun['start_date'] = local_start.date().isoformat()
@@ -405,21 +433,23 @@ def calculate_bazi_from_profile(profile: Dict[str, Any],
                                 reference_date: Optional[str] = None) -> BaziResult:
     """profile dict에서 BaziInput을 구성해 calculate_bazi 호출.
 
-    profile 키: birth_date, birth_time, birth_place, longitude, timezone, gender
+    profile 키: birth_date, birth_time, birth_place, timezone, gender, use_true_solar_time, solar_longitude
     reference_date: 세운·월운 기준 날짜(YYYY-MM-DD). 없으면 세운·월운을 계산하지 않는다.
     """
     if not profile or not profile.get("birth_date"):
         return BaziResult.error("INVALID_INPUT", "프로필에 생년월일(birth_date)이 없습니다.")
 
+    enabled = profile.get("use_true_solar_time", False)
+    unknown_time = profile.get("unknown_time") is True
     bazi_input = BaziInput(
         birth_date=str(profile.get("birth_date", "")),
-        birth_time=str(profile.get("birth_time") or "00:00"),
+        birth_time=None if unknown_time else profile.get("birth_time"),
         birth_place=str(profile.get("birth_place", "")),
-        longitude=profile.get("longitude"),
+        longitude=profile.get("solar_longitude") if enabled else profile.get("longitude"),
         timezone=str(profile.get("timezone", "Asia/Seoul")),
         gender=str(profile.get("gender", "unknown")),
-        birth_time_known=bool(profile.get("birth_time")),
-        birth_time_precision=profile.get("birth_time_precision", "exact"),
+        birth_time_precision="exact" if unknown_time else profile.get("birth_time_precision", "exact"),
+        use_true_solar_time=enabled,
     )
     return calculate_bazi(bazi_input, reference_date=reference_date)
 

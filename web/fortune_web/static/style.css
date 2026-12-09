@@ -206,6 +206,9 @@ form .primary, form .secondary { margin-top: 1.25rem; }
 .score-unit { color: var(--muted); font-size: .875rem; }
 .interpretation-index .field-note { margin-top: .15rem; }
 .full-reading { border-top: 1px solid var(--line); }
+.solar-values { display: grid; grid-template-columns: auto 1fr; gap: .45rem .8rem; align-items: baseline; margin: .5rem 0; font-size: .875rem; }
+.solar-values dt { color: var(--muted); }
+.solar-values dd { margin: 0; font-variant-numeric: tabular-nums; }
 summary { min-height: 44px; align-content: center; font-size: .9rem; font-weight: 620; }
 summary::marker { color: var(--green); }
 .preserve-lines { white-space: pre-line; max-width: var(--read-measure); font-size: 1rem; line-height: 1.75; }

@@ -24,6 +24,19 @@ def _current_period(rows, index, fields):
     return []
 
 
+def free_solar_time_correction(correction):
+    """Project the calculation basis for the owner of this browser session."""
+    public = _fields(correction, (
+        "applied", "reason", "civil_time", "true_solar_time", "longitude", "standard_meridian",
+        "longitude_offset_minutes", "equation_of_time_minutes", "daylight_saving_minutes",
+        "total_offset_minutes", "pillars_changed",
+    ))
+    changes = correction["pillar_changes"]
+    public["pillar_changes"] = {key: _fields(changes[key], ("before", "after"))
+                                for key in ("day", "hour") if key in changes}
+    return public
+
+
 def free_dayun(report):
     result = _fields(report, _COMMON + ("direction", "direction_label", "start_date", "start_age",
                                         "current_year", "current_index"))
@@ -31,7 +44,7 @@ def free_dayun(report):
     result["limits"] = [
         "대운은 절기 기반 정밀 계산(lunar-javascript, sect 2) 결과입니다.",
         "구간은 연도 단위이며 연 나이는 해당 연도에서 출생 연도를 뺀 값입니다.",
-        "진태양시·경도 보정은 적용하지 않았습니다. 대운은 사건의 시기나 결과를 예측하지 않습니다.",
+        "대운 시작일과 구간을 계산할 때 진태양시·경도 보정은 적용하지 않았습니다. 대운은 사건의 시기나 결과를 예측하지 않습니다.",
     ]
     result["cycles"] = _current_period(report["cycles"], report["current_index"], fields)
     result["summary"] = []
@@ -52,7 +65,7 @@ def free_seun(report):
     result["limits"] = [
         "세운·월운은 입춘·절기 기반 정밀 계산(lunar-javascript) 결과입니다.",
         "기간은 중국 표준시(UTC+8)의 절입일 기준으로, 현지 절입 날짜와 하루 차이가 날 수 있습니다.",
-        "진태양시·경도 보정은 적용하지 않았습니다. 세운·월운은 사건의 시기나 결과를 예측하지 않습니다.",
+        "세운·월운의 절입일을 계산할 때 진태양시·경도 보정은 적용하지 않았습니다. 세운·월운은 사건의 시기나 결과를 예측하지 않습니다.",
         "통합 성향 리포트에는 대운·세운을 쓰지 않습니다.",
     ]
     year = report["seun"]

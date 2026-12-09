@@ -119,6 +119,10 @@
           <div id="natal-summary" class="natal-summary"></div>
           <div id="element-bars" class="element-bars" aria-label="계산된 사주 글자의 오행 개수"></div>
           <p id="chart-warning" class="field-note"></p>
+          <details id="solar-basis" class="full-reading" hidden>
+            <summary>일주·시주 계산 시각 <span id="solar-basis-label"></span></summary>
+            <div id="solar-basis-body"></div>
+          </details>
           </div>
           <div id="chart-page-markers" class="chart-page" role="region" aria-label="신살 · 귀인" tabindex="-1">
           <div id="natal-hits" class="natal-summary"></div>
@@ -235,7 +239,7 @@
     <aside id="profile-card" class="intro" hidden>
       <section id="form-card" class="form-card" aria-labelledby="form-title">
         <div class="section-top"><h2 id="form-title">나의 출생정보</h2><button id="cancel-profile" class="text-button" type="button">입력 취소</button></div>
-        <form id="birth-form">
+        <form id="birth-form" method="post">
           <fieldset class="input-group"><legend class="sr-only">나를 부르는 이름</legend>
           <label for="display-name">별명 <span class="optional">선택</span></label>
           <input id="display-name" name="display_name" maxlength="30" placeholder="어떻게 불러드릴까요?" autocomplete="off" aria-describedby="name-limit">
@@ -260,6 +264,35 @@
           <input id="birth-zone-custom" aria-describedby="birth-zone-note birth-zone-error" placeholder="America/New_York" maxlength="64" autocomplete="off" hidden disabled>
           <p class="field-note" id="birth-zone-note">다른 지역은 기타를 선택해 IANA 시간대를 입력하세요.</p>
           <p class="error" id="birth-zone-error" role="alert" hidden></p>
+          <label class="check"><input id="use-solar-time" type="checkbox" aria-describedby="solar-time-note" disabled> 진태양시로 일주·시주 계산하기</label>
+          <p id="solar-time-note" class="field-note">정확한 출생시각을 입력하면 보정할 수 있어요.</p>
+          <div id="solar-fields" hidden>
+            <label for="solar-preset">경도 선택</label>
+            <select id="solar-preset" aria-describedby="solar-preset-note" disabled>
+              <option value="">도시 또는 직접 입력 선택</option>
+              <optgroup label="국내 도시">
+                <option value="126.98" data-zone="Asia/Seoul">서울 · 126.98°</option>
+                <option value="129.08" data-zone="Asia/Seoul">부산 · 129.08°</option>
+                <option value="128.60" data-zone="Asia/Seoul">대구 · 128.60°</option>
+                <option value="127.38" data-zone="Asia/Seoul">대전 · 127.38°</option>
+                <option value="126.85" data-zone="Asia/Seoul">광주 · 126.85°</option>
+                <option value="126.53" data-zone="Asia/Seoul">제주 · 126.53°</option>
+              </optgroup>
+              <optgroup label="해외 도시">
+                <option value="139.69" data-zone="Asia/Tokyo">도쿄 · 139.69°</option>
+                <option value="-74.01" data-zone="America/New_York">뉴욕 · −74.01°</option>
+                <option value="-118.24" data-zone="America/Los_Angeles">로스앤젤레스 · −118.24°</option>
+                <option value="-0.13" data-zone="Europe/London">런던 · −0.13°</option>
+              </optgroup>
+              <option value="custom">경도 직접 입력</option>
+            </select>
+            <p class="field-note" id="solar-preset-note">도시를 고르면 출생지 시간대도 함께 설정됩니다. 보정용으로는 경도만 저장합니다.</p>
+            <div id="solar-custom" hidden>
+              <label for="solar-longitude">경도 (−180°~180°)</label>
+              <input id="solar-longitude" type="number" min="-180" max="180" step="any" autocomplete="off" aria-describedby="solar-longitude-note" disabled>
+              <p class="field-note" id="solar-longitude-note">동경은 양수, 서경은 음수로 입력해 주세요.</p>
+            </div>
+          </div>
           {% if birth_location_enabled %}<details class="birth-location"><summary>출생지 추가 <span class="optional">선택 · 상승점 계산에 사용</span></summary>
             <label for="birthplace-text">출생 도시</label><input id="birthplace-text" name="birthplace_text" maxlength="80" placeholder="예: 서울" autocomplete="off">
             <div class="coordinate-fields"><div><label for="birth-latitude">위도</label><input id="birth-latitude" name="latitude" type="number" min="-90" max="90" step="any" placeholder="예: 37.5665"></div><div><label for="birth-longitude">경도</label><input id="birth-longitude" name="longitude" type="number" min="-180" max="180" step="any" placeholder="예: 126.9780"></div></div>
@@ -336,7 +369,7 @@
       <h2 id="wizard-heading-confirm" tabindex="-1">준비됐어요</h2>
       <dl id="wizard-summary" class="wizard-summary"></dl>
       <button id="wizard-submit" class="wizard-next primary" type="button">내 풀이 보기 <span aria-hidden="true">→</span></button>
-      <button id="wizard-full-form" class="wizard-link" type="button">한국 밖에서 태어났거나 더 입력할 게 있어요</button>
+      <button id="wizard-full-form" class="wizard-link" type="button">시간대·진태양시 등 상세 입력</button>
       <p class="wizard-note">출생정보는 이 브라우저와 연결된 서버에 최대 90일 저장돼요.</p>
     </section>
   </dialog>

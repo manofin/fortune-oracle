@@ -155,6 +155,11 @@ function solarAtMs(Solar, ms) {
                           d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds());
 }
 
+function dayHourPillars(lunar, LunarTime, hour, minute, second) {
+  const time = LunarTime.fromYmdHms(lunar.getYear(), lunar.getMonth(), lunar.getDay(), hour, minute, second);
+  return { day: lunar.getDayInGanZhi(), time: time.getGanZhi() };
+}
+
 function dayBefore(ymd) {
   const [y, m, d] = ymd.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d) - 86400000);
@@ -293,7 +298,7 @@ async function main() {
   }
 
   // Solar-term tables are returned in UTC+8 (qiAccurate's ONE_THIRD day).
-  // Keep civil day/hour pillars separate from the physical term instant.
+  // The physical term instant is independent of the chosen day/hour clock.
   let termSolar = solarObj;
   if (parsed.term_reference) {
     const r = parsed.term_reference;
@@ -310,7 +315,10 @@ async function main() {
     if (yearCandidates.length > 1) uncertainPillars.push("year");
     if (monthCandidates.length > 1) uncertainPillars.push("month");
   }
-  warnings.push(parsed.birth_time_known === false
+  const solarClock = parsed.birth_time_known !== false && parsed.birth_time && parsed.solar_day_hour_clock;
+  warnings.push(solarClock
+    ? "일·시주는 경도와 균시차로 보정한 진태양시 기준입니다."
+    : parsed.birth_time_known === false
     ? "일주는 출생지 민간 날짜 기준이며 경도·진태양시 보정은 적용하지 않았습니다."
     : "일·시주는 출생지 민간시 기준이며 경도·진태양시 보정은 적용하지 않았습니다.");
   if (!parsed.term_reference && (!parsed.term_interval || uncertainPillars.length)) {
@@ -318,7 +326,7 @@ async function main() {
   }
 
   // 5. 사주 팔자 계산 — Lunar 인스턴스 직접 간지 접근
-  let eightChar;
+  let eightChar, civilDayHour;
   try {
     // 년주/월주/일주 — Lunar 인스턴스에서 직접 간지 접근
     // FORTUNE_BAZI_SOLAR_TERM_MONTH=1 이면 절기 시각 기준 Exact 버전 사용
@@ -329,20 +337,24 @@ async function main() {
     const monthGanZhi = parsed.term_interval ? (monthCandidates.length === 1 ? monthCandidates[0] : "") : useExact
       ? termLunar.getMonthInGanZhiExact()
       : lunarObj.getMonthInGanZhi();
-    const dayGanZhi = lunarObj.getDayInGanZhi();
-
-    // 시주 — LunarTime.fromYmdHms 사용 후 getGanZhi()
-    const lt = LunarTime.fromYmdHms(
-      lunarObj.getYear(), lunarObj.getMonth(), lunarObj.getDay(),
-      hour, minute, 0
-    );
-    const timeGanZhi = parsed.birth_time_known === false ? "" : lt.getGanZhi();
+    civilDayHour = dayHourPillars(lunarObj, LunarTime, hour, minute, 0);
+    let dayHour = civilDayHour;
+    if (solarClock) {
+      // Python has already applied the entire correction. Read the supplied
+      // wall-clock components in UTC mode so the Node host zone cannot shift them.
+      const ms = Date.parse(solarClock + "Z");
+      if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 19) !== solarClock) {
+        fail("INVALID_INPUT", "진태양시 보정 시각 형식을 확인해 주세요.");
+      }
+      const clock = solarAtMs(Solar, ms);
+      dayHour = dayHourPillars(clock.getLunar(), LunarTime, clock.getHour(), clock.getMinute(), clock.getSecond());
+    }
 
     eightChar = {
       year: yearGanZhi,
       month: monthGanZhi,
-      day: dayGanZhi,
-      time: timeGanZhi,
+      day: dayHour.day,
+      time: parsed.birth_time_known === false ? "" : dayHour.time,
     };
     dbg("eight_char:", JSON.stringify(eightChar));
   } catch (e) {
@@ -420,7 +432,8 @@ async function main() {
                  ...(shichenBoundary ? {shichen_boundary: yearCandidates.length > 1 ? "year_month" : "month"} : {}),
                  uncertain_pillars: uncertainPillars,
                  pillar_candidates: parsed.term_interval ? {year: yearCandidates, month: monthCandidates} : {},
-                 day_hour: "local_civil_time", day_boundary: "midnight", true_solar_time: false,
+                 day_hour: solarClock ? "true_solar_time" : "local_civil_time",
+                 day_boundary: "midnight", true_solar_time: Boolean(solarClock),
                  hour_convention: "lunar_javascript_LunarTime", dayun: "sect_2_calendar_year_local"},
     input: {
       birth_date: parsed.birth_date,
@@ -438,6 +451,7 @@ async function main() {
       is_leap: isLeap,
     },
     eight_char: eightChar,
+    ...(solarClock ? {civil_day_hour: civilDayHour} : {}),
     elements,
     zodiac,
     dayun,

@@ -7,9 +7,11 @@ real birth record is allowed. All generated files go inside --output.
 import argparse
 import json
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+
+from check_fortune_web_client_state_browser import expect_share_card_rendered
 
 
 def main():
@@ -128,6 +130,7 @@ def main():
             assert sent["birth_time_precision"] == "shichen", sent
             assert sent["gender"] == "male" and sent["display_name"] == "합성검토", sent
             assert sent["timezone"] == "한국 시간" and sent["birth_calendar"] == "solar", sent
+            assert {"use_true_solar_time", "solar_longitude"}.isdisjoint(sent)
             expect(page.locator(wizard_sel)).to_be_hidden()
             expect(page.locator("#reading-title")).to_be_visible(timeout=20000)
             card = page.locator("#profile-card")
@@ -219,6 +222,7 @@ def main():
         expect(page.locator("#birth-date")).to_have_value("2000-02-04")
         expect(page.locator("#birth-time")).to_have_value("22:00")
         expect(page.locator("#gender")).to_have_value("male")
+        expect(page.locator("#use-solar-time")).to_be_disabled()
         checks.append("handoff-to-full-form")
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
         assert sent["birth_time_precision"] == "shichen", sent
@@ -255,6 +259,95 @@ def main():
         expect(warning).not_to_contain_text("선택한 시진 범위")
         expect(edit).to_have_count(0)
         checks.append("boundary-notice-cleared-after-exact-edit")
+
+        # The synthetic exact time crosses a two-hour boundary in Seoul.
+        requests, events = [], []
+
+        def record(request):
+            requests.append(unquote(request.url))
+            if urlsplit(request.url).path == "/api/events":
+                events.append(request.post_data_json)
+
+        page.on("request", record)
+        page.get_by_role("link", name="정보 수정").click()
+        page.locator("#birth-date").fill("2001-04-15")
+        page.locator("#birth-time").fill("13:10")
+        solar = page.locator("#use-solar-time")
+        preset = page.locator("#solar-preset")
+        custom = page.locator("#solar-longitude")
+        expect(solar).not_to_be_checked()
+        solar.check()
+        preset.select_option("-74.01")
+        expect(page.locator("#birth-zone")).to_have_value("미국 동부 시간")
+        page.locator("#birth-zone").select_option("한국 시간")
+        expect(preset).to_have_value("custom")
+        expect(custom).to_have_value("-74.01")
+        custom.fill("180.1")
+        assert custom.evaluate("el => el.validity.rangeOverflow")
+        preset.select_option("126.98")
+        sent = saved_profile(page, lambda: page.locator("#save-button").click())
+        assert sent["solar_longitude"] == 126.98 and sent["use_true_solar_time"] is True
+        assert {"longitude", "latitude", "birthplace_text"}.isdisjoint(sent) and "서울" not in sent.values()
+        basis = page.locator("#solar-basis")
+        expect(basis.locator("summary")).to_contain_text("진태양시", timeout=20000)
+        basis.locator("summary").click()
+        for item in ("2001-04-15 13:10", "2001-04-15 12:", "126.98° / 135°", "-32.08분",
+                     "균시차", "총 보정", "시주 변경", "未", "午"):
+            expect(basis).to_contain_text(item)
+        corrected_clock = basis.get_by_text("보정한 진태양시", exact=True).locator("+ dd").inner_text().split()[1][:5]
+        checks.append("solar-preset-timezone-validation-and-pillar-basis")
+
+        page.evaluate("""() => {
+            window.cardInk = [];
+            const original = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
+                window.cardInk.push(text);
+                return original.call(this, text, ...args);
+            };
+        }""")
+        page.locator("#open-share").click()
+        expect_share_card_rendered(page, "solar-corrected daily share")
+        page.locator("#close-share").click()
+        assert "FORTUNE ORACLE" in page.evaluate("window.cardInk")
+        integrated = page.locator('[data-view="integrated"]')
+        if integrated.count():
+            integrated.click()
+            page.locator("#open-integrated-share").click(timeout=20000)
+            expect(page.locator("#download-integrated-share")).to_be_enabled(timeout=20000)
+            page.locator("#close-integrated-share").click()
+            page.locator('[data-view="today"]').click()
+            expect(page.locator("#open-share")).to_be_enabled(timeout=20000)
+        assert events and all(set(event) == {"event", "view"} for event in events)
+        shared = "\n".join(page.evaluate("window.cardInk") + requests + [page.url, json.dumps(events, ensure_ascii=False)])
+        for private in ("126.98", "2001-04-15", "2001.04.15", "13:10", corrected_clock, "서울"):
+            assert private not in shared
+        checks.append("solar-location-and-birth-time-excluded-from-sharing-urls-and-events")
+
+        page.get_by_role("link", name="정보 수정").click()
+        expect(solar).to_be_checked()
+        expect(preset).to_have_value("126.98")
+        preset.select_option("custom")
+        custom.fill("0")
+        sent = saved_profile(page, lambda: page.locator("#save-button").click())
+        assert sent["solar_longitude"] == 0
+        expect(basis.locator("summary")).to_contain_text("진태양시", timeout=20000)
+        page.get_by_role("link", name="정보 수정").click()
+        expect(preset).to_have_value("custom")
+        expect(custom).to_have_value("0")
+        solar.uncheck()
+        expect(custom).to_be_hidden()
+        sent = saved_profile(page, lambda: page.locator("#save-button").click())
+        assert {"use_true_solar_time", "solar_longitude"}.isdisjoint(sent)
+        expect(basis.locator("summary")).to_contain_text("현지 시각", timeout=20000)
+        page.get_by_role("link", name="정보 수정").click()
+        page.locator("#unknown-time").check()
+        expect(solar).to_be_disabled()
+        saved_profile(page, lambda: page.locator("#save-button").click())
+        expect(basis.locator("summary")).to_contain_text("시각 모름", timeout=20000)
+        basis.locator("summary").click()
+        expect(basis).to_contain_text("출생시각을 몰라")
+        expect(basis).not_to_contain_text("2001-04-15")
+        checks.append("solar-direct-zero-opt-out-and-unknown-time")
         context.close()
         browser.close()
 

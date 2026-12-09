@@ -1,6 +1,5 @@
 """Explicit profile input; reuse the existing engines without gateway globals."""
 from datetime import date, timedelta
-import math
 import re
 
 from hermes_ext.fortune_oracle.bazi_bridge import BaziInput, SHICHEN_HOURS, calculate_bazi_from_profile
@@ -19,7 +18,7 @@ from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 from hermes_ext.fortune_oracle.ziwei_bridge import calculate_ziwei_chart
 from hermes_ext.fortune_oracle.ziwei_report import build_ziwei_report
 
-from .chart_boundary import free_natal_summary, free_dayun, free_seun, free_ziwei
+from .chart_boundary import free_natal_summary, free_dayun, free_seun, free_ziwei, free_solar_time_correction
 from . import premium_intro
 
 
@@ -54,13 +53,15 @@ class InvalidProfile(ValueError):
 
 
 def validate_birth(payload, *, allow_location=False):
-    accepted = FIELDS | CALENDAR_FIELDS | {"birth_time_precision"}
+    accepted = FIELDS | CALENDAR_FIELDS | {"birth_time_precision", "unknown_time", "use_true_solar_time",
+                                         "solar_longitude"}
     if allow_location is True:
         accepted |= LOCATION_FIELDS
     if not isinstance(payload, dict) or set(payload) - accepted:
         raise InvalidProfile("출생정보 입력 항목을 확인해 주세요.")
     if any(not isinstance(value, str) for key, value in payload.items()
-           if key not in {"latitude", "longitude", "birth_leap_month"}):
+           if key not in {"latitude", "longitude", "birth_leap_month", "unknown_time", "use_true_solar_time",
+                          "solar_longitude"}):
         raise InvalidProfile("입력값의 형식을 확인해 주세요.")
     try:
         for value in payload.values():
@@ -68,11 +69,16 @@ def validate_birth(payload, *, allow_location=False):
                 value.encode("utf-8")
     except UnicodeEncodeError:
         raise InvalidProfile("입력값의 문자를 확인해 주세요.") from None
-    clock = payload.get("birth_time", "").strip()
+    unknown_time = payload.get("unknown_time", False)
+    if type(unknown_time) is not bool:
+        raise InvalidProfile("출생시각 모름 여부를 확인해 주세요.", "birth_time")
+    profile = {field: payload.get(field, "").strip() for field in FIELDS}
+    if unknown_time:
+        profile["birth_time"] = ""
+    clock = profile["birth_time"]
     if clock and not re.fullmatch(r"[0-9]{2}:[0-9]{2}", clock):
         raise InvalidProfile("출생시각은 숫자 HH:MM 형식으로 입력해 주세요.", "birth_time")
-    profile = {field: payload.get(field, "").strip() for field in FIELDS}
-    precision = payload.get("birth_time_precision", "exact")
+    precision = "exact" if unknown_time else payload.get("birth_time_precision", "exact")
     if precision not in ("exact", "shichen") or (precision == "shichen" and clock not in SHICHEN_HOURS):
         raise InvalidProfile("출생시각 입력 방식과 시진의 대표 시각을 확인해 주세요.", "birth_time")
     if precision == "shichen":
@@ -133,19 +139,33 @@ def validate_birth(payload, *, allow_location=False):
     place = payload.get("birthplace_text", "").strip()
     if len(place) > 80 or any(ord(ch) < 32 for ch in place):
         raise InvalidProfile("출생지는 줄바꿈 없이 80자 이내로 입력해 주세요.")
+    # The solar option needs only longitude. A stored location for a separate
+    # feature never opts the owner into correction, or supplies its longitude.
+    solar = payload.get("use_true_solar_time", False)
+    if type(solar) is not bool:
+        raise InvalidProfile("진태양시 보정 사용 여부를 확인해 주세요.", "use_true_solar_time")
+    if solar:
+        profile["use_true_solar_time"] = True
+    if "solar_longitude" in payload:
+        solar_lon = payload["solar_longitude"]
+        if not solar or not _valid_coordinate(solar_lon, 180):
+            raise InvalidProfile("진태양시 보정을 선택하고 경도를 -180~180 범위의 숫자로 입력해 주세요.", "solar_longitude")
+        profile["solar_longitude"] = float(solar_lon)
     lat, lon = payload.get("latitude"), payload.get("longitude")
     if (lat is None) != (lon is None):
         raise InvalidProfile("위도와 경도를 함께 입력하거나 둘 다 비워 주세요.")
     if lat is not None:
-        if any(isinstance(v, bool) or not isinstance(v, (int, float))
-               or not -limit <= v <= limit or not math.isfinite(v)
-               for v, limit in ((lat, 90), (lon, 180))):
+        if not _valid_coordinate(lat, 90) or not _valid_coordinate(lon, 180):
             raise InvalidProfile("위도는 -90~90, 경도는 -180~180 범위의 숫자로 입력해 주세요.")
         profile.update(latitude=float(lat), longitude=float(lon))
     if place:
         profile["birthplace_text"] = place
     profile.update(language="ko", birth_year=int(profile["birth_date"][:4]))
     return profile
+
+
+def _valid_coordinate(value, limit):
+    return type(value) in (int, float) and -limit <= value <= limit
 
 
 def integrated(profile):
@@ -200,6 +220,7 @@ def chart(profile, now=None):
     confirmed = {key: result.eight_char[key] for key in natal_markers["coverage"]["available_positions"]}
     summary = build_natal_summary(confirmed, natal_profile, natal_markers, calculate_yongshen(confirmed))
     return {"ok": True, "computed": True, "pillars": result.eight_char,
+            "solar_time_correction": free_solar_time_correction(result.solar_time_correction),
             "elements": result.elements, "warnings": warnings, **notice,
             "natal_summary": free_natal_summary(summary),
             "natal_profile": natal_profile,

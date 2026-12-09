@@ -72,6 +72,116 @@ def test_same_instant_does_not_replace_local_civil_birth_day():
     assert ny.time_basis['day_hour'] == 'local_civil_time'
 
 
+def test_opt_in_solar_clock_changes_only_the_supported_pillars():
+    # Fictional wall clock near the 午/未 boundary in Seoul.
+    birth = profile("2024-04-15T13:10", "Asia/Seoul")
+    standard = bridge.calculate_bazi_from_profile(birth)
+    solar = bridge.calculate_bazi_from_profile(dict(birth, use_true_solar_time=True, solar_longitude=126.98))
+    assert standard.ok and solar.ok
+    assert standard.time_basis["true_solar_time"] is False
+    assert solar.time_basis["true_solar_time"] is True and solar.time_basis["day_hour"] == "true_solar_time"
+    correction = solar.solar_time_correction
+    assert correction["applied"] and correction["reason"] == "applied"
+    assert correction["civil_time"] == "2024-04-15T13:10:00"
+    assert correction["true_solar_time"] == "2024-04-15T12:37:46"
+    assert correction["longitude"] == 126.98 and correction["standard_meridian"] == 135
+    assert correction["longitude_offset_minutes"] == pytest.approx(-32.08)
+    assert correction["equation_of_time_minutes"] == pytest.approx(-0.139, abs=0.001)
+    assert correction["total_offset_minutes"] == pytest.approx(-32.219, abs=0.001)
+    assert correction["pillars_changed"] is True
+    assert correction["pillar_changes"] == {"hour": {"before": "辛未", "after": "庚午"}}
+    assert solar.eight_char == {**standard.eight_char, "time": "庚午"}
+    assert solar.dayun == standard.dayun and solar.lunar == standard.lunar
+
+
+def test_solar_clock_crosses_midnight_without_replacing_the_original_birth_date():
+    solar = bridge.calculate_bazi_from_profile(dict(
+        profile("2024-04-15T00:10", "Asia/Seoul"), use_true_solar_time=True, solar_longitude=126.98))
+    assert solar.ok and solar.eight_char["day"] == "戊申"
+    assert solar.solar_time_correction["true_solar_time"] == "2024-04-14T23:37:38"
+    assert solar.solar_time_correction["pillar_changes"] == {"day": {"before": "己酉", "after": "戊申"}}
+    assert solar.solar["day"] == 15
+
+
+def test_solar_clock_never_moves_the_physical_lichun_instant():
+    birth = profile("2024-02-04T17:35", "Asia/Seoul")
+    standard = bridge.calculate_bazi_from_profile(birth)
+    solar = bridge.calculate_bazi_from_profile(dict(birth, use_true_solar_time=True, solar_longitude=126.98))
+    assert standard.ok and solar.ok
+    assert solar.eight_char == {**standard.eight_char, "time": "庚申"}
+    assert (solar.eight_char["year"], solar.eight_char["month"]) == ("甲辰", "丙寅")
+    assert solar.dayun == standard.dayun
+
+
+@pytest.mark.parametrize("date,expected_dst,expected_equation,expected_time", [
+    ("2024-07-01", 60, -3.606, "12:10:23"), ("2024-01-01", 0, -3.019, "13:10:58"),
+])
+def test_solar_clock_uses_historical_standard_meridian_and_daylight_time(date, expected_dst, expected_equation,
+                                                                        expected_time):
+    birth = profile(date + "T13:10", "America/New_York")
+    chart = bridge.calculate_bazi_from_profile(dict(birth, use_true_solar_time=True, solar_longitude=-74.0))
+    assert chart.ok
+    basis = chart.solar_time_correction
+    assert basis["standard_meridian"] == -75.0 and basis["longitude_offset_minutes"] == 4
+    assert basis["daylight_saving_minutes"] == expected_dst
+    assert basis["equation_of_time_minutes"] == pytest.approx(expected_equation, abs=0.001)
+    assert basis["true_solar_time"] == date + "T" + expected_time
+    if not expected_dst:
+        assert not basis["pillars_changed"] and basis["pillar_changes"] == {}
+
+
+@pytest.mark.parametrize("longitude", [-180, 0, 180])
+def test_solar_longitude_accepts_zero_and_the_endpoints(longitude):
+    birth = bridge.BaziInput("2024-02-12", "12:00", timezone="UTC", longitude=longitude, use_true_solar_time=True)
+    chart = bridge.calculate_bazi(birth)
+    assert chart.ok and chart.solar_time_correction["longitude"] == longitude
+    assert chart.solar_time_correction["longitude_offset_minutes"] == longitude * 4
+    assert chart.solar_time_correction["equation_of_time_minutes"] == pytest.approx(-14.229, abs=0.001)
+
+
+def test_solar_date_in_apia_uses_western_equivalent_of_utc_plus_13_meridian():
+    chart = bridge.calculate_bazi(bridge.BaziInput("2024-11-03", "13:10", timezone="Pacific/Apia",
+                                                  longitude=-171.75, use_true_solar_time=True))
+    assert chart.ok
+    basis = chart.solar_time_correction
+    assert basis["standard_meridian"] == -165 and basis["longitude_offset_minutes"] == -27
+    assert basis["equation_of_time_minutes"] == pytest.approx(16.371, abs=0.001)
+    assert basis["true_solar_time"] == "2024-11-03T12:59:22"
+
+
+@pytest.mark.parametrize("longitude", [180.001, -180.001, True, "126.98", float("nan"), float("inf")])
+def test_invalid_solar_longitude_fails_before_node(longitude):
+    with patch.object(bridge.subprocess, "run") as node:
+        result = bridge.calculate_bazi(bridge.BaziInput("2024-04-15", "13:10", longitude=longitude,
+                                                       use_true_solar_time=True))
+    assert not result.ok and result.error_code == "INVALID_INPUT"
+    node.assert_not_called()
+
+
+@pytest.mark.parametrize("updates,reason", [
+    ({"longitude": 126.98}, "disabled"),
+    ({"use_true_solar_time": True, "longitude": 126.98}, "missing_longitude"),
+    ({"use_true_solar_time": True, "solar_longitude": 126.98, "birth_time": ""}, "unknown_time"),
+    ({"use_true_solar_time": True, "solar_longitude": 126.98, "unknown_time": True,
+      "birth_time_precision": "shichen", "birth_time": "12:00"}, "unknown_time"),
+    ({"use_true_solar_time": True, "solar_longitude": 126.98, "birth_time_precision": "shichen",
+      "birth_time": "12:00"}, "approximate_time"),
+])
+def test_unapplied_solar_time_explains_missing_evidence(updates, reason):
+    birth = profile("2024-04-15T13:10", "Asia/Seoul")
+    chart = bridge.calculate_bazi_from_profile({**birth, **updates})
+    assert chart.ok and not chart.time_basis["true_solar_time"]
+    basis = chart.solar_time_correction
+    assert not basis["applied"] and basis["reason"] == reason
+    assert basis["true_solar_time"] is None and basis["total_offset_minutes"] is None
+    assert not basis["pillars_changed"] and basis["pillar_changes"] == {}
+    assert basis["longitude"] is None
+    if reason in ("approximate_time", "unknown_time"):
+        assert basis["civil_time"] is None
+    if reason == "unknown_time":
+        assert chart.eight_char["time"] == "" and chart.dayun is None
+
+
 def test_unknown_birth_time_is_uncertain_and_no_dayun_is_invented():
     result = bridge.calculate_bazi_from_profile({'birth_date':'2024-02-04', 'timezone':'America/New_York', 'gender':'male'})
     assert result.ok and result.dayun is None
