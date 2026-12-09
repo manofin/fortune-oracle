@@ -18,7 +18,21 @@ _SCENES = {
     "관성": ("시작 전에 기준 맞추기", "기준을 정해 두면 검토가 수월하지만, 처음 맡은 일에서는 기준을 세우느라 첫 시도가 늦어질 수 있어요."),
     "인성": ("지난 기록에서 단서 찾기", "앞선 기록을 읽으면 맥락이 잡히지만, 참고할 글이 많으면 초안을 쓰기까지 시간이 걸릴 수 있어요."),
 }
+# Each strength line illustrates one detected marker. Start with specific stem
+# sequences and day pillars before looking up month and day reference matches.
 _MARKER_SCENES = {
+    "삼기귀인": "따로 익힌 기술들을 한 과제에 함께 써 보는 일",
+    "괴강살": "결정을 앞두고 지키고 싶은 기준을 적어 보는 일",
+    "백호대살": "일에 속도가 붙을 때 잠시 멈춰 다음 단계를 살피는 일",
+    "월덕귀인": "의견이 다른 사람과 작은 합의점부터 찾는 일",
+    "천덕귀인": "실수한 동료에게 다시 해 볼 기회를 건네는 일",
+    "문창귀인": "처음 읽는 사람도 따라오도록 글의 순서를 다듬는 일",
+    "학당귀인": "오늘 배운 내용을 내 말로 설명해 보는 일",
+    "암록": "막힌 일의 실마리를 지난 메모에서 찾는 일",
+    "금여": "자리를 마련할 때 함께할 사람의 편의를 살피는 일",
+    "양인살": "앞장서서 일을 맡고 동료와 속도를 맞추는 일",
+    "홍염살": "반가운 마음을 따뜻한 인사로 전하는 일",
+    "귀문관살": "대화 뒤에 남은 느낌을 메모하며 생각을 정리하는 일",
     "문곡귀인": "메모 한 장에 생각을 옮기는 일", "태극귀인": "‘왜 그럴까’ 한 번 더 묻는 일",
     "천을귀인": "막힌 곳을 짚어 동료에게 도움을 청하는 일", "천주귀인": "모임에 필요한 것을 미리 챙기는 일",
     "정록": "늘 맡는 일을 제 손으로 마무리하는 일", "현침살": "초안에서 어긋난 표현을 골라내는 일",
@@ -52,7 +66,7 @@ def build_natal_summary(eight_char, natal_profile, natal_markers, yongshen_resul
     strength_basis = basis
     for marker, scene in _MARKER_SCENES.items():
         if marker in hits:
-            strength += f" {marker}은 {scene}에 빗대요."
+            strength += f" {marker}의 상징은 {scene}에 빗댈 수 있어요."
             strength_basis += f" · {marker} 관찰"
             break
     if len(top) == 1:
