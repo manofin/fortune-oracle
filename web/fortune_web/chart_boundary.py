@@ -83,3 +83,11 @@ def free_ziwei(report):
             result["palaces"].append(ming)
             break
     return result
+
+
+def free_natal_summary(summary):
+    if summary is None:
+        return None
+    public = _fields(summary, ("schema_version", "rule_version", "headline", "disclaimer"))
+    public["lines"] = [_fields(line, ("id", "label", "text", "basis")) for line in summary["lines"]]
+    return public

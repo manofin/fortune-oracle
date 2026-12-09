@@ -1099,6 +1099,21 @@ function drawChart(result) {
     }
     $("pillars").append(cell);
   });
+  if (result.natal_summary) {
+    const {headline, lines, disclaimer} = result.natal_summary;
+    const card = reportElement("section", "natal-reading");
+    card.append(reportElement("h4", "", headline));
+    const evidence = reportElement("details");
+    evidence.append(reportElement("summary", "", "세 줄의 계산 근거"));
+    for (const line of lines) {
+      const row = reportElement("div", "natal-reading-line");
+      row.append(reportElement("h5", "", line.label), reportElement("p", "", line.text));
+      card.append(row);
+      evidence.append(reportElement("p", "", line.label + " · " + line.basis));
+    }
+    card.append(evidence, reportElement("p", "field-note", disclaimer));
+    $("natal-summary").append(card);
+  }
   if (result.natal_profile) {
     const {day_master: master, day_pillar_nayin: nayin, group_counts: groups} = result.natal_profile;
     const distribution = ["비겁", "식상", "재성", "관성", "인성"].map(group => `${group} ${groups[group]}`);

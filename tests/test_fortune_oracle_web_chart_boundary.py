@@ -42,6 +42,15 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     for name in ("dayun", "seun", "ziwei"):
         monkeypatch.setattr(service, "build_" + name + "_report", capture(name))
 
+    build_summary = service.build_natal_summary
+
+    def summary_with_private_fields(*args):
+        summary = build_summary(*args)
+        for obj in list(objects(summary)):
+            obj["future_detail"] = {"action": "private-engine-text"}
+        return summary
+
+    monkeypatch.setattr(service, "build_natal_summary", summary_with_private_fields)
     client = app.test_client()
     headers = session(client)
     profile = {**PROFILE, "birth_date": birth_date, "birth_time": birth_time}
@@ -51,12 +60,16 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     chart = response.get_json()
     encoded = json.dumps(chart, ensure_ascii=False)
     assert set(chart) == {"ok", "computed", "text", "warnings", "pillars", "elements",
-                          "natal_markers", "natal_profile", "dayun", "seun", "ziwei", "premium_intro"}
+                          "natal_markers", "natal_profile", "natal_summary", "dayun", "seun", "ziwei", "premium_intro"}
     # Issue #20: chapter 01 of the paid outline is plain text built from the
     # projected reports above; it carries no structured period rows of its own.
     intro = chart["premium_intro"]
     assert set(intro) == {"schema_version", "rule_version", "status", "title", "paragraphs", "basis", "reason"}
     assert all(isinstance(text, str) for text in intro["paragraphs"])
+    summary = chart["natal_summary"]
+    assert set(summary) == {"schema_version", "rule_version", "headline", "lines", "disclaimer"}
+    assert [line["id"] for line in summary["lines"]] == ["strength", "tension", "balance"]
+    assert all(set(line) == {"id", "label", "text", "basis"} for line in summary["lines"])
     natal = chart["natal_profile"]
     assert set(natal) == {"pillars", "ten_god_counts", "group_counts", "day_master", "day_pillar_nayin"}
     assert set(natal["pillars"]) == set(chart["pillars"])
