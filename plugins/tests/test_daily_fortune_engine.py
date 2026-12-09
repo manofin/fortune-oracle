@@ -155,6 +155,12 @@ def test_safety_cautions_and_wording_survive_the_variety_patch():
             assert banned not in text, (banned, text)
 
 
+def safety_length(caution):
+    """Characters (with the joining space) that the appended safety sentences add."""
+    return sum(len(line) + 1 for line in (engine._MONEY_SAFETY_CAUTION, engine._HEALTH_SAFETY_CAUTION)
+               if line in caution and caution != line)
+
+
 def test_channel_message_stays_within_reviewed_length_for_every_combination():
     # The added follow-up check must not push the short message past its budget.
     dates = [T + datetime.timedelta(days=i) for i in range(60)]
@@ -168,7 +174,11 @@ def test_channel_message_stays_within_reviewed_length_for_every_combination():
                 for target in dates:
                     reading = engine._daily_from_chart(PROFILES["A"], chart, target, aspect)
                     text = engine.render_daily_channel_text(reading)
-                    assert len(text) < 400, (aspect, reading["day_pillar"], len(text))
+                    # Safety sentences are appended after the ten-god caution and are never
+                    # shortened to fit, so the reviewed 400-character budget covers the rest.
+                    safety = safety_length(reading["sections"]["caution"]["text"])
+                    assert len(text) - safety < 400, (aspect, reading["day_pillar"], len(text), safety)
+                    assert len(text) < 400 + 90, (aspect, reading["day_pillar"], len(text))
 
 
 def test_same_day_stem_with_different_day_branch_gets_different_actions_on_some_days():

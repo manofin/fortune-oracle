@@ -274,7 +274,7 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
     lead = story.build_lead(claims)
     assert lead["pole"] is None and lead["poles"] == ["structure", "connection"]
     assert "‘일관성과 안정’과 ‘교류와 조율’이 비슷한 횟수로" in lead["conclusion"]
-    assert lead["analogy"] == story.TIE_LEAD["analogy"]
+    assert lead["analogy"] == story.TIE_LEAD["analogy"].format(count="두")
     chapters = story.build_theme_chapters([{"id": "temperament", "title": "기질", "claims": claims}],
                                           [], report.METHODS)
     chapter = chapters[0]

@@ -53,10 +53,15 @@ POLE_LEAD = {
     },
 }
 
-# A tie is not a winner: name both themes and say plainly that neither was chosen.
+# A tie is not a winner: name every tied theme and say plainly that none was chosen.
+# ``{count}`` is the number of tied directions (두/세/네/다섯), never a fixed "두".
 TIE_LEAD = {
-    "analogy": "지도에 두 갈래 길이 함께 그려져 있으니, 어느 쪽이 내 길인지는 걸어 보며 정해 가면 됩니다.",
+    "analogy": "지도에 {count} 갈래 길이 함께 그려져 있으니, 어느 쪽이 내 길인지는 걸어 보며 정해 가면 됩니다.",
 }
+# Adnominal counts for 2-5 tied directions, and the bare number nouns used when a
+# tie is split between systems ("사주가 셋, 자미두수가 하나를 읽었습니다").
+COUNT_ADNOMINAL = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯"}
+COUNT_NOUN = {1: "하나", 2: "둘", 3: "셋", 4: "넷", 5: "다섯"}
 
 NEUTRAL_LEAD = {
     "conclusion": "지금은 한 줄로 단정하기보다, 계산된 근거와 한계를 함께 보는 편이 맞습니다.",
@@ -104,7 +109,7 @@ SCENES = {
         "adaptation": ("혹시 요즘 하던 방식이 갑자기 달라져서 며칠 적응하느라 힘들었다면? "
                        "이 장은 상황이 바뀌어도 배우며 자리를 잡는다고 읽은 근거를 담았습니다."),
         "tie": ("혹시 요즘 어떤 자리에서 편했는지 스스로도 설명하기 어려운 날이 있었다면? "
-                "이 장은 두 관점이 함께 나와 한쪽으로 단정하지 않은 근거를 담았습니다."),
+                "이 장은 {count} 관점이 함께 나와 한쪽으로 단정하지 않은 근거를 담았습니다."),
     },
     "relationships": {
         "initiative": ("혹시 요즘 연락을 기다리다가 먼저 보내지 못해 아쉬운 날이 있었다면? "
@@ -118,7 +123,7 @@ SCENES = {
         "adaptation": ("혹시 요즘 친구마다 대화 방식을 바꿔 가며 맞추고 있다면? "
                        "이 장은 상대에 맞춰 방식을 바꾸는 것이 어렵지 않다고 읽은 근거를 담았습니다."),
         "tie": ("혹시 요즘 가까운 사람과의 거리감이 달라졌는데 이유를 하나로 말하기 어렵다면? "
-                "이 장은 두 관점이 함께 나와 한쪽으로 단정하지 않은 근거를 담았습니다."),
+                "이 장은 {count} 관점이 함께 나와 한쪽으로 단정하지 않은 근거를 담았습니다."),
     },
     "work": {
         "initiative": ("혹시 요즘 해야 할 일은 많은데 시작이 자꾸 밀린다면? "
@@ -132,7 +137,7 @@ SCENES = {
         "adaptation": ("혹시 요즘 맡은 일이 바뀌어서 다시 익히느라 시간이 걸렸다면? "
                        "이 장은 일이 바뀌어도 빨리 익혀 자리를 잡는다고 읽은 근거를 담았습니다."),
         "tie": ("혹시 요즘 일이 풀리는 날과 막히는 날의 차이를 설명하기 어렵다면? "
-                "이 장은 두 관점이 함께 나와 한쪽으로 단정하지 않은 근거를 담았습니다."),
+                "이 장은 {count} 관점이 함께 나와 한쪽으로 단정하지 않은 근거를 담았습니다."),
     },
     "resources": {
         "initiative": ("혹시 요즘 새로운 시도에 쓴 시간이 아깝지 않았던 날이 있었다면? "
@@ -146,7 +151,7 @@ SCENES = {
         "adaptation": ("혹시 요즘 갑자기 생긴 지출 때문에 계획을 몇 번이나 다시 세운 날이 있었다면? "
                        "이 장은 상황에 따라 계획을 바꾸는 편이 답답하지 않다고 읽은 근거를 담았습니다."),
         "tie": ("혹시 요즘 쓴 돈과 쓴 시간이 어디로 갔는지 한 가지로 설명하기 어렵다면? "
-                "이 장은 두 관점이 함께 나와 한쪽으로 단정하지 않은 근거를 담았습니다."),
+                "이 장은 {count} 관점이 함께 나와 한쪽으로 단정하지 않은 근거를 담았습니다."),
     },
 }
 
@@ -157,7 +162,7 @@ PRACTICES = {
         "connection": "오늘 만나는 사람 한 명에게 짧게라도 먼저 말을 걸어 보세요. 말을 꺼내는 것만으로 내게 편한 자리인지 알 수 있습니다.",
         "reflection": "오늘 10분만 혼자 정리하는 시간을 두고, 머리에 남은 일을 한 줄씩 적어 보세요. 적고 나서 무엇이 남는지 보면 됩니다.",
         "adaptation": "이번 주에 달라진 일 하나를 골라, 예전 방식과 지금 방식을 한 줄씩 적어 보세요. 달라진 점이 보이면 그게 내가 익힌 방식입니다.",
-        "tie": "이번 주에 편했던 날과 불편했던 날을 한 줄씩 적어 보세요. 두 관점 중 어느 설명이 내 경험과 맞는지 보면 됩니다.",
+        "tie": "이번 주에 편했던 날과 불편했던 날을 한 줄씩 적어 보세요. {count} 관점 중 어느 설명이 내 경험과 맞는지 보면 됩니다.",
     },
     "relationships": {
         "initiative": "다음 대화에서 한 번만 먼저 안부를 물어보세요. 상대의 반응을 보며 내 속도를 조절하면 됩니다.",
@@ -165,7 +170,7 @@ PRACTICES = {
         "connection": "다음 대화에서 한 번만, 상대가 중요하게 보는 점을 물어보세요. 내 방식을 설명하기 전에 상대의 기준을 듣는 것만으로도 대화의 온도가 달라집니다.",
         "reflection": "답이 늦어질 것 같으면 짧게 알리고, 생각할 시간을 요청해 보세요. 기다리는 쪽도 이유를 알면 덜 불안합니다.",
         "adaptation": "요즘 자주 만나는 사람 한 명과는 평소와 다른 방식으로 대화를 시작해 보세요. 맞지 않으면 원래 방식으로 돌아가면 됩니다.",
-        "tie": "다음 대화 뒤에 내가 먼저 말을 꺼냈는지, 상대에게 맞춘 날이었는지 한 줄로 적어 보세요. 두 관점 중 어느 쪽이었는지 보이면 됩니다.",
+        "tie": "다음 대화 뒤에 내가 먼저 말을 꺼냈는지, 상대에게 맞춘 날이었는지 한 줄로 적어 보세요. 둘 중 어느 쪽이었는지 보이면 됩니다.",
     },
     "work": {
         "initiative": "이번 주 과제 하나는 완성보다 첫 걸음에 초점을 두고 시작해 보세요. 시작한 뒤에 방향을 고쳐도 늦지 않습니다.",
@@ -181,7 +186,7 @@ PRACTICES = {
         "connection": "이번 주에 사람과 보낸 시간과 혼자 보낸 시간을 나란히 적어 보세요. 어느 쪽이 회복에 도움이 됐는지 보이면 충분합니다.",
         "reflection": "이번 주에 한 번, 소비를 적기 전에 그날의 피로를 한 줄로 적어 보세요. 둘을 같이 보면 어떤 날에 지출이 늘었는지 알 수 있습니다.",
         "adaptation": "이번 주에 계획이 달라진 날을 하나 골라, 무엇을 달리했는지 적어 보세요. 그 이유가 남으면 다음 계획에 쓸 수 있습니다.",
-        "tie": "이번 주에 지출과 함께 그날의 일정을 한 줄씩 적어 보세요. 두 관점 중 어느 설명이 더 맞는지 내 기록으로 확인해 보면 됩니다.",
+        "tie": "이번 주에 지출과 함께 그날의 일정을 한 줄씩 적어 보세요. {count} 관점 중 어느 설명이 더 맞는지 내 기록으로 확인해 보면 됩니다.",
     },
 }
 
@@ -323,6 +328,15 @@ def _join_poles(poles) -> str:
     return _join_with_and([f"‘{POLE_LABELS[pole]}’" for pole in poles if pole in POLE_LABELS])
 
 
+def count_word(count: int) -> str:
+    """두/세/네/다섯 for a tie of that many directions (digits beyond the table)."""
+    return COUNT_ADNOMINAL.get(count, str(count))
+
+
+def _object_particle(word: str) -> str:
+    return _particle(word, "을", "를")
+
+
 def bazi_scope(pillars=None) -> str:
     """Counting scope from the pillars the calculation actually produced.
 
@@ -397,9 +411,10 @@ def build_lead(claims) -> dict:
         story = NEUTRAL_LEAD
     elif len(leaders) > 1:
         joined = _join_poles(leaders)
+        count = count_word(len(leaders))
         story = {"conclusion": (f"이번 풀이에서는 {joined}{_subject_particle(joined)} 비슷한 횟수로 나왔습니다. "
-                                "한쪽을 대표 성향으로 정하지 않고 두 관점을 나란히 적었습니다."),
-                 "analogy": TIE_LEAD["analogy"]}
+                                f"한쪽을 대표 성향으로 정하지 않고 {count} 관점을 나란히 적었습니다."),
+                 "analogy": TIE_LEAD["analogy"].format(count=count)}
     else:
         pole = leaders[0]
         story = POLE_LEAD.get(pole, NEUTRAL_LEAD)
@@ -465,6 +480,24 @@ def _system_names(claims, labels, pole=None) -> list:
     return [method_label(m, labels) for m in _system_keys(claims, pole)]
 
 
+def _tie_makeup(claims, leaders, labels) -> str:
+    """Say whether a tie came from one system or from several, using the claims only.
+
+    One system reading several tied poles (e.g. 사주 with three equally frequent
+    elements) is a different situation from two systems disagreeing, so the
+    sentence counts the tied directions each system actually read.
+    """
+    per_system = [(method_label(m, labels), len([p for p in leaders if any(
+        c.get("method") == m and c.get("pole") == p for c in claims)])) for m in _system_keys(claims)]
+    per_system = [(name, n) for name, n in per_system if n]
+    if len(per_system) == 1:
+        name = per_system[0][0]
+        return f"{count_word(len(leaders))} 방향 모두 {name} 안에서 나왔습니다."
+    parts = [f"{name}{_subject_particle(name)} {COUNT_NOUN.get(n, str(n))}" for name, n in per_system]
+    last = COUNT_NOUN.get(per_system[-1][1], str(per_system[-1][1]))
+    return f"체계별로는 {', '.join(parts)}{_object_particle(last)} 읽었습니다."
+
+
 def _theme_paragraphs(theme, claims, labels) -> list:
     """Attribute every reading to the systems that actually made it.
 
@@ -488,7 +521,8 @@ def _theme_paragraphs(theme, claims, labels) -> list:
     else:
         joined = _join_poles(leaders)
         paragraphs.append(f"이 장에서는 {joined}{_subject_particle(joined)} 비슷한 횟수로 나와, "
-                          "한쪽을 대표로 고르지 않았습니다. 체계마다 읽은 방향을 적어 둡니다.")
+                          f"{count_word(len(leaders))} 방향 가운데 한쪽을 대표로 고르지 않았습니다. "
+                          f"{_tie_makeup(claims, leaders, labels)} 체계마다 읽은 방향을 적어 둡니다.")
         for pole in leaders:
             for name in _system_names(claims, labels, pole):
                 line = SYSTEM_READ.format(methods=_with_topic_particle(name), pole=POLE_LABELS[pole])
@@ -524,14 +558,15 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
         # A tied theme has no single pole, so it carries the tie scene instead of
         # borrowing one side's example.
         key = pole or "tie"
+        count = count_word(len(leaders))
         chapters.append({
             "id": theme["id"], "group": "themes", "number": number,
             "title": copy.get("title", theme["title"]),
             "question": copy.get("question", theme["title"]),
             "basis": _basis_sentence(theme, evidence_by_id, labels, scopes),
             "paragraphs": _theme_paragraphs(theme, claims, labels),
-            "scene": SCENES.get(theme["id"], {}).get(key, "") if claims else "",
-            "practice": PRACTICES.get(theme["id"], {}).get(key, "") if claims else "",
+            "scene": SCENES.get(theme["id"], {}).get(key, "").format(count=count) if claims else "",
+            "practice": PRACTICES.get(theme["id"], {}).get(key, "").format(count=count) if claims else "",
             "closing": copy.get("closing", "") if claims else "",
             "claim_ids": [claim["id"] for claim in claims],
             "why": _why(theme, evidence_by_id, labels, scopes),

@@ -43,7 +43,9 @@ REVIEWED_LINES = [*LEGACY_LINES]
 REVIEWED_LINES[1:5] = [
     "이날의 해석: 돌발 요청에 대응할 순서를 살펴봅니다.",
     "해볼 일: 급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요. 들일 시간·비용의 한도도 정해 두세요.",
-    "주의할 점: 좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요.",
+    # The 편관 caution stays; the money safety line is appended, never substituted.
+    "주의할 점: 급해 보여도 마감 시각을 짐작해서 움직이지 마세요. "
+    "좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요.",
     # Issue #20: the legacy calculation evidence is kept verbatim as a prefix;
     # the ten-god and branch-relation basis for the action is appended.
     LEGACY_LINES[4] + " 일진 천간 경의 십신(편관)으로 할 일을 골랐습니다. "

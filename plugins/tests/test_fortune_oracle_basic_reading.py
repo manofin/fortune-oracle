@@ -37,7 +37,8 @@ def test_basic_reading_links_calculation_to_action_without_prediction(stem):
 
 @pytest.mark.parametrize("stem,relation,meaning,action,score", [
     ("甲", "wealth", "내 오행이 날짜의 오행을 제어", "시간·비용의 한도", 66.2),
-    ("丙", "output", "내 오행이 날짜의 오행을 돕는", "설명할 핵심", 75.2),
+    # 庚 is 편재 for 丙: the output check is bridged to the money task (Clarity example 3).
+    ("丙", "output", "내 오행이 날짜의 오행을 돕는", "그 이유를 한 줄로", 75.2),
     ("戊", "same", "같은 오행", "가장 중요하게 본 기준", 78.2),
     ("庚", "input", "날짜의 오행이 내 오행을 돕는", "다시 써볼 방법", 73.2),
     ("壬", "pressure", "날짜의 오행이 내 오행을 제어", "쉴 시간도 남겨", 63.2),
