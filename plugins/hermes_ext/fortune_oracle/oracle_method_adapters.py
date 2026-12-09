@@ -186,9 +186,13 @@ def adapt_western(
             )
 
         from .western_bridge import calculate_western_method_card
+        from .western_interpreter import format_western_marker_notes
         astro_card = calculate_western_method_card(astro_inp)
         card = OracleMethodCard.from_astro_method_card(astro_card)
         card.precision_notes = inp.precision_notes[:5]
+        marker_notes = format_western_marker_notes(card.facts.get("western_markers", {}))
+        if marker_notes:
+            card.interpretation = "\n".join(marker_notes[:3])
         provenance = card.facts.get("provenance", {})
         if provenance:
             card.add_evidence(f"천체력: {provenance['ephemeris']} · SHA256 {provenance['sha256']}")

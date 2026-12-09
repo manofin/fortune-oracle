@@ -102,6 +102,55 @@ ASPECT_INTERP = {
     "sextile": "기회와 협력",
 }
 
+_MARKER_NOTES = {
+    "pattern_grand_trine": "세 행성이 서로 약 120°를 이룹니다.",
+    "pattern_t_square": "서로 마주 보는 두 행성이 같은 행성과 직각을 이룹니다.",
+    "pattern_grand_cross": "두 쌍의 행성이 마주 보는 배치입니다. 여러 요구가 겹칠 때 무엇을 먼저 살필지 돌아볼 수 있습니다.",
+    "pattern_kite": "세 행성이 이루는 삼각형의 한 꼭짓점 맞은편에 네 번째 행성이 있습니다.",
+    "pattern_yod": "약 60°를 이루는 두 행성이 각각 세 번째 행성과 약 150°를 이룹니다.",
+    "pattern_stellium": "한 별자리에 행성이 셋 이상 모여 있습니다.",
+    "condition_retrograde": "지구에서 볼 때 황경이 줄어드는 시기입니다.",
+    "condition_cazimi": "태양과의 황경 차이가 17분각 이내입니다.",
+    "condition_combust": "태양과 황경이 가까운 배치입니다. 전통 해석에서는 두 행성의 주제를 함께 살핍니다.",
+    "condition_under_beams": "태양과의 황경 차이가 8.5°보다 크고 15° 이내입니다.",
+    "dignity_domicile": "전통 점성술에서 이 행성이 다스리는 별자리입니다.",
+    "dignity_exaltation": "전통 점성술에서 이 행성의 성질이 두드러진다고 보는 별자리입니다.",
+    "dignity_detriment": "이 행성이 다스리는 별자리의 맞은편입니다. 평소와 다른 방식으로 자신을 표현한 경험을 떠올려 볼 수 있습니다.",
+    "dignity_fall": "이 행성의 이그절테이션 자리와 마주 보는 별자리입니다. 어떤 환경에서 더 편안한지 돌아볼 수 있습니다.",
+    "dignity_mutual_reception": "두 행성이 서로가 다스리는 별자리에 있습니다.",
+    "degree_critical_zero": "별자리가 시작되는 첫 1° 구간에 있습니다.",
+    "degree_anaretic_29": "별자리가 끝나는 마지막 1° 구간에 있습니다.",
+}
+
+
+def format_western_marker_notes(markers: dict) -> List[str]:
+    """Describe detected rules in fact order, naming all planets in a solar band or retrograde."""
+    notes = []
+    for rule in (markers or {}).get("rules", []):
+        if rule["status"] != "detected" or not rule["evidence"]:
+            continue
+        evidence = rule["evidence"]
+        if rule["id"] == "point_lunar_nodes":
+            node_names = {"north": "북교점", "south": "남교점"}
+            nodes = [f"{node_names[row['node']]} {KOREAN_SIGN_MAP[row['sign']]}" for row in evidence]
+            notes.append("평균 달 교점 — " + ", ".join(nodes))
+            continue
+        description = _MARKER_NOTES.get(rule["id"])
+        if not description:
+            continue
+        if rule["id"].startswith("condition_"):
+            placement = "·".join(KOREAN_PLANET_MAP[row["planet"]] for row in evidence)
+        else:
+            match = evidence[0]
+            planets = match["planets"] if "planets" in match else [match["planet"]]
+            placement = "·".join(KOREAN_PLANET_MAP[planet] for planet in planets)
+            if "sign" in match:
+                placement += " · " + KOREAN_SIGN_MAP[match["sign"]]
+            if len(evidence) > 1:
+                placement += f" 외 {len(evidence) - 1}건"
+        notes.append(f"{rule['label']} ({placement}) — {description}")
+    return notes
+
 # ---------------------------------------------------------------------------
 # 주 해석 함수
 # ---------------------------------------------------------------------------
@@ -157,6 +206,12 @@ def interpret_western_chart(chart: WesternChart, max_aspects: int = 5) -> str:
         for a in chart.aspects[:max_aspects]:
             interp = ASPECT_INTERP.get(a.aspect_type, "")
             lines.append(f"  {a.korean_description} — {interp}")
+        lines.append("")
+
+    marker_notes = format_western_marker_notes(chart.western_markers)
+    if marker_notes:
+        lines.append("특수 배치")
+        lines.extend(f"  {note}" for note in marker_notes[:3])
         lines.append("")
 
     # 7. 경고
