@@ -75,6 +75,8 @@ def main():
         private = [SENDER_DATE[:4], SENDER_DATE, SENDER_TIME, SENDER_ZONE, SENDER_NAME, "female", *pillars]
 
         owner.locator("#compat-details > summary").click()
+        for term in ("5회", "72시간", "합·충"):
+            expect(owner.locator("#invite-controls")).to_contain_text(term)
         owner.locator("#invite-create").click()
         expect(owner.locator("#invite-copy")).to_be_visible()
         owner.locator("#invite-copy").click()
@@ -90,6 +92,9 @@ def main():
         assert preview.value.ok
         assert_private(json.dumps(preview.value.json(), ensure_ascii=False), private, "invite metadata")
         expect(guest.locator("#invite-form")).to_be_visible()
+        expect(guest.locator("#invite-intro")).to_contain_text("합·충")
+        for term in ("5회", "72시간"):
+            expect(guest.locator("#invite-form")).to_contain_text(term)
         assert_private(guest.content(), private, "recipient form")
         guest.locator("#invite-date").fill(RECIPIENT_DATE)
         guest.locator("#invite-unknown-time").uncheck()
@@ -106,8 +111,28 @@ def main():
         expect(guest.locator("#invite-date")).to_have_value("")
         expect(guest.locator("#invite-time")).to_have_value("")
 
-        # Keep a validated form open while the owner deletes the profile.
-        guest.reload()
+        # The first four visits after the initial reading still admit a calculation.
+        for _ in range(4):
+            guest.reload()
+            guest.locator("#invite-date").fill(RECIPIENT_DATE)
+            with guest.expect_response(lambda res: res.url.endswith("/api/compat/invite/read")) as reading:
+                guest.locator("#invite-submit").click()
+            assert reading.value.ok and reading.value.json()["computed"]
+            expect(guest.locator("#invite-result")).to_be_visible()
+        with guest.expect_response(lambda res: res.url.endswith("/api/compat/invite/preview")) as exhausted:
+            guest.reload()
+        assert exhausted.value.status == 404
+        expect(guest.locator("#invite-status")).to_contain_text(INVALID_NOTICE)
+        expect(guest.locator("#invite-result")).to_be_hidden()
+        expect(guest.locator("#invite-form")).to_be_hidden()
+
+        # Keep a form open on a fresh link while the owner deletes the profile.
+        with owner.expect_response(lambda res: res.request.method == "POST" and res.url.endswith("/api/compat/invite")):
+            owner.locator("#invite-create").click()
+        expect(owner.locator("#invite-url")).not_to_have_value(link)
+        replacement = owner.locator("#invite-url").input_value()
+        assert replacement.startswith(base + "/invite/#")
+        guest.goto(replacement)
         guest.locator("#invite-date").fill(RECIPIENT_DATE)
         owner.locator("#delete-button").click()
         with owner.expect_response(lambda res: res.request.method == "DELETE" and res.url.endswith("/api/profile")) as deletion:
@@ -129,7 +154,8 @@ def main():
             # URL fragments are local; Playwright may retain them for navigation events.
             parsed = urlsplit(url)
             assert not parsed.query
-            assert_private(parsed.path, [parts.fragment, *private, RECIPIENT_DATE, RECIPIENT_TIME], "request URL")
+            assert_private(parsed.path, [parts.fragment, urlsplit(replacement).fragment, *private,
+                                         RECIPIENT_DATE, RECIPIENT_TIME], "request URL")
             if parsed.path.startswith("/api/"):
                 api_paths.add((method, parsed.path))
         assert api_paths == {("POST", "/api/compat/invite/preview"), ("POST", "/api/compat/invite/read")}
@@ -147,7 +173,8 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     report = {"browser": "chromium", "version": version, "contexts": 2,
               "passed": ["create and copy", "anonymous compatibility reading", "sender privacy",
-                         "no recipient persistence", "profile deletion invalidates the open link"]}
+                         "no recipient persistence", "fifth reading renders and link then expires",
+                         "profile deletion invalidates the open link"]}
     (args.output / "result.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
 

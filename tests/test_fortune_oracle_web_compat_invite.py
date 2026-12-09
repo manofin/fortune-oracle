@@ -1,16 +1,19 @@
 """Compatibility invitations. All birth data and labels are fictional fixtures."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
 import secrets
+from threading import Barrier
 from types import SimpleNamespace
+from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 import pytest
 
 from test_fortune_oracle_web import PROFILE, app, session
-from fortune_web import service, storage
+from fortune_web import create_app, service, storage
 
 
 INVITE = "/api/compat/invite"
@@ -64,7 +67,7 @@ def assert_inactive(client, token):
         assert response.json["text"] == INVALID_MESSAGE
 
 
-def test_anonymous_reading_exposes_no_raw_sender_data_and_writes_nothing(app, monkeypatch):
+def test_anonymous_reading_exposes_no_raw_sender_data_and_writes_only_counter(app, monkeypatch):
     sender, headers = owner(app)
     before = sender.get("/api/session").json["profile"]
     # Keep the opaque URL deterministic in this PII substring test. Randomness
@@ -75,8 +78,12 @@ def test_anonymous_reading_exposes_no_raw_sender_data_and_writes_nothing(app, mo
     assert token == fixed_token
     store = app.extensions["fortune_store"]
     with store.connect() as db:
-        initial_dump = list(db.iterdump())
-    assert token not in "\n".join(initial_dump)
+        # Model exactly the one allowed change without committing it. Compare
+        # every table after handling both preview and read.
+        assert db.execute("UPDATE compat_invites SET read_count = 1 WHERE read_count = 0").rowcount == 1
+        expected_dump = list(db.iterdump())
+        db.rollback()
+    assert token not in "\n".join(expected_dump)
 
     original = service.build_compatibility
     charts = []
@@ -123,7 +130,7 @@ def test_anonymous_reading_exposes_no_raw_sender_data_and_writes_nothing(app, mo
         assert private not in responses
     assert sender.get("/api/session").json["profile"] == before
     with store.connect() as db:
-        assert list(db.iterdump()) == initial_dump
+        assert list(db.iterdump()) == expected_dump
     raw = Path(app.config["WEB_STORE"]).read_bytes()
     for value in PARTNER.values():
         assert value.encode() not in raw
@@ -219,6 +226,82 @@ def test_recipient_invalid_input_and_cross_origin_never_compute(app, monkeypatch
         assert guest.post(INVITE + endpoint, json=body, headers={"Origin": "https://outside.example"}).status_code == 403
         assert guest.post(INVITE + endpoint, data=body).status_code in (400, 404, 415)
     assert PARTNER["birth_date"].encode() not in Path(app.config["WEB_STORE"]).read_bytes()
+    with app.extensions["fortune_store"].connect() as db:
+        assert db.execute("SELECT read_count FROM compat_invites").fetchone()[0] == 0
+
+
+def test_five_read_limit_survives_restart_and_resets_only_on_reissue(app, monkeypatch):
+    sender, auth = owner(app)
+    token = create_invite(sender, auth)
+    guest = app.test_client()
+    for count in range(5):
+        if count == 4:
+            guest = create_app(app.config).test_client()
+        assert preview(guest, token).status_code == 200
+        result = read(guest, token)
+        assert result.status_code == 200 and result.json["computed"] is True
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "build_compatibility", forbid_comparison)
+        assert_inactive(guest, token)
+        assert sender.get(INVITE).json["active"] is False
+
+    replacement = create_invite(sender, auth)
+    assert token != replacement and sender.get(INVITE).json["active"] is True
+    assert_inactive(guest, token)
+    for _ in range(5):
+        assert read(guest, replacement).status_code == 200
+    assert_inactive(guest, replacement)
+
+
+def test_concurrent_recipients_share_five_atomic_reservations_across_app_instances(app, monkeypatch):
+    sender, auth = owner(app)
+    token = create_invite(sender, auth)
+    instances = [app, create_app(app.config)]
+    compare = Mock(return_value={"ok": True, "cross_relations": []})
+    monkeypatch.setattr(service, "build_compatibility", compare)
+    workers = 10
+    start = Barrier(workers, timeout=10)
+
+    def submit(index):
+        guest = instances[index % len(instances)].test_client()
+        start.wait()
+        response = read(guest, token)
+        if response.status_code == 200:
+            assert response.json["computed"] is True
+        else:
+            assert response.json["computed"] is False and response.json["text"] == INVALID_MESSAGE
+        return response.status_code
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        statuses = list(pool.map(submit, range(workers)))
+    assert sorted(statuses) == [200] * 5 + [404] * (workers - 5)
+    assert_inactive(app.test_client(), token)
+    assert compare.call_count == 5
+
+
+def test_migrating_pre_counter_db_keeps_owner_and_invalidates_unmetered_links(app, monkeypatch):
+    sender, auth = owner(app)
+    old_token = secrets.token_urlsafe(24)
+    store = app.extensions["fortune_store"]
+    with store.connect() as db:
+        db.execute("DROP TABLE compat_invites")
+        db.execute("""CREATE TABLE compat_invites (
+            token_hash TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL UNIQUE REFERENCES web_sessions(id) ON DELETE CASCADE,
+            expires_at INTEGER NOT NULL)""")
+        db.execute("""INSERT INTO compat_invites(token_hash, session_id, expires_at)
+            SELECT ?, id, expires FROM web_sessions""", (store.key(old_token),))
+
+    upgraded = create_app(app.config)
+    guest = upgraded.test_client()
+    monkeypatch.setattr(service, "build_compatibility", forbid_comparison)
+    assert_inactive(guest, old_token)
+    same_owner = upgraded.test_client()
+    same_owner.set_cookie("fortune_session", sender.get_cookie("fortune_session").value)
+    assert same_owner.get("/api/session").json["profile"]["birth_date"] == SENDER["birth_date"]
+    replacement = create_invite(same_owner, auth)
+    assert preview(create_app(app.config).test_client(), replacement).status_code == 200
 
 
 def test_revoke_while_reader_waits_for_a_calculation_slot_never_computes(app, monkeypatch):
@@ -237,19 +320,30 @@ def test_revoke_while_reader_waits_for_a_calculation_slot_never_computes(app, mo
     assert result.status_code == 404 and result.json["text"] == INVALID_MESSAGE
 
 
-def test_profile_deletion_during_calculation_discards_the_result(app, monkeypatch):
+@pytest.mark.parametrize("invalidate", ["delete", "rotate", "expire"])
+def test_fifth_read_rechecks_revocation_and_ttl_before_returning(app, monkeypatch, invalidate):
+    clock = [1_800_000_000]
+    monkeypatch.setattr(storage, "time", SimpleNamespace(time=lambda: clock[0]))
     sender, auth = owner(app)
     token = create_invite(sender, auth)
-    original = service.build_compatibility
+    guest = app.test_client()
+    synthetic_result = {"ok": True, "cross_relations": []}
+    monkeypatch.setattr(service, "build_compatibility", lambda *_: synthetic_result)
+    for _ in range(4):
+        assert read(guest, token).status_code == 200
 
-    def finish_after_deletion(profile, partner):
-        result = original(profile, partner)
-        assert result["ok"]
-        assert sender.delete("/api/profile", headers=auth).status_code == 200
-        return result
+    def invalidate_before_finish(*_):
+        assert preview(guest, token).status_code == 404
+        if invalidate == "delete":
+            assert sender.delete("/api/profile", headers=auth).status_code == 200
+        elif invalidate == "rotate":
+            assert create_invite(sender, auth) != token
+        else:
+            clock[0] += 72 * 3600
+        return synthetic_result
 
-    monkeypatch.setattr(service, "build_compatibility", finish_after_deletion)
-    response = read(app.test_client(), token)
+    monkeypatch.setattr(service, "build_compatibility", invalidate_before_finish)
+    response = read(guest, token)
     assert response.status_code == 404
     assert response.json["computed"] is False
     assert response.json["text"] == INVALID_MESSAGE
@@ -262,7 +356,7 @@ def test_invite_reading_uses_only_calculated_relations(monkeypatch, relations):
         "ok": True, "charts": [{"pillars": private}], "text": private,
         "cross_relations": [{"relation": item, "branches": [private]} for item in relations],
     })
-    data = service.invite_compatibility(SENDER, {"partner": PARTNER})
+    data = service.invite_compatibility(SENDER, service.validate_compat_partner({"partner": PARTNER}))
     assert data["ok"] and data["computed"]
     assert private not in json.dumps(data, ensure_ascii=False)
     assert ("육합이 보였어요" in data["text"]) == ("육합" in relations)
@@ -275,7 +369,7 @@ def test_engine_failure_exposes_no_internal_details(monkeypatch):
         raise RuntimeError(SENDER["birthplace_text"])
 
     monkeypatch.setattr(service, "build_compatibility", failure)
-    data = service.invite_compatibility(SENDER, {"partner": PARTNER})
+    data = service.invite_compatibility(SENDER, service.validate_compat_partner({"partner": PARTNER}))
     assert data["computed"] is False
     assert data["error"] == "calculation_unavailable"
     assert SENDER["birthplace_text"] not in json.dumps(data, ensure_ascii=False)

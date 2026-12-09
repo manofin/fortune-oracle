@@ -58,14 +58,16 @@ def test_wal_commits_are_included_in_standalone_snapshot(state, tmp_path):
         assert not Path(str(snapshot) + "-wal").exists()
 
 
-@pytest.mark.parametrize("legacy", [False, True], ids=["with-invite", "before-invites"])
-def test_aggregate_recovery_does_not_revive_deleted_cookie_even_with_new_secret(state, tmp_path, legacy):
+@pytest.mark.parametrize("schema", ["with-read-cap", "before-read-cap", "before-invites"])
+def test_aggregate_recovery_does_not_revive_deleted_cookie_even_with_new_secret(state, tmp_path, schema):
     store, token, profile = state
     snapshot, restored = tmp_path / "old.sqlite3", tmp_path / "recovered.sqlite3"
     with store.connect() as db:
-        if legacy:
+        if schema == "before-invites":
             db.execute("DROP TABLE compat_invites")
         else:
+            if schema == "before-read-cap":
+                db.execute("ALTER TABLE compat_invites DROP COLUMN read_count")
             db.execute("INSERT INTO compat_invites(token_hash, session_id, expires_at) VALUES (?, ?, ?)",
                        (store.key("synthetic invite"), store.key(token), int(time.time()) + 600))
     backup(store.path, snapshot)

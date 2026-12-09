@@ -15,7 +15,7 @@
   </header>
   <main class="invite-page">
     <h1 id="invite-title">두 사람의 궁합</h1>
-    <p id="invite-intro" class="intro-copy" hidden>내 출생정보만 입력하면 바로 확인할 수 있어요. 초대한 분의 생년월일시는 공개되지 않아요.</p>
+    <p id="invite-intro" class="intro-copy" hidden>내 출생정보를 입력하면 두 사람의 사주에 합·충이 있는지를 바탕으로 한 관계 성향 요약만 볼 수 있어요. 초대한 분의 생년월일·출생시각·팔자 원문은 공개되지 않아요.</p>
     <noscript><p>초대 링크를 확인하려면 자바스크립트를 켜 주세요.</p></noscript>
     <form id="invite-form" class="form-card" method="post" autocomplete="off" hidden>
       <fieldset id="invite-fields" class="input-group">
@@ -30,7 +30,7 @@
         <label for="invite-zone">출생지 시간대</label>
         <input id="invite-zone" value="한국 시간" list="invite-zones" maxlength="64" required>
         <datalist id="invite-zones"><option value="한국 시간"></option><option value="일본 시간"></option><option value="미국 동부 시간"></option><option value="미국 서부 시간"></option><option value="영국 시간"></option></datalist>
-        <p class="privacy-note">입력한 정보는 이 궁합을 계산할 때만 사용하고 저장하지 않아요.</p>
+        <p class="privacy-note">입력한 정보는 이 궁합을 계산할 때만 사용하고 저장하지 않아요. 궁합 조회 5회를 모두 쓰거나 링크를 만든 지 72시간이 지나면 링크가 자동으로 만료돼요.</p>
         <button id="invite-submit" class="primary" type="submit">두 사람의 궁합 보기</button>
       </fieldset>
     </form>

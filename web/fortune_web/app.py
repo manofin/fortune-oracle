@@ -429,22 +429,19 @@ def create_app(config=None):
     def preview_compat_invite():
         payload = request.get_json(silent=True)
         if (not isinstance(payload, dict) or set(payload) != {"token"}
-                or store.find_invite(payload["token"]) is None):
+                or not store.invite_available(payload["token"])):
             return invalid_invite()
         # Free-form nicknames can themselves contain birth data.
         return jsonify(ok=True, label="초대한 분")
 
     @calculation_slot
-    def calculate_invite(token, payload):
-        record = store.find_invite(token, include_profile=True)
-        if record is None:
+    def calculate_invite(token, partner):
+        profile = store.consume_invite_read(token)
+        if profile is None:
             return invalid_invite()
-        try:
-            result = service.invite_compatibility(record["profile"], payload)
-        except service.InvalidProfile as exc:
-            return error("invalid_partner", str(exc), 400, exc.field)
-        # The sender may have cancelled while the engine was running.
-        if store.find_invite(token) is None:
+        result = service.invite_compatibility(profile, partner)
+        # A reserved read may finish at the cap, but never after revocation or TTL expiry.
+        if not store.invite_available(token, reserved=True):
             return invalid_invite()
         return jsonify(result), 200 if result["ok"] else 503
 
@@ -452,8 +449,12 @@ def create_app(config=None):
     def read_compat_invite():
         payload = request.get_json(silent=True)
         token = payload.pop("token", None) if isinstance(payload, dict) else None
-        if store.find_invite(token) is None:
+        if not store.invite_available(token):
             return invalid_invite()
-        return calculate_invite(token, payload)
+        try:
+            partner = service.validate_compat_partner(payload)
+        except service.InvalidProfile as exc:
+            return error("invalid_partner", str(exc), 400, exc.field)
+        return calculate_invite(token, partner)
 
     return app

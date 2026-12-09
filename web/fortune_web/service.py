@@ -281,14 +281,17 @@ def dated_reading(profile, payload, now=None):
             "sections": daily_display_sections(reading, action_override=action, caution_override=caution)}
 
 
-def _compare_profiles(profile, payload):
+def validate_compat_partner(payload):
     if not isinstance(payload, dict) or set(payload) != {"partner"}:
         raise InvalidProfile("비교할 상대의 출생정보만 입력해 주세요.")
     # A nickname is unnecessary for comparison and is not accepted at this boundary.
     partner = payload["partner"]
     if not isinstance(partner, dict) or set(partner) - ((FIELDS | CALENDAR_FIELDS) - {"display_name"}):
         raise InvalidProfile("상대 이름이나 사용자 ID는 받지 않습니다. 출생정보만 입력해 주세요.")
-    partner = validate_birth(partner)
+    return validate_birth(partner)
+
+
+def _compare_profiles(profile, partner):
     try:
         return build_compatibility(profile, partner)
     except Exception:
@@ -301,7 +304,7 @@ def _comparison_unavailable():
 
 
 def compatibility(profile, payload):
-    result = _compare_profiles(profile, payload)
+    result = _compare_profiles(profile, validate_compat_partner(payload))
     if not result.get("ok"):
         return _comparison_unavailable()
     # Translate presentation only; structured calculation time zones stay canonical.
@@ -311,8 +314,8 @@ def compatibility(profile, payload):
     return {**result, "text": text, "computed": True, "kind": "compatibility"}
 
 
-def invite_compatibility(profile, payload):
-    result = _compare_profiles(profile, payload)
+def invite_compatibility(profile, partner):
+    result = _compare_profiles(profile, partner)
     if not result.get("ok"):
         return _comparison_unavailable()
     # Engine prose, charts and individual matches contain private natal data.
