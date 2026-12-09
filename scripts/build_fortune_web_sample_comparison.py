@@ -5,8 +5,8 @@ Two invented adults face the same dilemma on the same reference date. Every
 pillar, ten god, period, palace and star in the block is calculated here by the
 repository's own modules (bazi_bridge, natal_profile, natal_markers, yongshen,
 dayun_report, seun_report, ziwei_report, plus service.chart for the free
-chapter). Western and Vedic astrology are not called, so the block says they
-are excluded instead of showing a value.
+chapter). Western Mercury positions are included when the local Skyfield/DE440s backend
+is available. The committed example is generated with no kernel installed.
 
 The only text this script writes itself is labels and the clearly marked
 ``issue20-dilemma-lens-v1`` rule table, which maps already calculated ten-god
@@ -168,6 +168,7 @@ def compute(character: dict) -> dict:
     yong = calculate_yongshen(eight)
     day_element = HEAVENLY_STEMS[eight["day"][0]]["element"]
     return {
+        "western": western_work(profile),
         "character": character,
         "eight_char": eight,
         "warnings": list(bazi.warnings),
@@ -184,6 +185,40 @@ def compute(character: dict) -> dict:
         "dayun": dayun, "seun": seun, "ziwei": ziwei,
         "free": {k: free_chart[k] for k in ("dayun", "seun", "ziwei", "premium_intro")},
     }
+
+
+def western_work(profile):
+    from hermes_ext.fortune_oracle.ephemeris import exclusion_reason
+    from hermes_ext.fortune_oracle.oracle_input import from_profile
+    from hermes_ext.fortune_oracle.western_bridge import calculate_western_chart
+
+    birth = from_profile(profile)
+    if not birth.has_birth_time:
+        return {"reason": "출생시각 미상으로 제외했습니다."}
+    chart = calculate_western_chart(birth.to_astro_birth_input())
+    if chart.ok:
+        for planet in chart.planets:
+            if planet.name == "Mercury":
+                return {"position": planet.format_kr()}
+    return {"reason": exclusion_reason(chart.blockers) or "수성 위치를 계산할 수 없어 제외했습니다."}
+
+
+def comparison_summary(a, b):
+    summary = ("역할 확대와 이직을 두고, 사주는 올해 각자에게 붙는 십성"
+               f"({nick(a)} {a['seun']['seun']['ten_god']}, {nick(b)} {b['seun']['seun']['ten_god']})을 살피고 "
+               "자미두수는 일터를 다루는 관록궁의 별 배치를 살핍니다.")
+    if a["western"] == b["western"] and "reason" in a["western"]:
+        return summary + " 서양 점성술은 " + a["western"]["reason"]
+    positions = []
+    for person in (a, b):
+        western = person["western"]
+        if "position" in western:
+            positions.append(person["character"]["nickname"] + " " + western["position"])
+        else:
+            summary += f" {nick(person)}의 서양 점성술은 {western['reason']}"
+    if positions:
+        summary += " 서양 점성술은 일·학습을 출생 때의 수성 위치(" + ", ".join(positions) + ")로 읽습니다."
+    return summary
 
 
 def compute_all() -> dict:
@@ -453,7 +488,13 @@ def chapter_five(d):
     if nxt:
         calc_lines.append(f"다음 기준점: {nxt['start_year']}년 대운 {nxt['pillar']}({nxt['ten_god']}) · "
                           f"{d['seun']['next_seun']['year']}년 세운 {d['seun']['next_seun']['pillar']}")
-    scope = ["서양 점성술·베딕 점성술은 이 예시에서 계산하지 않았고, 어떤 값도 넣지 않았습니다."]
+    scope = ["출생시각 미상이면 사주는 시주를 빼고 읽으며, 자미두수와 서양 점성술은 제외합니다. "
+             "자미두수는 계산에 쓸 성별도 필요합니다.",
+             "베딕 점성술은 이 비교의 계산 범위에서 제외했습니다."]
+    if "position" in d["western"]:
+        calc_lines.append("서양 점성술(DE440s) · " + d["western"]["position"])
+    else:
+        scope.append("서양 점성술은 " + d["western"]["reason"])
     scope += d["warnings"] + [d["dayun"]["limits"][-1], d["seun"]["limits"][-2], d["ziwei"]["limits"][-2]]
     return (block("calc", ul([E(t) for t in calc_lines]), "이 예시를 만든 계산 모듈")
             + block("scope", ul([E(t) for t in scope]), "bazi_bridge · dayun_report · seun_report · ziwei_report 안내 문장"))
@@ -494,8 +535,9 @@ def render(data: dict) -> str:
         f"{START} · 이 블록은 scripts/build_fortune_web_sample_comparison.py --write 로 만듭니다. 직접 고치지 마세요. -->",
         f'<section class="sample-compare" id="sample-compare" aria-labelledby="cmp-title" data-reference-date="{REFERENCE_DATE}" data-rule-version="{RULE_VERSION}">',
         '  <div class="cmp-head">',
-        '    <p class="cmp-eyebrow">같은 상황, 다른 사주 · 가상 인물 2명 · 엔진 계산</p>',
+        '    <div class="cmp-eyebrow">같은 상황, 다른 사주 · 가상 인물 2명 · 엔진 계산</div>',
         '    <h2 id="cmp-title">같은 고민도 사주가 다르면 다르게 읽힙니다</h2>',
+        f'    <p class="cross-summary lh-multi">{E(comparison_summary(a, b))}</p>',
         f'    <p class="cmp-dilemma" data-dilemma="shared"><span>두 사람의 같은 고민</span>“{E(DILEMMA)}”</p>',
         f'    <p class="lh-multi">같은 고민, 같은 기준일({REFERENCE_DATE})입니다. {year_a["year"]} 세운과 지금 월운의 간지도 두 사람이 같습니다'
         f'({E(year_a["pillar"])}, {E(mon_a["pillar"])}). 그런데 아래 표 {len(rows)}개 항목은 <strong data-diff-count="{diff}">{count}</strong> 다르게 계산됐습니다.</p>',
@@ -523,7 +565,7 @@ def render(data: dict) -> str:
         '  <p class="cmp-intro lh-multi">위 목차와 같은 다섯 장을 두 사람에게 똑같이 적용했습니다. 1장은 무료 화면과 같은 계산이고, 2~5장은 정밀 풀이 본문이 어떤 근거로 채워지는지 보여 주는 예시입니다.</p>',
         f'  <div class="cmp-chapter-list">{chapters(a)}{chapters(b)}</div>',
         '  <p class="cmp-note lh-multi">두 사람 모두 가상의 성인 인물이며, 출생정보는 이 예시를 위해 지어낸 값입니다. 실존 인물의 정보가 아닙니다. '
-        '서양 점성술·베딕 점성술은 계산하지 않아 이 비교에서 뺐습니다. 오락과 자기성찰을 위한 참고이며, 고용·의학·투자·법률 결정을 지시하지 않습니다.</p>',
+        '오락과 자기성찰을 위한 참고이며, 고용·의학·투자·법률 결정을 지시하지 않습니다.</p>',
         "</section>",
         END,
     ]

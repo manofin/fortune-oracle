@@ -170,3 +170,19 @@ def test_provision_network_failure_removes_temporary_file(tmp_path):
         with pytest.raises(OSError, match='offline'):
             setup.provision(tmp_path / 'new.bsp')
     assert list(tmp_path.iterdir()) == []
+
+
+def test_sample_comparison_uses_both_computed_mercury_positions(provisioned, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    import build_fortune_web_sample_comparison as sample
+
+    people = []
+    for character, ten_god, expected in zip(sample.CHARACTERS, ("상관", "편재"),
+                                           ("수성 물고기자리 11.4° (R)", "수성 사자자리 23.2° (R)")):
+        western = sample.western_work({**character, "timezone": sample.TIMEZONE})
+        assert western == {"position": expected}
+        people.append({"character": character, "western": western, "seun": {"seun": {"ten_god": ten_god}}})
+    summary = sample.comparison_summary(*people)
+    for person in people:
+        assert person["western"]["position"] in summary
+    assert "서양 점성술" in summary and "제외" not in summary
