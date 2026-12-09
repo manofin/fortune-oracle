@@ -174,8 +174,8 @@ def calculate_vedic_chart(birth_input: AstroBirthInput) -> VedicChart:
             navamsa_lagna=navamsa, backend=vedic_ephemeris.BACKEND,
             provenance=provenance, warnings=warnings,
         )
-    except vedic_ephemeris.VedicEphemerisUnavailable:
-        return VedicChart.error(STATUS_BLOCKED, "", ["DEPENDENCY_MISSING: 검증된 베딕 천체력 환경을 사용할 수 없습니다."])
+    except vedic_ephemeris.VedicEphemerisUnavailable as error:
+        return VedicChart.error(STATUS_BLOCKED, "", [error.public_blocker()])
     except Exception:
         return VedicChart.error(STATUS_BLOCKED, "", ["CALCULATION_FAILED: 출생시각·시간대·위치·천체력 범위를 확인해 주세요."])
 

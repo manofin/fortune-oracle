@@ -688,10 +688,44 @@ def build_chapters(themes, methods, evidence, limitations, labels, scopes=None) 
     return chapters
 
 
+def build_cross_summary(themes, methods, evidence):
+    """Compare the requested systems on the theme with the most shared evidence."""
+    systems = [row for row in methods if row["method"] in ("bazi", "ziwei", "western")]
+    used = {row["method"] for row in systems if row["used_in_reading"]}
+    theme = max(themes, key=lambda t: len({c["method"] for c in t["claims"]} & used))
+    readings = []
+    other_topics = []
+    exclusions = {}
+    for row in systems:
+        method, label = row["method"], row["label"]
+        if method not in used:
+            exclusions.setdefault(row["reason"], []).append(label)
+            continue
+        claims = [c for c in theme["claims"] if c["method"] == method]
+        if claims:
+            poles = list(dict.fromkeys(c["pole"] for c in claims))
+            anchors = "·".join(dict.fromkeys(evidence[key]["label"] for c in claims for key in c["evidence_ids"]))
+            angle = _list_poles(poles)
+            readings.append(f"{_with_topic_particle(label)} {anchors}{_particle(anchors, '을', '를')} "
+                            f"{angle}{_instrument_particle(angle)}")
+        else:
+            other_topics.append(label)
+    sentences = []
+    if readings:
+        sentences.append(f"{theme['title']} 풀이에서 " + ", ".join(readings) + " 읽습니다.")
+    if other_topics:
+        sentences.append(f"{_with_topic_particle('·'.join(other_topics))} 다른 주제에서만 사용했습니다.")
+    for reason, labels in exclusions.items():
+        sentences.append(f"{_with_topic_particle('·'.join(labels))} {reason}")
+    return " ".join(sentences)
+
+
 def render_story(report) -> str:
     """Plain-text version of the story, in the order a person reads it."""
     lead = report.get("lead") or {}
     lines = [report["title"], "출생 성향 · 계산 근거가 연결된 성찰용 해석", ""]
+    if report.get("cross_summary"):
+        lines.extend([report["cross_summary"], ""])
     if lead.get("conclusion"):
         lines.append(f"한 줄 결론: {lead['conclusion']}")
     if lead.get("analogy"):

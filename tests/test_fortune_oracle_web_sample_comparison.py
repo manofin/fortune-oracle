@@ -31,6 +31,13 @@ FORBIDDEN = ("반드시", "100%", "무조건", "확실히", "틀림없", "운명
 FICTIONAL_BIRTHS = {"1987-02-25", "1991-08-30", "1992-03-08"}
 
 
+@pytest.fixture(scope="module", autouse=True)
+def offline_sample_environment(tmp_path_factory):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("FORTUNE_EPHEMERIS_PATH", str(tmp_path_factory.mktemp("no-kernel") / "de440s.bsp"))
+        yield
+
+
 @pytest.fixture(scope="module")
 def built():
     data, fragment = gen.build()
@@ -163,7 +170,7 @@ def test_no_real_person_data_and_western_vedic_are_excluded_not_invented():
     assert not re.search(r"\b01[016789]-?\d{3,4}-?\d{4}\b", whole)
     assert "실존 인물의 정보가 아닙니다" in block and "지어낸 값" in block
     assert "가상 인물 A ‘누리’" in block and "가상 인물 B ‘다온’" in block
-    assert "서양 점성술·베딕 점성술은 이 예시에서 계산하지 않았고, 어떤 값도 넣지 않았습니다" in block
+    assert "서양 점성술은 천체력 미설치(DE440s) 때문에 제외했습니다." in block
     for word in ("별자리", "상승궁", "라그나", "낙샤트라", "어센던트", "하우스"):
         assert word not in text(block), word
 
@@ -205,3 +212,14 @@ def test_samples_route_stays_static_and_the_block_adds_no_behaviour(app, monkeyp
     assert not re.search(r"<[^>]+\son\w+=", block)
     # The representative product card is still the only sample-card.
     assert body.count('<article class="sample-card"') == 1 and body.count('class="free-boundary"') == 1
+
+
+def test_sample_summary_is_first_paragraph_before_any_rows_or_chapters(built):
+    block = committed()
+    first = re.search(r"<p\b([^>]*)>(.*?)</p>", block, re.S)
+    assert "cross-summary" in first[1]
+    assert first.end() < block.index("<table") < block.index("<details")
+    assert built["data"]["A"]["seun"]["seun"]["ten_god"] in first[2]
+    assert "사주" in first[2] and "자미두수" in first[2] and "관록궁" in first[2]
+    assert "서양 점성술은 천체력 미설치(DE440s)" in first[2]
+    assert "수성" not in block

@@ -616,6 +616,7 @@ function drawIntegrated(result) {
   const strings = value => Array.isArray(value) && value.every(item => typeof item === "string");
   const valid = object(result) && result.schema_version === 1 && result.scope === "natal" && result.kind === "integrated"
     && typeof result.text === "string" && !!result.text.trim() && result.text.length <= 100000 && typeof result.title === "string"
+    && (result.cross_summary === undefined || typeof result.cross_summary === "string")
     && strings(result.summary) && strings(result.limitations)
     && Array.isArray(result.methods) && result.methods.length === 4
     && result.methods.every(x => object(x) && methods.has(x.method) && typeof x.label === "string" && typeof x.reason === "string"
@@ -697,6 +698,10 @@ function drawIntegrated(result) {
     if (!attached) window.FortuneReadingFlow.detach();
   } else {
     window.FortuneReadingFlow?.detach();
+    if (result.cross_summary) {
+      $("reading-lead").replaceChildren(reportElement("p", "cross-summary", result.cross_summary));
+      $("reading-lead").hidden = false;
+    }
   }
   measure("reading_viewed", "integrated"); showPremiumInterest();
 }

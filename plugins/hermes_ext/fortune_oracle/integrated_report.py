@@ -14,11 +14,12 @@ import math
 import re
 from zoneinfo import ZoneInfo
 
+from .ephemeris import exclusion_reason
 from .oracle_input import from_profile
 from .oracle_method_adapters import adapt_all
 from .oracle_method_card import OracleMethodCard
 from .oracle_renderer import is_calculated_card
-from .reading_narrative import (build_chapters, build_lead, glossary_for, render_story, scopes_for,
+from .reading_narrative import (build_cross_summary, build_chapters, build_lead, glossary_for, render_story, scopes_for,
                                 method_takeaway, _topic_particle, _join_with_and)
 
 METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
@@ -334,6 +335,8 @@ def build_integrated_report(profile=None):
             reason = "근사 계산은 통합 해석의 근거에 포함하지 않습니다."
         elif not used:
             reason = "계산 엔진·자료를 사용할 수 없거나 현재 해석 규칙에 필요한 계산값이 부족합니다."
+            if method in {"western", "vedic"} and card:
+                reason = exclusion_reason(card.blockers) or reason
         elif status == "partial":
             reason = "계산 가능한 출생 자료만 사용했습니다. 시각·위치 또는 일부 계산 항목이 제한됩니다."
         engine_status = card.status if card and isinstance(card.status, str) and card.status in {"runnable", "partial", "blocked"} else "blocked"
@@ -370,6 +373,7 @@ def build_integrated_report(profile=None):
         summary.append("공통 해석을 억지로 만들지 않고, 확인된 관점과 제한사항을 함께 보여드립니다.")
     report = {"ok": used_count > 0, "computed": used_count > 0, "kind": "integrated", "schema_version": 1,
               "rule_version": RULE_VERSION, "scope": "natal", "title": "네 관점으로 읽는 나의 성향",
+              "cross_summary": build_cross_summary(themes, methods, findings.evidence),
               "summary": summary, "lead": lead, "chapters": chapters, "glossary": glossary_for(bazi_pillars),
               "methods": methods, "themes": themes,
               "evidence": list(findings.evidence.values()), "limitations": limitations}

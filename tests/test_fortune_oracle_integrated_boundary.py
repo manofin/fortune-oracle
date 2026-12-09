@@ -272,3 +272,41 @@ def test_actual_bazi_adapter_retains_consistent_resource_evidence(monkeypatch):
     assert method(result, "bazi")["status"] == "ready"
     assert calculated == before
     assert_links_and_usage(result)
+
+
+def first_body_paragraph(result):
+    first = result["text"].split("\n\n")[1]
+    assert first == result["cross_summary"]
+    assert "\n" not in first
+    return first
+
+
+def test_cross_summary_compares_evidence_for_three_calculated_systems(monkeypatch):
+    cards = complete_cards()[:3]
+    cards[2].facts["planet_positions"][0]["longitude"] = 35.0
+    result = build(monkeypatch, cards)
+    summary = first_body_paragraph(result)
+    assert summary == ("기질 풀이에서 사주는 일간 오행을 ‘학습과 유연한 전환’으로, 자미두수는 명궁에 배치된 별을 "
+                       "‘학습과 유연한 전환’으로, 서양 점성술은 태양의 별자리를 ‘일관성과 안정’으로 읽습니다.")
+    assert_links_and_usage(result)
+
+
+def test_unknown_time_summary_names_only_bazi_as_used(monkeypatch):
+    result = build(monkeypatch, complete_cards(), {**PROFILE, "birth_time": ""})
+    summary = first_body_paragraph(result)
+    assert summary.startswith("기질 풀이에서 사주는 일간 오행을 ‘학습과 유연한 전환’으로 읽습니다.")
+    assert "자미두수·서양 점성술은 출생시각 미상" in summary
+    assert {row["method"] for row in result["evidence"]} == {"bazi"}
+    assert_links_and_usage(result)
+
+
+def test_missing_kernel_summary_and_method_status_report_actual_blocker(monkeypatch, tmp_path):
+    monkeypatch.setenv("FORTUNE_EPHEMERIS_PATH", str(tmp_path / "de440s.bsp"))
+    result = report.build_integrated_report(PROFILE)
+    summary = first_body_paragraph(result)
+    reading, exclusion = summary.split("서양 점성술은 ")
+    assert "사주" in reading and "자미두수" in reading
+    assert exclusion == method(result, "western")["reason"]
+    assert "천체력 미설치(DE440s)" in exclusion
+    assert {row["method"] for row in result["evidence"]} == {"bazi", "ziwei"}
+    assert_links_and_usage(result)

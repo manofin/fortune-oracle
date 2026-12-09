@@ -22,7 +22,26 @@ TARGETS = {'Sun':10,'Moon':301,'Mercury':1,'Venus':2,'Mars':4,
 
 
 class EphemerisUnavailable(Exception):
-    pass
+    # Public, bounded reasons. Never interpolate paths or exception details.
+    reasons = {
+        'JPL DE440s is not provisioned': '천체력 미설치(DE440s)',
+        'Skyfield is not installed': 'Skyfield 미설치',
+        'JPL kernel integrity check failed': '천체력 파일 검증 실패',
+        'JPL kernel could not be read': '천체력 파일 읽기 실패',
+    }
+
+    def public_blocker(self):
+        return 'DEPENDENCY_MISSING: ' + self.reasons.get(str(self), '천체력 사용 불가')
+
+
+def exclusion_reason(blockers):
+    """Only known dependency reasons may pass from a card into public prose."""
+    if not isinstance(blockers, (list, tuple)):
+        return ''
+    for reason in (*EphemerisUnavailable.reasons.values(), '천체력 사용 불가'):
+        if f'DEPENDENCY_MISSING: {reason}' in blockers:
+            return f'{reason} 때문에 제외했습니다.'
+    return ''
 
 
 def kernel_path():
@@ -50,8 +69,10 @@ def resources():
         path = kernel_path().resolve(strict=True)
         stat = path.stat()
         return _load(str(path),stat.st_size,stat.st_mtime_ns)
-    except OSError:
+    except FileNotFoundError:
         raise EphemerisUnavailable('JPL DE440s is not provisioned') from None
+    except OSError:
+        raise EphemerisUnavailable('JPL kernel could not be read') from None
 
 
 def backend_info():

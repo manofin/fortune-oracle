@@ -308,8 +308,8 @@ def calculate_western_chart(
                         "time_conversion":"IANA to UTC; ambiguous/nonexistent times rejected",
                         "retrograde":"centered 2-hour longitude difference",
                         "body_note":"Planetary system barycenters except Sun/Moon; Pluto is not its body center"})
-    except EphemerisUnavailable:
-        return WesternChart.error(STATUS_BLOCKED,"",["DEPENDENCY_MISSING: 로컬 JPL DE440s/Skyfield를 사용할 수 없습니다."])
+    except EphemerisUnavailable as error:
+        return WesternChart.error(STATUS_BLOCKED,"",[error.public_blocker()])
     except Exception:
         return WesternChart.error(STATUS_BLOCKED,"",["CALCULATION_FAILED: 출생시각·시간대·천체력 범위를 확인해 주세요."])
 

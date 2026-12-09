@@ -72,6 +72,11 @@ def main():
         actual = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
         assert actual["computed"] and actual["scope"] == "natal"
         assert page.locator("#integrated-text").text_content() == actual["text"]
+        expect(page.locator("#reading-lead > p:first-child")).to_have_text(actual["cross_summary"])
+        assert page.locator("#reading-lead").evaluate("""el =>
+            ['#integrated-methods', '#integrated-chapters'].every(selector =>
+              el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING)""")
+        assert page.locator("#integrated-result p").first.text_content() == actual["cross_summary"]
         for private in ("가상<나>", "1996-04-18", "09:30"):
             assert private not in actual["text"]
         # Chapters read one at a time: turn from 01 to 02 with the pager, which names it.

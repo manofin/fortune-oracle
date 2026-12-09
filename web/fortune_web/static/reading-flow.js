@@ -248,6 +248,12 @@ window.FortuneReadingFlow = (() => {
   function leadMarkup(result) {
     const box = $("reading-lead");
     box.replaceChildren();
+    if (result.cross_summary) {
+      const summary = document.createElement("p");
+      summary.className = "cross-summary";
+      summary.textContent = result.cross_summary;
+      box.append(summary);
+    }
     const lead = result.lead;
     const conclusion = document.createElement("p");
     conclusion.className = "lead-conclusion";
