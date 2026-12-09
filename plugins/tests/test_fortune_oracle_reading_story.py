@@ -274,7 +274,7 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
     lead = story.build_lead(claims)
     assert lead["pole"] is None and lead["poles"] == ["structure", "connection"]
     assert "‘일관성과 안정’과 ‘교류와 조율’이 비슷한 횟수로" in lead["conclusion"]
-    assert lead["analogy"] == story.TIE_LEAD["analogy"]
+    assert lead["analogy"] == story.TIE_LEAD["analogy"].format(count="두")
     chapters = story.build_theme_chapters([{"id": "temperament", "title": "기질", "claims": claims}],
                                           [], report.METHODS)
     chapter = chapters[0]
@@ -284,6 +284,56 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
     assert "자미두수는 이 주제를 ‘교류와 조율’ 쪽으로 읽었습니다." in body
     # A tied theme still gets its own scene and one action, not an empty page.
     assert chapter["scene"].startswith("혹시 요즘") and chapter["practice"]
+
+
+_COUNT_WORDS = {2: "두", 3: "세", 4: "네", 5: "다섯"}
+
+
+def _tie_chapter(theme_id, claims):
+    return story.build_theme_chapters([{"id": theme_id, "title": theme_id, "claims": claims}],
+                                      [], report.METHODS)[0]
+
+
+@pytest.mark.parametrize("poles", [
+    ["structure", "connection"],
+    ["adaptation", "connection", "structure"],
+    ["initiative", "structure", "reflection", "connection"],
+])
+def test_tie_copy_states_the_actual_number_of_tied_directions(poles):
+    claims = [{"id": f"c{i}", "method": ("bazi", "ziwei", "western", "vedic")[i], "pole": pole}
+              for i, pole in enumerate(poles)]
+    word = _COUNT_WORDS[len(poles)]
+    lead = story.build_lead(claims)
+    assert lead["poles"] == poles
+    assert f"{word} 관점을 나란히" in lead["conclusion"]
+    assert f"{word} 갈래 길" in lead["analogy"]
+    wrong = [w for n, w in _COUNT_WORDS.items() if n != len(poles)]
+    for text in (lead["conclusion"], lead["analogy"]):
+        for other in wrong:
+            assert f"{other} 관점" not in text and f"{other} 갈래" not in text, text
+    for theme_id in ("temperament", "relationships", "work", "resources"):
+        chapter = _tie_chapter(theme_id, claims)
+        copy = " ".join([chapter["scene"], chapter["practice"], *chapter["paragraphs"]])
+        for other in wrong:
+            assert f"{other} 관점" not in copy, (theme_id, copy)
+        if "관점" in chapter["scene"]:
+            assert f"{word} 관점" in chapter["scene"], chapter["scene"]
+
+
+def test_tie_paragraph_distinguishes_a_tie_inside_one_system_from_a_tie_across_systems():
+    # Clarity resources example: 사주 reads three tied poles (화·금·수 counts tie), 자미두수 one.
+    mixed = [{"id": "a", "method": "bazi", "pole": "initiative"}, {"id": "b", "method": "bazi", "pole": "structure"},
+             {"id": "c", "method": "bazi", "pole": "reflection"}, {"id": "d", "method": "ziwei", "pole": "connection"}]
+    opening = _tie_chapter("resources", mixed)["paragraphs"][0]
+    assert "네 방향" in opening and "사주가 셋, 자미두수가 하나를 읽었습니다" in opening
+    inside = [{"id": "a", "method": "bazi", "pole": "initiative"}, {"id": "b", "method": "bazi", "pole": "structure"},
+              {"id": "c", "method": "bazi", "pole": "reflection"}]
+    opening = _tie_chapter("resources", inside)["paragraphs"][0]
+    assert "세 방향 모두 사주 안에서 나왔습니다" in opening
+    across = [{"id": "a", "method": "bazi", "pole": "adaptation"}, {"id": "b", "method": "ziwei", "pole": "connection"}]
+    opening = _tie_chapter("temperament", across)["paragraphs"][0]
+    assert "사주가 하나, 자미두수가 하나를 읽었습니다" in opening
+    assert "모두 사주 안에서" not in opening
 
 
 def test_single_dominant_pole_uses_that_poles_lead(monkeypatch):

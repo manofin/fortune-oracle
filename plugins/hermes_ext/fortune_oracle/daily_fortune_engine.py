@@ -193,13 +193,56 @@ _NATAL_BRANCH_CHECK = {
     "육합": "함께 정할 일은 합의한 것부터 짚어 두세요.",
 }
 
-# Safety cautions that must survive on money (재성) and pressure (관성) days: a
-# score never guarantees gain and never judges health. They replace the ten-god
-# caution on those days only.
-_RELATION_SAFETY_CAUTION = {
-    "wealth": "좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요.",
-    "pressure": "이 점수로 건강 상태를 판단하거나 쉬어야 할 때 무리하지 마세요.",
+# The follow-up check above is written for any task, so a few (ten-god group,
+# branch relation) pairs read as a second, unrelated topic: a subscription check
+# followed by "남에게 설명할 핵심" (정재 + output). Those pairs use a bridge that
+# keeps the relation's theme (표현·정리·여유·일정·합의) on the group's own task.
+# Every other pair keeps the shared sentence. Within one group every key still
+# maps to a different sentence, so the PR #56 variety guarantees are unchanged.
+_TEN_GOD_GROUP = {
+    "비견": "비겁", "겁재": "비겁", "식신": "식상", "상관": "식상", "편재": "재성",
+    "정재": "재성", "편관": "관성", "정관": "관성", "편인": "인성", "정인": "인성",
 }
+_GROUP_CHECK = {
+    "재성": {
+        "output": "계속할지 바꿀지, 그 이유를 한 줄로 적어 두세요.",
+        "input": "비교한 금액과 시간은 한곳에 정리해 두세요.",
+        "pressure": "무리 없이 감당할 범위도 정해 두세요.",
+        "육충": "겹치는 결제일이나 일정은 따로 표시해 두세요.",
+        "육합": "함께 나눠 내는 비용은 합의한 것부터 짚어 두세요.",
+    },
+    "관성": {
+        "output": "요청한 사람에게 전할 진행 상황을 한 줄로 정리해 두세요.",
+        "input": "확인한 요구 사항은 한곳에 정리해 두세요.",
+    },
+}
+
+
+def _follow_up_check(ten_god: str, key: str) -> str:
+    """Follow-up for a branch relation or 육충/육합 key, bridged to the ten-god group."""
+    shared = _NATAL_BRANCH_CHECK.get(key) or _RELATION_CHECK[key]
+    return _GROUP_CHECK.get(_TEN_GOD_GROUP[ten_god], {}).get(key, shared)
+
+
+# Safety sentences are attached by the day's domain and never replace the
+# ten-god caution: money days (a 재성 stem or a 재성 branch relation) always carry
+# the no-gain-guarantee line, and pressure (관성 branch) days the health line.
+_MONEY_SAFETY_CAUTION = "좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요."
+_HEALTH_SAFETY_CAUTION = "이 점수로 건강 상태를 판단하거나 쉬어야 할 때 무리하지 마세요."
+_RELATION_SAFETY_CAUTION = {
+    "wealth": _MONEY_SAFETY_CAUTION,
+    "pressure": _HEALTH_SAFETY_CAUTION,
+}
+_MONEY_TEN_GODS = frozenset({"편재", "정재"})
+
+
+def _safety_cautions(ten_god: str, relation: str) -> list[str]:
+    lines = []
+    if ten_god in _MONEY_TEN_GODS or relation == "wealth":
+        lines.append(_MONEY_SAFETY_CAUTION)
+    if relation == "pressure":
+        lines.append(_HEALTH_SAFETY_CAUTION)
+    return lines
 
 _RELATION_LABEL = {
     "same": "같은 오행", "output": "내가 돕는 오행", "input": "나를 돕는 오행",
@@ -245,25 +288,25 @@ _STEM_PRACTICE = {
 def _daily_practice(natal_day: str, daily_pillar: str, relation: str) -> tuple[str, str, str, str]:
     """Select theme, action, caution and the calculation evidence.
 
-    Deterministic: the daily stem's ten god picks the task, theme and caution
-    (money and pressure relations keep their safety caution);
-    the branch element relation picks the follow-up check, unless the natal day
-    branch clashes or combines with the daily branch. Within one 60-day cycle a
-    (stem, branch element) pair recurs at most once, 30 days later.
+    Deterministic: the daily stem's ten god picks the task, theme and caution;
+    money and pressure days append their safety sentences after that caution.
+    The branch element relation picks the follow-up check, unless the natal day
+    branch clashes or combines with the daily branch; the ten god's group bridges
+    that check to the task. Within one 60-day cycle a (stem, branch element) pair
+    recurs at most once, 30 days later.
     """
     stem, branch = daily_pillar
     master = _STEM_HANZI[_to_korean_stem(natal_day[0])]
     ten_god = get_ten_god(master, _STEM_HANZI[stem])["name"]
     theme, task, caution = _STEM_PRACTICE[ten_god]
-    check = _RELATION_CHECK[relation]
-    caution = _RELATION_SAFETY_CAUTION.get(relation, caution)
+    caution = " ".join([caution, *_safety_cautions(ten_god, relation)])
     evidence = [f"일진 천간 {stem}의 십신({ten_god})으로 할 일을 골랐습니다."]
 
     natal_branch = _to_korean_branch(natal_day[1:2])
     branch_pair = frozenset({_BRANCH_HANZI.get(natal_branch), _BRANCH_HANZI[branch]})
     natal_relation = "육충" if branch_pair in LIU_CHONG else "육합" if branch_pair in LIU_HE else ""
+    check = _follow_up_check(ten_god, natal_relation or relation)
     if natal_relation:
-        check = _NATAL_BRANCH_CHECK[natal_relation]
         evidence.append(f"출생 일지({natal_branch})와 이날 지지({branch})는 {natal_relation} 관계로, "
                         "이를 마무리 제안에 반영했습니다.")
     else:

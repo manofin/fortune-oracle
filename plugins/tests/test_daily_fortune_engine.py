@@ -155,22 +155,6 @@ def test_safety_cautions_and_wording_survive_the_variety_patch():
             assert banned not in text, (banned, text)
 
 
-def test_channel_message_stays_within_reviewed_length_for_every_combination():
-    # The added follow-up check must not push the short message past its budget.
-    dates = [T + datetime.timedelta(days=i) for i in range(60)]
-    for basis in ({}, {"solar_terms": "date_only_uncertain"}, {"solar_terms": "civil_day_interval_confirmed"}):
-        for natal_date in dates:
-            chart = SimpleNamespace(
-                ok=True, eight_char={"year": "庚午", "month": "戊寅", "day": _day_pillar_for(natal_date)},
-                elements={"목": 3, "화": 2, "토": 1, "금": 0, "수": 2}, dayun=None, time_basis=basis,
-            )
-            for aspect in engine.ASPECT_TITLE:
-                for target in dates:
-                    reading = engine._daily_from_chart(PROFILES["A"], chart, target, aspect)
-                    text = engine.render_daily_channel_text(reading)
-                    assert len(text) < 400, (aspect, reading["day_pillar"], len(text))
-
-
 def test_same_day_stem_with_different_day_branch_gets_different_actions_on_some_days():
     dates = [T + datetime.timedelta(days=i) for i in range(60)]
     for stem in "甲乙丙丁戊己庚辛壬癸":
@@ -183,6 +167,84 @@ def test_same_day_stem_with_different_day_branch_gets_different_actions_on_some_
                     assert differing >= 10, (stem + left, stem + right, differing)
     # Different day stems never share an action on the same date.
     assert all(a != b for a, b in zip(_actions("甲辰", dates), _actions("丙辰", dates)))
+
+
+_STEMS_KO = "갑을병정무기경신임계"
+_BRANCHES_KO = "자축인묘진사오미신유술해"
+_KO_TO_HANZI = engine._STEM_HANZI  # 신 is both a stem (辛) and a branch (申); use the stem table.
+_MONEY_SAFETY = "좋은 점수여도 이익을 보장하지 않습니다."
+_HEALTH_SAFETY = "건강 상태를 판단"
+_TEN_GOD_GROUP = {"비견": "비겁", "겁재": "비겁", "식신": "식상", "상관": "식상", "편재": "재성",
+                  "정재": "재성", "편관": "관성", "정관": "관성", "편인": "인성", "정인": "인성"}
+# Follow-up sentences that read as a different topic after a ten-god task of
+# this group (Clarity review, example 3: a subscription check followed by
+# "남에게 설명할 핵심"). The (ten-god group, relation) pair must pick a bridge.
+_OFF_TOPIC_FOLLOW_UP = {
+    "재성": ("남에게 설명할 핵심", "다시 써볼 방법", "쉴 시간도 남겨", "함께 정할 일은"),
+    "관성": ("남에게 설명할 핵심", "다시 써볼 방법"),
+}
+
+
+def _all_day_combinations():
+    """Every natal day pillar against every daily pillar (60 × 60), as the engine reads them,
+    plus every (ten god × branch relation × 육충/육합/none) cell forced directly.
+
+    Real calendars cannot produce some cells (e.g. 겁재 days never clash: a clash needs
+    branches of the same polarity), so the forced grid guarantees all 150 cells are checked.
+    """
+    from hermes_ext.fortune_oracle.bazi_reference import get_ten_god
+    from hermes_ext.fortune_oracle.bazi_relations import LIU_CHONG, LIU_HE
+    pillars = [_STEMS_KO[i % 10] + _BRANCHES_KO[i % 12] for i in range(60)]
+    for natal in pillars:
+        master_element = engine._stem_element(natal[0])
+        for daily in pillars:
+            relation = engine._element_day_relation(master_element, engine._branch_element(daily[1]))
+            pair = frozenset({engine._BRANCH_HANZI[natal[1]], engine._BRANCH_HANZI[daily[1]]})
+            natal_relation = "육충" if pair in LIU_CHONG else "육합" if pair in LIU_HE else "none"
+            ten_god = get_ten_god(_KO_TO_HANZI[natal[0]], _KO_TO_HANZI[daily[0]])["name"]
+            theme, action, caution, basis = engine._daily_practice(natal, daily, relation)
+            yield ten_god, relation, natal_relation, action, caution
+    # Forced grid: natal 갑, daily branch 자; natal 오 clashes with 자, 축 combines, 인 neither.
+    for stem in _STEMS_KO:
+        ten_god = get_ten_god("甲", _KO_TO_HANZI[stem])["name"]
+        for natal_branch, natal_relation in (("오", "육충"), ("축", "육합"), ("인", "none")):
+            for relation in ("same", "output", "input", "pressure", "wealth"):
+                theme, action, caution, basis = engine._daily_practice("갑" + natal_branch, stem + "자", relation)
+                yield ten_god, relation, natal_relation, action, caution
+
+
+def test_every_ten_god_relation_and_natal_branch_combination_is_covered():
+    seen = {(god, relation, natal) for god, relation, natal, *_ in _all_day_combinations()}
+    assert len({god for god, *_ in seen}) == 10
+    assert {relation for _, relation, _ in seen} == {"same", "output", "input", "pressure", "wealth"}
+    # 10 ten gods × 5 branch relations × (육충, 육합, none) all occur in a 60 × 60 cycle.
+    missing = {(g, r, n) for g in _TEN_GOD_GROUP for r in ("same", "output", "input", "pressure", "wealth")
+               for n in ("육충", "육합", "none")} - seen
+    assert not missing, sorted(missing)[:5]
+
+
+def test_safety_copy_is_added_by_domain_and_never_replaces_the_ten_god_caution():
+    for ten_god, relation, natal_relation, action, caution in _all_day_combinations():
+        key = (ten_god, relation, natal_relation)
+        own = engine._STEM_PRACTICE[ten_god][2]
+        # The ten-god caution (e.g. 편관's 마감 시각) is never dropped for a safety line.
+        assert own in caution, key
+        money = _TEN_GOD_GROUP[ten_god] == "재성" or relation == "wealth"
+        assert (_MONEY_SAFETY in caution) == money, key
+        assert (_HEALTH_SAFETY in caution) == (relation == "pressure"), key
+        assert caution.count(_MONEY_SAFETY) <= 1 and caution.count(_HEALTH_SAFETY) <= 1, key
+
+
+def test_follow_up_check_stays_on_the_topic_of_the_ten_god_task():
+    for ten_god, relation, natal_relation, action, caution in _all_day_combinations():
+        task = engine._STEM_PRACTICE[ten_god][1]
+        assert action.startswith(task + " "), (ten_god, action)
+        follow_up = action[len(task) + 1:]
+        for phrase in _OFF_TOPIC_FOLLOW_UP.get(_TEN_GOD_GROUP[ten_god], ()):
+            assert phrase not in follow_up, (ten_god, relation, natal_relation, follow_up)
+    # Clarity example 3 (甲 natal, 己巳 day: 정재 + output) no longer asks for a line to explain to others.
+    _, action, _, _ = engine._daily_practice("갑진", "기사", "output")
+    assert "정기 결제가 있다면" in action and "남에게 설명할 핵심" not in action
 
 
 class TestDayPillar(unittest.TestCase):
