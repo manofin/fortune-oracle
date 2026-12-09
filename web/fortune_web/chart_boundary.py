@@ -1,5 +1,7 @@
 """Public /api/chart projections. New engine fields require explicit opt-in."""
 
+from hermes_ext.fortune_oracle.ziwei_report import ming_only_reading
+
 _COMMON = ("schema_version", "rule_version", "status", "reason")
 _PILLAR = ("pillar", "pillar_korean", "stem", "branch", "stem_element", "branch_element", "ten_god")
 _PERIOD = ("index", "order", "is_current")
@@ -8,7 +10,7 @@ _MING = (
     "order", "id", "name", "hanja", "domain", "branch_index", "branch", "branch_korean",
     "ganzhi", "ganzhi_korean", "is_body_palace", "is_empty",
     "daxian_age_from", "daxian_age_to", "daxian_ganzhi",
-    "daxian_ganzhi_korean", "is_current_daxian", "reading",
+    "daxian_ganzhi_korean", "is_current_daxian",
 )
 _STAR = ("hanja", "korean", "brightness", "brightness_label", "sihua")
 
@@ -80,6 +82,9 @@ def free_seun(report):
 def free_ziwei(report):
     result = _fields(report, _COMMON + ("basis", "wuxing_ju", "wuxing_ju_korean", "ming_branch",
                                         "ming_branch_korean", "reference_date", "nominal_age"))
+    # Keep formations paid even if shared metadata fields expand. A rule's
+    # status alone can disclose a star in another palace.
+    result.pop("formations", None)
     result["limits"] = [
         "명궁의 배치·주성·대한은 iztro 양력→음력 변환과 현지 민간시 계산 결과입니다.",
         "진태양시·경도 보정은 적용하지 않았습니다.",
@@ -91,8 +96,7 @@ def free_ziwei(report):
         if palace["id"] == "ming":
             ming = _fields(palace, _MING)
             ming["main_stars"] = [_fields(star, _STAR) for star in palace["main_stars"]]
-            if ming["is_empty"]:
-                ming["reading"] = "명궁은 주성이 없는 공궁입니다. 기본 배치와 간지 정보만 표시합니다."
+            ming["reading"] = ming_only_reading(ming["main_stars"])
             result["palaces"].append(ming)
             break
     return result

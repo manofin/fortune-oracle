@@ -34,6 +34,9 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
             report = build(*args, **kwargs)
             for obj in list(objects(report)):
                 obj["future_detail"] = {"action": "private-engine-text"}
+            if name == "ziwei":
+                # A paid Ming reading may quote a formation in prose.
+                next(p for p in report["palaces"] if p["id"] == "ming")["reading"] += " 유료격국본문"
             full[name] = report
             return report
 
@@ -90,7 +93,8 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     assert seun["seun"]["year"] == 2026 and ming["id"] == "ming"
 
     forbidden = {"action", "practice", "reflection", "caution", "interpretation", "month_practice",
-                 "next_seun", "current_daxian", "opposite_palace_id", "body_palace_id"}
+                 "next_seun", "current_daxian", "opposite_palace_id", "body_palace_id", "body_palace_name",
+                 "aux_stars", "natal_lu_star", "soul_star", "body_star"}
     for report in (dayun, seun, ziwei):
         for obj in objects(report):
             assert not forbidden.intersection(obj)
@@ -100,7 +104,14 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     assert [obj for obj in objects(chart) if "start_year" in obj] == [cycle]
     assert [obj for obj in objects(chart) if "start_date" in obj and "label" in obj] == [month]
 
-    private_text = ["private-engine-text", "opposite_palace_name", "borrowed_stars", "borrowing_note"]
+    private_text = ["private-engine-text", "유료격국본문", "opposite_palace_name", "borrowed_stars", "borrowing_note"]
+    assert all("formations" not in obj for obj in objects(chart))
+    formations = full["ziwei"]["formations"]
+    paid_rules = [rule for rule in formations["rules"] if rule["scope"] == "multi_palace"]
+    assert len(paid_rules) == 10
+    private_text.append(formations["rule_version"])
+    private_text.extend(rule[key] for rule in paid_rules for key in ("id", "label", "hanja"))
+    private_text.extend(("자부동궁", "자부조원", "화탐", "령탐"))
     assert ming["is_empty"] is empty_ming
     if empty_ming:
         original = next(p for p in full["ziwei"]["palaces"] if p["id"] == "ming")
@@ -116,8 +127,17 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
         private_text.append(report["summary"][-1])  # next cycle or year
     excluded = [p for p in full["ziwei"]["palaces"] if p["id"] != "ming"]
     assert len(excluded) == 11
+    # These system/clock names and Saju markers contain the same syllables as
+    # Ziwei stars. Check for all other occurrences across the entire response.
+    star_text = encoded
+    for term in ("자미두수", "진태양시", "문곡귀인", "文曲貴人", "문창귀인", "文昌貴人"):
+        star_text = star_text.replace(term, "")
     for palace in excluded:
         private_text.extend((palace["id"], palace["name"], palace["hanja"], palace["reading"], palace["reflection"]))
+        for star in palace["main_stars"]:
+            assert star["hanja"] not in star_text and star["korean"] not in star_text
+        for star in palace["aux_stars"]:
+            assert star not in star_text
     for text in private_text:
         assert text and text not in encoded
 
@@ -203,4 +223,5 @@ def test_missing_calculations_do_not_expose_fallback_readings(app, monkeypatch, 
         assert seun["status"] == "unavailable" and seun["reason"]
         assert seun["seun"] is None and seun["months"] == [] and seun["summary"] == []
     for obj in objects([dayun, seun, ziwei]):
-        assert {"interpretation", "action", "caution", "practice", "month_practice", "reflection"}.isdisjoint(obj)
+        assert {"interpretation", "action", "caution", "practice", "month_practice", "reflection",
+                "formations", "aux_stars", "natal_lu_star"}.isdisjoint(obj)

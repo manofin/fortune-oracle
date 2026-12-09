@@ -147,6 +147,22 @@ def test_ready_payload_covers_twelve_palaces_and_current_daxian():
     assert report["limits"] == list(LIMITS)
 
 
+@pytest.mark.parametrize("aux", [None, {"문창": "子"}])
+def test_missing_auxiliary_placements_leave_dependent_formation_unresolved(aux):
+    report = _report(ziwei_chart=_chart(aux_stars=aux))
+    rules = {rule["id"]: rule for rule in report["formations"]["rules"]}
+    assert report["status"] == "ready"
+    assert rules["form_zifu"]["status"] == "detected"
+    assert rules["form_junchen_qinghui"]["status"] == "insufficient_input"
+
+
+def test_partial_auxiliary_map_preserves_confirmed_pair():
+    report = _report(ziwei_chart=_chart(aux_stars={"좌보": "辰", "우필": "申"}))
+    rule = next(row for row in report["formations"]["rules"] if row["id"] == "form_junchen_qinghui")
+    assert rule["status"] == "detected"
+    assert {hit["star"] for hit in rule["evidence"]} == {"자미", "좌보", "우필"}
+
+
 def test_current_daxian_ganzhi_stays_separate_from_palace_ganzhi():
     # 합성 입력: 卯(3) 궁의 궁 천간은 己, 대한 간지는 辛卯로 서로 다르게 둔다.
     chart = _chart()
@@ -209,7 +225,13 @@ def test_payload_is_json_safe_non_fatalistic_and_leaks_no_birth_input():
     assert json.loads(encoded) == report
     for raw in ("1990-05-17", "09:30", "birth_date", "birth_time"):
         assert raw not in encoded
+    _assert_safe_report_text(report)
+
+
+def _assert_safe_report_text(report):
     body_without_limits = json.dumps({k: v for k, v in report.items() if k != "limits"}, ensure_ascii=False)
+    # 並明 in the traditional title and 病名 in medical prose share a Korean spelling.
+    body_without_limits = body_without_limits.replace('"label": "일월병명"', '"label": "日月並明"')
     for forbidden in FORBIDDEN_TERMS:
         assert forbidden not in body_without_limits, f"금지 표현 발견: {forbidden}"
 
@@ -220,6 +242,7 @@ def test_missing_or_invalid_birth_time_returns_insufficient_input(birth_time):
     assert report["status"] == "insufficient_input"
     assert "출생시각" in report["reason"]
     assert report["palaces"] == [] and report["current_daxian"] is None
+    assert all(rule["status"] == "insufficient_input" for rule in report["formations"]["rules"])
 
 
 @pytest.mark.parametrize("gender", [None, "", "unknown", "other", 123])
@@ -245,6 +268,8 @@ def test_invalid_birth_date_returns_unavailable(birth_date):
     _chart(stars={}),
     _chart(stars={"0": ["없는별"]}),
     _chart(stars={"12": ["紫微"]}),
+    _chart(stars={k: v for k, v in _SYNTHETIC_CHART["stars"].items() if k != "0"}),
+    _chart(stars={**_SYNTHETIC_CHART["stars"], "0": ["武曲", "武曲"]}),
     _chart(brightness="bad"),
     _chart(body_palace="X"),
     _chart(daxian=[]),
@@ -389,8 +414,5 @@ def test_real_iztro_bridge_produces_valid_twelve_palaces_for_synthetic_profiles(
     assert len(male["palaces"]) == 12 and len(female["palaces"]) == 12
     assert male["empty_palace_count"] >= 1
     assert male["current_daxian"]["palace_id"] != female["current_daxian"]["palace_id"]
-    male_body = json.dumps({k: v for k, v in male.items() if k != "limits"}, ensure_ascii=False)
-    female_body = json.dumps({k: v for k, v in female.items() if k != "limits"}, ensure_ascii=False)
-    for forbidden in FORBIDDEN_TERMS:
-        assert forbidden not in male_body
-        assert forbidden not in female_body
+    _assert_safe_report_text(male)
+    _assert_safe_report_text(female)
