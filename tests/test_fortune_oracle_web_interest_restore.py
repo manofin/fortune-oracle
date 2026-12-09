@@ -7,6 +7,7 @@ from metrics_report import read_counts
 
 
 SAMPLE = "precise_topic_v1"
+QUESTION = "single_question_v1"
 DAY = "2026-10-28"
 NOTHING = {"day": DAY, "premium_interest": [], "product_sample_interest": []}
 
@@ -65,13 +66,25 @@ def test_response_carries_only_the_day_and_labels(app):
     assert fresh.json["interest"] == NOTHING
 
 
-def test_sample_interest_is_returned_without_a_profile(app):
+def test_both_sample_interests_restore_independently_without_a_profile(app):
     # /samples does not require a profile; its receipts are restored the same way.
     client = app.test_client()
     headers = {**session(client), "Origin": "http://localhost"}
     post(client, headers, "product_sample_viewed", SAMPLE)
     post(client, headers, "product_sample_interest", SAMPLE)
+    post(client, headers, "product_sample_viewed", QUESTION)
     assert state(client) == {**NOTHING, "product_sample_interest": [SAMPLE]}
+    post(client, headers, "product_sample_interest", QUESTION)
+
+    other = app.test_client()
+    other_headers = {**session(other), "Origin": "http://localhost"}
+    post(other, other_headers, "product_sample_viewed", QUESTION)
+    before = read_counts(app.config["WEB_STORE"])
+    expected = {**NOTHING, "product_sample_interest": [SAMPLE, QUESTION]}
+    assert state(client) == expected
+    assert state(client) == expected
+    assert state(other) == NOTHING
+    assert read_counts(app.config["WEB_STORE"]) == before
 
 
 def test_state_follows_the_kst_day(app):

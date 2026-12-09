@@ -65,7 +65,7 @@ main{max-width:1120px;margin:auto;padding:0 40px}
 .price-terms nav{display:flex;flex-wrap:wrap;gap:4px 12px}
 .price-terms a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;font-size:14px;color:var(--green);font-weight:650;text-decoration:underline;text-underline-offset:4px;padding:4px 0}
 .price-line{font-size:13px;color:var(--muted);margin:0 0 16px;line-height:1.6}
-.price-line strong{font-size:24px;font-weight:650;color:var(--ink);margin-left:6px;font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+.price-line strong{font-size:24px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.035em}
 .price-note{display:inline-block;margin-left:10px;font-size:12px;color:var(--muted)}
 .sample-open-button{width:100%;min-height:48px;padding:12px 20px;border:1px solid var(--green);border-radius:6px;background:var(--green);color:var(--on-green);font-size:14px;font-weight:700}
 .sample-open-button:hover:not(:disabled){background:var(--ink);border-color:var(--ink)}
@@ -95,7 +95,7 @@ main{max-width:1120px;margin:auto;padding:0 40px}
 .chapter-preview{font-size:14px;line-height:1.7;color:var(--muted);margin:0 0 4px;padding:10px 0 10px 14px;border-left:2px solid var(--line)}
 .chapter-basis{font-size:13px;line-height:1.7;color:var(--muted);margin:12px 0 0}
 .sample-question-offer{margin:20px 0 0;padding:12px 14px;border:1px dashed var(--line);border-radius:8px;font-size:14px;color:var(--muted)}
-.sample-question-offer strong{color:var(--ink);margin-right:4px}
+.sample-question-offer a{color:var(--green);font-weight:650}
 .sample-question-offer span{display:block;margin-top:2px;font-size:13px}
 .free-boundary{display:grid;gap:6px;margin:20px 0 8px;padding:14px 16px;border:1px solid var(--accent);border-radius:8px;background:var(--paper)}
 .free-boundary-label{font-size:13px;font-weight:700;color:var(--accent)}
@@ -124,6 +124,7 @@ main{max-width:1120px;margin:auto;padding:0 40px}
 .sample-close-button{min-height:44px;margin-top:4px;padding:10px 16px;border:1px solid var(--line);border-radius:6px;background:var(--white);color:var(--green);font-size:14px;line-height:1.6;font-weight:650}
 .sample-close-button:hover{background:var(--soft)}
 .interest-row{grid-column:1 / -1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px}
+.sample-interest-note{font-size:12px;line-height:1.6;color:var(--muted);margin:0 0 6px}
 .sample-interest-help{grid-column:1 / -1;font-size:13px;line-height:1.6;color:var(--muted);margin:0}
 .check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13px;color:var(--muted);line-height:1.6;cursor:pointer}
 .check input{accent-color:var(--green);width:18px;height:18px;margin:0;flex:none}

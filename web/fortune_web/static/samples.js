@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const PRODUCTS = ["precise_topic_v1"];
+  const PRODUCTS = ["precise_topic_v1", "single_question_v1"];
   const TIMEOUT_MS = 8000;
   const dayKey = () => new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit"

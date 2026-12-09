@@ -10,8 +10,8 @@ from test_fortune_oracle_web import app, session
 from metrics_report import read_counts
 
 
-SAMPLES = ("precise_topic_v1",)
-# Issue #20 keeps one representative product; earlier sample ids are refused.
+SAMPLES = ("precise_topic_v1", "single_question_v1")
+# Earlier sample ids stay retired.
 RETIRED = ("self_manual_v1", "conversation_guide_v1", "four_perspectives_v1")
 EVENTS = ("product_sample_viewed", "product_sample_interest")
 
@@ -64,6 +64,12 @@ def test_anonymous_view_then_interest_and_duplicates_are_acknowledged_once(app, 
             assert response.status_code == 202 and response.json == {"ok": True}
     assert [(r["event"], r["view"], r["count"]) for r in counts(app)] == [
         ("product_sample_interest", view, 1), ("product_sample_viewed", view, 1)]
+    store = app.extensions["fortune_store"]
+    token = client.get_cookie("fortune_session").value
+    with store.connect() as db:
+        receipts = db.execute("SELECT * FROM metric_receipts WHERE event IN (?, ?)", EVENTS)
+        assert {tuple(row) for row in receipts} == {
+            (store.key(token), "2026-10-28", event, view) for event in EVENTS}
     assert client.get("/api/session").json["profile"] is None
     assert client.post("/api/events", headers=headers,
                        json={"event": "premium_interest", "view": "career"}).json["error"] == "profile_required"
@@ -84,6 +90,7 @@ def test_new_events_require_live_browser_session_csrf_and_explicit_same_origin(a
 @pytest.mark.parametrize("bad", [
     payload(view="self_manual"), payload(view="self_manual_v2"), payload(view="career"),
     payload(view="self_manual_v1"), payload(view="four_perspectives_v1"), payload(view="precise_topic_v2"),
+    payload(view="single_question_v2"), {"event": "premium_interest", "view": SAMPLES[1]},
     payload(view="today"), payload(view=None), payload(view=[]), payload(view={}),
     {**payload(), "email": "synthetic@example.test"},
     {**payload(), "birth_date": "1990-05-17"}, {**payload(), "text": "free text"},
@@ -99,29 +106,37 @@ def test_fixed_allowlist_rejects_unknown_versions_cross_event_ids_and_extra_inpu
 
 
 def test_interest_needs_same_product_and_same_browser_receipt(app):
+    precise, question = SAMPLES
+    viewed, interest = EVENTS
     first, headers = anonymous(app)
-    response = post(first, headers, EVENTS[1])
+    response = post(first, headers, interest, precise)
     assert response.status_code == 409 and response.json["error"] == "sample_not_viewed"
-    assert post(first, headers).status_code == 202
+    assert post(first, headers, viewed, precise).status_code == 202
+    response = post(first, headers, interest, question)
+    assert response.status_code == 409 and response.json["error"] == "sample_not_viewed"
     for retired in RETIRED:
-        assert post(first, headers, EVENTS[1], retired).status_code == 400
+        assert post(first, headers, interest, retired).status_code == 400
+    assert post(first, headers, viewed, question).status_code == 202
     other, other_headers = anonymous(app)
-    assert post(other, other_headers, EVENTS[1]).status_code == 409
-    assert post(first, headers, EVENTS[1]).status_code == 202
-    assert all(r["count"] == 1 for r in counts(app))
+    for product in SAMPLES:
+        assert post(other, other_headers, interest, product).status_code == 409
+        assert post(first, headers, interest, product).status_code == 202
+    assert {(r["event"], r["view"], r["count"]) for r in counts(app)} == {
+        (event, product, 1) for event in EVENTS for product in SAMPLES}
 
 
-def test_kst_boundary_requires_fresh_view_and_separates_daily_counts(app):
+@pytest.mark.parametrize("view", SAMPLES)
+def test_kst_boundary_requires_fresh_view_and_separates_daily_counts(app, view):
     client, headers = anonymous(app)
     app.config["NOW"] = datetime(2026, 11, 7, 14, 59, tzinfo=timezone.utc)
-    assert post(client, headers).status_code == 202
-    assert post(client, headers, EVENTS[1]).status_code == 202
+    assert post(client, headers, EVENTS[0], view).status_code == 202
+    assert post(client, headers, EVENTS[1], view).status_code == 202
     app.config["NOW"] = datetime(2026, 11, 7, 15, 0, tzinfo=timezone.utc)
-    assert post(client, headers, EVENTS[1]).status_code == 409
-    assert post(client, headers).status_code == 202
-    assert post(client, headers, EVENTS[1]).status_code == 202
-    assert {(r["day"], r["event"], r["count"]) for r in counts(app)} == {
-        (day, event, 1) for day in ("2026-11-07", "2026-11-08") for event in EVENTS}
+    assert post(client, headers, EVENTS[1], view).status_code == 409
+    assert post(client, headers, EVENTS[0], view).status_code == 202
+    assert post(client, headers, EVENTS[1], view).status_code == 202
+    assert {(r["day"], r["event"], r["view"], r["count"]) for r in counts(app)} == {
+        (day, event, view, 1) for day in ("2026-11-07", "2026-11-08") for event in EVENTS}
 
 
 @pytest.mark.parametrize("event", EVENTS)

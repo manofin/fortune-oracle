@@ -152,7 +152,12 @@ def experiment_db(tmp_path):
             ("2026-10-29", "product_sample_viewed", "precise_topic_v1", 1),
             ("2026-10-28", "product_sample_interest", "precise_topic_v1", 8),
             ("2026-10-29", "product_sample_interest", "precise_topic_v1", 2),
-            ("2026-10-29", "product_sample_viewed", "question_fixture", 99),
+            ("2026-10-28", "product_sample_viewed", "single_question_v1", 60),
+            ("2026-10-29", "product_sample_viewed", "single_question_v1", 39),
+            ("2026-10-30", "product_sample_viewed", "single_question_v1", 1),
+            ("2026-10-28", "product_sample_interest", "single_question_v1", 2),
+            ("2026-10-29", "product_sample_interest", "single_question_v1", 4),
+            ("2026-10-30", "product_sample_interest", "single_question_v1", 1),
             ("2026-10-29", "product_sample_interest", "self_manual_v1", 1),
             ("2026-10-28", "premium_interest", "career", 4),
             ("2026-10-29", "premium_interest", "career", 2),
@@ -170,12 +175,12 @@ def test_experiment_report_aggregates_inclusive_window_without_mutation(experime
     assert report["totals"] == {"visit": 200, "profile_saved": 110, "reading_viewed": 130}
     assert report["sample"] == {"minimum": 100, "reading_viewed_distinct_lower_bound": 100, "status": "하한 충족"}
     assert report["channel_visit"] == {"threads": 15, "friend": 1}
-    assert report["product_sample_viewed"] == {"precise_topic_v1": 100, "question_fixture": 99}
-    assert report["product_sample_interest"] == {"precise_topic_v1": 10, "self_manual_v1": 1}
+    assert report["product_sample_viewed"] == {"precise_topic_v1": 100, "single_question_v1": 99}
+    assert report["product_sample_interest"] == {"precise_topic_v1": 10, "single_question_v1": 6, "self_manual_v1": 1}
     assert report["premium_interest"] == {"career": 6, "ziwei": 1}
     assert report["product_click_to_view"] == {
         "precise_topic_v1": {"interest": 10, "views": 100, "ratio": 0.1, "status": "탐색 지표"},
-        "question_fixture": {"interest": 0, "views": 99, "ratio": None, "status": "표본 부족"},
+        "single_question_v1": {"interest": 6, "views": 99, "ratio": None, "status": "표본 부족"},
         "self_manual_v1": {"interest": 1, "views": 0, "ratio": None, "status": "표본 부족"},
     }
     assert any("구매 전환율이 아님" in note for note in report["caveats"])
@@ -194,7 +199,10 @@ def test_experiment_sample_uses_largest_reading_bucket_and_handles_empty_window(
     assert empty["totals"] == {"visit": 0, "profile_saved": 0, "reading_viewed": 0}
     assert empty["sample"]["reading_viewed_distinct_lower_bound"] == 0
     assert empty["sample"]["status"] == "표본 부족"
-    assert empty["product_click_to_view"] == {}
+    assert empty["product_click_to_view"] == {
+        "precise_topic_v1": {"interest": 0, "views": 0, "ratio": None, "status": "표본 부족"},
+        "single_question_v1": {"interest": 0, "views": 0, "ratio": None, "status": "표본 부족"},
+    }
 
 
 @pytest.mark.parametrize("window", [
@@ -221,3 +229,20 @@ def test_report_cli_preserves_legacy_json_and_requires_complete_experiment_windo
     assert "must be supplied together" in incomplete.stderr
     experiment = subprocess.run(command + window, capture_output=True, text=True, check=True)
     assert json.loads(experiment.stdout) == read_experiment(experiment_db, *window[1::2])
+
+
+@pytest.mark.parametrize(("to_day", "precise", "single_question"), [
+    ("2026-10-28", {"interest": 8, "views": 99, "ratio": None, "status": "표본 부족"},
+     {"interest": 2, "views": 60, "ratio": None, "status": "표본 부족"}),
+    ("2026-10-30", {"interest": 10, "views": 100, "ratio": 0.1, "status": "탐색 지표"},
+     {"interest": 7, "views": 100, "ratio": 0.07, "status": "탐색 지표"}),
+])
+def test_experiment_cli_gates_each_product_at_100_views(experiment_db, to_day, precise, single_question):
+    result = subprocess.run([
+        sys.executable, "-B", metrics_report.__file__, "--database", str(experiment_db),
+        "--from-day", "2026-10-28", "--to-day", to_day, "--deployed-commit", "60e5773",
+    ], capture_output=True, text=True, check=True)
+    products = json.loads(result.stdout)["product_click_to_view"]
+    assert list(products)[:2] == ["precise_topic_v1", "single_question_v1"]
+    assert products["precise_topic_v1"] == precise
+    assert products["single_question_v1"] == single_question

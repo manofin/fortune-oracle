@@ -208,7 +208,8 @@ def main():
         # 「질문 하나 풀이」 is offered while reading chapter 01, not on the first screen.
         offer = page.locator("#premium-question-offer")
         expect(offer).to_be_visible()
-        assert "3,900원 · 가설 가격 · 판매 준비 중" in offer.inner_text()
+        assert "3,900원 · 가설 가격 · 시험 중 · 청구되지 않음" in offer.inner_text()
+        assert offer.get_by_role("link").get_attribute("href") == "/samples#sample-question"
         first_free_href = page.locator("#reading-toc a[data-chapter]").first.get_attribute("href")
         free_first_text = page.locator(first_free_href).inner_text()
         assert len(free_first_text.strip()) > 120

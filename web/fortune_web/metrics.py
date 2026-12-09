@@ -9,9 +9,8 @@ SHARE_VIEWS = {"today", "tomorrow", "dday"}
 # Issue #20: 자미두수 12궁 해설 is part of 「정밀 풀이 · 한 주제」 and 서양 점성술 is
 # outside the representative product, so neither is a separate interest topic.
 PREMIUM_THEMES = {"relationships", "resources", "career", "study"}
-# v1 identifies the sample and its unvalidated price hypothesis together. Issue #20
-# keeps one representative product: 「정밀 풀이 · 한 주제」 at a 9,900원 hypothesis.
-PRODUCT_SAMPLES = {"precise_topic_v1"}
+# Each label identifies a sample and its price hypothesis for the click test (#22).
+PRODUCT_SAMPLES = {"precise_topic_v1", "single_question_v1"}
 RETIRED_PRODUCT_SAMPLES = {"self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"}
 PRODUCT_SAMPLE_EVENTS = {"product_sample_viewed", "product_sample_interest"}
 # Labels the browser may no longer send but that existing daily totals still hold.
