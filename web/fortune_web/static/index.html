@@ -272,36 +272,12 @@
           <label class="check"><input id="use-solar-time" type="checkbox" aria-describedby="solar-time-note" disabled> 진태양시로 일주·시주 계산하기</label>
           <p id="solar-time-note" class="field-note">정확한 출생시각을 입력하면 보정할 수 있어요.</p>
           <div id="solar-fields"{% if not birth_location_enabled %} hidden{% endif %}>
-            <label for="solar-preset">출생 도시</label>
-            <select id="solar-preset" aria-describedby="solar-preset-note"{% if not birth_location_enabled %} disabled{% endif %}>
+            <label for="city-preset">출생 도시</label>
+            <select id="city-preset" aria-describedby="city-preset-note"{% if not birth_location_enabled %} disabled{% endif %}>
               <option value="">선택하지 않음</option>
-              <optgroup label="국내 도시">
-                <option data-lat="37.57" data-lon="126.98" data-zone="Asia/Seoul">서울</option>
-                <option data-lat="35.18" data-lon="129.08" data-zone="Asia/Seoul">부산</option>
-                <option data-lat="35.87" data-lon="128.60" data-zone="Asia/Seoul">대구</option>
-                <option data-lat="37.46" data-lon="126.71" data-zone="Asia/Seoul">인천</option>
-                <option data-lat="35.16" data-lon="126.85" data-zone="Asia/Seoul">광주</option>
-                <option data-lat="36.35" data-lon="127.38" data-zone="Asia/Seoul">대전</option>
-                <option data-lat="35.54" data-lon="129.31" data-zone="Asia/Seoul">울산</option>
-                <option data-lat="37.26" data-lon="127.03" data-zone="Asia/Seoul">수원</option>
-                <option data-lat="36.64" data-lon="127.49" data-zone="Asia/Seoul">청주</option>
-                <option data-lat="35.82" data-lon="127.15" data-zone="Asia/Seoul">전주</option>
-                <option data-lat="37.88" data-lon="127.73" data-zone="Asia/Seoul">춘천</option>
-                <option data-lat="33.50" data-lon="126.53" data-zone="Asia/Seoul">제주</option>
-              </optgroup>
-              <optgroup label="해외 도시">
-                <option data-lat="35.69" data-lon="139.69" data-zone="Asia/Tokyo">도쿄</option>
-                <option data-lat="39.90" data-lon="116.41" data-zone="Asia/Shanghai">베이징</option>
-                <option data-lat="31.23" data-lon="121.47" data-zone="Asia/Shanghai">상하이</option>
-                <option data-lat="25.03" data-lon="121.57" data-zone="Asia/Taipei">타이베이</option>
-                <option data-lat="40.71" data-lon="-74.01" data-zone="America/New_York">뉴욕</option>
-                <option data-lat="34.05" data-lon="-118.24" data-zone="America/Los_Angeles">로스앤젤레스</option>
-                <option data-lat="51.51" data-lon="-0.13" data-zone="Europe/London">런던</option>
-                <option data-lat="-33.87" data-lon="151.21" data-zone="Australia/Sydney">시드니</option>
-              </optgroup>
               <option value="custom">직접 입력</option>
             </select>
-            <p class="field-note" id="solar-preset-note">{% if birth_location_enabled %}도시를 고르면 시간대와 대표 좌표가 자동으로 설정됩니다. 도시와 좌표를 저장해 상승점 계산에 쓰고, 진태양시를 켜면 같은 경도로 시각을 보정합니다. 도시를 비우면 두 계산을 건너뜁니다.{% else %}도시를 고르면 시간대가 자동으로 설정됩니다. 진태양시를 켠 경우에만 해당 도시의 경도를 저장합니다. 도시 이름과 위도는 저장하지 않습니다.{% endif %}</p>
+            <p class="field-note" id="city-preset-note">{% if birth_location_enabled %}도시를 고르면 시간대와 대표 좌표가 자동으로 설정됩니다. 도시와 좌표를 저장해 상승점 계산에 쓰고, 진태양시를 켜면 같은 경도로 시각을 보정합니다. 도시를 비우면 두 계산을 건너뜁니다.{% else %}도시를 고르면 시간대가 자동으로 설정됩니다. 진태양시를 켠 경우에만 해당 도시의 경도를 저장합니다. 도시 이름과 위도는 저장하지 않습니다.{% endif %}</p>
             <div id="solar-custom" hidden>
               {% if birth_location_enabled %}
               <label for="birthplace-text">도시 이름 <span class="optional">선택</span></label>
@@ -351,20 +327,14 @@
     </div>
   </div>
   <p id="read-cta-status" class="reading-status" role="status" aria-live="polite" aria-atomic="true"></p>
-  <dialog id="entry-wizard" class="wizard" aria-labelledby="wizard-heading-gender">
+  <dialog id="entry-wizard" class="wizard" aria-labelledby="wizard-heading-date">
     <div class="wizard-top">
       <button id="wizard-back" class="wizard-icon" type="button" aria-label="이전 단계" hidden>←</button>
-      <ol class="wizard-dots" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li></ol>
+      <ol class="wizard-dots" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li><li></li></ol>
       <button id="wizard-close" class="wizard-icon" type="button" aria-label="입력 닫기">×</button>
     </div>
     <p id="wizard-progress" class="sr-only" aria-live="polite"></p>
-    <section class="wizard-step" data-step="gender">
-      <h2 id="wizard-heading-gender" tabindex="-1">성별을 알려 주세요</h2>
-      <div class="wizard-choices two"><button type="button" data-gender="female">여성</button><button type="button" data-gender="male">남성</button></div>
-      <button class="wizard-link" type="button" data-gender="unknown">선택하지 않을게요</button>
-      <p class="wizard-note">성별은 자미두수 계산에만 써요. 고르지 않으면 그 계산은 빼고 보여 드려요.</p>
-    </section>
-    <section class="wizard-step" data-step="date" hidden>
+    <section class="wizard-step" data-step="date">
       <h2 id="wizard-heading-date" tabindex="-1">태어난 날을 알려 주세요</h2>
       <div class="wizard-toggle" role="radiogroup" aria-label="달력"><button type="button" role="radio" data-calendar="solar" aria-checked="true">양력</button><button type="button" role="radio" data-calendar="lunar" aria-checked="false">음력</button></div>
       <div class="wizard-date">
@@ -387,6 +357,21 @@
       </details>
       <button class="wizard-wide" type="button" data-time="">몰라요 · 시간 없이 볼게요</button>
       <p class="wizard-note">몰라도 풀이를 받을 수 있어요. 시간 없이 보면 시주와 대운은 계산하지 않아요.</p>
+    </section>
+    <section class="wizard-step" data-step="city" hidden>
+      <h2 id="wizard-heading-city" tabindex="-1">태어난 곳을 아세요?</h2>
+      <div id="wizard-cities" class="wizard-hours"></div>
+      <div class="wizard-city-picker">
+        <label for="wizard-city-select">버튼에 없는 도시 직접 선택 (가나다순)</label>
+        <select id="wizard-city-select"><option value="">도시를 고르면 다음 단계로 이동해요</option></select>
+      </div>
+      <button id="wizard-city-skip" class="wizard-wide" type="button">몰라요 · 건너뛸게요</button>
+    </section>
+    <section class="wizard-step" data-step="gender" hidden>
+      <h2 id="wizard-heading-gender" tabindex="-1">성별을 알려 주세요</h2>
+      <div class="wizard-choices two"><button type="button" data-gender="female">여성</button><button type="button" data-gender="male">남성</button></div>
+      <button class="wizard-link" type="button" data-gender="unknown">선택하지 않을게요</button>
+      <p class="wizard-note">성별은 자미두수 계산에만 써요. 고르지 않으면 그 계산은 빼고 보여 드려요.</p>
     </section>
     <section class="wizard-step" data-step="name" hidden>
       <h2 id="wizard-heading-name" tabindex="-1">뭐라고 불러 드릴까요?</h2>

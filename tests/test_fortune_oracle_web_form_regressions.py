@@ -1,8 +1,34 @@
-"""Offline regression contracts for entry navigation and birth-time validation."""
+"""Offline regression contracts for entry navigation and birth information."""
+import json
 from pathlib import Path
 import subprocess
+from zoneinfo import ZoneInfo
 
 STATIC = Path(__file__).resolve().parents[1] / "web/fortune_web/static"
+
+
+def test_birth_city_catalog_order_zones_and_coordinates():
+    source = (STATIC / "app.js").read_text()
+    catalog, _ = json.JSONDecoder().raw_decode(source.split("const CITY_PRESETS = ", 1)[1])
+    major, domestic, overseas = (catalog[group] for group in ("major", "domestic", "overseas"))
+    assert [row[0] for row in major] == "서울 부산 대구 인천 광주 대전 울산 세종 수원 창원 청주 제주".split()
+    assert 55 <= len(domestic) <= 70
+    for group in (domestic, overseas):
+        names = [row[0] for row in group]
+        # Precomposed Hangul syllables follow 가나다 order by Unicode code point.
+        assert all(all("가" <= syllable <= "힣" for syllable in name) for name in names)
+        assert all(a < b for a, b in zip(names, names[1:]))
+    names = [row[0] for row in major + domestic + overseas]
+    assert len(names) == len(set(names))
+    for name, lat, lon in major + domestic:
+        assert 33 <= lat <= 39 and 124 <= lon <= 132, name
+    for name, lat, lon, zone in overseas:
+        assert -90 <= lat <= 90 and -180 <= lon <= 180, name
+        assert ZoneInfo(zone).key != "Asia/Seoul"
+    # Same-name localities elsewhere have different coordinates from these municipalities.
+    locations = {name: (lat, lon) for name, lat, lon in domestic}
+    assert locations["아산"] == (36.79, 127.0)
+    assert locations["사천"] == (35.0, 128.07)
 
 
 def test_form_jump_uses_card_and_preserves_input_focus():
@@ -62,7 +88,8 @@ submit();
 if (!error || !focused) throw Error("Missing field feedback");
 """], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    assert 'profile = result.profile;\n    fillForm(profile);' in source
+    saved = source[start:source.index('$("profile-card").hidden = true', start)]
+    assert saved.index("profile = result.profile;") < saved.index("fillForm(profile);")
     assert 'id="birth-time-error"' in (STATIC / "index.html").read_text()
 
 

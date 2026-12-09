@@ -161,7 +161,7 @@ def main():
 
         # New fields remain explicit, numeric and independent of the selected timezone.
         open_birth_form(page)
-        page.locator("#solar-preset").select_option("custom")
+        page.locator("#city-preset").select_option("custom")
         page.locator("#birthplace-text").fill("가상 도시")
         page.locator("#birth-latitude").fill("37.5665")
         page.locator("#save-button").click()
@@ -172,7 +172,7 @@ def main():
         assert saved["latitude"] == 37.5665 and saved["longitude"] == 126.978
         assert saved["birthplace_text"] == "가상 도시" and saved["timezone"] == "Asia/Seoul"
         page.reload(); expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
-        expect(page.locator("#solar-preset")).to_have_value("custom")
+        expect(page.locator("#city-preset")).to_have_value("custom")
         expect(page.locator("#birth-latitude")).to_have_value("37.5665")
         passed.append("optional coordinates require both values, serialize as numbers and round-trip with city/timezone")
 
