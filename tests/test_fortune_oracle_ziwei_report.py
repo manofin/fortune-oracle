@@ -8,6 +8,7 @@
 from _fo_paths import repo_path
 
 import json
+import subprocess
 import sys
 
 sys.path.insert(0, repo_path("plugins"))
@@ -304,6 +305,53 @@ def test_current_daxian_follows_iztro_nominal_age_not_calendar_year_age():
         reference_date="2025-01-28")
     assert before_new_year["current_daxian"]["branch"] == "寅"
     assert not any("연 나이" in line for line in after_new_year["summary"])
+
+
+@pytest.fixture(scope="module")
+def iztro_natal_sihua_by_stem():
+    # 가상 날짜 10개를 골라 iztro 명반에서 모든 출생년 천간의 사화를 읽는다.
+    result = subprocess.run(
+        ["node", "-e", """
+const { astro } = require('iztro');
+const labels = { 록: 'lu', 권: 'quan', 과: 'ke', 기: 'ji' };
+const byStem = {};
+for (let year = 2000; year < 2010; year++) {
+  const chart = astro.bySolar(year + '-06-01', 6, '男', true, 'ko-KR');
+  const stars = chart.palaces.flatMap(p => [...p.majorStars, ...p.minorStars]);
+  byStem[chart.rawDates.chineseDate.yearly[0]] = Object.fromEntries(
+    stars.filter(s => s.mutagen).map(s => [labels[s.mutagen], { star: s.name }])
+  );
+}
+process.stdout.write(JSON.stringify(byStem));
+"""],
+        cwd=BRIDGE_SCRIPT.parent, capture_output=True, text=True, check=True, timeout=15,
+    )
+    return json.loads(result.stdout)
+
+
+@pytest.mark.parametrize("adapter", ["ziwei_iztro_adapter.mjs", "iztro_extras_adapter.mjs"])
+def test_decadal_sihua_matches_iztro_natal_sihua_for_all_stems(adapter, iztro_natal_sihua_by_stem):
+    result = subprocess.run(
+        ["node", str(BRIDGE_SCRIPT.with_name(adapter))],
+        input=json.dumps({"birth_date": "2000-06-01", "birth_time": "12:00", "gender": "男"}),
+        capture_output=True, text=True, check=True, timeout=15,
+    )
+    chart = json.loads(result.stdout)
+    assert chart.get("ok", True), chart
+    entries = list(chart["decadal_sihua"].values()) if "decadal_sihua" in chart else chart["daxian"]
+    assert len(entries) == 12
+    assert {entry["ganzhi"][0] for entry in entries} == set("甲乙丙丁戊己庚辛壬癸")
+
+    xin = next(entry["sihua"] for entry in entries if entry["ganzhi"].startswith("辛"))
+    assert xin == {
+        "lu": {"star": "거문"},
+        "quan": {"star": "태양"},
+        "ke": {"star": "문곡"},
+        "ji": {"star": "문창"},
+    }
+    for entry in entries:
+        stem = entry["ganzhi"][0]
+        assert entry["sihua"] == iztro_natal_sihua_by_stem[stem], entry["ganzhi"]
 
 
 @pytest.mark.skipif(not BRIDGE_SCRIPT.exists(), reason="iztro 어댑터 스크립트가 필요합니다")

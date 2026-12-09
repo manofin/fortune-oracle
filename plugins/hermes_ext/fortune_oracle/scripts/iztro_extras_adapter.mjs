@@ -17,33 +17,18 @@
 
 import { createRequire } from 'module';
 const requireCjs = createRequire(import.meta.url);
-const { astro } = requireCjs('iztro');
+const { astro, util } = requireCjs('iztro');
 
 const starKo = {
   '紫微': '자미', '天机': '천기', '太阳': '태양', '武曲': '무곡',
   '天同': '천동', '廉贞': '염정', '天府': '천부', '太阴': '태음',
   '贪狼': '탐랑', '巨门': '거문', '天相': '천상', '天梁': '천량',
-  '七杀': '칠살', '破军': '파군'
-};
-
-// Native iztro decadal (대한) sihua mapping, sourced from iztro's heavenlyStems.mutagen data
-// Order: 祿, 權, 科, 忌  (lu, quan, ke, ji)
-// Verified against iztro lib for 1986/1994 cases (e.g. 庚: 태양·무곡·태음·천동)
-const IZTRO_DECADAL_SIHUA = {
-  '甲': ['廉贞', '破军', '武曲', '太阳'],
-  '乙': ['天机', '天梁', '紫微', '太阴'],
-  '丙': ['天同', '天机', '文昌', '廉贞'],
-  '丁': ['太阴', '天同', '天机', '巨门'],
-  '戊': ['贪狼', '太阴', '右弼', '天机'],
-  '己': ['武曲', '贪狼', '天梁', '文曲'],
-  '庚': ['太阳', '武曲', '太阴', '天同'],
-  '辛': ['巨门', '太阳', '文曲', '天同'],
-  '壬': ['天梁', '紫微', '左辅', '武曲'],
-  '癸': ['破军', '巨门', '太阴', '贪狼']
+  '七杀': '칠살', '破军': '파군',
+  '文昌': '문창', '文曲': '문곡', '左辅': '좌보', '右弼': '우필'
 };
 
 function getDecadalSihuaKr(stem) {
-  const cnList = IZTRO_DECADAL_SIHUA[stem] || [];
+  const cnList = util.getMutagensByHeavenlyStem(stem);
   const labels = ['lu', 'quan', 'ke', 'ji'];
   const res = {};
   cnList.forEach((cn, i) => {
@@ -133,7 +118,7 @@ function getTimeIdx(birth_time) {
   if (!birth_time) return 0;
   const [hStr] = birth_time.split(':');
   const h = parseInt(hStr, 10) || 0;
-  // Ziwei time index mapping (approximate for bridge call)
+  // Both 23:00–23:59 (야자시) and 00:00–00:59 (조자시) map to index 0 on the entered date.
   return Math.floor(((h + 1) % 24) / 2);
 }
 
