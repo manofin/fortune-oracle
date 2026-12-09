@@ -581,6 +581,14 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
     return chapters
 
 
+def _list_names(names) -> str:
+    """사주와 자미두수 for two; 사주, 자미두수와 서양 점성술 for more (no 와/과 chain)."""
+    items = [name for name in names if name]
+    if len(items) <= 2:
+        return _join_with_and(items)
+    return _join_with_and([", ".join(items[:-1]), items[-1]])
+
+
 def _instrument_particle(word: str) -> str:
     """으로/로: 로 after a vowel or ㄹ batchim (사주로, 점성술로), 으로 otherwise."""
     final = (word or "").rstrip(_QUOTE_TRAIL)[-1:]
@@ -591,11 +599,11 @@ def _instrument_particle(word: str) -> str:
 
 
 def build_intro_chapter(used_methods, excluded_methods) -> dict:
-    used = _join_with_and(used_methods)
+    used = _list_names(used_methods)
     paragraph_text = (f"{used}{_instrument_particle(used)} 계산한 값을 성향 주제로 옮겨 읽었습니다." if used
                       else "이 리포트는 계산된 체계가 없어 성향을 단정하지 않습니다.")
     if excluded_methods:
-        names = _join_with_and(excluded_methods)
+        names = _list_names(excluded_methods)
         paragraph_text += (f" {names}{_topic_particle(names)} 이번 계산에서 빠져 "
                            "결론에 넣지 않았습니다.")
     paragraph_text += " 내가 넣은 값, 엔진이 계산한 값, 그 위에 붙인 해석이 어디서 나뉘는지는 아래 세 줄에 적었습니다."

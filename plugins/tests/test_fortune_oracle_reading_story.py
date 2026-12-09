@@ -372,3 +372,12 @@ def test_no_unfounded_verdict_or_new_causal_claim_in_the_copy(monkeypatch):
     for chapter in result["chapters"]:
         for paragraph in chapter["paragraphs"]:
             assert not paragraph.startswith("당신은 ")
+
+
+def test_intro_names_systems_without_a_particle_chain():
+    intro = story.build_intro_chapter(["사주", "자미두수", "서양 점성술"], ["베딕 점성술"])["paragraphs"][0]
+    assert intro.startswith("사주, 자미두수와 서양 점성술로 계산한 값을")
+    assert "베딕 점성술은 이번 계산에서 빠져" in intro
+    two = story.build_intro_chapter(["사주", "자미두수"], ["서양 점성술", "베딕 점성술"])["paragraphs"][0]
+    assert two.startswith("사주와 자미두수로 계산한 값을")
+    assert "서양 점성술과 베딕 점성술은 이번 계산에서 빠져" in two
