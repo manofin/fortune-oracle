@@ -26,7 +26,7 @@
 
 import { createRequire } from 'module';
 const requireCjs = createRequire(import.meta.url);
-const { astro } = requireCjs('iztro');
+const { astro, util } = requireCjs('iztro');
 
 // ============================================================
 // HARDCODED timeIdx lookup — NO FORMULA
@@ -57,7 +57,7 @@ const HOUR_TO_TIME_IDX = [
   10, // 20
   11, // 21
   11, // 22
-  0,  // 23  — 晚子时, 子時 = timeIdx 0
+  0,  // 23:00–23:59 (야자시) uses the same 子時 index as 00:00–00:59 (조자시), keeping the entered date.
 ];
 
 function getTimeIdx(birth_time) {
@@ -136,21 +136,8 @@ function branchToBridgeIdx(branch) {
 // Decadal sihua from iztro's heavenlyStems.mutagen data
 // ============================================================
 
-const IZTRO_DECADAL_SIHUA = {
-  '甲': ['廉贞', '破军', '武曲', '太阳'],
-  '乙': ['天机', '天梁', '紫微', '太阴'],
-  '丙': ['天同', '天机', '文昌', '廉贞'],
-  '丁': ['太阴', '天同', '天机', '巨门'],
-  '戊': ['贪狼', '太阴', '右弼', '天机'],
-  '己': ['武曲', '贪狼', '天梁', '文曲'],
-  '庚': ['太阳', '武曲', '太阴', '天同'],
-  '辛': ['巨门', '太阳', '文曲', '天同'],
-  '壬': ['天梁', '紫微', '左辅', '武曲'],
-  '癸': ['破军', '巨门', '太阴', '贪狼'],
-};
-
 function getDecadalSihua(stem) {
-  const cnList = IZTRO_DECADAL_SIHUA[stem] || [];
+  const cnList = util.getMutagensByHeavenlyStem(stem);
   const labels = ['lu', 'quan', 'ke', 'ji'];
   const res = {};
   cnList.forEach((cn, i) => {
