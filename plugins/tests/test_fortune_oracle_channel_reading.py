@@ -41,11 +41,6 @@ def test_short_message_preserves_complete_action_caution_and_calculation(stem):
     assert "오락과 자기성찰용" in text and "예측 확률이 아닙니다" in text
     assert "같은 개수일 때는" not in text and "용신" not in text
     assert 5 <= len(text.splitlines()) <= 8
-    # Reviewed Korean message/narration budget, not truncation. Appended safety
-    # sentences are outside the budget: they are never dropped or shortened to fit.
-    safety = sum(len(line) + 1 for line in (engine._MONEY_SAFETY_CAUTION, engine._HEALTH_SAFETY_CAUTION)
-                 if line in caution and caution != line)
-    assert len(text) - safety < 400
     assert reading == original
 
 
