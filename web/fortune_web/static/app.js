@@ -2,6 +2,47 @@
 const $ = id => document.getElementById(id);
 const integratedEnabled = document.body.dataset.integratedEnabled === "true";
 const birthLocationEnabled = document.body.dataset.birthLocationEnabled === "true";
+// Representative city centers, rounded to 0.01°. Preserve legacy coordinates for saved profiles.
+// Sources and licenses are listed in THIRD_PARTY_NOTICES.md.
+const CITY_PRESETS = {
+  "major": [
+    ["서울", 37.57, 126.98], ["부산", 35.18, 129.08], ["대구", 35.87, 128.6],
+    ["인천", 37.46, 126.71], ["광주", 35.16, 126.85], ["대전", 36.35, 127.38],
+    ["울산", 35.54, 129.31], ["세종", 36.48, 127.29], ["수원", 37.26, 127.03],
+    ["창원", 35.23, 128.68], ["청주", 36.64, 127.49], ["제주", 33.5, 126.53]
+  ],
+  "domestic": [
+    ["강릉", 37.75, 128.88], ["거제", 34.88, 128.62], ["경산", 35.82, 128.74],
+    ["경주", 35.85, 129.23], ["고양", 37.66, 126.83], ["공주", 36.44, 127.12],
+    ["과천", 37.43, 126.99], ["광명", 37.48, 126.87], ["광양", 34.94, 127.7],
+    ["구리", 37.59, 127.13], ["구미", 36.12, 128.35], ["군산", 35.96, 126.74],
+    ["군포", 37.36, 126.94], ["김제", 35.8, 126.88], ["김천", 36.14, 128.12],
+    ["김포", 37.61, 126.72], ["김해", 35.23, 128.89], ["나주", 35.01, 126.71],
+    ["남양주", 37.63, 127.22], ["남원", 35.41, 127.39], ["논산", 36.18, 127.1],
+    ["당진", 36.89, 126.63], ["동두천", 37.9, 127.06], ["동해", 37.52, 129.12],
+    ["목포", 34.81, 126.39], ["문경", 36.58, 128.19], ["밀양", 35.5, 128.75],
+    ["보령", 36.33, 126.61], ["부천", 37.5, 126.78], ["사천", 35.0, 128.07],
+    ["삼척", 37.45, 129.17], ["상주", 36.41, 128.16], ["서귀포", 33.25, 126.56],
+    ["서산", 36.78, 126.45], ["성남", 37.44, 127.14], ["속초", 38.2, 128.59],
+    ["순천", 34.95, 127.49], ["시흥", 37.38, 126.81], ["아산", 36.79, 127.0],
+    ["안동", 36.57, 128.73], ["안산", 37.32, 126.82], ["안성", 37.01, 127.28],
+    ["안양", 37.39, 126.93], ["양산", 35.33, 129.04], ["양주", 37.78, 127.05],
+    ["여수", 34.76, 127.66], ["영주", 36.8, 128.63], ["영천", 35.97, 128.94],
+    ["오산", 37.15, 127.08], ["용인", 37.24, 127.2], ["원주", 37.34, 127.92],
+    ["의왕", 37.34, 126.97], ["의정부", 37.74, 127.04], ["이천", 37.28, 127.44],
+    ["익산", 35.95, 126.96], ["전주", 35.82, 127.15], ["정읍", 35.57, 126.86],
+    ["제천", 37.13, 128.19], ["진주", 35.18, 128.11], ["천안", 36.81, 127.15],
+    ["춘천", 37.88, 127.73], ["충주", 36.99, 127.93], ["통영", 34.85, 128.44],
+    ["파주", 37.76, 126.78], ["평택", 36.99, 127.11], ["포천", 37.89, 127.2],
+    ["포항", 36.03, 129.37], ["하남", 37.54, 127.22], ["화성", 37.2, 126.83]
+  ],
+  "overseas": [
+    ["뉴욕", 40.71, -74.01, "America/New_York"], ["도쿄", 35.69, 139.69, "Asia/Tokyo"],
+    ["런던", 51.51, -0.13, "Europe/London"], ["로스앤젤레스", 34.05, -118.24, "America/Los_Angeles"],
+    ["베이징", 39.9, 116.41, "Asia/Shanghai"], ["상하이", 31.23, 121.47, "Asia/Shanghai"],
+    ["시드니", -33.87, 151.21, "Australia/Sydney"], ["타이베이", 25.03, 121.57, "Asia/Taipei"]
+  ]
+};
 // Read only an allowlisted marker. Never send/store the full URL or referrer.
 const entryMarkers = new URLSearchParams(location.search).getAll("from");
 const sharedEntry = entryMarkers.length === 1 && entryMarkers[0] === "card";
@@ -16,6 +57,9 @@ let sessionController = null, sessionGeneration = 0, saveOperation = null, brows
 let inviteRequest = null;
 let shareSource = null, shareFile = null, shareVersion = 0, dateAvailable = false, formStartedDay = "";
 let birthTimePrecision = "exact";
+const cityPreset = $("city-preset");
+// With location storage off, keep the last submitted preset only in this page.
+let savedCityChoice = "";
 const birthLongitude = $(birthLocationEnabled ? "birth-longitude" : "solar-longitude");
 // Older profiles could save a different longitude (or none) for solar correction.
 let savedSolarLongitude;
@@ -289,6 +333,7 @@ async function api(path, options = {}) {
   }, signal);
 }
 function empty() {
+  savedCityChoice = "";
   resetInviteControls();
   $("profile-card").hidden = true;
   if ($("entry-wizard").open) $("entry-wizard").close();
@@ -320,7 +365,7 @@ function syncBirthZone() {
   $("birth-zone-custom").required = custom;
 }
 function syncSolarFields(event) {
-  const toggle = $("use-solar-time"), preset = $("solar-preset");
+  const toggle = $("use-solar-time"), preset = cityPreset;
   const wasChecked = toggle.checked;
   toggle.disabled = $("unknown-time").checked || !$("birth-time").value || birthTimePrecision === "shichen";
   if (toggle.disabled) toggle.checked = false;
@@ -335,11 +380,11 @@ function syncSolarFields(event) {
     : "기본값은 현지 시계 시각입니다. 보정을 켜면 경도와 균시차를 반영합니다.";
   preset.disabled = !birthLocationEnabled && !toggle.checked;
   $("solar-fields").hidden = preset.disabled;
-  if (preset.disabled) {
+  if (preset.disabled && preset.value === "custom") {
     preset.value = "";
     birthLongitude.value = "";
   }
-  const citySelected = Boolean(preset.selectedOptions[0].dataset.zone);
+  const citySelected = !preset.disabled && Boolean(preset.selectedOptions[0].dataset.zone);
   $("birth-zone").disabled = citySelected;
   $("birth-zone-note").textContent = citySelected
     ? "도시의 시간대를 사용합니다. 시간대를 바꾸려면 출생 도시에서 ‘직접 입력’을 선택하세요."
@@ -364,23 +409,27 @@ function setLocationFields(place, latitude, longitude) {
   }
 }
 function restoreSolarFields(value) {
-  const preset = $("solar-preset");
+  const preset = cityPreset;
   $("use-solar-time").checked = value.use_true_solar_time === true;
   const solar = value.solar_longitude;
   const longitude = birthLocationEnabled ? value.longitude ?? solar : solar;
   const place = birthLocationEnabled ? value.birthplace_text : "";
   savedSolarLongitude = birthLocationEnabled && value.use_true_solar_time && value.longitude != null && value.longitude !== solar
     ? solar ?? null : undefined;
-  // Only restore a full city when its name and both coordinates were actually saved.
-  const match = [...preset.options].find(({value: city, dataset}) =>
-    dataset.zone === value.timezone && Number(dataset.lon) === longitude &&
-    (!birthLocationEnabled || (city === place && Number(dataset.lat) === value.latitude && savedSolarLongitude === undefined)));
+  const matches = [...preset.options].filter(({value: city, dataset}) => {
+    if (dataset.zone !== value.timezone) return false;
+    if (longitude == null) return !birthLocationEnabled && city === savedCityChoice;
+    return Number(dataset.lon) === longitude && (!birthLocationEnabled ||
+      (city === place && Number(dataset.lat) === value.latitude && savedSolarLongitude === undefined));
+  });
+  // A longitude alone can match multiple cities in the same time zone.
+  const match = matches.length === 1 ? matches[0] : matches.find(option => option.value === savedCityChoice);
   preset.value = match?.value ?? (longitude != null || place ? "custom" : "");
-  setLocationFields(place, value.latitude, longitude);
+  setLocationFields(place, value.latitude, longitude ?? match?.dataset.lon);
   syncSolarFields();
 }
 function addBirthLocation(data) {
-  const preset = $("solar-preset");
+  const preset = cityPreset;
   const solar = $("use-solar-time").checked && !$("use-solar-time").disabled;
   if (solar) data.use_true_solar_time = true;
   if (preset.disabled || !preset.value) return;
@@ -1468,13 +1517,14 @@ $("unknown-time").addEventListener("change", () => {
 });
 $("use-solar-time").addEventListener("change", syncSolarFields);
 birthLongitude.addEventListener("input", () => { savedSolarLongitude = undefined; syncSolarFields(); });
-$("solar-preset").addEventListener("change", () => {
-  const option = $("solar-preset").selectedOptions[0];
+function applyCityPreset() {
+  const option = cityPreset.selectedOptions[0];
   savedSolarLongitude = undefined;
   if (option.value !== "custom") setLocationFields(option.value, option.dataset.lat, option.dataset.lon);
   if (option.dataset.zone) setBirthZone(option.dataset.zone);
   syncSolarFields();
-});
+}
+cityPreset.addEventListener("change", applyCityPreset);
 $("display-name").addEventListener("input", updateNameLimit);
 $("birth-form").addEventListener("reset", () => queueMicrotask(updateNameLimit));
 $("birth-form").addEventListener("input", () => {
@@ -1491,7 +1541,9 @@ $("birth-form").addEventListener("submit", async event => {
   }
   clearBirthTimeError();
   const data = Object.fromEntries(new FormData(event.currentTarget));
-  data.timezone = $("birth-zone").value === "custom" ? $("birth-zone-custom").value : $("birth-zone").value;
+  const zone = $("birth-zone").value;
+  data.timezone = zone === "custom" ? $("birth-zone-custom").value : Object.keys(TZ_LABEL).find(id => TZ_LABEL[id] === zone) || zone;
+  const cityChoice = cityPreset.selectedOptions[0].dataset.zone ? cityPreset.value : "";
   data.birth_leap_month = $("birth-calendar").value === "lunar" && $("birth-leap-month").checked;
   data.birth_time = $("unknown-time").checked ? "" : $("birth-time").value;
   if (data.birth_time && birthTimePrecision === "shichen") data.birth_time_precision = "shichen";
@@ -1515,6 +1567,7 @@ $("birth-form").addEventListener("submit", async event => {
     notifyBrowserState();
     if (mine !== generation || saveOperation !== operation) return;
     profile = result.profile;
+    savedCityChoice = birthLocationEnabled ? "" : cityChoice;
     fillForm(profile);
     resetInviteControls();
     if ($("compat-details").open) updateInvite("GET");
@@ -1865,34 +1918,40 @@ for (const [prefix, form] of [["birth", "birth-form"], ["partner", "compat-form"
 }
 // Entry wizard (one question per screen). It only fills the existing birth form
 // and submits it, so validation, CSRF and error display stay in one place.
-const WIZARD_STEPS = ["gender", "date", "time", "name", "confirm"];
+const wizardSteps = [...document.querySelectorAll("#entry-wizard .wizard-step")];
 // Clock-hour 시진 ranges used by the chart engine; each choice sends a time inside
 // its range. 자시 spans midnight, so it asks which side to keep the day pillar right.
 const WIZARD_HOURS = [["자시","23~1시",null],["축시","1~3시","02:00"],["인시","3~5시","04:00"],["묘시","5~7시","06:00"],
   ["진시","7~9시","08:00"],["사시","9~11시","10:00"],["오시","11~13시","12:00"],["미시","13~15시","14:00"],
   ["신시","15~17시","16:00"],["유시","17~19시","18:00"],["술시","19~21시","20:00"],["해시","21~23시","22:00"]];
-const wizard = {step:0, gender:"unknown", calendar:"solar", date:"", leap:false, time:"", precision:"exact", timeLabel:"", name:""};
+const wizard = {};
 function wizardShow(index) {
   wizard.step = index;
-  document.querySelectorAll("#entry-wizard .wizard-step").forEach((section, i) => { section.hidden = i !== index; });
+  wizardSteps.forEach((section, i) => { section.hidden = i !== index; });
   document.querySelectorAll("#entry-wizard .wizard-dots li").forEach((dot, i) => {
     dot.classList.toggle("is-done", i < index); dot.classList.toggle("is-current", i === index);
   });
   $("wizard-back").hidden = index === 0;
-  const heading = $("wizard-heading-" + WIZARD_STEPS[index]);
+  const step = wizardSteps[index].dataset.step;
+  const heading = $("wizard-heading-" + step);
   $("entry-wizard").setAttribute("aria-labelledby", heading.id);
-  $("wizard-progress").textContent = `${WIZARD_STEPS.length}단계 중 ${index + 1}단계`;
-  if (WIZARD_STEPS[index] === "confirm") wizardSummary();
+  $("wizard-progress").textContent = `${wizardSteps.length}단계 중 ${index + 1}단계`;
+  if (step === "confirm") wizardSummary();
+  if (step === "city") $("wizard-city-select").value = "";
   requestAnimationFrame(() => {
-    const first = {date:"wizard-year", name:"wizard-name"}[WIZARD_STEPS[index]];
+    const first = {date:"wizard-year", name:"wizard-name"}[step];
     (first ? $(first) : heading).focus();
   });
 }
+function wizardNext() {
+  wizardShow(wizard.step + 1);
+}
 function wizardOpen() {
   if (profile || !$("entry-wizard").showModal) return false;
-  Object.assign(wizard, {gender:"unknown", calendar:"solar", date:"", leap:false, time:"", precision:"exact", timeLabel:"", name:""});
+  Object.assign(wizard, {gender:"unknown", calendar:"solar", date:"", leap:false, time:"", precision:"exact", timeLabel:"", city:null, name:""});
   for (const id of ["wizard-year", "wizard-month", "wizard-day", "wizard-name", "wizard-time"]) $(id).value = "";
   $("wizard-leap").checked = false; $("wizard-zi").hidden = true; wizardCalendar("solar");
+  document.querySelector(".wizard-exact").open = false;
   showError("wizard-date-error", "");
   $("entry-wizard").showModal(); wizardShow(0);
   $("birth-form").dispatchEvent(new Event("input"));   // same once-a-day form_started count as the form
@@ -1922,10 +1981,12 @@ function wizardDate() {
   return "";
 }
 function wizardSummary() {
-  const rows = [["성별", {female:"여성", male:"남성"}[wizard.gender] || "선택하지 않음"],
-    ["생일", `${wizard.calendar === "lunar" ? "음력" : "양력"}${wizard.leap ? "(윤달)" : ""} ${wizard.date.split("-").map(Number).join(". ")}`],
+  const zone = wizard.city?.dataset.zone || "Asia/Seoul";
+  const zoneLabel = [...$("birth-zone").options].find(option => option.value === (TZ_LABEL[zone] || zone))?.label || zone;
+  const rows = [["생일", `${wizard.calendar === "lunar" ? "음력" : "양력"}${wizard.leap ? "(윤달)" : ""} ${wizard.date.split("-").map(Number).join(". ")}`],
     ["시간", wizard.time ? wizard.timeLabel : "모름 · 시간 없이 계산"],
-    ["이름", wizard.name || "입력 안 함"], ["시간대", "한국 시간"]];
+    ["태어난 곳", wizard.city?.value || "선택하지 않음"], ["시간대", zoneLabel],
+    ["성별", {female:"여성", male:"남성"}[wizard.gender] || "선택하지 않음"], ["이름", wizard.name || "입력 안 함"]];
   $("wizard-summary").replaceChildren(...rows.flatMap(([term, value]) =>
     [reportElement("dt", "", term), reportElement("dd", "", value)]));
 }
@@ -1938,9 +1999,47 @@ function wizardFillForm() {
   $("birth-leap-month").checked = wizard.leap;
   $("birth-date").value = wizard.date;
   $("unknown-time").checked = !wizard.time; $("birth-time").disabled = !wizard.time; $("birth-time").value = wizard.time;
-  setBirthZone("한국 시간");
+  setBirthZone("Asia/Seoul");
+  cityPreset.value = wizard.city?.value || "";
+  applyCityPreset();
   $("gender").value = wizard.gender;
 }
+function wizardPickCity(option) {
+  wizard.city = option;
+  wizardNext();
+}
+function populateCityPickers() {
+  const labels = {major:"국내 주요 도시", domestic:"국내 도시 (가나다순)", overseas:"해외 주요 도시"};
+  const select = $("wizard-city-select");
+  for (const [key, cities] of Object.entries(CITY_PRESETS)) {
+    const group = document.createElement("optgroup");
+    group.label = labels[key];
+    for (const [name, lat, lon, zone = "Asia/Seoul"] of cities) {
+      const option = new Option(name, name);
+      Object.assign(option.dataset, {lat, lon, zone});
+      group.append(option);
+      if (key === "major") {
+        const button = document.createElement("button");
+        button.type = "button"; button.className = "wizard-hour"; button.dataset.city = name;
+        button.append(reportElement("strong", "", name));
+        button.addEventListener("click", () => wizardPickCity(option));
+        $("wizard-cities").append(button);
+      }
+    }
+    cityPreset.insertBefore(group, cityPreset.lastElementChild);
+    if (key !== "major") select.append(group.cloneNode(true));
+  }
+  if (birthLocationEnabled) select.add(new Option("직접 좌표 입력 (상세 입력으로 이동)", "custom"));
+}
+populateCityPickers();
+$("wizard-city-select").addEventListener("change", event => {
+  const option = event.target.selectedOptions[0];
+  if (option.value === "custom") {
+    wizard.city = null;
+    wizardOpenDetails(true);
+  } else if (option.value) wizardPickCity(option);
+});
+$("wizard-city-skip").addEventListener("click", () => wizardPickCity(null));
 WIZARD_HOURS.forEach(([name, range, time]) => {
   const button = document.createElement("button");
   button.type = "button"; button.className = "wizard-hour";
@@ -1948,20 +2047,20 @@ WIZARD_HOURS.forEach(([name, range, time]) => {
   button.addEventListener("click", () => {
     if (!time) { $("wizard-zi").hidden = false; $("wizard-zi").querySelector("button").focus(); return; }
     wizard.precision = "shichen";
-    wizard.time = time; wizard.timeLabel = `${name} (${range}) · ${time}으로 계산`; wizardShow(3);
+    wizard.time = time; wizard.timeLabel = `${name} (${range}) · ${time}으로 계산`; wizardNext();
   });
   $("wizard-hours").append(button);
 });
 $("entry-wizard").addEventListener("click", event => {
   const target = event.target.closest("button");
   if (!target) return;
-  if (target.dataset.gender) { wizard.gender = target.dataset.gender; wizardShow(1); }
+  if (target.dataset.gender) { wizard.gender = target.dataset.gender; wizardNext(); }
   else if (target.dataset.calendar) wizardCalendar(target.dataset.calendar);
   else if ("time" in target.dataset) {
     wizard.time = target.dataset.time;
     wizard.precision = wizard.time ? "shichen" : "exact";
     wizard.timeLabel = wizard.time ? `자시 (23~1시) · ${wizard.time}으로 계산` : "";
-    wizardShow(3);
+    wizardNext();
   }
 });
 $("wizard-year").addEventListener("input", () => { if ($("wizard-year").value.length === 4) $("wizard-month").focus(); });
@@ -1969,14 +2068,14 @@ $("wizard-month").addEventListener("input", () => { if ($("wizard-month").value.
 $("wizard-date-next").addEventListener("click", () => {
   const problem = wizardDate();
   showError("wizard-date-error", problem);
-  if (!problem) wizardShow(2);
+  if (!problem) wizardNext();
 });
 $("wizard-time-next").addEventListener("click", () => {
   if (!$("wizard-time").value) { $("wizard-time").focus(); return; }
   wizard.precision = "exact";
-  wizard.time = $("wizard-time").value; wizard.timeLabel = `${wizard.time} (직접 입력)`; wizardShow(3);
+  wizard.time = $("wizard-time").value; wizard.timeLabel = `${wizard.time} (직접 입력)`; wizardNext();
 });
-$("wizard-name-next").addEventListener("click", () => { wizard.name = $("wizard-name").value.trim(); wizardShow(4); });
+$("wizard-name-next").addEventListener("click", () => { wizard.name = $("wizard-name").value.trim(); wizardNext(); });
 $("wizard-name").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); $("wizard-name-next").click(); } });
 $("wizard-back").addEventListener("click", () => wizardShow(Math.max(0, wizard.step - 1)));
 $("wizard-close").addEventListener("click", () => $("entry-wizard").close());
@@ -1986,12 +2085,18 @@ $("wizard-submit").addEventListener("click", () => {
   if (!$("birth-form").checkValidity()) $("profile-card").hidden = false;
   $("birth-form").requestSubmit();
 });
-$("wizard-full-form").addEventListener("click", () => {
+function wizardOpenDetails(custom = false) {
   wizardFillForm(); $("entry-wizard").close();
+  if (custom) {
+    cityPreset.value = "custom";
+    applyCityPreset();
+  }
   $("profile-card").hidden = false;
-  $("form-card").scrollIntoView({block:"start"});
-  ($("solar-preset").disabled ? $("birth-zone") : $("solar-preset")).focus({preventScroll:true});
-});
+  const field = custom ? $("birthplace-text") : cityPreset.disabled ? $("birth-zone") : cityPreset;
+  field.focus();
+  field.scrollIntoView({block:"center"});
+}
+$("wizard-full-form").addEventListener("click", () => wizardOpenDetails());
 const entryCta = document.querySelector(".hero .cta");
 entryCta.addEventListener("click", event => {
   event.preventDefault();
@@ -2038,7 +2143,14 @@ connectBrowserState();
 bootstrap().catch(err => showError("form-error", err.name === "TimeoutError"
   ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));
 
-$("birth-zone").addEventListener("change", syncBirthZone);
+$("birth-zone").addEventListener("change", () => {
+  // Timezone is editable while the flag-off city picker is hidden.
+  if (cityPreset.disabled) {
+    cityPreset.value = "";
+    setLocationFields("", "", "");
+  }
+  syncBirthZone();
+});
 for (const id of ["birth-date", "birth-zone", "birth-zone-custom"]) {
   $(id).addEventListener("input", () => {
     const field = id.startsWith("birth-zone") ? "birth-zone" : id;

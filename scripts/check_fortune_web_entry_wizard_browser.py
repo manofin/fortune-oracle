@@ -7,6 +7,7 @@ Run with FORTUNE_WEB_BIRTH_LOCATION_ENABLED=0 and =1 to check both payloads.
 
 import argparse
 import json
+from itertools import product
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -15,11 +16,28 @@ from playwright.sync_api import expect, sync_playwright
 from check_fortune_web_client_state_browser import expect_share_card_rendered
 
 
-def assert_city_catalog(preset):
+LOCATION_KEYS = {"birthplace_text", "latitude", "longitude", "birth_place"}
+SOLAR_KEYS = {"use_true_solar_time", "solar_longitude"}
+
+
+def assert_city_catalog(page):
+    preset = page.locator("#city-preset")
+    major = page.locator("#wizard-cities button").all_text_contents()
+    assert major == "서울 부산 대구 인천 광주 대전 울산 세종 수원 창원 청주 제주".split()
+    domestic, overseas = page.locator("#wizard-city-select optgroup").evaluate_all("""groups =>
+      groups.map(group => [...group.children].map(option => option.label))""")
+    assert 55 <= len(domestic) <= 70 and {"강릉", "전주"} <= set(domestic)
+    assert domestic == sorted(domestic) and overseas == sorted(overseas)
+    names = [*major, *domestic, *overseas]
+    assert len(names) == len(set(names))
     cities = preset.locator("optgroup option").evaluate_all("""options => options.map(option => [
       option.label, Number(option.dataset.lat), Number(option.dataset.lon), option.dataset.zone
     ])""")
-    assert cities == [
+    assert [row[0] for row in cities] == names
+    assert all(33 <= lat <= 39 and 124 <= lon <= 132 and zone == "Asia/Seoul"
+               for name, lat, lon, zone in cities if name in domestic)
+    # Profiles saved by the original picker must still match their exact coordinates.
+    original_cities = [
         ["서울", 37.57, 126.98, "Asia/Seoul"],
         ["부산", 35.18, 129.08, "Asia/Seoul"],
         ["대구", 35.87, 128.60, "Asia/Seoul"],
@@ -41,6 +59,7 @@ def assert_city_catalog(preset):
         ["런던", 51.51, -0.13, "Europe/London"],
         ["시드니", -33.87, 151.21, "Australia/Sydney"],
     ]
+    assert all(row in cities for row in original_cities)
     expect(preset.locator("option[value=custom]")).to_have_text("직접 입력")
 
 
@@ -113,7 +132,13 @@ def main():
         wizard_sel = "#entry-wizard"
 
         def step(page, name):
+            steps = ["date", "time", "city", "gender", "name", "confirm"]
+            index = steps.index(name)
             expect(page.locator(f'{wizard_sel} [data-step="{name}"]')).to_be_visible()
+            dots = page.locator(".wizard-dots li")
+            expect(dots).to_have_count(len(steps))
+            expect(dots.nth(index)).to_have_class("is-current")
+            expect(page.locator("#wizard-progress")).to_have_text(f"{len(steps)}단계 중 {index + 1}단계")
 
         def fits(page, label):
             box = page.evaluate("""() => {
@@ -128,7 +153,8 @@ def main():
               }) || [...box.querySelectorAll('span')].some(s => s.getClientRects().length > 1)
                  || [...box.querySelectorAll('input')].some(i => i.scrollWidth > i.clientWidth));
               return {dialogRight: d.getBoundingClientRect().right, width: innerWidth,
-                      overflow: d.scrollWidth > d.clientWidth + 1, wide: wide.length, spill: spill.length};
+                      overflow: document.documentElement.scrollWidth > innerWidth || d.scrollWidth > d.clientWidth + 1,
+                      wide: wide.length, spill: spill.length};
             }""")
             assert box["dialogRight"] <= box["width"] and not box["overflow"] and box["wide"] == 0 \
                 and box["spill"] == 0, (label, box)
@@ -139,6 +165,12 @@ def main():
             page.locator(wizard_sel).screenshot(path=str(path))
             shots.append(path.name)
 
+        def grid_buttons(grid):
+            return grid.get_by_role("button").evaluate_all("""buttons => buttons.map(button => {
+                const {left, width, height} = button.getBoundingClientRect();
+                return [left, width, height];
+            })""")
+
         def saved_profile(page, action):
             with page.expect_response(lambda r: urlsplit(r.url).path == "/api/profile"
                                       and r.request.method == "PUT") as response:
@@ -147,12 +179,11 @@ def main():
             return json.loads(response.value.request.post_data)
 
         # 1. Solar date + 시진, every step at 390 and 320, light and dark.
-        for width, scheme in ((390, "light"), (320, "dark")):
+        for width, scheme in product((320, 390), ("light", "dark")):
             context, page = new_page(width, scheme)
             page.locator(".hero .cta").click()
             expect(page.locator(wizard_sel)).to_be_visible()
-            step(page, "gender"); fits(page, f"{width}-{scheme}-gender"); shot(page, f"{width}-{scheme}-1-gender")
-            page.locator(f'{wizard_sel} [data-gender="male"]').click()
+            location_enabled = page.locator("body").get_attribute("data-birth-location-enabled") == "true"
             step(page, "date")
             expect(page.locator("#wizard-year")).to_be_focused()
             page.locator("#wizard-date-next").click()
@@ -169,36 +200,59 @@ def main():
             fits(page, f"{width}-{scheme}-date-wide")
             page.locator("#wizard-month").fill("5")
             page.locator("#wizard-day").fill("17")
-            fits(page, f"{width}-{scheme}-date"); shot(page, f"{width}-{scheme}-2-date")
+            fits(page, f"{width}-{scheme}-date"); shot(page, f"{width}-{scheme}-1-date")
             page.locator("#wizard-date-next").click()
-            step(page, "time"); fits(page, f"{width}-{scheme}-time"); shot(page, f"{width}-{scheme}-3-time")
+            step(page, "time"); fits(page, f"{width}-{scheme}-time"); shot(page, f"{width}-{scheme}-2-time")
+            hours = grid_buttons(page.locator("#wizard-hours"))
             page.locator("#wizard-back").click()
             step(page, "date")
             expect(page.locator("#wizard-year")).to_have_value("1990")
             page.locator("#wizard-date-next").click()
             page.locator("#wizard-hours button", has_text="오시").click()
+            step(page, "city")
+            expect(page.get_by_role("heading", name="태어난 곳을 아세요?")).to_be_visible()
+            expect(page.get_by_label("버튼에 없는 도시 직접 선택 (가나다순)")).to_be_visible()
+            expect(page.get_by_role("button", name="몰라요 · 건너뛸게요")).to_be_visible()
+            expect(page.locator("#wizard-city-select option[value=custom]")).to_have_count(int(location_enabled))
+            assert_city_catalog(page)
+            assert grid_buttons(page.locator("#wizard-cities")) == hours
+            fits(page, f"{width}-{scheme}-city"); shot(page, f"{width}-{scheme}-3-city")
+            page.get_by_role("button", name="대구", exact=True).click()
+            step(page, "gender")
+            fits(page, f"{width}-{scheme}-gender"); shot(page, f"{width}-{scheme}-4-gender")
+            page.locator(f'{wizard_sel} [data-gender="male"]').click()
             step(page, "name")
             page.locator("#wizard-name").fill("합성검토")
-            fits(page, f"{width}-{scheme}-name"); shot(page, f"{width}-{scheme}-4-name")
+            fits(page, f"{width}-{scheme}-name"); shot(page, f"{width}-{scheme}-5-name")
             page.locator("#wizard-name-next").click()
             step(page, "confirm")
             summary = page.locator("#wizard-summary").inner_text()
-            for text in ("남성", "양력 1990. 5. 17", "오시 (11~13시) · 12:00으로 계산", "합성검토", "한국 시간"):
+            for text in ("남성", "양력 1990. 5. 17", "오시 (11~13시) · 12:00으로 계산", "합성검토", "한국 시간", "대구"):
                 assert text in summary, (text, summary)
-            fits(page, f"{width}-{scheme}-confirm"); shot(page, f"{width}-{scheme}-5-confirm")
+            fits(page, f"{width}-{scheme}-confirm"); shot(page, f"{width}-{scheme}-6-confirm")
             sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
             assert sent["birth_date"] == "1990-05-17" and sent["birth_time"] == "12:00", sent
             assert sent["birth_time_precision"] == "shichen", sent
             assert sent["gender"] == "male" and sent["display_name"] == "합성검토", sent
-            assert sent["timezone"] == "한국 시간" and sent["birth_calendar"] == "solar", sent
-            assert {"use_true_solar_time", "solar_longitude"}.isdisjoint(sent)
+            assert sent["timezone"] == "Asia/Seoul" and sent["birth_calendar"] == "solar", sent
+            assert SOLAR_KEYS.isdisjoint(sent)
+            if location_enabled:
+                assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("대구", 35.87, 128.6)
+            else:
+                assert LOCATION_KEYS.isdisjoint(sent) and "대구" not in sent.values()
             expect(page.locator(wizard_sel)).to_be_hidden()
             expect(page.locator("#reading-title")).to_be_visible(timeout=20000)
+            if location_enabled:
+                page.reload()
+                expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
             card = page.locator("#profile-card")
             expect(card).to_be_hidden()
             page.get_by_role("link", name="정보 수정").click()
             expect(card).to_be_visible()
             expect(page.locator("#birth-date")).to_be_focused()
+            if location_enabled:
+                expect(page.locator("#city-preset")).to_have_value("대구")
+            expect(page.locator("#use-solar-time")).to_be_disabled()
             page.locator("#display-name").fill("취소할 변경")
             page.locator("#cancel-profile").click()
             expect(card).to_be_hidden()
@@ -213,15 +267,14 @@ def main():
             expect(card).to_have_attribute("hidden", "")
             expect(card).to_be_hidden()
             page.locator(".hero .cta").click()
-            step(page, "gender")
-            checks.append(f"edit-cancel-delete-reenter-{width}")
+            step(page, "date")
+            checks.append(f"edit-cancel-delete-reenter-{width}-{scheme}")
             checks.append(f"solar-sijin-{width}-{scheme}")
             context.close()
 
         # 2. Lunar leap month + 자시 after midnight.
         context, page = new_page(390)
         page.locator(".hero .cta").click()
-        page.locator(f'{wizard_sel} [data-gender="female"]').click()
         page.locator(f'{wizard_sel} [data-calendar="lunar"]').click()
         expect(page.locator("#wizard-leap-label")).to_be_visible()
         page.locator("#wizard-year").fill("1987"); page.locator("#wizard-month").fill("6")
@@ -230,13 +283,40 @@ def main():
         page.locator("#wizard-hours button", has_text="자시").click()
         expect(page.locator("#wizard-zi")).to_be_visible()
         page.locator('#wizard-zi [data-time="00:30"]').click()
+        step(page, "city")
+        page.locator("#wizard-city-select").select_option(label="전주")
+        page.locator(f'{wizard_sel} [data-gender="female"]').click()
         page.locator("#wizard-name-next").click()
         sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
         assert sent["birth_time_precision"] == "shichen", sent
         assert sent["birth_calendar"] == "lunar" and sent["birth_leap_month"] is True, sent
         assert sent["birth_date"] == "1987-06-03" and sent["birth_time"] == "00:30", sent
         assert sent["gender"] == "female" and sent["display_name"] == "", sent
-        checks.append("lunar-leap-zi")
+        assert sent["timezone"] == "Asia/Seoul" and SOLAR_KEYS.isdisjoint(sent)
+        if location_enabled:
+            assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("전주", 35.82, 127.15)
+        else:
+            assert LOCATION_KEYS.isdisjoint(sent) and "전주" not in sent.values()
+            # 전주 and 천안 share a rounded longitude. Keep the chosen city in this page,
+            # then show the saved longitude on reload when the name cannot be recovered.
+            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            page.get_by_role("link", name="정보 수정").click()
+            page.locator("#birth-time").fill("00:31")
+            page.locator("#use-solar-time").check()
+            preset = page.locator("#city-preset")
+            expect(preset).to_have_value("전주")
+            corrected = saved_profile(page, lambda: page.locator("#save-button").click())
+            assert corrected["solar_longitude"] == 127.15 and LOCATION_KEYS.isdisjoint(corrected)
+            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            page.get_by_role("link", name="정보 수정").click()
+            expect(preset).to_have_value("전주")
+            page.reload()
+            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            page.get_by_role("link", name="정보 수정").click()
+            expect(preset).to_have_value("custom")
+            expect(page.locator("#solar-longitude")).to_have_value("127.15")
+            checks.append("ambiguous-solar-longitude-keeps-city-only-in-current-page")
+        checks.append("lunar-leap-zi-and-smaller-city")
         context.close()
 
         # 3. Going back to choose an exact or unknown time drops the bucket.
@@ -246,18 +326,27 @@ def main():
             page.keyboard.press("Escape")
             expect(page.locator(wizard_sel)).to_be_hidden()
             page.locator(".hero .cta").click()
-            page.locator(f'{wizard_sel} [data-gender="unknown"]').click()
             expect(page.locator("#wizard-year")).to_be_focused()
             page.locator("#wizard-year").fill("2000"); page.locator("#wizard-month").fill("2")
             page.locator("#wizard-day").fill("4"); page.locator("#wizard-date-next").click()
             page.locator("#wizard-hours button", has_text="해시").click()
+            step(page, "city")
             page.locator("#wizard-back").click()
+            step(page, "time")
             if direct:
                 page.locator(".wizard-exact > summary").click()
                 page.locator("#wizard-time").fill("22:00")
                 page.locator("#wizard-time-next").click()
             else:
-                page.locator(f'{wizard_sel} .wizard-wide').click()
+                page.get_by_role("button", name="몰라요 · 시간 없이 볼게요").click()
+            step(page, "city")
+            page.locator("#wizard-city-select").select_option(label="뉴욕")
+            step(page, "gender")
+            if not direct:
+                page.locator("#wizard-back").click()
+                step(page, "city")
+                page.locator("#wizard-city-skip").click()
+            page.locator(f'{wizard_sel} [data-gender="unknown"]').click()
             page.locator("#wizard-name-next").click()
             expect(page.locator("#wizard-summary")).to_contain_text("직접 입력" if direct else "모름")
             sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
@@ -265,22 +354,42 @@ def main():
             assert sent["birth_time"] == ("22:00" if direct else "") and sent["gender"] == "unknown", sent
             expect(page.locator("#chart-warning")).to_be_visible(timeout=20000)
             expect(page.locator("#chart-warning button")).to_have_count(0)
-            checks.append("bucket-to-direct-time" if direct else "bucket-to-unknown-time")
+            assert SOLAR_KEYS.isdisjoint(sent)
+            if direct:
+                assert sent["timezone"] == "America/New_York"
+                if location_enabled:
+                    assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("뉴욕", 40.71, -74.01)
+                else:
+                    assert LOCATION_KEYS.isdisjoint(sent) and "뉴욕" not in sent.values()
+                page.get_by_role("link", name="정보 수정").click()
+                solar = page.locator("#use-solar-time")
+                expect(solar).not_to_be_checked()
+                solar.check()
+                expect(page.locator("#city-preset")).to_have_value("뉴욕")
+                corrected = saved_profile(page, lambda: page.locator("#save-button").click())
+                assert corrected["use_true_solar_time"] and corrected["solar_longitude"] == -74.01
+                if not location_enabled:
+                    assert LOCATION_KEYS.isdisjoint(corrected) and "뉴욕" not in corrected.values()
+            else:
+                assert sent["timezone"] == "Asia/Seoul" and LOCATION_KEYS.isdisjoint(sent)
+                profile = context.request.get(base + "/api/session").json()["profile"]
+                assert profile["timezone"] == "Asia/Seoul" and LOCATION_KEYS.isdisjoint(profile)
+            checks.append("bucket-to-direct-time-overseas-city" if direct else "bucket-to-unknown-time-skip-city")
             context.close()
 
         # 4. "더 입력할 게 있어요" hands the answers to the full form without saving.
         context, page = new_page(390)
         page.locator(".hero .cta").click()
-        page.locator(f'{wizard_sel} [data-gender="male"]').click()
         expect(page.locator("#wizard-year")).to_be_focused()
         page.locator("#wizard-year").fill("2000"); page.locator("#wizard-month").fill("2")
         page.locator("#wizard-day").fill("4"); page.locator("#wizard-date-next").click()
         page.locator("#wizard-hours button", has_text="해시").click()
+        page.locator("#wizard-city-skip").click()
+        page.locator(f'{wizard_sel} [data-gender="male"]').click()
         page.locator("#wizard-name-next").click()
         page.locator("#wizard-full-form").click()
         expect(page.locator(wizard_sel)).to_be_hidden()
-        location_enabled = page.locator("body").get_attribute("data-birth-location-enabled") == "true"
-        expect(page.locator("#solar-preset" if location_enabled else "#birth-zone")).to_be_focused()
+        expect(page.locator("#city-preset" if location_enabled else "#birth-zone")).to_be_focused()
         expect(page.locator("#birth-date")).to_have_value("2000-02-04")
         expect(page.locator("#birth-time")).to_have_value("22:00")
         expect(page.locator("#gender")).to_have_value("male")
@@ -336,15 +445,12 @@ def main():
         page.locator("#birth-date").fill("2001-04-15")
         page.locator("#birth-time").fill("13:10")
         solar = page.locator("#use-solar-time")
-        preset = page.locator("#solar-preset")
+        preset = page.locator("#city-preset")
         manual = page.locator("#solar-custom")
         custom = page.locator("#birth-longitude" if location_enabled else "#solar-longitude")
-        location_keys = {"birthplace_text", "latitude", "longitude", "birth_place"}
-        solar_keys = {"use_true_solar_time", "solar_longitude"}
         expect(solar).not_to_be_checked()
         solar.check()
         expect(manual).to_be_hidden()
-        assert_city_catalog(preset)
         preset.select_option(label="서울")
         expect(manual).to_be_hidden()
         expect(page.locator("#birthplace-text:visible, #birth-latitude:visible, #birth-longitude:visible, #solar-longitude:visible")).to_have_count(0)
@@ -356,7 +462,7 @@ def main():
         if location_enabled:
             assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("서울", 37.57, 126.98)
         else:
-            assert location_keys.isdisjoint(sent) and "서울" not in sent.values()
+            assert LOCATION_KEYS.isdisjoint(sent) and "서울" not in sent.values()
         basis = page.locator("#solar-basis")
         expect(basis.locator("summary")).to_contain_text("진태양시", timeout=20000)
         basis.locator("summary").click()
@@ -425,7 +531,7 @@ def main():
         if location_enabled:
             assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("가상 좌표", -12.345, 0)
         else:
-            assert location_keys.isdisjoint(sent)
+            assert LOCATION_KEYS.isdisjoint(sent)
         expect(basis.locator("summary")).to_contain_text("진태양시", timeout=20000)
         reload_edit()
         expect(preset).to_have_value("custom")
@@ -435,7 +541,7 @@ def main():
             expect(page.locator("#birth-latitude")).to_have_value("-12.345")
             solar.uncheck()
             sent = saved_profile(page, lambda: page.locator("#save-button").click())
-            assert solar_keys.isdisjoint(sent)
+            assert SOLAR_KEYS.isdisjoint(sent)
             assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("가상 좌표", -12.345, 0)
             reload_edit()
             expect(preset).to_have_value("custom")
@@ -445,7 +551,7 @@ def main():
         solar.uncheck()
         expect(custom).to_be_hidden()
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
-        assert (solar_keys | location_keys).isdisjoint(sent)
+        assert (SOLAR_KEYS | LOCATION_KEYS).isdisjoint(sent)
         expect(basis.locator("summary")).to_contain_text("현지 시각", timeout=20000)
         reload_edit()
         expect(solar).not_to_be_checked()
@@ -453,7 +559,7 @@ def main():
         expect(preset).to_have_value("")
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
         assert sent["use_true_solar_time"] is True
-        assert (location_keys | {"solar_longitude"}).isdisjoint(sent)
+        assert (LOCATION_KEYS | {"solar_longitude"}).isdisjoint(sent)
         expect(basis).to_contain_text("경도가 없어 진태양시 보정을 적용하지 않았습니다.", timeout=20000)
         reload_edit()
         expect(solar).to_be_checked()
@@ -463,11 +569,11 @@ def main():
         expect(solar).to_be_disabled()
         expect(solar).not_to_be_checked()
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
-        assert solar_keys.isdisjoint(sent)
+        assert SOLAR_KEYS.isdisjoint(sent)
         if location_enabled:
             assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("대구", 35.87, 128.6)
         else:
-            assert location_keys.isdisjoint(sent)
+            assert LOCATION_KEYS.isdisjoint(sent)
         expect(basis.locator("summary")).to_contain_text("시각 모름", timeout=20000)
         basis.locator("summary").click()
         expect(basis).to_contain_text("출생시각을 몰라")
@@ -476,6 +582,25 @@ def main():
         context.close()
 
         if location_enabled:
+            context, page = new_page(320)
+            page.locator(".hero .cta").click()
+            page.locator("#wizard-year").fill("2000")
+            page.locator("#wizard-month").fill("2")
+            page.locator("#wizard-day").fill("4")
+            page.locator("#wizard-date-next").click()
+            page.get_by_role("button", name="몰라요 · 시간 없이 볼게요").click()
+            page.locator("#wizard-city-select").select_option("custom")
+            expect(page.locator("#entry-wizard")).to_be_hidden()
+            expect(page.locator("#city-preset")).to_have_value("custom")
+            expect(page.locator("#birthplace-text")).to_be_focused()
+            expect(page.locator("#birth-latitude")).to_be_visible()
+            expect(page.locator("#birth-longitude")).to_be_visible()
+            expect(page.locator("#birth-date")).to_have_value("2000-02-04")
+            expect(page.locator("#unknown-time")).to_be_checked()
+            assert context.request.get(base + "/api/session").json()["profile"] is None
+            checks.append("custom-city-handoff")
+            context.close()
+
             # Older profiles could save solar longitude separately or without a location.
             context, page = new_page(390)
             session = context.request.get(base + "/api/session").json()
@@ -487,7 +612,7 @@ def main():
                                                headers={"X-CSRF-Token": session["csrf"]})
                 assert response.ok, response.text()
                 reload_edit()
-                expect(page.locator("#solar-preset")).to_have_value("custom")
+                expect(page.locator("#city-preset")).to_have_value("custom")
                 expect(page.locator("#use-solar-time")).to_be_checked()
                 expect(page.locator("#birth-longitude")).to_have_value("0" if saved_location else "126.98")
                 if saved_location:
@@ -499,11 +624,11 @@ def main():
                 if saved_location:
                     assert saved_location.items() <= sent.items()
                 else:
-                    assert location_keys.isdisjoint(sent)
+                    assert LOCATION_KEYS.isdisjoint(sent)
                     reload_edit()
                     page.locator("#use-solar-time").uncheck()
                     sent = saved_profile(page, lambda: page.locator("#save-button").click())
-                    assert (location_keys | solar_keys).isdisjoint(sent)
+                    assert (LOCATION_KEYS | SOLAR_KEYS).isdisjoint(sent)
             reload_edit()
             page.locator("#birth-longitude").fill("-3.25")
             sent = saved_profile(page, lambda: page.locator("#save-button").click())
