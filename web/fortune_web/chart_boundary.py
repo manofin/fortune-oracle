@@ -13,6 +13,15 @@ _MING = (
     "daxian_ganzhi_korean", "is_current_daxian",
 )
 _STAR = ("hanja", "korean", "brightness", "brightness_label", "sihua")
+_NATAL_MARKER_RULE = (
+    "id", "status", "label", "hanja", "reference_position", "reference_positions",
+    "reference_branch", "reference_stem", "reference_pillar", "target_kind", "target_branch",
+    "target_stem",
+)
+_NATAL_MARKER_EVIDENCE = (
+    "position", "positions", "branch", "branches", "stem", "stems", "reference_position",
+    "reference_stem", "kind", "adjacent", "pillar",
+)
 
 
 def _fields(source, names):
@@ -100,6 +109,19 @@ def free_ziwei(report):
             result["palaces"].append(ming)
             break
     return result
+
+
+def free_natal_markers(markers):
+    public = _fields(markers, ("schema_version", "rule_version"))
+    public["coverage"] = _fields(markers["coverage"], (
+        "expected_positions", "available_positions", "missing_positions", "invalid_positions", "complete",
+    ))
+    public["rules"] = []
+    for rule in markers["rules"]:
+        projected = _fields(rule, _NATAL_MARKER_RULE)
+        projected["evidence"] = [_fields(item, _NATAL_MARKER_EVIDENCE) for item in rule["evidence"]]
+        public["rules"].append(projected)
+    return public
 
 
 def free_natal_summary(summary):

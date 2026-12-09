@@ -18,7 +18,9 @@ from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 from hermes_ext.fortune_oracle.ziwei_bridge import calculate_ziwei_chart
 from hermes_ext.fortune_oracle.ziwei_report import build_ziwei_report
 
-from .chart_boundary import free_natal_summary, free_dayun, free_seun, free_ziwei, free_solar_time_correction
+from .chart_boundary import (
+    free_dayun, free_natal_markers, free_natal_summary, free_seun, free_solar_time_correction, free_ziwei,
+)
 from . import premium_intro
 
 
@@ -224,7 +226,7 @@ def chart(profile, now=None):
             "elements": result.elements, "warnings": warnings, **notice,
             "natal_summary": free_natal_summary(summary),
             "natal_profile": natal_profile,
-            "natal_markers": natal_markers,
+            "natal_markers": free_natal_markers(natal_markers),
             **free,
             # Chapter 01 of the paid reading is built from the projected free
             # reports only, so it cannot widen the free boundary (issue #20).
