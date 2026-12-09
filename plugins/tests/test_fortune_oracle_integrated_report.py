@@ -186,6 +186,44 @@ def test_different_perspectives_are_retained_without_forced_consensus(monkeypatc
     assert "western" in theme["differences"][0]["methods"]
 
 
+def test_identical_multiple_perspectives_are_agreements_not_differences():
+    claims = [{"id": f"{method}.{index}", "method": method, "pole": pole}
+              for method in ("bazi", "ziwei")
+              for index, pole in enumerate(("structure", "adaptation"))]
+    # Repeated evidence in one method does not change its set of perspectives.
+    claims.append({"id": "ziwei.extra", "method": "ziwei", "pole": "structure"})
+    agreements, differences = report._compare(claims)
+    assert len(agreements) == 2
+    assert not differences
+    claims[-1]["pole"] = "connection"
+    agreements, differences = report._compare(claims)
+    assert len(agreements) == 2 and len(differences) == 1
+
+
+def test_method_takeaway_is_scoped_to_available_claims_and_keeps_multiple_poles(monkeypatch):
+    cards = [card("ziwei", {"ming_gong": {"index": 0},
+                            "stars": {"0": ["天機", "破軍", "太陽"]}}),
+             card("western", {"planet_positions": [{"name": "Mercury", "longitude": 65.0}]})]
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: cards)
+    methods = {m["method"]: m for m in report.build_integrated_report(PROFILE)["methods"]}
+    assert methods["bazi"]["takeaway"] == methods["vedic"]["takeaway"] == ""
+    ziwei = methods["ziwei"]["takeaway"]
+    assert "기질 풀이" in ziwei and "학습과 유연한 전환" in ziwei and "교류와 조율" in ziwei
+    assert "한 가지 성향으로 좁히지 않았습니다" in ziwei
+    western = methods["western"]["takeaway"]
+    assert "일·학습 풀이" in western and "기질" not in western
+    assert "일이 바뀌어도 빨리 익혀" in western
+
+
+def test_unavailable_method_has_no_takeaway_even_with_stale_facts(monkeypatch):
+    cards = four_cards()
+    cards[2].calculation_mode = "approximate"
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: cards)
+    methods = report.build_integrated_report(PROFILE)["methods"]
+    assert not methods[2]["used_in_reading"] and methods[2]["takeaway"] == ""
+    assert methods[0]["takeaway"].startswith("이번 기질 풀이에서는 ")
+
+
 @pytest.mark.parametrize("malformed", [None, [], {"stars": {"0": ["天機", []]}, "ming_gong": {"index": 0}},
     {"planet_positions": [{"name": "Sun", "longitude": math.nan}]}, {"eight_char": {"day": 4}}])
 def test_malformed_method_facts_do_not_break_or_partially_pollute_report(monkeypatch, malformed):

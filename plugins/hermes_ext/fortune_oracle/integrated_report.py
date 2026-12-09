@@ -19,7 +19,7 @@ from .oracle_method_adapters import adapt_all
 from .oracle_method_card import OracleMethodCard
 from .oracle_renderer import is_calculated_card
 from .reading_narrative import (build_chapters, build_lead, glossary_for, render_story, scopes_for,
-                                _topic_particle, _join_with_and)
+                                method_takeaway, _topic_particle, _join_with_and)
 
 METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
 THEMES = {"temperament": "기질", "relationships": "관계", "work": "일·학습", "resources": "자원 관리"}
@@ -233,27 +233,29 @@ def _astrology(method, facts, out):
 
 def _compare(claims):
     groups = defaultdict(list)
+    method_poles = defaultdict(set)
     for claim in claims:
         groups[claim["pole"]].append(claim)
+        method_poles[claim["method"]].add(claim["pole"])
     agreements = []
     for pole, group in groups.items():
-        methods = [m for m in METHODS if any(c["method"] == m for c in group)]
+        methods = [m for m in METHODS if pole in method_poles.get(m, ())]
         if len(methods) >= 2:
             agreements.append({"text": f"{'·'.join(METHODS[m] for m in methods)}에서 ‘{POLES[pole]}’ 주제가 반복됩니다.",
                                "methods": methods, "claim_ids": [c["id"] for c in group]})
     differences = []
-    if len(groups) >= 2 and len({c["method"] for c in claims}) >= 2:
+    if len({frozenset(poles) for poles in method_poles.values()}) >= 2:
         # Name each system once, even when it reads two poles for one theme.
         # Particles follow the final syllable: "서양 점성술은", "‘조율’과 …".
         by_method = []
         for method in METHODS:
-            poles = [pole for pole in groups if any(c["method"] == method for c in groups[pole])]
+            poles = [pole for pole in groups if pole in method_poles.get(method, ())]
             if poles:
                 label = METHODS[method]
                 by_method.append(f"{label}{_topic_particle(label)} "
                                  + _join_with_and([f"‘{POLES[pole]}’" for pole in poles]))
         differences.append({"text": "강조점이 다릅니다: " + ", ".join(by_method) + ". 어느 한쪽이 정답이라는 뜻은 아닙니다.",
-                            "methods": [m for m in METHODS if any(c["method"] == m for c in claims)],
+                            "methods": [m for m in METHODS if m in method_poles],
                             "claim_ids": [c["id"] for c in claims]})
     return agreements, differences
 
@@ -340,7 +342,7 @@ def build_integrated_report(profile=None):
         methods.append({"method": method, "label": label, "status": status, "used_in_reading": used,
                         "engine_status": engine_status, "calculation_mode": mode, "backend": backend,
                         "calculation_basis": BASIS[method] if used else "해석에 사용하지 않았습니다.",
-                        "reason": reason})
+                        "reason": reason, "takeaway": method_takeaway(staged.claims) if used else ""})
     themes = []
     for theme_id, title in THEMES.items():
         claims = findings.claims[theme_id]

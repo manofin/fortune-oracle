@@ -558,6 +558,58 @@ function publicHomeAddress() {
   if (typeof configured === "string" && /^https?:\/\//.test(configured)) return configured.replace(/\/$/, "") + "/";
   return location.origin + "/";
 }
+function integratedMethodCard(method, themes, evidence) {
+  // These are views of the report's existing claims and facts. Opening a card
+  // does not calculate, fetch or remember another reading.
+  const used = method.used_in_reading && method.status !== "unavailable";
+  const box = reportElement(used ? "details" : "article", "integrated-method");
+  box.dataset.state = method.status; box.dataset.method = method.method;
+  const header = reportElement(used ? "summary" : "div", "method-heading");
+  const state = used ? (method.status === "ready" ? "풀이에 사용" : "일부 사용") : "풀이에서 제외";
+  header.append(reportElement("span", "method-label", method.label), reportElement("span", "method-state", state));
+  if (used && method.takeaway?.trim()) header.append(reportElement("span", "method-takeaway", method.takeaway));
+  if (!used || method.status === "partial" || (method.reason && method.reason !== "계산된 출생 자료를 해석에 사용했습니다.")) {
+    header.append(reportElement("span", "method-reason", method.reason || (used ? "계산한 범위의 근거만 사용합니다." : "이번 풀이에 사용할 계산 근거가 없습니다.")));
+  }
+  if (used) {
+    box.setAttribute("name", "integrated-method");
+    const choice = reportElement("span", "method-choice", "계산 근거와 해석");
+    const mark = reportElement("span", "method-toggle-mark"); mark.setAttribute("aria-hidden", "true");
+    choice.append(mark); header.append(choice);
+    box.append(header);
+    const body = reportElement("div", "method-reading");
+    themes.forEach(theme => {
+      const claims = theme.claims.filter(claim => claim.method === method.method);
+      if (!claims.length) return;
+      const section = reportElement("section", "method-theme");
+      section.append(reportElement("h5", "", theme.title));
+      claims.forEach(claim => {
+        const pair = reportElement("dl", "method-claim");
+        const facts = reportElement("ul", "claim-facts");
+        claim.evidence_ids.forEach(id => {
+          const fact = evidence.get(id);
+          facts.append(reportElement("li", "", `${fact.label}: ${fact.value}`));
+        });
+        const values = reportElement("dd"); values.append(facts);
+        pair.append(reportElement("dt", "", "계산값"), values,
+          reportElement("dt", "", "해석"), reportElement("dd", "method-interpretation", claim.text));
+        section.append(pair);
+      });
+      body.append(section);
+    });
+    if (!body.childElementCount) body.append(reportElement("p", "field-note", "이번에 계산한 범위에서는 이 체계로 연결한 성향 해석이 없습니다."));
+    box.append(body);
+    // The name attribute groups native details in current browsers; the toggle
+    // handler also keeps one card open where that grouping is not supported.
+    box.addEventListener("toggle", () => {
+      if (!box.open || !box.isConnected) return;
+      $("integrated-methods").querySelectorAll("details[open]").forEach(other => {
+        if (other !== box) other.open = false;
+      });
+    });
+  } else box.append(header);
+  return box;
+}
 function drawIntegrated(result) {
   const methods = new Set(["bazi", "ziwei", "western", "vedic"]);
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -567,6 +619,7 @@ function drawIntegrated(result) {
     && strings(result.summary) && strings(result.limitations)
     && Array.isArray(result.methods) && result.methods.length === 4
     && result.methods.every(x => object(x) && methods.has(x.method) && typeof x.label === "string" && typeof x.reason === "string"
+      && (x.takeaway === undefined || typeof x.takeaway === "string")
       && typeof x.used_in_reading === "boolean" && ["ready", "partial", "unavailable"].includes(x.status))
     && new Set(result.methods.map(x => x.method)).size === 4
     && Array.isArray(result.evidence) && result.evidence.every(x => object(x) && typeof x.id === "string"
@@ -580,11 +633,12 @@ function drawIntegrated(result) {
       && ["agreements", "differences"].every(key => Array.isArray(theme[key]) && theme[key].every(item => object(item)
         && typeof item.text === "string" && strings(item.claim_ids) && strings(item.methods)
         && item.methods.every(method => methods.has(method)))));
-  const factIds = new Set(valid ? result.evidence.map(x => x.id) : []);
+  const evidence = new Map(valid ? result.evidence.map(fact => [fact.id, fact]) : []);
   const linked = valid && result.themes.every(theme => {
     const claimIds = new Set(theme.claims.map(x => x.id));
     return claimIds.size === theme.claims.length
-      && theme.claims.every(claim => claim.evidence_ids.length && claim.evidence_ids.every(id => factIds.has(id)))
+      && theme.claims.every(claim => claim.evidence_ids.length
+        && claim.evidence_ids.every(id => evidence.get(id)?.method === claim.method))
       && [...theme.agreements, ...theme.differences].every(item => item.claim_ids.every(id => claimIds.has(id)));
   });
   if (!linked) {
@@ -592,14 +646,8 @@ function drawIntegrated(result) {
   }
   $("integrated-title").textContent = result.title;
   const methodLabels = new Map(result.methods.map(method => [method.method, method.label]));
-  $("integrated-methods").replaceChildren(...result.methods.map(method => {
-    const box = reportElement("article", "integrated-method"); box.dataset.state = method.status;
-    const state = method.used_in_reading ? (method.status === "ready" ? "풀이에 사용" : "일부 사용") : "풀이에서 제외";
-    box.append(reportElement("h5", "", method.label), reportElement("span", "method-state", state), reportElement("p", "", method.reason || "계산한 범위의 근거만 사용합니다."));
-    return box;
-  }));
+  $("integrated-methods").replaceChildren(...result.methods.map(method => integratedMethodCard(method, result.themes, evidence)));
   $("integrated-summary").replaceChildren(...result.summary.map(text => reportElement("li", "", text)));
-  const evidence = new Map(result.evidence.map(fact => [fact.id, fact]));
   $("integrated-themes").replaceChildren(...result.themes.map(theme => {
     const section = reportElement("section", "integrated-theme");
     section.append(reportElement("h4", "", theme.title));

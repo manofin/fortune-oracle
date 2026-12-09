@@ -78,6 +78,37 @@ def main():
         expect(page.locator("#chapter-next")).to_contain_text("다음 장 · 02")
         page.locator("#chapter-next").click()
         expect(page.locator("#chapter-temperament")).to_be_visible()
+        panels = page.locator("#integrated-methods")
+        facts = {fact["id"]: fact for fact in actual["evidence"]}
+        assert panels.locator("details[open]").count() == 0
+        for method in actual["methods"]:
+            panel = panels.locator(f'.integrated-method[data-method="{method["method"]}"]')
+            toggle = panel.locator("summary")
+            if not method["used_in_reading"]:
+                expect(toggle).to_have_count(0)
+                expect(panel).to_contain_text(method["reason"])
+                continue
+            toggle.focus()
+            toggle.press("Enter")
+            expect(panels.locator("details[open]")).to_have_count(1)
+            expect(panel.locator(".method-takeaway")).to_have_text(method["takeaway"])
+            reading = panel.locator(".method-reading")
+            expect(reading).to_be_visible()
+            claims = [claim for theme in actual["themes"] for claim in theme["claims"]
+                      if claim["method"] == method["method"]]
+            for claim in claims:
+                row = reading.locator(".method-claim").filter(has_text=claim["text"])
+                for fact_id in claim["evidence_ids"]:
+                    fact = facts[fact_id]
+                    expect(row.filter(has_text=fact["label"]).filter(has_text=fact["value"]).first).to_be_visible()
+            if method["method"] == "bazi":
+                page.set_viewport_size({"width": 320, "height": 640})
+                panel.evaluate("el => window.scrollBy({top: el.getBoundingClientRect().top - 16, behavior:'instant'})")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.screenshot(path=args.output / "small-phone-method.png", animations="disabled")
+        panels.locator("details[open] > summary").click()
+        expect(panels.locator("details[open]")).to_have_count(0)
+        passed.append("keyboard selection opens one method with its own takeaway and linked calculation values")
         why = page.locator("#chapter-temperament .chapter-why")
         why.locator("summary").click()
         expect(why.locator("ul").first).to_be_visible()
@@ -143,12 +174,19 @@ def main():
         fixture = copy.deepcopy(actual)
         fixture["summary"] = ["가상 <img src=x onerror=alert(1)> 성찰 문장"]
         fixture["chapters"][1]["paragraphs"] = ["가상 <img src=x onerror=alert(1)> 성찰 문장"]
+        # Previous schema-v1 reports did not carry a method takeaway.
+        for method in fixture["methods"]:
+            method.pop("takeaway", None)
         fixture["methods"][3].update(status="unavailable", used_in_reading=False, reason="가상 천체력 미설치")
         page.route("**/api/readings/integrated", lambda route: route.fulfill(json=fixture))
         page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible()
         expect(page.locator("#chapter-temperament")).to_contain_text("<img src=x")
         assert page.locator("#integrated-result img").count() == 0
         expect(page.locator(".integrated-method").nth(3)).to_contain_text("풀이에서 제외")
+        method = page.locator('details.integrated-method[data-method="bazi"]')
+        method.locator("summary").click()
+        expect(method.locator(".method-reading")).to_be_visible()
+        expect(method.locator(".method-takeaway")).to_have_count(0)
         page.unroute("**/api/readings/integrated")
         passed.append("partial system availability remains explicit and all interpretation text is escaped")
 
@@ -168,14 +206,19 @@ def main():
         page.unroute("**/api/readings/integrated")
         passed.append("unsupported report version fails safely while existing daily readings remain usable")
 
+        wrong_source = copy.deepcopy(actual)
+        fact = wrong_source["evidence"][0]
+        fact["method"] = "western" if fact["method"] == "bazi" else "bazi"
         for broken in (
             [],
             {**actual, "methods":[None] * 4},
+            {**actual, "methods":[{**actual["methods"][0], "takeaway":{}}, *actual["methods"][1:]]},
             {**actual, "evidence":[None]},
             {**actual, "themes":[None]},
             {**actual, "themes":[{**actual["themes"][0], "claims":[None]}]},
             {**actual, "themes":[{**actual["themes"][0], "agreements":[None]}]},
             {**actual, "limitations":[{"private":"synthetic-internal-value"}]},
+            wrong_source,
         ):
             page.route("**/api/readings/integrated", lambda route: route.fulfill(json=broken))
             page.locator('[data-view="integrated"]').click()
