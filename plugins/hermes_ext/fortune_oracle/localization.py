@@ -86,7 +86,9 @@ def localize_daily(reading, language='ko'):
         lines.append('Ten-year cycle adjustment omitted: required inputs or an applicable cycle are unavailable.')
     lines.append('This score is an interpretive index, not a predicted probability.')
     if basis:
-        if basis.get('day_hour') == 'local_civil_time' and basis.get('true_solar_time') is False:
+        if basis.get('day_hour') == 'true_solar_time' and basis.get('true_solar_time') is True:
+            lines.append('Birth day and hour pillars use true solar time, corrected for longitude and the equation of time.')
+        elif basis.get('day_hour') == 'local_civil_time' and basis.get('true_solar_time') is False:
             if basis.get('solar_terms') in ('civil_day_interval_confirmed', 'date_only_uncertain'):
                 lines.append('Birth day uses the local civil date; true solar time correction is not applied.')
             elif basis.get('solar_terms') == 'birth_instant_utc_plus_8':

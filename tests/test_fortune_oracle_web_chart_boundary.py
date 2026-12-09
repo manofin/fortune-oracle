@@ -60,7 +60,11 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     chart = response.get_json()
     encoded = json.dumps(chart, ensure_ascii=False)
     assert set(chart) == {"ok", "computed", "text", "warnings", "pillars", "elements",
-                          "natal_markers", "natal_profile", "natal_summary", "dayun", "seun", "ziwei", "premium_intro"}
+                          "natal_markers", "natal_profile", "natal_summary", "dayun", "seun", "ziwei",
+                          "premium_intro", "solar_time_correction"}
+    correction = chart["solar_time_correction"]
+    assert correction["reason"] == "disabled" and correction["applied"] is False
+    assert correction["true_solar_time"] is None and correction["longitude"] is None
     # Issue #20: chapter 01 of the paid outline is plain text built from the
     # projected reports above; it carries no structured period rows of its own.
     intro = chart["premium_intro"]
@@ -116,6 +120,39 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
         private_text.extend((palace["id"], palace["name"], palace["hanja"], palace["reading"], palace["reflection"]))
     for text in private_text:
         assert text and text not in encoded
+
+
+def test_solar_correction_exposes_only_owner_basis_and_changed_pillar_labels(app, monkeypatch):
+    client = app.test_client()
+    headers = session(client)
+    profile = {**PROFILE, "birth_time": "13:10", "use_true_solar_time": True, "solar_longitude": 126.98}
+    assert client.put("/api/profile", headers=headers, json=profile).status_code == 200
+    calculate = service.calculate_bazi_from_profile
+
+    def with_future_fields(*args, **kwargs):
+        result = calculate(*args, **kwargs)
+        for obj in list(objects(result.solar_time_correction)) + [result.time_basis]:
+            obj["future_detail"] = "private-engine-text"
+        return result
+
+    monkeypatch.setattr(service, "calculate_bazi_from_profile", with_future_fields)
+    response = client.get("/api/chart")
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+    assert "private-engine-text" not in response.text
+    chart = response.json
+    correction = chart["solar_time_correction"]
+    assert set(correction) == {
+        "applied", "reason", "civil_time", "true_solar_time", "longitude", "standard_meridian",
+        "longitude_offset_minutes", "equation_of_time_minutes", "total_offset_minutes",
+        "daylight_saving_minutes", "pillars_changed", "pillar_changes",
+    }
+    assert correction["applied"] is True and correction["pillars_changed"] is True
+    assert correction["longitude_offset_minutes"] == pytest.approx(-32.08)
+    assert set(correction["pillar_changes"]) == {"hour"}
+    assert correction["pillar_changes"]["hour"] == {"before": "丁未", "after": "丙午"}
+    assert chart["pillars"]["time"] == "丙午"
+    assert len(chart["dayun"]["cycles"]) == len(chart["seun"]["months"]) == len(chart["ziwei"]["palaces"]) == 1
+    assert app.test_client().get("/api/chart").status_code == 401
 
 
 def test_before_first_cycle_has_no_substitute_period(app):

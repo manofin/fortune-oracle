@@ -85,7 +85,7 @@ def _input(profile):
     if not isinstance(profile, dict):
         raise ValueError("profile")
     birth_date = profile.get("birth_date")
-    birth_time = profile.get("birth_time", "")
+    birth_time = "" if profile.get("unknown_time") is True else profile.get("birth_time", "")
     zone = profile.get("timezone")
     if not isinstance(birth_date, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", birth_date):
         raise ValueError("date")
@@ -105,6 +105,10 @@ def _input(profile):
     if gender not in {"male", "female", "unknown", ""}:
         raise ValueError("gender")
     clean = {"birth_date": birth_date, "birth_time": birth_time, "timezone": zone, "gender": gender}
+    if profile.get("use_true_solar_time") is True:
+        clean["use_true_solar_time"] = True
+        clean["solar_longitude"] = profile.get("solar_longitude")
+        clean["birth_time_precision"] = profile.get("birth_time_precision", "exact")
     lat, lon = profile.get("latitude"), profile.get("longitude")
     if lat is not None or lon is not None:
         if any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v)
@@ -342,9 +346,14 @@ def build_integrated_report(profile=None):
         engine_status = card.status if card and isinstance(card.status, str) and card.status in {"runnable", "partial", "blocked"} else "blocked"
         mode = card.calculation_mode if card and isinstance(card.calculation_mode, str) and card.calculation_mode in {"computed", "approximate"} else "unknown"
         backend = card.backend if card and isinstance(card.backend, str) and card.backend == METHOD_BACKENDS[method] else "unavailable"
+        calculation_basis = BASIS[method] if used else "해석에 사용하지 않았습니다."
+        if used and method == "bazi":
+            clock = card.facts.get("time_basis")
+            if isinstance(clock, dict) and clock.get("true_solar_time") is True:
+                calculation_basis = "년·월주는 출생 순간의 절기 기준이며, 일·시주는 경도와 균시차로 보정한 진태양시 기준입니다."
         methods.append({"method": method, "label": label, "status": status, "used_in_reading": used,
                         "engine_status": engine_status, "calculation_mode": mode, "backend": backend,
-                        "calculation_basis": BASIS[method] if used else "해석에 사용하지 않았습니다.",
+                        "calculation_basis": calculation_basis,
                         "reason": reason, "takeaway": method_takeaway(staged.claims) if used else ""})
     themes = []
     for theme_id, title in THEMES.items():

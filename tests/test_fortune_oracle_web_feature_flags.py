@@ -159,3 +159,53 @@ def test_disabled_reading_cannot_create_an_integrated_view_receipt(make_app):
     with sqlite3.connect(app.config["WEB_STORE"]) as db:
         for table in ("metric_receipts", "metric_counts"):
             assert db.execute(f"SELECT COUNT(*) FROM {table} WHERE view = ?", ("integrated",)).fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("longitude", [-180, 0, 126.98, 180])
+def test_solar_longitude_requires_its_own_opt_in_and_clears_on_opt_out(make_app, longitude):
+    app = make_app()
+    client, headers = register(app, {"use_true_solar_time": True, "solar_longitude": longitude})
+    saved = client.get("/api/session").json["profile"]
+    assert saved["solar_longitude"] == longitude and saved["use_true_solar_time"] is True
+    assert set(LOCATION).isdisjoint(saved)
+    assert client.post("/api/events", headers=headers, json={
+        "event": "form_started", "view": "entry", "solar_longitude": longitude,
+    }).status_code == 400
+    assert client.put("/api/profile", headers=headers, json={**PROFILE, "use_true_solar_time": False}).status_code == 200
+    saved = client.get("/api/session").json["profile"]
+    assert {"solar_longitude", "use_true_solar_time"}.isdisjoint(saved)
+
+
+@pytest.mark.parametrize("extra", [
+    {"solar_longitude": 0}, {"use_true_solar_time": False, "solar_longitude": -78},
+    {"use_true_solar_time": 1}, {"use_true_solar_time": "true"},
+    {"unknown_time": "true"}, {"unknown_time": 1},
+    *({"use_true_solar_time": True, "solar_longitude": v}
+      for v in (None, True, "126.98", [], 180.01, -180.01, float("inf"), float("nan"), 10 ** 1000)),
+])
+def test_invalid_solar_input_does_not_replace_profile(make_app, extra):
+    client, headers = register(make_app())
+    before = client.get("/api/session").json["profile"]
+    assert client.put("/api/profile", headers=headers, json={**PROFILE, **extra}).status_code == 400
+    assert client.get("/api/session").json["profile"] == before
+
+
+@pytest.mark.parametrize("extra,reason", [
+    ({}, "disabled"), ({"use_true_solar_time": True}, "missing_longitude"),
+    ({"use_true_solar_time": True, "solar_longitude": 126.98, "birth_time": ""}, "unknown_time"),
+    ({"use_true_solar_time": True, "solar_longitude": 126.98, "unknown_time": True,
+      "birth_time": "00:30", "birth_time_precision": "shichen"}, "unknown_time"),
+])
+def test_solar_correction_never_infers_location_or_birth_time(make_app, extra, reason):
+    app = make_app(BIRTH_LOCATION_ENABLED=True)
+    client, _ = register(app, {**LOCATION, **extra})
+    chart = client.get("/api/chart").json
+    correction = chart["solar_time_correction"]
+    assert correction["applied"] is False and correction["reason"] == reason
+    assert correction["true_solar_time"] is None and correction["pillar_changes"] == {}
+    if reason == "unknown_time":
+        assert correction["civil_time"] is None and chart["pillars"]["time"] == ""
+        assert chart["ziwei"]["status"] == "insufficient_input"
+        assert client.get("/api/session").json["profile"]["birth_time"] == ""
+    else:
+        assert correction["longitude"] is None

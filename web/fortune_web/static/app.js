@@ -284,6 +284,7 @@ function empty() {
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   clearShare(); clearIntegrated(); hidePremiumInterest(true);
   clearDailySections();
+  drawSolarBasis(null);
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   $("reading-panel").hidden = true; $("empty-state").hidden = false; document.body.dataset.state = "empty";
   $("reading-title").textContent = "나의 하루"; $("reading-date").textContent = ""; $("reading-date").removeAttribute("datetime");
@@ -306,6 +307,30 @@ function syncBirthZone() {
   $("birth-zone-custom-label").hidden = !custom;
   $("birth-zone-custom").disabled = !custom;
   $("birth-zone-custom").required = custom;
+}
+function syncSolarFields() {
+  const toggle = $("use-solar-time"), preset = $("solar-preset"), longitude = $("solar-longitude");
+  toggle.disabled = $("unknown-time").checked || birthTimePrecision === "shichen";
+  if (toggle.disabled) toggle.checked = false;
+  $("solar-time-note").textContent = toggle.disabled
+    ? "정확한 출생시각을 입력하면 보정할 수 있어요."
+    : "기본값은 현지 시계 시각입니다. 보정을 켜면 경도와 균시차를 반영합니다.";
+  $("solar-fields").hidden = !toggle.checked;
+  preset.disabled = !toggle.checked;
+  preset.required = toggle.checked;
+  const custom = toggle.checked && preset.value === "custom";
+  $("solar-custom").hidden = !custom;
+  longitude.disabled = !custom;
+  longitude.required = custom;
+}
+function restoreSolarFields(value) {
+  const preset = $("solar-preset"), longitude = value.solar_longitude;
+  $("use-solar-time").checked = value.use_true_solar_time === true;
+  const match = [...preset.options].find(option =>
+    option.dataset.zone === value.timezone && Number(option.value) === longitude);
+  preset.value = match?.value ?? (longitude == null ? "" : "custom");
+  $("solar-longitude").value = longitude ?? "";
+  syncSolarFields();
 }
 function showProfileError(error) {
   $("profile-card").hidden = false;
@@ -330,6 +355,7 @@ function fillForm(value) {
   $("birth-date").value = value.birth_date_input || value.birth_date;
   $("birth-time").value = value.birth_time || ""; $("unknown-time").checked = !value.birth_time;
   $("birth-time").disabled = !value.birth_time; setBirthZone(value.timezone);
+  restoreSolarFields(value);
   $("gender").value = value.gender;
   if (birthLocationEnabled) {
     $("birthplace-text").value = value.birthplace_text || "";
@@ -473,6 +499,7 @@ let monthResizeObserver = null;
 function clearResults() {
   clearShare(); clearIntegrated(); hidePremiumInterest(); drawPremiumIntro(null);
   clearDailySections();
+  drawSolarBasis(null);
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
@@ -1083,9 +1110,50 @@ function drawZiwei(data) {
   box.hidden = false;
   $("ziwei-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
 }
+function drawSolarBasis(basis) {
+  const details = $("solar-basis"), body = $("solar-basis-body");
+  details.hidden = !basis;
+  details.open = false;
+  body.replaceChildren();
+  const label = $("solar-basis-label");
+  label.textContent = "";
+  if (!basis) return;
+  label.textContent = basis.applied ? "· 진태양시" : basis.reason === "unknown_time" ? "· 시각 모름" : "· 현지 시각";
+  const reasons = {
+    disabled:"현지 시각을 그대로 사용했습니다. 진태양시 보정은 꺼져 있습니다.",
+    unknown_time:"출생시각을 몰라 진태양시를 구하지 않았습니다.",
+    approximate_time:"선택한 시진의 대표 시각을 사용했습니다. 진태양시 보정에는 정확한 출생시각이 필요합니다.",
+    missing_longitude:"경도가 없어 진태양시 보정을 적용하지 않았습니다."
+  };
+  if (!basis.applied) body.append(reportElement("p", "field-note", reasons[basis.reason] || "진태양시 보정을 적용하지 않았습니다."));
+  const rows = [];
+  if (basis.civil_time) rows.push(["현지 시계 시각", basis.civil_time.replace("T", " ")]);
+  if (basis.applied) {
+    const minutes = value => `${value > 0 ? "+" : ""}${value.toFixed(2)}분`;
+    rows.push(
+      ["보정한 진태양시", basis.true_solar_time.replace("T", " ")],
+      ["출생지 경도 / 표준 자오선", `${basis.longitude}° / ${basis.standard_meridian}°`],
+      ["경도차 보정 (1°당 4분)", minutes(basis.longitude_offset_minutes)],
+      ["균시차 (날짜·시각 기준)", minutes(basis.equation_of_time_minutes)]
+    );
+    if (basis.daylight_saving_minutes) rows.push(["서머타임 제거", minutes(-basis.daylight_saving_minutes)]);
+    rows.push(["총 보정", minutes(basis.total_offset_minutes)]);
+    for (const [key, title] of [["day", "일주"], ["hour", "시주"]]) {
+      const change = basis.pillar_changes[key];
+      if (change) rows.push([title + " 변경", `${change.before} → ${change.after}`]);
+    }
+    if (!basis.pillars_changed) rows.push(["일주·시주", "보정 전과 같음"]);
+  }
+  if (rows.length) {
+    const list = reportElement("dl", "solar-values");
+    for (const [term, value] of rows) list.append(reportElement("dt", "", term), reportElement("dd", "", value));
+    body.append(list);
+  }
+}
 function drawChart(result) {
   $("pillars").replaceChildren(); $("natal-summary").replaceChildren(); $("element-bars").replaceChildren();
   drawPremiumIntro(result);
+  drawSolarBasis(result.ok ? result.solar_time_correction : null);
   if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei(); $("chart-section").hidden = true; return; }
   const counts = {목:0, 화:0, 토:0, 금:0, 수:0};
   Object.entries(PILLAR_LABELS).forEach(([key, label]) => {
@@ -1151,6 +1219,7 @@ function drawChart(result) {
       input.disabled = false;
       if (birthTimePrecision === "shichen") input.value = "";
       birthTimePrecision = "exact";
+      syncSolarFields();
       input.scrollIntoView({block:"center"});
       input.focus({preventScroll:true});
     });
@@ -1265,13 +1334,23 @@ function clearBirthTimeError() {
   showError("birth-time-error", "");
   $("birth-time").removeAttribute("aria-invalid");
 }
-$("birth-form").addEventListener("reset", () => { birthTimePrecision = "exact"; });
-$("birth-time").addEventListener("input", () => { birthTimePrecision = "exact"; clearBirthTimeError(); });
+$("birth-form").addEventListener("reset", () => { birthTimePrecision = "exact"; queueMicrotask(syncSolarFields); });
+$("birth-time").addEventListener("input", () => { birthTimePrecision = "exact"; clearBirthTimeError(); syncSolarFields(); });
 $("unknown-time").addEventListener("change", () => {
   birthTimePrecision = "exact";
   clearBirthTimeError();
   $("birth-time").disabled = $("unknown-time").checked;
   if ($("unknown-time").checked) $("birth-time").value = "";
+  syncSolarFields();
+});
+$("use-solar-time").addEventListener("change", syncSolarFields);
+$("solar-preset").addEventListener("change", () => {
+  const option = $("solar-preset").selectedOptions[0];
+  if (option.dataset.zone) {
+    setBirthZone(option.dataset.zone);
+    $("solar-longitude").value = option.value;
+  }
+  syncSolarFields();
 });
 $("display-name").addEventListener("input", updateNameLimit);
 $("birth-form").addEventListener("reset", () => queueMicrotask(updateNameLimit));
@@ -1293,6 +1372,11 @@ $("birth-form").addEventListener("submit", async event => {
   data.birth_leap_month = $("birth-calendar").value === "lunar" && $("birth-leap-month").checked;
   data.birth_time = $("unknown-time").checked ? "" : $("birth-time").value;
   if (data.birth_time && birthTimePrecision === "shichen") data.birth_time_precision = "shichen";
+  if ($("use-solar-time").checked && !$("use-solar-time").disabled) {
+    data.use_true_solar_time = true;
+    const preset = $("solar-preset").value;
+    data.solar_longitude = Number(preset === "custom" ? $("solar-longitude").value : preset);
+  }
   const operation = {}; saveOperation = operation;
   saving = true; syncSaveButton(); showError("form-error", "");
   let mine = null;
@@ -1774,7 +1858,14 @@ connectBrowserState();
 bootstrap().catch(err => showError("form-error", err.name === "TimeoutError"
   ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));
 
-$("birth-zone").addEventListener("change", syncBirthZone);
+$("birth-zone").addEventListener("change", () => {
+  syncBirthZone();
+  const preset = $("solar-preset");
+  if (preset.selectedOptions[0].dataset.zone) {
+    preset.value = "custom";
+    syncSolarFields();
+  }
+});
 for (const id of ["birth-date", "birth-zone", "birth-zone-custom"]) {
   $(id).addEventListener("input", () => {
     const field = id.startsWith("birth-zone") ? "birth-zone" : id;

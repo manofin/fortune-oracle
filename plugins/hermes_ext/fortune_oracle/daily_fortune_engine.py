@@ -543,7 +543,9 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
         cycle_line = f"{cycle_title}: {cycle_body}"
     time_paragraphs = []
     if birth_basis:
-        if birth_basis.get('day_hour') == 'local_civil_time' and birth_basis.get('true_solar_time') is False:
+        if birth_basis.get('day_hour') == 'true_solar_time' and birth_basis.get('true_solar_time') is True:
+            time_paragraphs.append("출생 일·시주는 경도와 균시차로 보정한 진태양시 기준입니다.")
+        elif birth_basis.get('day_hour') == 'local_civil_time' and birth_basis.get('true_solar_time') is False:
             time_paragraphs.append("출생 일·시주는 현지 민간시 기준이며 진태양시 보정은 적용하지 않았습니다."
                                    if ec.get('time') else
                                    "출생 일주는 현지 민간 날짜 기준이며 진태양시 보정은 적용하지 않았습니다.")

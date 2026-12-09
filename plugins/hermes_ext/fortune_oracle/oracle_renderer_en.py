@@ -50,7 +50,10 @@ def fact_lines(card, *, detailed=False):
                          "Year/month confirmed unchanged throughout the local birth date; hour is unknown."
                          if basis.get('solar_terms') == 'civil_day_interval_confirmed' else
                          "Unresolved year/month pillars near a solar term are omitted; birth time is unknown.")
-            lines.append("Day/hour: local civil time, midnight day boundary; true solar time / longitude correction is not applied.")
+            if basis.get("true_solar_time") is True:
+                lines.append("Day and hour pillars use true solar time, corrected for longitude and the equation of time.")
+            else:
+                lines.append("Day/hour: local civil time, midnight day boundary; true solar time / longitude correction is not applied.")
     elif card.method == "western":
         for planet in facts.get("planet_positions", []):
             name, longitude = token(planet.get("name")), number(planet.get("longitude"))

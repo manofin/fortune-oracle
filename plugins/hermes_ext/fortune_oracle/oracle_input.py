@@ -64,6 +64,9 @@ class UnifiedOracleInput:
     question_focus: str = ""
     precision_notes: List[str] = field(default_factory=list)
     source: str = "fallback"                 # profile | command | fallback
+    use_true_solar_time: bool = False
+    solar_longitude: Optional[float] = None
+    birth_time_precision: str = "exact"
 
     # ------------------------------------------------------------------
     # Sufficiency checks
@@ -245,7 +248,9 @@ class UnifiedOracleInput:
             birth_date=date_str,
             birth_time=time_str,
             birth_place=self.birthplace_text,
-            longitude=self.longitude,
+            longitude=self.solar_longitude if self.use_true_solar_time else self.longitude,
+            use_true_solar_time=self.use_true_solar_time,
+            birth_time_precision=self.birth_time_precision,
             timezone=self.timezone,
             gender=self.gender,
             birth_time_known=self.has_birth_time,
@@ -262,7 +267,7 @@ def normalize_gender(raw: str) -> str:
 def from_profile(profile: Dict[str, Any]) -> UnifiedOracleInput:
     """기존 profile dict에서 UnifiedOracleInput 생성."""
     birth_date = profile.get("birth_date", "")
-    birth_time = profile.get("birth_time", "")
+    birth_time = "" if profile.get("unknown_time") is True else profile.get("birth_time", "")
 
     # datetime 조합
     birth_datetime = ""
@@ -281,6 +286,9 @@ def from_profile(profile: Dict[str, Any]) -> UnifiedOracleInput:
         longitude=profile.get("longitude"),
         birthplace_text=profile.get("birth_place", ""),
         source="profile",
+        use_true_solar_time=profile.get("use_true_solar_time", False),
+        solar_longitude=profile.get("solar_longitude"),
+        birth_time_precision=profile.get("birth_time_precision", "exact") if birth_time else "exact",
     )
 
 

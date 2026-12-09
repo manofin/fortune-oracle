@@ -123,11 +123,14 @@ def adapt_bazi(inp: UnifiedOracleInput) -> OracleMethodCard:
     card.add_evidence(f"계산된 일주: {facts['eight_char']['day']}")
     if bazi.time_basis:
         mode = bazi.time_basis.get('solar_terms')
-        card.add_evidence("년·월주 절기: 출생 순간을 UTC+8 기준으로 변환 · 일·시주: 현지 민간시, 진태양시 보정 없음"
-                          if mode == 'birth_instant_utc_plus_8' else
-                          "년·월주: 현지 하루 전체에서 동일함을 확인 · 시주 미등록 · 진태양시 보정 없음"
-                          if mode == 'civil_day_interval_confirmed' else
-                          "절기 경계의 미확정 년·월주는 제외 · 시주 미등록 · 진태양시 보정 없음")
+        if mode == 'birth_instant_utc_plus_8':
+            clock = ("경도와 균시차로 보정한 진태양시" if bazi.time_basis.get("true_solar_time") is True
+                     else "현지 민간시, 진태양시 보정 없음")
+            card.add_evidence(f"년·월주 절기: 출생 순간을 UTC+8 기준으로 변환 · 일·시주: {clock}")
+        elif mode == 'civil_day_interval_confirmed':
+            card.add_evidence("년·월주: 현지 하루 전체에서 동일함을 확인 · 시주 미등록 · 진태양시 보정 없음")
+        else:
+            card.add_evidence("절기 경계의 미확정 년·월주는 제외 · 시주 미등록 · 진태양시 보정 없음")
 
     # Phase 40B: 오행 강약 trace evidence
     try:

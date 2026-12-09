@@ -136,6 +136,28 @@ def test_unknown_time_does_not_become_midnight_in_new_report(app):
     assert all(c["method"] == "bazi" for t in report["themes"] for c in t["claims"])
 
 
+def test_solar_day_change_reaches_daily_and_integrated_without_private_clock(app):
+    profile = {**PROFILE, "birth_time": "00:10", "solar_longitude": 126.98, "use_true_solar_time": True}
+    client, _ = registered(app, profile)
+    chart = client.get("/api/chart").json
+    clock = chart["solar_time_correction"]
+    day = chart["pillars"]["day"]
+    assert clock["pillar_changes"]["day"]["after"] == day
+
+    daily = client.get("/api/readings/today").json
+    assert daily["reading"]["day_master"] == day[0]
+    assert daily["reading"]["birth_time_basis"]["true_solar_time"] is True
+
+    report = client.get("/api/readings/integrated").json
+    bazi = next(method for method in report["methods"] if method["method"] == "bazi")
+    assert "경도와 균시차로 보정한 진태양시" in bazi["calculation_basis"]
+    evidence = {row["id"]: row["value"] for row in report["evidence"]}
+    assert evidence["bazi.day_0"].startswith(day[0]) and evidence["bazi.day_1"].startswith(day[1])
+    # The integrated share card renders this report verbatim.
+    for private in (profile["birth_time"], profile["birth_date"], str(profile["solar_longitude"]), clock["true_solar_time"]):
+        assert private not in report["text"]
+
+
 def test_integrated_metric_is_fixed_label_and_share_label_remains_restricted(app):
     client, headers = registered(app)
     event = {"event": "reading_viewed", "view": "integrated"}
