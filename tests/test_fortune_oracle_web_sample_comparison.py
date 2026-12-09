@@ -210,8 +210,10 @@ def test_samples_route_stays_static_and_the_block_adds_no_behaviour(app, monkeyp
     for marker in ("<script", "data-sample-", "<form", "<input", "<img", "http://", "https://"):
         assert marker not in block, marker
     assert not re.search(r"<[^>]+\son\w+=", block)
-    # The representative product card is still the only sample-card.
-    assert body.count('<article class="sample-card"') == 1 and body.count('class="free-boundary"') == 1
+    # The generated comparison is separate from the two measured product cards.
+    assert re.findall(r'<article class="sample-card" data-product="([^"]+)"', body) == [
+        "precise_topic_v1", "single_question_v1"]
+    assert body.count('class="free-boundary"') == 1
 
 
 def test_sample_summary_is_first_paragraph_before_any_rows_or_chapters(built):

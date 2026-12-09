@@ -656,7 +656,7 @@ a.premium-toc-title:hover { color: var(--accent); }
 .premium-intro-body .field-note { color: var(--muted); font-size: 14px; }
 .premium-intro-basis { margin: 8px 0 0; }
 .premium-question-offer { margin: 10px 0 4px; padding: 10px 12px; border: 1px dashed var(--control); border-radius: 8px; font-size: 14px; line-height: 1.65; color: var(--muted); }
-.premium-question-offer strong { color: var(--ink); margin-right: 4px; }
+.premium-question-offer a { color: var(--green); font-weight: 650; }
 .premium-question-offer span { display: block; margin-top: 2px; font-size: 13px; }
 .toc-state { justify-self: end; border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .toc-state.is-free { background: var(--soft); color: var(--green); }

@@ -29,7 +29,7 @@ for folder in ("plugins", "web"):
 from fortune_web import create_app  # noqa: E402
 
 THEMES = ("relationships", "resources", "career", "study")
-SAMPLE = "precise_topic_v1"
+SAMPLES = ("precise_topic_v1", "single_question_v1")
 CONFIRMED = "관심을 기록했어요. 알림은 발송되지 않아요."
 # Browser and server wall clocks move together; 14:50Z is 23:50 KST.
 DAY_ONE = datetime(2026, 11, 7, 14, 50, tzinfo=timezone.utc)
@@ -170,30 +170,46 @@ def main():
 
         # Product sample interest is restored only after the visitor opens the sample
         # again: /samples makes no API request on load.
+        def sample_control(page, control, product):
+            return page.locator(f'[data-sample-{control}="{product}"]')
+
         page.goto(base + "/samples")
-        opener = page.locator(f'[data-sample-open="{SAMPLE}"]')
-        adult = page.locator(f'[data-sample-adult="{SAMPLE}"]')
-        sample_interest = page.locator(f'[data-sample-interest="{SAMPLE}"]')
-        sample_status = page.locator(f'[data-sample-status="{SAMPLE}"]')
-        opener.click()
-        expect(sample_status).to_contain_text("샘플 조회를 기록했어요", timeout=10000)
-        adult.check()
-        sample_interest.click()
-        expect(sample_interest).to_have_attribute("data-confirmed", "true")
-        assert len(interest_events("product_sample_interest")) == 1
+        for product in SAMPLES:
+            sample_control(page, "open", product).click()
+            expect(sample_control(page, "status", product)).to_contain_text("샘플 조회를 기록했어요", timeout=10000)
+            sample_control(page, "adult", product).check()
+            sample_interest = sample_control(page, "interest", product)
+            sample_interest.click()
+            expect(sample_interest).to_have_attribute("data-confirmed", "true")
+        receipts = [{"event": "product_sample_interest", "view": product} for product in SAMPLES]
+        assert interest_events("product_sample_interest") == receipts
         session_count = len(sessions)
         page.reload()
         page.wait_for_load_state("networkidle")
         assert len(sessions) == session_count, "the samples page must not look up the session on load"
-        expect(sample_interest).to_have_attribute("data-confirmed", "false")
-        opener.click()
-        expect(sample_interest).to_have_attribute("data-confirmed", "true", timeout=10000)
-        expect(sample_status).to_contain_text("오늘 이미 관심을 남겼어요")
-        expect(sample_interest).to_be_disabled()
-        assert sessions[-1]["interest"]["product_sample_interest"] == [SAMPLE], sessions[-1]
-        assert len(interest_events("product_sample_interest")) == 1
+        for product in SAMPLES:
+            sample_interest = sample_control(page, "interest", product)
+            expect(sample_interest).to_have_attribute("data-confirmed", "false")
+            sample_control(page, "open", product).click()
+            expect(sample_interest).to_have_attribute("data-confirmed", "true", timeout=10000)
+            expect(sample_control(page, "status", product)).to_contain_text("오늘 이미 관심을 남겼어요")
+            expect(sample_interest).to_be_disabled()
+        assert len(sessions) == session_count + 1
+        assert sessions[-1]["interest"]["product_sample_interest"] == list(SAMPLES), sessions[-1]
+        assert interest_events("product_sample_interest") == receipts
         no_browser_state(page)
-        passed.append("Sample interest is restored after reopening the sample, without a second interest POST")
+        passed.append("Each product's interest is restored after reopening its sample, without a second interest POST")
+
+        other_context, other = open_context()
+        other.goto(base + "/samples")
+        for product in SAMPLES:
+            sample_control(other, "open", product).click()
+            expect(sample_control(other, "status", product)).to_contain_text("샘플 조회를 기록했어요", timeout=10000)
+            expect(sample_control(other, "interest", product)).to_have_attribute("data-confirmed", "false")
+        assert sessions[-1]["interest"]["product_sample_interest"] == [], sessions[-1]
+        no_browser_state(other)
+        other_context.close()
+        passed.append("Opening the same samples in a new browser session sees no previous confirmations")
 
         # KST midnight: the same session's receipts belong to yesterday.
         app.config["NOW"] = DAY_TWO
@@ -220,6 +236,7 @@ def main():
         register(page, "가상<삭제후>")
         assert done(page) == set()
         assert sessions[-1]["interest"]["premium_interest"] == [], sessions[-1]
+        assert sessions[-1]["interest"]["product_sample_interest"] == [], sessions[-1]
         page.locator("#premium-interest").screenshot(path=str(args.output / "after-delete.png"), animations="disabled")
         no_browser_state(page)
         passed.append("Profile deletion resets the labels, also after a reload and a new registration")

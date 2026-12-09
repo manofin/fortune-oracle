@@ -11,6 +11,7 @@ import sqlite3
 MIN_SAMPLE = 100
 FUNNEL_EVENTS = ("visit", "profile_saved", "reading_viewed")
 BREAKDOWN_EVENTS = ("channel_visit", "product_sample_viewed", "product_sample_interest", "premium_interest")
+EXPERIMENT_PRODUCTS = ("precise_topic_v1", "single_question_v1")
 
 
 def read_counts(path):
@@ -50,8 +51,9 @@ def read_experiment(path, from_day, to_day, deployed_commit):
 
     viewed = counts["product_sample_viewed"]
     interest = counts["product_sample_interest"]
+    other_products = sorted((viewed.keys() | interest.keys()).difference(EXPERIMENT_PRODUCTS))
     ratios = {}
-    for product in sorted(viewed.keys() | interest.keys()):
+    for product in (*EXPERIMENT_PRODUCTS, *other_products):
         views = viewed.get(product, 0)
         clicks = interest.get(product, 0)
         ratios[product] = {

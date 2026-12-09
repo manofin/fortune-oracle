@@ -3,8 +3,9 @@
 The browser scripts exercise the behaviour; these checks keep the shipped
 markup and the public notice page tied to the same contract:
 
-* every report outline item carries a `무료` or `잠김` state and keeps its title,
-* the sample preview shows chapter 1 as real text and ends it with `여기까지 무료`,
+* every precise report outline item carries a `무료` or `잠김` state and keeps its title,
+* the precise sample shows chapter 1 as real text and ends it with `여기까지 무료`,
+* the single-question product has its own two-chapter public sample,
 * the paid section is one summary card: one price, one /terms link and the
   topic chips that record interest (issue #18),
 * refund, terms, business and privacy notices are reachable from that card,
@@ -21,7 +22,8 @@ from test_fortune_oracle_web import app  # noqa: F401  (pytest fixture)
 STATIC = Path(__file__).resolve().parents[1] / "web/fortune_web/static"
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 THEMES = ("relationships", "resources", "career", "study")
-PRODUCTS = ("precise_topic_v1",)
+PRICES = {"precise_topic_v1": "9,900원", "single_question_v1": "3,900원"}
+EXPERIMENT_NOTICE = "가설 가격 · 시험 중 · 청구되지 않음"
 NOTICE_LINKS = ("/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy")
 FORBIDDEN = ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지", "곧 마감")
 
@@ -71,7 +73,8 @@ def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
     # Issue #20: chapter 01 is its own text that opens in place, not a link back to
     # the free reading's first chapter.
     assert '<details id="premium-free-chapter" class="premium-intro">' in items[0]
-    assert 'id="premium-intro-body"' in items[0] and "href=" not in items[0]
+    assert 'id="premium-intro-body"' in items[0]
+    assert re.findall(r'href="([^"]+)"', items[0]) == ["/samples#sample-question"]
     assert "무료 풀이의 첫 장을 그대로" not in premium and "무료 풀이와 다른 글" in premium
     assert premium.count("무료") >= 4 and premium.count("잠김") >= 4
     boundary = premium.index("여기까지 무료")
@@ -139,8 +142,8 @@ def test_question_product_is_offered_only_while_reading_chapter_one():
     offer = re.search(r'<p id="premium-question-offer"([^>]*)>(.*?)</p>', intro, flags=re.S)
     assert offer and "hidden" in offer.group(1) and "data-premium-intro-ready" in offer.group(1)
     text = re.sub(r"<[^>]+>", "", offer.group(2))
-    assert "질문 하나 풀이" in text and "3,900원 · 가설 가격 · 판매 준비 중" in text
-    assert "별도 상품" in text and "할인판이 아닙니다" in text
+    assert "질문 하나 풀이" in text and f"3,900원 · {EXPERIMENT_NOTICE}" in text
+    assert "2장" in text and "별도 상품" in text
     # Not on the home first screen: the offer exists once, inside chapter 01 only.
     assert html.count("질문 하나 풀이") == 1 and html.count("3,900") == 1
 
@@ -158,34 +161,30 @@ def test_the_payment_card_links_once_to_the_notice_page():
 
 
 def test_sample_preview_reads_chapter_one_then_stops_at_the_boundary():
-    html = read("samples.html")
-    blocks = article_blocks(html)
-    assert set(blocks) == set(PRODUCTS)
-    for product, article in blocks.items():
-        assert toc_states(article) == ["free", "locked", "locked", "locked", "locked"], product
-        assert article.count("무료") >= 2 and article.count("잠김") >= 4, product
-        report = report_block(article)
-        free, *locked = report_chapters(report)
-        assert free[0] == "free" and all(state == "locked" for state, _ in locked), product
-        # Chapter 1 is real reading text, not a caption or an image.
-        free_text = re.sub(r"<[^>]+>", "", free[1])
-        assert len(free_text.strip()) > 120, product
-        assert free[1].count('<p class="lh-multi">') >= 3, product
-        boundary = report.index("여기까지 무료")
-        assert boundary > report.index(f'data-chapter-state="free"')
-        assert boundary < report.index(f'data-chapter-state="locked"'), product
-        assert report.count('class="free-boundary"') == 1, product
-        # Locked chapters keep their titles and one-line scope, never a body.
-        for _, locked_text in locked:
-            assert "<blockquote>" not in locked_text
-            assert "chapter-preview" in locked_text
-            assert len(re.sub(r"<[^>]+>", "", locked_text).strip()) < 200
+    article = article_blocks(read("samples.html"))["precise_topic_v1"]
+    assert toc_states(article) == ["free", "locked", "locked", "locked", "locked"]
+    assert article.count("무료") >= 2 and article.count("잠김") >= 4
+    report = report_block(article)
+    free, *locked = report_chapters(report)
+    assert free[0] == "free" and all(state == "locked" for state, _ in locked)
+    # Chapter 1 is real reading text, not a caption or an image.
+    free_text = re.sub(r"<[^>]+>", "", free[1])
+    assert len(free_text.strip()) > 120
+    assert free[1].count('<p class="lh-multi">') >= 3
+    boundary = report.index("여기까지 무료")
+    assert report.index('data-chapter-state="free"') < boundary < report.index('data-chapter-state="locked"')
+    assert report.count('class="free-boundary"') == 1
+    # Locked chapters keep their titles and one-line scope, never a body.
+    for _, locked_text in locked:
+        assert "<blockquote>" not in locked_text
+        assert "chapter-preview" in locked_text
+        assert len(re.sub(r"<[^>]+>", "", locked_text).strip()) < 200
 
 
 def test_home_and_samples_show_the_same_representative_product():
-    # Issue #20 acceptance 3: one product, same name, scope (outline) and price.
+    # Issue #20 acceptance 3: the precise report has the same name, outline and price.
     home = index_section(read("index.html"), "premium-interest")
-    article, = article_blocks(read("samples.html")).values()
+    article = article_blocks(read("samples.html"))["precise_topic_v1"]
     name = "정밀 풀이 · 한 주제"
     assert name in home and f">{name}</h2>" in article
     home_titles = re.findall(r'class="premium-toc-title">([^<]+)</span>', home)
@@ -194,8 +193,8 @@ def test_home_and_samples_show_the_same_representative_product():
     home_notes = re.findall(r'<span class="premium-toc-note">([^<]+)</span>', home)
     sample_notes = re.findall(r'이 장에서 다루는 것 · ([^<]+)</p>', article)
     assert home_notes[1:] == sample_notes
-    for html in (home, article):
-        assert "9,900원" in html and "판매 준비 중" in html
+    assert "9,900원" in home and "판매 준비 중" in home
+    assert "9,900원" in article and EXPERIMENT_NOTICE in article
     samples = read("samples.html")
     for retired in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점"):
         assert retired not in samples, retired
@@ -204,7 +203,7 @@ def test_home_and_samples_show_the_same_representative_product():
 def test_sample_chapter_one_is_the_engine_output_for_the_stated_profile():
     from datetime import datetime, timezone
     from fortune_web import service
-    article, = article_blocks(read("samples.html")).values()
+    article = article_blocks(read("samples.html"))["precise_topic_v1"]
     kicker = re.search(r'<p class="report-kicker">([^<]+)</p>', article).group(1)
     assert "1992-03-08 09:15 양력 · 여성 · 한국 시간 · 기준일 2026-12-07" in kicker
     profile = {"birth_date": "1992-03-08", "birth_time": "09:15", "gender": "female",
@@ -216,19 +215,33 @@ def test_sample_chapter_one_is_the_engine_output_for_the_stated_profile():
     assert html_unescape(re.search(r'<p class="chapter-basis">(.*?)</p>', free).group(1)) == intro["basis"]
 
 
-def test_question_product_is_offered_inside_the_sample_report_once():
-    article, = article_blocks(read("samples.html")).values()
-    report = report_block(article)
+def test_precise_sample_links_to_a_standalone_question_sample():
+    articles = article_blocks(read("samples.html"))
+    report = report_block(articles["precise_topic_v1"])
     offer = re.search(r'<p class="sample-question-offer[^"]*">(.*?)</p>', report, flags=re.S).group(1)
-    assert "질문 하나 풀이" in offer and "3,900원 · 가설 가격 · 판매 준비 중" in offer
-    assert read("samples.html").count("질문 하나 풀이") == 1
+    assert "질문 하나 풀이" in offer and f"3,900원 · {EXPERIMENT_NOTICE}" in offer
+    assert 'href="#sample-question"' in offer
     assert report.index("여기까지 무료") < report.index("sample-question-offer")
+
+    question = articles["single_question_v1"]
+    assert 'id="sample-question"' in question and ">질문 하나 풀이</h2>" in question
+    assert 'data-sample-open="single_question_v1"' in question
+    sample = report_block(question)
+    chapters = re.findall(r'<section class="sample-chapter"[^>]*>(.*?)</section>', sample, flags=re.S)
+    assert len(chapters) == 2
+    assert all('<p class="lh-multi">' in chapter for chapter in chapters)
 
 
 def test_sample_card_prices_and_notices_sit_with_the_interest_button():
-    for product, article in article_blocks(read("samples.html")).items():
-        assert "price-line" in article and "가설 가격" in article, product
-        assert f'data-sample-interest="{product}"' in article
+    articles = article_blocks(read("samples.html"))
+    assert articles.keys() == PRICES.keys()
+    for product, article in articles.items():
+        offer, interest = article.split('<div class="interest-row">')
+        price = f'<strong id="sp-price-{product}">{PRICES[product]}</strong>'
+        assert offer.index(price) < offer.index(f'data-sample-open="{product}"')
+        assert EXPERIMENT_NOTICE in offer
+        assert f'id="sp-note-{product}">{EXPERIMENT_NOTICE}</p>' in interest
+        assert f'data-sample-interest="{product}" aria-describedby="sp-price-{product} sp-note-{product} ' in interest
         for link in NOTICE_LINKS:
             assert f'href="{link}"' in article, (product, link)
         assert "결제 기능이 없어" in article

@@ -11,10 +11,12 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error, expect, sync_playwright
 
 
-# Issue #20: one representative product on /samples.
-PRODUCTS = ("precise_topic_v1",)
+PRECISE = "precise_topic_v1"
+QUESTION = "single_question_v1"
+PRODUCTS = (PRECISE, QUESTION)
 VIEWED = "product_sample_viewed"
 INTEREST = "product_sample_interest"
+EXPERIMENT_NOTICE = "가설 가격 · 시험 중 · 청구되지 않음"
 
 
 def main():
@@ -78,13 +80,13 @@ def main():
         assert not context.cookies()
         assert not [path for _, path in requests if path.startswith("/api/")]
         assert page.locator('input[type="date"], input[type="email"], input[type="tel"]').count() == 0
-        assert page.locator("[data-sample-open]").count() == 1
+        assert page.locator("[data-sample-open]").count() == len(PRODUCTS)
         body = page.locator("body").inner_text()
-        for text in ("정밀 풀이 · 한 주제", "9,900", "가설"):
+        for text in ("정밀 풀이 · 한 주제", "9,900원", "질문 하나 풀이", "3,900원", EXPERIMENT_NOTICE):
             assert text in body
         for text in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점"):
             assert text not in body, text
-        passed.append("One representative sample and its hypothesis price load without birth inputs, cookies, or API calls")
+        passed.append("Both samples and their hypothesis prices load without birth inputs, cookies, or API calls")
 
         def opener(product):
             return page.locator(f'[data-sample-open="{product}"]')
@@ -151,7 +153,7 @@ def main():
             }""")
             price = article.locator(".price-line")
             expect(price).to_be_visible()
-            assert "가설 가격" in price.inner_text() and "판매 준비 중" in price.inner_text()
+            assert "9,900원" in price.inner_text() and EXPERIMENT_NOTICE in price.inner_text()
             expect(article.locator(f'[data-sample-interest="{product}"]')).to_be_visible()
             assert article.locator(".price-terms a").evaluate_all(
                 "links => links.map(link => link.getAttribute('href'))") == [
@@ -173,10 +175,10 @@ def main():
             # 「질문 하나 풀이」 is offered after the boundary while reading, once.
             offer = report.locator(".sample-question-offer")
             expect(offer).to_be_visible()
-            assert "3,900원 · 가설 가격 · 판매 준비 중" in offer.inner_text()
-            if product == PRODUCTS[0]:
-                passed.append("The sample outline marks 1장 무료 and 2-5장 잠김 with titles kept, reads chapter one as "
-                              "real text, ends it with 여기까지 무료, prices its own interest button and links the four notices")
+            assert f"3,900원 · {EXPERIMENT_NOTICE}" in offer.inner_text()
+            assert offer.get_by_role("link").get_attribute("href") == "#sample-question"
+            passed.append("The precise outline marks 1장 무료 and 2-5장 잠김 with titles kept, reads chapter one as "
+                          "real text, ends it with 여기까지 무료, prices its own interest button and links the four notices")
 
         for width, height in ((320, 640), (390, 844), (1280, 960)):
             page.set_viewport_size({"width": width, "height": height})
@@ -190,8 +192,8 @@ def main():
         passed.append("320/390/1280px catalog fits without horizontal overflow; sample actions have 44px targets")
 
         page.set_viewport_size({"width": 390, "height": 844})
-        # One product runs every flow in sequence; a new UI day resets it in between.
-        first = second = third = PRODUCTS[0]
+        # Run the existing acknowledgement and retry checks on the precise product.
+        first = second = third = PRECISE
         # Failed collection must not block reading. A keyboard reader keeps focus
         # in the opened report even while its original action is disabled.
         state.update(event=VIEWED, mode="failure")
@@ -240,6 +242,39 @@ def main():
         assert context.request.get(base + "/api/session").json()["profile"] is None
         page.screenshot(path=str(args.output / "manual-confirmed-mobile.png"), full_page=True)
         passed.append("Actual anonymous view and adult self-confirmation enable keyboard interest; duplicate clicks send once")
+
+        # The precise view and confirmation do not authorize the question offer.
+        adult(QUESTION).check()
+        expect(button(QUESTION)).to_be_disabled()
+        assert not [event for event in events if event["view"] == QUESTION]
+        page.locator(".sample-question-offer").get_by_role("link").click()
+        assert urlsplit(page.url).fragment == "sample-question"
+        expect(button(QUESTION)).to_be_disabled()
+        question_report = page.locator(f"#sp-report-{QUESTION}")
+        summary = question_report.locator("summary")
+        with page.expect_response(lambda r: urlsplit(r.url).path == "/api/events"
+                                  and r.request.post_data_json == {"event": VIEWED, "view": QUESTION}) as receipt:
+            summary.press("Space")
+        assert receipt.value.status == 202 and receipt.value.json() == {"ok": True}
+        expect(question_report.locator(".sample-chapter")).to_have_count(2)
+        expect(question_report.locator(".sample-chapter").last).to_be_visible()
+        question_report.screenshot(path=str(args.output / "single-question-390.png"))
+        expect(button(QUESTION)).to_be_enabled()
+        expect(button(QUESTION)).to_have_accessible_description(
+            f"3,900원 {EXPERIMENT_NOTICE} 예시를 읽고 성인 확인을 하면 관심을 표시할 수 있어요. "
+            "샘플 조회를 기록했어요. 성인 확인 후 이 가격에 관심을 표시할 수 있어요.")
+        summary.press("Space")
+        expect(button(QUESTION)).to_be_disabled()
+        summary.press("Space")
+        expect(button(QUESTION)).to_be_enabled()
+        assert len(matching(VIEWED, QUESTION)) == 1
+        button(QUESTION).click()
+        expect(button(QUESTION)).to_have_attribute("data-confirmed", "true")
+        button(QUESTION).evaluate("node => node.click()")
+        assert len(matching(INTEREST, QUESTION)) == 1
+        expect(button(PRECISE)).to_have_attribute("data-confirmed", "true")
+        passed.append("The single-question sample supports native keyboard opening, shows its own price and "
+                      "notice, and records one independent view and interest")
 
         # Server KST boundaries have separate HTTP tests; here move only the UI
         # clock to verify that an old confirmation cannot authorize a new day.
@@ -396,6 +431,8 @@ def main():
         race.goto(base + "/samples")
         race.locator(f'[data-sample-open="{first}"]').click()
         expect(race.locator(f'[data-sample-open="{first}"]')).to_be_disabled()
+        race.locator(f'[data-sample-open="{QUESTION}"]').click()
+        expect(race.locator(f'[data-sample-open="{QUESTION}"]')).to_be_disabled()
         assert len(held_sessions) == 1
         race.locator("#sp-delete-button").click()
         race.locator("#sp-delete-confirm").click()
@@ -406,7 +443,7 @@ def main():
         held_sessions.pop().continue_()
         expect(race.locator("#sp-delete-status")).to_contain_text("삭제했어요")
         assert len(race_deletes) == 1 and not race_events and not race_context.cookies()
-        passed.append("A pending open's bootstrap is drained by deletion; no late cookie or event write")
+        passed.append("Two pending opens share a session bootstrap that deletion drains; no late cookie or event write")
         race_context.close()
 
         # The full editorial examples remain usable when JavaScript is disabled.
@@ -417,18 +454,21 @@ def main():
         plain_requests = []
         plain.on("request", lambda r: plain_requests.append(urlsplit(r.url).path))
         plain.goto(base + "/samples")
-        for product in PRODUCTS:
-            report = plain.locator(f"#sp-report-{product}")
-            report.locator("summary").click()
-            expect(report.locator('.sample-chapter[data-chapter-state="free"]')).to_be_visible()
-            expect(report.locator(".free-boundary")).to_be_visible()
-            assert report.locator('.sample-chapter[data-chapter-state="locked"]').count() == 4
-            expect(report.locator(".report-review")).to_be_visible()
+        precise = plain.locator(f"#sp-report-{PRECISE}")
+        precise.locator("summary").click()
+        expect(precise.locator('.sample-chapter[data-chapter-state="free"]')).to_be_visible()
+        expect(precise.locator(".free-boundary")).to_be_visible()
+        assert precise.locator('.sample-chapter[data-chapter-state="locked"]').count() == 4
+        expect(precise.locator(".report-review")).to_be_visible()
+        question = plain.locator(f"#sp-report-{QUESTION}")
+        question.locator("summary").click()
+        expect(question.locator(".sample-chapter").last).to_be_visible()
+        for report in (precise, question):
             expect(report.locator("[data-sample-close]")).to_be_hidden()
         assert not plain_context.cookies()
         assert not [path for path in plain_requests if path.startswith("/api/")]
         plain_context.close()
-        passed.append("Every free chapter, the 여기까지 무료 boundary, locked titles and review prompts remain readable without JavaScript, API calls or cookies")
+        passed.append("Both sample previews remain readable without JavaScript, API calls or cookies")
 
         assert all(set(e) == {"event", "view"} and e["event"] in {VIEWED, INTEREST}
                    and e["view"] in PRODUCTS for e in events)
