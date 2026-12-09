@@ -268,6 +268,7 @@ def create_app(config=None):
         return render_template_string(
             (static / "privacy.html").read_text(encoding="utf-8"),
             privacy={key: app.config[key] or "미기재 — 운영 전 입력 예정" for key in privacy_keys},
+            birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
             retention_days=(lambda days: int(days) if days.is_integer() else round(days, 2))(
                 app.config["SESSION_LIFETIME"] / 86400),
             rate_window=app.config["RATE_LIMIT_WINDOW"],

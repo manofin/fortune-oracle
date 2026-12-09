@@ -152,9 +152,7 @@ input[type=checkbox] { accent-color: var(--green); width: 1.125rem; height: 1.12
 form .primary, form .secondary { margin-top: 1.25rem; }
 .privacy-note { line-height: 1.55; }
 #form-card { scroll-margin-top: 20px; }
-.birth-location { margin-block: .75rem 0; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
-.birth-location > summary { padding-block: .65rem; }
-.coordinate-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.coordinate-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); column-gap: .8rem; }
 .empty-state { border-top: 1px solid var(--control); padding-block: 1.2rem; }
 .steps { list-style: none; counter-reset: step; margin: 1.25rem 0 0; padding: 0; }
 .steps li { counter-increment: step; position: relative; padding: .95rem 0 .95rem 2.75rem; border-bottom: 1px solid var(--line); }
