@@ -670,9 +670,9 @@ function integratedMethodCard(method, themes, evidence) {
   }
   if (used) {
     box.setAttribute("name", "integrated-method");
-    const choice = reportElement("span", "method-choice", "계산 근거와 해석");
+    // One compact row per system (`사주 · 풀이에 사용 +`): the full reading waits behind it.
     const mark = reportElement("span", "method-toggle-mark"); mark.setAttribute("aria-hidden", "true");
-    choice.append(mark); header.append(choice);
+    header.insertBefore(mark, header.children[2] || null);
     box.append(header);
     const body = reportElement("div", "method-reading");
     themes.forEach(theme => {
@@ -745,6 +745,7 @@ function drawIntegrated(result) {
   $("integrated-title").textContent = result.title;
   const methodLabels = new Map(result.methods.map(method => [method.method, method.label]));
   $("integrated-methods").replaceChildren(...result.methods.map(method => integratedMethodCard(method, result.themes, evidence)));
+  $("integrated-methods-section").open = false;   // the reading comes first; method detail waits below it
   $("integrated-summary").replaceChildren(...result.summary.map(text => reportElement("li", "", text)));
   $("integrated-themes").replaceChildren(...result.themes.map(theme => {
     const section = reportElement("section", "integrated-theme");
