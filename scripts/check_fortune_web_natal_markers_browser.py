@@ -26,6 +26,7 @@ from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 SOURCES = (
     "plugins/hermes_ext/fortune_oracle/natal_markers.py",
     "plugins/hermes_ext/fortune_oracle/natal_profile.py",
+    "plugins/hermes_ext/fortune_oracle/natal_summary.py",
     "plugins/hermes_ext/fortune_oracle/natal_pillars.py",
     "plugins/hermes_ext/fortune_oracle/bazi_bridge.py",
     "plugins/hermes_ext/fortune_oracle/scripts/life_kline_bazi_bridge.mjs",
@@ -113,7 +114,7 @@ def inspect_complete_reading(page, panel):
 def measure_panel(panel):
     return panel.evaluate("""el => {
         const box = el.getBoundingClientRect();
-        const text = [...el.querySelectorAll('p, dt, dd, small')].filter(node => node.offsetWidth);
+        const text = [...el.querySelectorAll('p, dt, dd, small, h4, h5, summary')].filter(node => node.offsetWidth);
         return {
             width: innerWidth, pageWidth: document.documentElement.scrollWidth,
             panelWidth: box.width, panelHeight: box.height,
@@ -133,6 +134,25 @@ def measure_panel(panel):
             }))
         };
     }""")
+
+
+def summary_contrast(card):
+    colors = card.evaluate("""el => ({
+        background: getComputedStyle(el).backgroundColor,
+        text: [...new Set([...el.querySelectorAll('h4, h5, p, summary')].map(n => getComputedStyle(n).color))]
+    })""")
+
+    def luminance(rgb):
+        channels = [int(value) / 255 for value in rgb.removeprefix("rgb(").removesuffix(")").split(",")]
+        linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
+        return sum(v * weight for v, weight in zip(linear, (.2126, .7152, .0722)))
+
+    background = luminance(colors["background"])
+    ratios = []
+    for color in colors["text"]:
+        dark, light = sorted((background, luminance(color)))
+        ratios.append((light + .05) / (dark + .05))
+    return min(ratios)
 
 
 def main():
@@ -233,6 +253,20 @@ def main():
             page.emulate_media(color_scheme=scheme)
             for width in (320, 390):
                 page.set_viewport_size({"width": width, "height": 844})
+                open_chart_page(page, "origin")
+                card = page.locator(".natal-reading")
+                expect(card.locator("h4")).to_have_text(actual["natal_summary"]["headline"])
+                assert card.locator(".natal-reading-line p").all_text_contents() == [
+                    line["text"] for line in actual["natal_summary"]["lines"]]
+                card.locator("details").evaluate("el => el.open = true")
+                assert card.locator("details p").all_text_contents() == [
+                    f"{line['label']} · {line['basis']}" for line in actual["natal_summary"]["lines"]]
+                contrast = summary_contrast(card)
+                assert contrast >= 4.5, (scheme, contrast)
+                summary_geometry = measure_panel(card)
+                assert summary_geometry["pageWidth"] <= width, summary_geometry
+                assert not summary_geometry["textOutside"] and not summary_geometry["clipped"], summary_geometry
+                open_panel()
                 panel.scroll_into_view_if_needed()
                 geometry = measure_panel(panel)
                 assert geometry["pageWidth"] <= width, geometry
@@ -241,7 +275,7 @@ def main():
                            and item["borderWidth"] >= 2 for item in geometry["reflections"]), geometry
                 chart = measure_panel(page.locator("#chart-section"))
                 assert not chart["textOutside"] and not chart["clipped"], chart
-                layouts.append({"scheme": scheme, **geometry})
+                layouts.append({"scheme": scheme, "summary_min_contrast": contrast, **geometry})
         page.emulate_media(color_scheme="light")
         page.set_viewport_size({"width": 390, "height": 844})
         assert "합성검토" not in panel.inner_text() and "1990-05-24" not in panel.inner_text()

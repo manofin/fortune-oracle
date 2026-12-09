@@ -97,6 +97,10 @@ body:not([data-state=reading]) .skip-reading, body[data-state=reading] .skip-inp
 .pillar { min-width: 0; text-align: center; }
 .pillar-fact { display: block; font-size: var(--small); word-break: keep-all; overflow-wrap: anywhere; }
 .natal-summary { font-size: var(--small); }
+.natal-reading { padding: 1rem; background: var(--soft); color: var(--ink); border-radius: .65rem; overflow-wrap: anywhere; }
+.natal-reading-line { margin-block: .85rem; font-size: 1rem; }
+.natal-reading h5 { margin: 0; font-size: .9rem; }
+.natal-reading summary { cursor: pointer; padding-block: .6rem; }
 .natal-summary p { margin: .45rem 0; }
 .pillar + .pillar { border-inline-start: 1px solid var(--line); }
 .pillar > span { display: block; font-size: var(--small); color: var(--muted); padding-bottom: .5rem; }
