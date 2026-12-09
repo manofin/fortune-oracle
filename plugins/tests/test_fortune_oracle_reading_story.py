@@ -80,17 +80,16 @@ def full_report(monkeypatch):
     return report.build_integrated_report(PROFILE)
 
 
-def test_first_paragraph_is_a_conclusion_and_analogy_not_terminology(full_report):
+def test_conclusion_and_analogy_follow_the_cross_summary_before_detailed_terms(full_report):
     lead = full_report["lead"]
     text = full_report["text"]
     assert lead["conclusion"] and lead["analogy"]
     assert full_report["summary"][0] == lead["conclusion"]
-    assert f"한 줄 결론: {lead['conclusion']}" in text
-    assert text.index(lead["conclusion"]) < text.index("일간")
-    assert text.index(lead["analogy"]) < text.index("일간")
-    # No table or jargon line is allowed before the conclusion.
-    head = text.split(lead["conclusion"])[0]
-    assert "오행" not in head and "십성" not in head
+    after_summary = text.split(full_report["cross_summary"] + "\n\n", 1)[1]
+    assert after_summary.startswith(f"한 줄 결론: {lead['conclusion']}\n{lead['analogy']}\n")
+    assert after_summary.index(lead["analogy"]) < after_summary.index("일간")
+    for term in ("오행", "십성"):
+        assert term not in lead["conclusion"] + lead["analogy"]
 
 
 def test_chapters_are_question_headings_with_scope_scene_and_closing(full_report):
