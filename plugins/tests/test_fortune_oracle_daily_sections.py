@@ -41,7 +41,7 @@ LEGACY_DISCLAIMER = (
 # Retain the original fixture so the calculation/evidence fallback stays audited.
 REVIEWED_LINES = [*LEGACY_LINES]
 REVIEWED_LINES[1:5] = [
-    "이날의 해석: 돌발 요청에 대응할 순서를 살펴봅니다.",
+    "이날의 해석: 급한 요청에 대응할 순서를 정하는 날로 읽습니다.",
     "해볼 일: 급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요. 들일 시간·비용의 한도도 정해 두세요.",
     # The 편관 caution stays; the money safety line is appended, never substituted.
     "주의할 점: 급해 보여도 마감 시각을 짐작해서 움직이지 마세요. "
