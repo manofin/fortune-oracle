@@ -1,4 +1,5 @@
 """Check the complete serialized free chart, including leaks under unrelated keys."""
+from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timezone
 import json
@@ -6,7 +7,8 @@ import json
 import pytest
 
 from test_fortune_oracle_web import PROFILE, app, session
-from fortune_web import service
+from fortune_web import chart_boundary, service
+from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 
 
 def objects(value):
@@ -17,6 +19,61 @@ def objects(value):
     elif isinstance(value, list):
         for child in value:
             yield from objects(child)
+
+
+def markers_with_private_fields(markers):
+    markers["interpretation"] = "private-marker-interpretation"
+    markers["coverage"]["paid_reading"] = "private-marker-reading"
+    for rule in markers["rules"]:
+        rule["reflection"] = "private-marker-reflection"
+        rule["target_glyph"] = "private-marker-target"
+        for evidence in rule["evidence"]:
+            evidence["secret_note"] = {"detail": "private-marker-note"}
+            evidence["target_kind"] = "private-marker-kind"
+    return markers
+
+
+def test_free_natal_markers_projects_all_v4_rule_and_evidence_fields():
+    # These synthetic pillars exercise every rule with evidence and also cover
+    # missing and invalid pillars.
+    charts = (
+        dict(year="壬申", month="癸酉", day="庚戌", time="辛巳"),
+        dict(year="壬辰", month="丙午", day="乙亥", time="甲子"),
+        dict(year="庚寅", month="癸酉", day="乙未", time="庚申"),
+        dict(year="丙辰", month="辛未", day="壬午", time="癸酉"),
+        dict(year="甲子", month="invalid"),
+    )
+    rules_with_evidence = set()
+    for pillars in charts:
+        expected = evaluate_natal_markers(pillars)
+        private = markers_with_private_fields(deepcopy(expected))
+        assert chart_boundary.free_natal_markers(private) == expected
+        rules_with_evidence.update(rule["id"] for rule in expected["rules"] if rule["evidence"])
+    assert len(rules_with_evidence) == 34
+
+
+@pytest.mark.parametrize("birth_time", [PROFILE["birth_time"], ""], ids=["with-time", "unknown-time"])
+def test_free_chart_natal_markers_http_boundary(app, monkeypatch, birth_time):
+    client = app.test_client()
+    headers = session(client)
+    profile = {**PROFILE, "birth_time": birth_time}
+    assert client.put("/api/profile", headers=headers, json=profile).status_code == 200
+
+    response = client.get("/api/chart", headers=headers)
+    assert response.status_code == 200 and response.is_json
+    chart = response.get_json()
+    expected = evaluate_natal_markers(chart["pillars"])
+    assert expected["rule_version"] == "natal-markers-v4"
+    assert chart["natal_markers"] == expected
+
+    def evaluate_with_private_fields(pillars):
+        return markers_with_private_fields(evaluate_natal_markers(pillars))
+
+    monkeypatch.setattr(service, "evaluate_natal_markers", evaluate_with_private_fields)
+    response = client.get("/api/chart", headers=headers)
+    assert response.status_code == 200 and response.is_json
+    assert response.get_json()["natal_markers"] == expected
+    assert "private-marker-" not in response.text
 
 
 @pytest.mark.parametrize("birth_date,birth_time,empty_ming", [
