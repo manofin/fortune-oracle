@@ -73,7 +73,7 @@ CHAPTERS = {
     "temperament": {
         "title": "기질",
         "question": "내 성향은 타고난 건지, 환경이 만든 건지",
-        "closing": "설명보다 오늘 편했던 장면 하나가 더 정확한 단서입니다.",
+        "closing": "설명보다, 직접 적어 본 장면 하나가 더 정확한 단서입니다.",
     },
     "relationships": {
         "title": "관계",
@@ -108,8 +108,7 @@ SCENES = {
                        "이 장은 혼자 정리하는 시간이 필요하다고 읽은 근거를 담았습니다."),
         "adaptation": ("혹시 요즘 하던 방식이 갑자기 달라져서 며칠 적응하느라 힘들었다면? "
                        "이 장은 상황이 바뀌어도 배우며 자리를 잡는다고 읽은 근거를 담았습니다."),
-        "tie": ("혹시 요즘 어떤 자리에서 편했는지 스스로도 설명하기 어려운 날이 있었다면? "
-                "이 장은 {count} 관점이 함께 나와 한쪽으로 단정하지 않은 근거를 담았습니다."),
+        "tie": "혹시 요즘 어떤 자리가 편했는지 한 가지로 설명하기 어려운 날이 있었다면, 이 장의 계산 결과도 한쪽으로 기울지 않았습니다.",
     },
     "relationships": {
         "initiative": ("혹시 요즘 연락을 기다리다가 먼저 보내지 못해 아쉬운 날이 있었다면? "
@@ -150,8 +149,8 @@ SCENES = {
                        "이 장은 혼자 회복하는 시간과 소비가 어떤 관계인지 돌아보자는 제안을 담았습니다."),
         "adaptation": ("혹시 요즘 갑자기 생긴 지출 때문에 계획을 몇 번이나 다시 세운 날이 있었다면? "
                        "이 장은 상황에 따라 계획을 바꾸는 편이 답답하지 않다고 읽은 근거를 담았습니다."),
-        "tie": ("혹시 요즘 쓴 돈과 쓴 시간이 어디로 갔는지 한 가지로 설명하기 어렵다면? "
-                "이 장은 {count} 관점이 함께 나와 한쪽으로 단정하지 않은 근거를 담았습니다."),
+        "tie": ("혹시 요즘 쓴 돈과 시간이 어디로 갔는지 한 가지로 설명하기 어렵다면, "
+                "이 장의 계산 결과도 {count} 방향으로 나뉘었습니다."),
     },
 }
 
@@ -162,7 +161,8 @@ PRACTICES = {
         "connection": "오늘 만나는 사람 한 명에게 짧게라도 먼저 말을 걸어 보세요. 말을 꺼내는 것만으로 내게 편한 자리인지 알 수 있습니다.",
         "reflection": "오늘 10분만 혼자 정리하는 시간을 두고, 머리에 남은 일을 한 줄씩 적어 보세요. 적고 나서 무엇이 남는지 보면 됩니다.",
         "adaptation": "이번 주에 달라진 일 하나를 골라, 예전 방식과 지금 방식을 한 줄씩 적어 보세요. 달라진 점이 보이면 그게 내가 익힌 방식입니다.",
-        "tie": "이번 주에 편했던 날과 불편했던 날을 한 줄씩 적어 보세요. {count} 관점 중 어느 설명이 내 경험과 맞는지 보면 됩니다.",
+        "tie": ("이번 주에 편했던 날과 불편했던 날을 한 줄씩 적어 보세요. 다 적은 뒤에는 {poles} 중 어느 쪽이 "
+                "그 장면에 맞았는지 표시해 보세요. 맞는 설명이 없으면 그렇게 남겨도 됩니다."),
     },
     "relationships": {
         "initiative": "다음 대화에서 한 번만 먼저 안부를 물어보세요. 상대의 반응을 보며 내 속도를 조절하면 됩니다.",
@@ -186,7 +186,8 @@ PRACTICES = {
         "connection": "이번 주에 사람과 보낸 시간과 혼자 보낸 시간을 나란히 적어 보세요. 어느 쪽이 회복에 도움이 됐는지 보이면 충분합니다.",
         "reflection": "이번 주에 한 번, 소비를 적기 전에 그날의 피로를 한 줄로 적어 보세요. 둘을 같이 보면 어떤 날에 지출이 늘었는지 알 수 있습니다.",
         "adaptation": "이번 주에 계획이 달라진 날을 하나 골라, 무엇을 달리했는지 적어 보세요. 그 이유가 남으면 다음 계획에 쓸 수 있습니다.",
-        "tie": "이번 주에 지출과 함께 그날의 일정을 한 줄씩 적어 보세요. {count} 관점 중 어느 설명이 더 맞는지 내 기록으로 확인해 보면 됩니다.",
+        "tie": ("이번 주에는 지출을 적을 때 그날 일정도 한 줄 붙여 보세요. 다 적은 뒤에는 위 {count} 방향 {poles} 중 "
+                "어느 쪽이 그 기록에 맞았는지 표시해 보세요. 맞는 설명이 없으면 그렇게 남겨도 됩니다."),
     },
 }
 
@@ -194,11 +195,11 @@ PRACTICES = {
 # sentence reports what the rule set read instead of asserting the reader's character.
 POLE_READING = {
     "temperament": {
-        "initiative": "새로운 자리나 처음 해 보는 일에서 기운이 살아난다고 읽었습니다.",
-        "structure": "한 번 정한 규칙을 지키며 오래 해 온 일에서 안정감을 얻는다고 읽었습니다.",
-        "connection": "사람과 이야기를 나누고 조율하는 자리에서 편해진다고 읽었습니다.",
-        "reflection": "혼자 정리하는 시간이 있어야 다음 걸음이 편해진다고 읽었습니다.",
-        "adaptation": "상황이 바뀌어도 배우면서 자리를 잡아 간다고 읽었습니다.",
+        "initiative": "새로운 자리나 처음 해 보는 일에서 기운이 살아난다는 풀이입니다.",
+        "structure": "한 번 정한 규칙을 지키며 오래 해 온 일에서 안정감을 얻는다는 풀이입니다.",
+        "connection": "사람과 이야기를 나누고 조율하는 자리에서 편해진다는 풀이입니다.",
+        "reflection": "혼자 정리하는 시간이 있어야 다음 걸음이 편해진다는 풀이입니다.",
+        "adaptation": "상황이 바뀌어도 배우면서 자리를 잡아 간다는 풀이입니다.",
     },
     "relationships": {
         "initiative": "마음이 있으면 먼저 말을 꺼내는 쪽이 관계를 풀어 가기 쉽다고 봤습니다.",
@@ -230,7 +231,7 @@ DIFFERENCE_NOTE = "{methods} 이 주제를 ‘{pole}’ 쪽{also} 읽었습니�
 DIFFERENCE_FIRST = ("{methods} 이 주제를 ‘{pole}’ 쪽{also} 읽었습니다. 둘 중 하나를 고르라는 뜻이 아니라, "
                     "상황에 따라 어느 쪽이 더 편한지 살펴보라는 신호입니다.")
 # Inside a tie no pole leads, so each system's own reading is stated on its own line.
-SYSTEM_READ = "{methods} 이 주제를 ‘{pole}’ 쪽으로 읽었습니다."
+SYSTEM_READ = "{methods} ‘{pole}’ 쪽으로 읽었습니다."
 
 # Counting scope, stated in the sentence that uses the value.
 SCOPE = {
@@ -328,13 +329,15 @@ def _join_poles(poles) -> str:
     return _join_with_and([f"‘{POLE_LABELS[pole]}’" for pole in poles if pole in POLE_LABELS])
 
 
+def _list_poles(poles) -> str:
+    """‘A’과 ‘B’ for two tied poles; ‘A’ · ‘B’ · ‘C’ beyond that, so no 과/와 chain."""
+    quoted = [f"‘{POLE_LABELS[pole]}’" for pole in poles if pole in POLE_LABELS]
+    return _join_with_and(quoted) if len(quoted) <= 2 else " · ".join(quoted)
+
+
 def count_word(count: int) -> str:
     """두/세/네/다섯 for a tie of that many directions (digits beyond the table)."""
     return COUNT_ADNOMINAL.get(count, str(count))
-
-
-def _object_particle(word: str) -> str:
-    return _particle(word, "을", "를")
 
 
 def bazi_scope(pillars=None) -> str:
@@ -412,7 +415,8 @@ def build_lead(claims) -> dict:
     elif len(leaders) > 1:
         joined = _join_poles(leaders)
         count = count_word(len(leaders))
-        story = {"conclusion": (f"이번 풀이에서는 {joined}{_subject_particle(joined)} 비슷한 횟수로 나왔습니다. "
+        listed = ", ".join(f"‘{POLE_LABELS[pole]}’" for pole in leaders)
+        story = {"conclusion": (f"이번 풀이에서는 {listed} {count} 주제가 비슷한 횟수로 나왔습니다. "
                                 f"한쪽을 대표 성향으로 정하지 않고 {count} 관점을 나란히 적었습니다."),
                  "analogy": TIE_LEAD["analogy"].format(count=count)}
     else:
@@ -493,9 +497,9 @@ def _tie_makeup(claims, leaders, labels) -> str:
     if len(per_system) == 1:
         name = per_system[0][0]
         return f"{count_word(len(leaders))} 방향 모두 {name} 안에서 나왔습니다."
-    parts = [f"{name}{_subject_particle(name)} {COUNT_NOUN.get(n, str(n))}" for name, n in per_system]
-    last = COUNT_NOUN.get(per_system[-1][1], str(per_system[-1][1]))
-    return f"체계별로는 {', '.join(parts)}{_object_particle(last)} 읽었습니다."
+    if all(n == 1 for _, n in per_system) and len(per_system) == len(leaders):
+        return f"{count_word(len(per_system))} 체계가 서로 다른 쪽을 읽었습니다."
+    return ", ".join(f"{name}에서 {COUNT_NOUN.get(n, str(n))}" for name, n in per_system) + "입니다."
 
 
 def _theme_paragraphs(theme, claims, labels) -> list:
@@ -519,15 +523,16 @@ def _theme_paragraphs(theme, claims, labels) -> list:
         paragraphs.append(f"{named}{_topic_particle(named)} {title}의 중심을 "
                           f"‘{POLE_LABELS[primary]}’ 쪽으로 읽었습니다. {readings.get(primary, '')}".rstrip())
     else:
-        joined = _join_poles(leaders)
-        paragraphs.append(f"이 장에서는 {joined}{_subject_particle(joined)} 비슷한 횟수로 나와, "
-                          f"{count_word(len(leaders))} 방향 가운데 한쪽을 대표로 고르지 않았습니다. "
-                          f"{_tie_makeup(claims, leaders, labels)} 체계마다 읽은 방향을 적어 둡니다.")
+        paragraphs.append(f"이 주제에서는 {count_word(len(leaders))} 방향이 비슷한 횟수로 나와 대표를 고르지 않았습니다. "
+                          f"{_tie_makeup(claims, leaders, labels)}")
         for pole in leaders:
             for name in _system_names(claims, labels, pole):
                 line = SYSTEM_READ.format(methods=_with_topic_particle(name), pole=POLE_LABELS[pole])
                 reading = readings.get(pole, "")
                 paragraphs.append(f"{line} {reading}".rstrip())
+        # Borrowed from the limits chapter: the reader, not the calculation, decides.
+        paragraphs.append(f"{count_word(len(leaders))} 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않습니다. "
+                          "아래 기록으로 직접 확인해 보세요.")
     first_caveat = True
     for pole in order:
         if pole in leaders:
@@ -566,7 +571,8 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
             "basis": _basis_sentence(theme, evidence_by_id, labels, scopes),
             "paragraphs": _theme_paragraphs(theme, claims, labels),
             "scene": SCENES.get(theme["id"], {}).get(key, "").format(count=count) if claims else "",
-            "practice": PRACTICES.get(theme["id"], {}).get(key, "").format(count=count) if claims else "",
+            "practice": PRACTICES.get(theme["id"], {}).get(key, "").format(count=count, poles=_list_poles(leaders))
+            if claims else "",
             "closing": copy.get("closing", "") if claims else "",
             "claim_ids": [claim["id"] for claim in claims],
             "why": _why(theme, evidence_by_id, labels, scopes),
@@ -575,20 +581,37 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
     return chapters
 
 
+def _list_names(names) -> str:
+    """사주와 자미두수 for two; 사주, 자미두수와 서양 점성술 for more (no 와/과 chain)."""
+    items = [name for name in names if name]
+    if len(items) <= 2:
+        return _join_with_and(items)
+    return _join_with_and([", ".join(items[:-1]), items[-1]])
+
+
+def _instrument_particle(word: str) -> str:
+    """으로/로: 로 after a vowel or ㄹ batchim (사주로, 점성술로), 으로 otherwise."""
+    final = (word or "").rstrip(_QUOTE_TRAIL)[-1:]
+    if "가" <= final <= "힣":
+        batchim = (ord(final) - 0xAC00) % 28
+        return "로" if batchim in (0, 8) else "으로"
+    return "로"
+
+
 def build_intro_chapter(used_methods, excluded_methods) -> dict:
-    used = "·".join(used_methods)
-    paragraph_text = (f"이 리포트는 {used}의 계산값을 성향 주제로 옮긴 글입니다." if used
+    used = _list_names(used_methods)
+    paragraph_text = (f"{used}{_instrument_particle(used)} 계산한 값을 성향 주제로 옮겨 읽었습니다." if used
                       else "이 리포트는 계산된 체계가 없어 성향을 단정하지 않습니다.")
     if excluded_methods:
-        names = ", ".join(excluded_methods)
-        paragraph_text += (f" {names}{_topic_particle(excluded_methods[-1])} 이번 계산에서 제외되어 "
+        names = _list_names(excluded_methods)
+        paragraph_text += (f" {names}{_topic_particle(names)} 이번 계산에서 빠져 "
                            "결론에 넣지 않았습니다.")
-    paragraph_text += " 계산과 해석 사이의 경계는 아래 세 줄로 구분해 두었습니다."
+    paragraph_text += " 내가 넣은 값, 엔진이 계산한 값, 그 위에 붙인 해석이 어디서 나뉘는지는 아래 세 줄에 적었습니다."
     intro = {
         "id": "intro", "group": "start", "number": 1, "title": "한 줄 결론",
         "question": "이 리포트, 어디서부터 읽으면 좋을까요",
         "basis": "", "paragraphs": [paragraph_text],
-        "scene": "", "practice": "", "closing": "결론이 맞지 않다고 느껴지면, 그 느낌부터 근거로 삼아도 괜찮습니다.",
+        "scene": "", "practice": "", "closing": "결론이 내 경험과 맞지 않는다고 느껴져도 괜찮습니다. 그 어긋남은 각 장에서 직접 확인해 볼 단서가 됩니다.",
         "claim_ids": [], "why": {"positions": [], "rules": [], "period": PERIOD_NOTE,
                                  "scope": "이 장은 요약이며, 계산 범위는 각 장의 근거에 적었습니다."},
     }

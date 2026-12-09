@@ -273,15 +273,17 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
     assert story.dominant_pole(claims) is None
     lead = story.build_lead(claims)
     assert lead["pole"] is None and lead["poles"] == ["structure", "connection"]
-    assert "‘일관성과 안정’과 ‘교류와 조율’이 비슷한 횟수로" in lead["conclusion"]
+    assert "‘일관성과 안정’, ‘교류와 조율’ 두 주제가 비슷한 횟수로" in lead["conclusion"]
     assert lead["analogy"] == story.TIE_LEAD["analogy"].format(count="두")
     chapters = story.build_theme_chapters([{"id": "temperament", "title": "기질", "claims": claims}],
                                           [], report.METHODS)
     chapter = chapters[0]
-    assert "한쪽을 대표로 고르지 않았습니다" in chapter["paragraphs"][0]
+    assert "대표를 고르지 않았습니다" in chapter["paragraphs"][0]
     body = " ".join(chapter["paragraphs"])
-    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 읽었습니다." in body
-    assert "자미두수는 이 주제를 ‘교류와 조율’ 쪽으로 읽었습니다." in body
+    assert "사주는 ‘일관성과 안정’ 쪽으로 읽었습니다." in body
+    assert "자미두수는 ‘교류와 조율’ 쪽으로 읽었습니다." in body
+    # The calculation does not pick a side; the reader's own record does.
+    assert chapter["paragraphs"][-1].startswith("두 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않습니다.")
     # A tied theme still gets its own scene and one action, not an empty page.
     assert chapter["scene"].startswith("혹시 요즘") and chapter["practice"]
 
@@ -325,14 +327,14 @@ def test_tie_paragraph_distinguishes_a_tie_inside_one_system_from_a_tie_across_s
     mixed = [{"id": "a", "method": "bazi", "pole": "initiative"}, {"id": "b", "method": "bazi", "pole": "structure"},
              {"id": "c", "method": "bazi", "pole": "reflection"}, {"id": "d", "method": "ziwei", "pole": "connection"}]
     opening = _tie_chapter("resources", mixed)["paragraphs"][0]
-    assert "네 방향" in opening and "사주가 셋, 자미두수가 하나를 읽었습니다" in opening
+    assert "네 방향" in opening and "사주에서 셋, 자미두수에서 하나입니다." in opening
     inside = [{"id": "a", "method": "bazi", "pole": "initiative"}, {"id": "b", "method": "bazi", "pole": "structure"},
               {"id": "c", "method": "bazi", "pole": "reflection"}]
     opening = _tie_chapter("resources", inside)["paragraphs"][0]
     assert "세 방향 모두 사주 안에서 나왔습니다" in opening
     across = [{"id": "a", "method": "bazi", "pole": "adaptation"}, {"id": "b", "method": "ziwei", "pole": "connection"}]
     opening = _tie_chapter("temperament", across)["paragraphs"][0]
-    assert "사주가 하나, 자미두수가 하나를 읽었습니다" in opening
+    assert "두 체계가 서로 다른 쪽을 읽었습니다." in opening
     assert "모두 사주 안에서" not in opening
 
 
@@ -370,3 +372,12 @@ def test_no_unfounded_verdict_or_new_causal_claim_in_the_copy(monkeypatch):
     for chapter in result["chapters"]:
         for paragraph in chapter["paragraphs"]:
             assert not paragraph.startswith("당신은 ")
+
+
+def test_intro_names_systems_without_a_particle_chain():
+    intro = story.build_intro_chapter(["사주", "자미두수", "서양 점성술"], ["베딕 점성술"])["paragraphs"][0]
+    assert intro.startswith("사주, 자미두수와 서양 점성술로 계산한 값을")
+    assert "베딕 점성술은 이번 계산에서 빠져" in intro
+    two = story.build_intro_chapter(["사주", "자미두수"], ["서양 점성술", "베딕 점성술"])["paragraphs"][0]
+    assert two.startswith("사주와 자미두수로 계산한 값을")
+    assert "서양 점성술과 베딕 점성술은 이번 계산에서 빠져" in two
