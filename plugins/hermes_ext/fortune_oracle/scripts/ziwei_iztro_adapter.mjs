@@ -108,6 +108,10 @@ const STAR_KO = {
   '地空': '지공', '地劫': '지겁',
 };
 
+function koreanStar(name) {
+  return STAR_KO[SIMP_TO_TRAD[name] || name] || null;
+}
+
 // ============================================================
 // Branch constants
 // ============================================================
@@ -142,7 +146,7 @@ function getDecadalSihua(stem) {
   const res = {};
   cnList.forEach((cn, i) => {
     const trad = SIMP_TO_TRAD[cn] || cn;
-    const ko = STAR_KO[trad] || trad;
+    const ko = koreanStar(cn) || trad;
     res[labels[i]] = { star: ko };
   });
   return res;
@@ -242,9 +246,8 @@ function calculateZiwei(params) {
   const auxStars = {};
   chart.palaces.forEach(p => {
     p.minorStars.forEach(s => {
-      const trad = SIMP_TO_TRAD[s.name] || s.name;
-      const ko = STAR_KO[trad];
-      if (ko && ko !== trad) {
+      const ko = koreanStar(s.name);
+      if (ko) {
         auxStars[ko] = p.earthlyBranch;
       }
     });
@@ -473,6 +476,8 @@ function calculateZiwei(params) {
     brightness,
     aux_stars: auxStars,
     sihua,
+    soul_star: koreanStar(chart.soul),
+    body_star: koreanStar(chart.body),
     // NEW: iztro-exclusive data (not in bridge.mjs)
     body_palace: bodyPalace,
     decadal_sihua: decadalSihua,

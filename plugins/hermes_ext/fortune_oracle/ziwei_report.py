@@ -25,6 +25,7 @@ from .dayun_report import (
     MALE_VALUES,
     STEM_KOREAN,
 )
+from .ziwei_formations import AUX_STAR_NAMES, STAR_KOREAN, evaluate_ziwei_formations
 
 SCHEMA_VERSION = 1
 RULE_VERSION = "ziwei-display-v1"
@@ -33,23 +34,6 @@ BASIS = "iztro_12palaces_civil_clock"
 BRANCHES = ("子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥")
 STEMS = ("甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸")
 GANZHI_RE = re.compile(r"^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$")
-
-STAR_KOREAN = {
-    "紫微": "자미",
-    "天機": "천기",
-    "太陽": "태양",
-    "武曲": "무곡",
-    "天同": "천동",
-    "廉貞": "염정",
-    "天府": "천부",
-    "太陰": "태음",
-    "貪狼": "탐랑",
-    "巨門": "거문",
-    "天相": "천상",
-    "天梁": "천량",
-    "七殺": "칠살",
-    "破軍": "파군",
-}
 
 STAR_THEME = {
     "紫微": "중심을 잡고 전체 흐름을 조율하려는 경향",
@@ -233,6 +217,7 @@ def _blocked(status: str, reason: str) -> Dict[str, Any]:
         "current_daxian": None,
         "empty_palace_count": 0,
         "palaces": [],
+        "formations": evaluate_ziwei_formations([]),
         "summary": [],
         "limits": list(LIMITS),
     }
@@ -258,6 +243,21 @@ def _sihua_index(raw_sihua: Any) -> Dict[tuple, str]:
         if isinstance(star, str) and star in STAR_KOREAN and type(idx) is int and 0 <= idx <= 11:
             mapping[(idx, star)] = label
     return mapping
+
+
+def _aux_stars_by_branch(raw_aux: Any) -> tuple[Dict[str, List[str]], List[str]]:
+    """Keep observed placements and distinguish unlocated stars in older charts."""
+    if not isinstance(raw_aux, dict):
+        return {}, []
+    by_branch = {branch: [] for branch in BRANCHES}
+    unknown = []
+    for star in sorted(AUX_STAR_NAMES):
+        branch = raw_aux.get(star)
+        if branch in BRANCHES:
+            by_branch[branch].append(star)
+        else:
+            unknown.append(star)
+    return by_branch, unknown
 
 
 def _star_payload(star: str, branch_index: int, brightness_map: Dict[str, Any],
@@ -300,6 +300,13 @@ def _palace_reading(domain_intro: str, main_stars: List[Dict[str, str]],
             f"{names}을 빌려(대궁 차성) 참고합니다."
         )
     return f"{domain_intro} 주성이 없는 공궁이며 맞은편 대궁({opposite_name})에도 주성이 없어 보조 흐름만 참고합니다."
+
+
+def ming_only_reading(main_stars: List[Dict[str, str]]) -> str:
+    """Build the free Ming text entirely from its own stars."""
+    if not main_stars:
+        return "명궁은 주성이 없는 공궁입니다. 기본 배치와 간지 정보만 표시합니다."
+    return _palace_reading(PALACE_SPECS[0][5], main_stars, [], "")
 
 
 def _borrowing_note(is_empty: bool, opposite_name: str,
@@ -347,7 +354,10 @@ def _validate_chart(ziwei_chart: Any) -> Optional[Dict[str, Any]]:
         ):
             return None
         stars_by_idx[idx] = list(star_list)
-    if sum(len(v) for v in stars_by_idx.values()) == 0:
+    # iztro omits empty palaces. Only a complete inventory of the 14 major
+    # stars distinguishes an empty palace from a truncated placement map.
+    placed_stars = [star for placements in stars_by_idx.values() for star in placements]
+    if len(placed_stars) != len(STAR_KOREAN) or set(placed_stars) != STAR_KOREAN.keys():
         return None
 
     brightness = ziwei_chart.get("brightness", {})
@@ -507,6 +517,11 @@ def build_ziwei_report(
     daxian_by_idx = validated["daxian_by_idx"]
     sihua_by_slot = validated["sihua_by_slot"]
     body_palace = validated["body_palace"]
+    aux_by_branch, unknown_aux = _aux_stars_by_branch(ziwei_chart.get("aux_stars"))
+    # The 全書 natal table assigns 化祿 to a major star. Confirm the carrier
+    # actually occupies the recorded palace before using it in a formation.
+    natal_lu = {idx: STAR_KOREAN[star] for (idx, star), label in sihua_by_slot.items()
+                if label == "화록" and star in stars_by_idx[idx]}
 
     palaces: List[Dict[str, Any]] = []
     current_daxian: Optional[Dict[str, Any]] = None
@@ -561,6 +576,8 @@ def build_ziwei_report(
             "ganzhi_korean": ganzhi_ko,
             "is_body_palace": is_body,
             "main_stars": main_stars,
+            "aux_stars": aux_by_branch.get(branch),
+            "natal_lu_star": natal_lu.get(branch_idx, "") if natal_lu else None,
             "is_empty": is_empty,
             "opposite_palace_id": opp_id,
             "opposite_palace_name": opp_name,
@@ -574,6 +591,8 @@ def build_ziwei_report(
             "reading": _palace_reading(domain_intro, main_stars, borrowed_stars, opp_name),
             "reflection": reflection,
         }
+        if unknown_aux:
+            palace_entry["unknown_aux_stars"] = list(unknown_aux)
         palaces.append(palace_entry)
 
         if is_current:
@@ -647,6 +666,10 @@ def build_ziwei_report(
         "current_daxian": current_daxian,
         "empty_palace_count": len(empty_palaces),
         "palaces": palaces,
+        "formations": evaluate_ziwei_formations(
+            palaces, body_palace_id=body_palace_id,
+            soul_star=ziwei_chart.get("soul_star"), body_star=ziwei_chart.get("body_star"),
+        ),
         "summary": summary,
         "limits": list(LIMITS),
     }
