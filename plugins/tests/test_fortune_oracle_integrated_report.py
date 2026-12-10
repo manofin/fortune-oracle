@@ -2,10 +2,12 @@
 from copy import deepcopy
 import json
 import math
+import re
 
 import pytest
 
 from hermes_ext.fortune_oracle import integrated_report as report, qimen_chaibu
+from hermes_ext.fortune_oracle import reading_narrative as story
 from hermes_ext.fortune_oracle.oracle_input import from_profile
 from hermes_ext.fortune_oracle.oracle_method_card import OracleMethodCard
 from hermes_ext.fortune_oracle.oracle_method_adapters import adapt_ziwei
@@ -199,6 +201,16 @@ def test_real_de440s_five_perspectives():
     assert result["cross_summary_block"]["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
     for theme in result["themes"]:
         assert sum(claim["method"] == "qimen" for claim in theme["claims"]) == 1
+    # A real chart never prints two single-system cards for one system in a chapter,
+    # and no two systems share a body sentence.
+    for chapter in result["chapters"]:
+        singles = [block for block in chapter["paragraph_blocks"] if block["system"] != "cross"]
+        systems = [block["system"] for block in singles]
+        assert len(systems) == len(set(systems)), (chapter["id"], chapter["paragraphs"])
+        if chapter["group"] == "themes":
+            bodies = [sentence for block in singles
+                      for sentence in re.split(r"(?<=[.?!])\s+", re.sub(r"^\S.*?봐요\. ", "", block["text"], count=1))]
+            assert len(bodies) == len(set(bodies)), chapter["id"]
 
 
 def test_mixed_version_approximate_and_missing_provenance_are_excluded(monkeypatch):
@@ -281,7 +293,9 @@ def test_method_takeaway_is_scoped_to_available_claims_and_keeps_multiple_poles(
     assert "한 가지 성향으로 좁히지 않아요" in ziwei
     western = methods["western"]["takeaway"]
     assert "일·학습 풀이" in western and "기질" not in western
-    assert "일이 바뀌어도 빨리 익혀" in western
+    # The folded method card speaks in that system's own voice, not the shared sentence.
+    assert western == "이번 일·학습 풀이에서는 " + story.METHOD_POLE_READING["western"]["work"]["adaptation"]
+    assert story.POLE_READING["work"]["adaptation"] not in western
 
 
 def test_unavailable_method_has_no_takeaway_even_with_stale_facts(monkeypatch):

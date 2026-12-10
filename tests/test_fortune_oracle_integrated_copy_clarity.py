@@ -260,3 +260,188 @@ def test_reading_story_prose_is_haeyo_throughout(monkeypatch, profile_override):
 def test_new_copy_spells_geumse_correctly():
     for path in SOURCES[:2]:
         assert "금새" not in path.read_text(encoding="utf-8")
+
+
+# --- Distinct perspective cards: one card per system, each in its own voice --------
+
+METHODS = ("bazi", "ziwei", "western", "vedic", "qimen")
+THEMES = ("temperament", "relationships", "work", "resources")
+POLES = ("initiative", "structure", "connection", "reflection", "adaptation")
+ENDINGS = ("편이에요.", "가요.", "나요.", "어요.", "아요.")
+EXTRA_GUARDS = ("읽습니다", "읽어요", "—", "성공", "실패", "보장", "단정")
+# The 100 readings avoid the "~예요" ending; count words such as "하나예요" elsewhere are fine.
+READING_ONLY_GUARDS = ("예요",)
+PREFIX = re.compile(r"^\S.*?봐요\. ")
+SENTENCE_SPLIT = re.compile(r"(?<=[.?!])\s+")
+
+
+def _all_method_readings():
+    return [(m, t, p, story.METHOD_POLE_READING[m][t][p]) for m in METHODS for t in THEMES for p in POLES]
+
+
+def _guard_hits(text):
+    return ([p for p in SLOP if p in text] + [w for w in CERTAINTY + CERTAINTY_EXTRA if w in text]
+            + [e for e in STIFF_ENDINGS if e in text] + [g for g in EXTRA_GUARDS if g in text])
+
+
+def test_method_pole_reading_covers_five_systems_four_themes_five_poles():
+    table = story.METHOD_POLE_READING
+    assert tuple(table) == METHODS
+    for method in METHODS:
+        assert tuple(table[method]) == THEMES, method
+        for theme in THEMES:
+            assert tuple(table[method][theme]) == POLES, (method, theme)
+            for pole in POLES:
+                assert isinstance(table[method][theme][pole], str) and table[method][theme][pole].strip()
+    # The shared consensus table stays for multi-system openings.
+    assert set(story.POLE_READING) == set(THEMES)
+
+
+def test_all_hundred_method_readings_are_globally_unique():
+    texts = [text for *_, text in _all_method_readings()]
+    assert len(texts) == len(set(texts)) == 100
+    shared = set(texts) & {text for theme in story.POLE_READING.values() for text in theme.values()}
+    assert shared == set()
+
+
+def _trigrams(text):
+    compact = re.sub(r"\s+", "", text)
+    return {compact[i:i + 3] for i in range(len(compact) - 2)}
+
+
+def _word_bigrams(text):
+    words = re.findall(r"[가-힣A-Za-z0-9]+", text)
+    return {(a, b) for a, b in zip(words, words[1:])}
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("pole", POLES)
+def test_same_theme_and_pole_reads_differently_in_every_system(theme, pole):
+    rows = {m: story.METHOD_POLE_READING[m][theme][pole] for m in METHODS}
+    for i, a in enumerate(METHODS):
+        clauses_a = {c.strip() for c in rows[a].split(",")}
+        for b in METHODS[i + 1:]:
+            ta, tb = _trigrams(rows[a]), _trigrams(rows[b])
+            assert len(ta & tb) / len(ta | tb) < 0.25, (a, b, rows[a], rows[b])
+            wa, wb = _word_bigrams(rows[a]), _word_bigrams(rows[b])
+            assert len(wa & wb) <= 2, (a, b, wa & wb)
+            assert clauses_a.isdisjoint({c.strip() for c in rows[b].split(",")}), (a, b)
+
+
+@pytest.mark.parametrize("method,theme,pole,text", _all_method_readings(),
+                         ids=lambda v: v if isinstance(v, str) and len(v) < 15 else "")
+def test_every_method_reading_is_warm_haeyo_and_free_of_flagged_words(method, theme, pole, text):
+    assert text.endswith(ENDINGS), text
+    assert _guard_hits(text) == [], text
+    assert [g for g in READING_ONLY_GUARDS if g in text] == [], text
+    assert "–" not in text and "\n" not in text
+
+
+def _combined_outputs():
+    """Every multi-pole paragraph shape the chapter can print for every system and theme."""
+    labels = story.METHOD_LABELS
+    for method in METHODS:
+        for theme in THEMES:
+            yield story.method_multi_pole_reading(method, theme, POLES)
+            yield story._system_card(theme, method, list(POLES), labels)
+            for i, a in enumerate(POLES):
+                yield story._system_card(theme, method, [a], labels)
+                for b in POLES[i + 1:]:
+                    yield story._system_card(theme, method, [a, b], labels)
+                    yield story._system_card(theme, method, [b], labels, also=a)
+            claims = [{"id": f"{method}{i}", "method": method, "pole": pole} for i, pole in enumerate(POLES)]
+            for block in story._theme_blocks({"id": theme}, claims + claims[:1], labels):
+                yield block["text"]
+
+
+WRONG_PARTICLES = ("사주은", "두수은", "점성술는", "둔갑는", "시도’과", "안정’와", "조율’와", "숙고’과", "전환’와",
+                   "시도’을", "안정’를", "조율’를", "숙고’을", "전환’를")
+
+
+def test_combined_multi_pole_paragraphs_pass_every_guard():
+    outputs = list(_combined_outputs())
+    assert len(outputs) > 500
+    for text in outputs:
+        assert _guard_hits(text) == [], text
+        assert [w for w in WRONG_PARTICLES if w in text] == [], text
+
+
+def _claims(pairs):
+    return [{"id": f"c{i}", "method": method, "pole": pole} for i, (method, pole) in enumerate(pairs)]
+
+
+SYNTHETIC_CHAPTERS = {
+    "bazi-tie-fire-earth": ("resources", _claims([("bazi", "initiative"), ("bazi", "structure")])),
+    "bazi-tie-plus-others": ("resources", _claims([("bazi", "initiative"), ("bazi", "structure"),
+                                                   ("ziwei", "structure"), ("western", "adaptation"),
+                                                   ("vedic", "initiative"), ("qimen", "reflection")])),
+    "ziwei-two-ming-stars": ("temperament", _claims([("bazi", "structure"), ("ziwei", "connection"),
+                                                     ("ziwei", "adaptation"), ("western", "adaptation")])),
+    "ziwei-quan-ke-split": ("work", _claims([("bazi", "structure"), ("ziwei", "structure"),
+                                             ("ziwei", "initiative"), ("qimen", "initiative")])),
+    "two-two-tie": ("temperament", _claims([("bazi", "adaptation"), ("western", "adaptation"),
+                                            ("vedic", "structure"), ("qimen", "structure")])),
+    "five-way-tie": ("relationships", _claims([("bazi", "initiative"), ("ziwei", "structure"),
+                                               ("western", "connection"), ("vedic", "reflection"),
+                                               ("qimen", "adaptation")])),
+    "same-pole-everywhere-tie": ("work", _claims([(m, p) for m in METHODS for p in ("connection", "reflection")])),
+}
+
+
+def _single_blocks(blocks):
+    return [block for block in blocks if block["system"] != "cross"]
+
+
+def _body_sentences(block):
+    body = PREFIX.sub("", block["text"], count=1)
+    return [s for s in SENTENCE_SPLIT.split(body) if s]
+
+
+@pytest.mark.parametrize("case", list(SYNTHETIC_CHAPTERS))
+def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case):
+    theme_id, claims = SYNTHETIC_CHAPTERS[case]
+    chapter = story.build_theme_chapters([{"id": theme_id, "title": theme_id, "claims": claims}],
+                                         [], story.METHOD_LABELS)[0]
+    singles = _single_blocks(chapter["paragraph_blocks"])
+    systems = [block["system"] for block in singles]
+    assert len(systems) == len(set(systems)), (case, chapter["paragraphs"])
+    # After the opening (a lone leading system may open the chapter), cards follow
+    # the canonical order 사주 → 자미 → 점성술 → 베딕 → 기문.
+    order = list(story.SYSTEM_IDS.values())
+    later = [block["system"] for block in chapter["paragraph_blocks"][1:] if block["system"] != "cross"]
+    assert later == sorted(later, key=order.index), later
+    sentences = [s for block in singles for s in _body_sentences(block)]
+    assert len(sentences) == len(set(sentences)), (case, sentences)
+    for text in chapter["paragraphs"]:
+        assert _guard_hits(text) == [], text
+
+
+def test_two_two_tie_keeps_the_tie_frame_and_four_distinct_cards():
+    theme_id, claims = SYNTHETIC_CHAPTERS["two-two-tie"]
+    blocks = story.build_theme_chapters([{"id": theme_id, "title": "기질", "claims": claims}],
+                                        [], story.METHOD_LABELS)[0]["paragraph_blocks"]
+    assert blocks[0]["system"] == "cross"
+    assert blocks[0]["text"].startswith("이 주제에서는 두 방향이 같은 횟수로 나와서 하나만 대표로 고르지 않았어요.")
+    assert [b["system"] for b in blocks[1:-1]] == ["saju", "western", "vedic", "qimen"]
+    assert blocks[-1]["text"] == "두 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. 아래 기록으로 직접 확인해 보세요."
+    bodies = [PREFIX.sub("", b["text"], count=1) for b in blocks[1:-1]]
+    assert len(set(bodies)) == 4
+    assert bodies[0] == story.METHOD_POLE_READING["bazi"]["temperament"]["adaptation"]
+    assert bodies[1] == story.METHOD_POLE_READING["western"]["temperament"]["adaptation"]
+
+
+@pytest.mark.parametrize("profile_override", [None, {"birth_time": ""}], ids=["time-known", "time-unknown"])
+def test_real_five_system_report_has_one_card_per_system_per_chapter(monkeypatch, profile_override):
+    from test_fortune_oracle_integrated_boundary import PROFILE
+    result = build(monkeypatch, complete_cards(), {**PROFILE, **(profile_override or {})})
+    for chapter in result["chapters"]:
+        if chapter["group"] != "themes":
+            continue
+        singles = _single_blocks(chapter["paragraph_blocks"])
+        systems = [block["system"] for block in singles]
+        assert len(systems) == len(set(systems)), (chapter["id"], chapter["paragraphs"])
+        sentences = [s for block in singles for s in _body_sentences(block)]
+        assert len(sentences) == len(set(sentences)), chapter["id"]
+    methods = {row["method"]: row for row in result["methods"] if row["used_in_reading"]}
+    takeaways = [row["takeaway"] for row in methods.values()]
+    assert len(takeaways) == len(set(takeaways))

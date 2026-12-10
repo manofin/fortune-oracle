@@ -227,8 +227,12 @@ def check_body_system_colors(page, output, actual, passed):
                     return {{text: n.textContent, method: n.dataset.method, ink: contrast(s.color, s.backgroundColor),
                       edge: contrast(s.borderTopColor, s.backgroundColor), name: n.getAttribute('aria-label'), title: n.title}};
                   }});
+                  // A glossary term inside the sentence carries a "?" mark and a folded note;
+                  // compare the sentence itself, not the expanded definition.
+                  const plain = text.cloneNode(true);
+                  plain.querySelectorAll('.term-mark, .term-note').forEach(n => n.remove());
                   return {{chapter: b.closest('[data-chapter]')?.dataset.chapter || 'lead', system: b.dataset.system,
-                    method: b.dataset.method || null, text: text.textContent, bar: parseFloat(c.borderLeftWidth),
+                    method: b.dataset.method || null, text: plain.textContent, bar: parseFloat(c.borderLeftWidth),
                     tint: c.backgroundColor, bg: behind,
                     body: contrast(css(text).color, c.backgroundColor),
                     barTint: contrast(c.borderLeftColor, c.backgroundColor), barPage: contrast(c.borderLeftColor, behind),

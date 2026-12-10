@@ -341,8 +341,11 @@ def test_each_differing_pole_is_kept_including_two_poles_from_one_system(monkeyp
     body = " ".join(chapter["paragraphs"])
     assert "자미두수·서양 점성술은" in chapter["paragraphs"][0]
     assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 봐요." in body
-    # The second pole 자미두수 read for the same theme is not dropped either.
-    assert "자미두수는 이 주제를 ‘교류와 조율’ 쪽에서도 봐요." in body
+    # The second pole 자미두수 read for the same theme is not dropped either, and the
+    # paragraph says why one system read two directions (two stars in the 명궁).
+    assert "자미두수는 명궁에 놓인 별이 여럿이라 이 주제를 ‘학습과 유연한 전환’과 함께 ‘교류와 조율’ 쪽에서도 봐요." in body
+    singles = [b["system"] for b in chapter["paragraph_blocks"] if b["system"] != "cross"]
+    assert singles == ["saju", "ziwei"]
 
 
 def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
@@ -460,3 +463,108 @@ def test_intro_names_systems_without_a_particle_chain():
     two = story.build_intro_chapter(["사주", "자미두수"], ["서양 점성술", "베딕 점성술"])["paragraphs"][0]
     assert two.startswith("사주와 자미두수로 계산한 값을")
     assert "서양 점성술과 베딕 점성술은 이번 계산에서 빠져" in two
+
+
+# --- One card per system per chapter (real-device QA: two red [사주] cards in a row) ----
+
+def _single_systems(chapter):
+    return [block["system"] for block in chapter["paragraph_blocks"] if block["system"] != "cross"]
+
+
+def tied_fire_earth_cards():
+    """丙午 戊午 己丑 甲子 = 화 3, 토 3, 목 1, 수 1: 사주 keeps both tied elements in resources."""
+    bazi = card("bazi", {"eight_char": {"year": "丙午", "month": "戊午", "day": "己丑", "time": "甲子"},
+                         "elements": {"목": 1, "화": 3, "토": 3, "금": 0, "수": 1}})
+    ziwei = card("ziwei", {"ming_gong": {"index": 0}, "stars": {"0": ["太陽", "天機"]},
+                           "sihua": {"權": {"star": "天機"}, "科": {"star": "紫微"}, "祿": {"star": "武曲"}}})
+    western = card("western", {"planet_positions": [{"name": n, "longitude": 65.0}
+                                                    for n in ("Sun", "Venus", "Mercury", "Saturn")]})
+    vedic = card("vedic", {"graha_positions": [{"name": n, "rashi": "Makara", "degree": 5.0}
+                                               for n in ("Moon", "Venus", "Mercury", "Saturn")]})
+    return [bazi, ziwei, western, vedic]
+
+
+@pytest.mark.parametrize("cards", [tied_fire_earth_cards, lambda: tied_fire_earth_cards()[:1],
+                                   four_cards, mixed_cards, tie_cards, two_pole_cards],
+                         ids=["tied-elements-4-systems", "tied-elements-bazi-only", "four", "mixed", "tie",
+                              "two-pole"])
+def test_no_system_gets_two_single_system_cards_in_one_chapter(monkeypatch, cards):
+    result = build(monkeypatch, cards())
+    for chapter in result["chapters"]:
+        singles = _single_systems(chapter)
+        assert len(singles) == len(set(singles)), (chapter["id"], chapter["paragraphs"])
+        assert [block["text"] for block in chapter["paragraph_blocks"]] == chapter["paragraphs"]
+
+
+@pytest.mark.parametrize("with_others", [True, False], ids=["with-other-systems", "bazi-only"])
+def test_tied_bazi_elements_share_one_card_that_names_both_and_says_why(monkeypatch, with_others):
+    cards = tied_fire_earth_cards() if with_others else tied_fire_earth_cards()[:1]
+    result = build(monkeypatch, cards)
+    theme = next(t for t in result["themes"] if t["id"] == "resources")
+    # The calculation itself is unchanged: both tied elements stay as claims.
+    assert sorted(c["pole"] for c in theme["claims"] if c["method"] == "bazi") == ["initiative", "structure"]
+    chapter = next(c for c in result["chapters"] if c["id"] == "resources")
+    saju = [block for block in chapter["paragraph_blocks"] if block["system"] == "saju"]
+    assert len(saju) == 1
+    text = saju[0]["text"]
+    assert text.startswith("사주는 팔자에서 여러 오행이 나란히 가장 많아 이 주제를 ")
+    assert "‘표현과 새로운 시도’" in text and "‘일관성과 안정’" in text
+    assert story.METHOD_POLE_READING["bazi"]["resources"]["initiative"] in text
+    assert story.METHOD_MULTI_SYNTHESIS["bazi"] in text
+    if with_others:
+        # 자미두수·베딕 also read structure, so it leads; 사주's card restates that side
+        # once and adds its second element with 에서도.
+        assert chapter["paragraphs"][0].startswith("사주·자미두수·베딕 점성술은 자원 관리의 중심을 ‘일관성과 안정’")
+        assert "이 주제를 ‘일관성과 안정’과 함께 ‘표현과 새로운 시도’ 쪽에서도 봐요." in text
+    else:
+        assert "이 주제를 ‘표현과 새로운 시도’와 ‘일관성과 안정’ 쪽으로 함께 봐요." in text
+        assert story.METHOD_POLE_READING["bazi"]["resources"]["structure"] in text
+        # The tie opening compares directions, so it stays neutral, not a second 사주 card.
+        assert chapter["paragraph_blocks"][0]["system"] == "cross"
+        assert chapter["paragraph_blocks"][0]["systems"] == ["saju"]
+
+
+def test_ziwei_two_ming_stars_and_split_sihua_stay_in_one_card(monkeypatch):
+    result = build(monkeypatch, tied_fire_earth_cards())
+    chapters = {c["id"]: c for c in result["chapters"]}
+    for theme_id, reason in (("temperament", "명궁에 놓인 별이 여럿이라"),
+                             ("relationships", "명궁에 놓인 별이 여럿이라"),
+                             ("work", "화권과 화과 두 별의 결이 달라")):
+        ziwei = [b["text"] for b in chapters[theme_id]["paragraph_blocks"] if b["system"] == "ziwei"]
+        assert len(ziwei) == 1, (theme_id, chapters[theme_id]["paragraphs"])
+        assert ziwei[0].startswith(f"자미두수는 {reason} 이 주제를 "), ziwei[0]
+        assert "쪽으로 함께 봐요." in ziwei[0] and story.METHOD_MULTI_SYNTHESIS["ziwei"] in ziwei[0]
+
+
+def test_leading_system_with_a_second_pole_keeps_one_card(monkeypatch):
+    # 자미두수 alone: 天機 twice (명궁 + nothing else) is impossible, so use claims directly.
+    claims = [{"id": "a", "method": "ziwei", "pole": "adaptation"}, {"id": "b", "method": "ziwei", "pole": "adaptation"},
+              {"id": "c", "method": "ziwei", "pole": "connection"}, {"id": "d", "method": "bazi", "pole": "structure"}]
+    chapter = story.build_theme_chapters([{"id": "temperament", "title": "기질", "claims": claims}],
+                                         [], report.METHODS)[0]
+    assert _single_systems(chapter) == ["ziwei", "saju"]
+    opening = chapter["paragraphs"][0]
+    assert opening.startswith("자미두수는 기질의 중심을 ‘학습과 유연한 전환’ 쪽으로 봐요.")
+    assert "명궁에 놓인 별이 여럿이라 ‘교류와 조율’ 쪽도 함께 봐요." in opening
+    assert chapter["paragraphs"][1].startswith("사주는 이 주제를 ‘일관성과 안정’ 쪽으로 봐요.")
+    assert chapter["paragraphs"][1].endswith(story.CAVEAT)
+
+
+def test_non_leading_systems_each_speak_in_their_own_voice_with_one_caveat():
+    claims = [{"id": "a", "method": "bazi", "pole": "structure"}, {"id": "b", "method": "ziwei", "pole": "structure"},
+              {"id": "c", "method": "western", "pole": "connection"}, {"id": "d", "method": "vedic", "pole": "connection"},
+              {"id": "e", "method": "qimen", "pole": "connection"}, {"id": "f", "method": "qimen", "pole": "structure"},
+              {"id": "g", "method": "western", "pole": "structure"}]
+    chapter = story.build_theme_chapters([{"id": "relationships", "title": "관계", "claims": claims}],
+                                         [], report.METHODS)[0]
+    blocks = chapter["paragraph_blocks"]
+    assert blocks[0]["system"] == "cross" and blocks[0]["systems"] == ["saju", "ziwei", "western", "qimen"]
+    assert story.POLE_READING["relationships"]["structure"] in blocks[0]["text"]
+    assert _single_systems(chapter) == ["western", "vedic", "qimen"]
+    assert sum(story.CAVEAT in block["text"] for block in blocks) == 1
+    assert story.CAVEAT in blocks[1]["text"]
+    for block in blocks[1:]:
+        method = next(m for m, s in story.SYSTEM_IDS.items() if s == block["system"])
+        assert story.METHOD_POLE_READING[method]["relationships"]["connection"] in block["text"]
+    assert "에서도 봐요." in blocks[1]["text"] and "에서도 봐요." in blocks[3]["text"]
+    assert "에서도" not in blocks[2]["text"]

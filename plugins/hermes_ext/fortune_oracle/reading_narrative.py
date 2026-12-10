@@ -259,12 +259,188 @@ POLE_READING = {
     },
 }
 
-# The full caveat is explained once; later chapters keep the note to one line.
-# ``{methods}`` already carries its 은/는 particle, ``{also}`` is 에서도 only when the
-# same system also read the leading pole, and 으로 when this is its only reading.
-DIFFERENCE_NOTE = "{methods} 이 주제를 ‘{pole}’ 쪽{also} 봐요."
-DIFFERENCE_FIRST = ("{methods} 이 주제를 ‘{pole}’ 쪽{also} 봐요. 둘 중 하나만 맞는 건 아니에요. "
-                    "상황마다 어느 쪽이 더 편한지 살펴보세요.")
+# Each system's own voice for the same theme and pole. ``POLE_READING`` above stays
+# the shared wording for sentences where several systems agree; a paragraph written
+# by one system uses its own row here, so two systems never print the same sentence
+# with only the name swapped. Each row starts from the value that system computed
+# (사주: 일간·일지·월지·팔자 오행, 자미두수: 명궁의 별·화권·화과·화록,
+# 서양 점성술: 열대황도의 태양·금성·수성·토성, 베딕 점성술: 항성황도 라시의
+# 달·금성·수성·토성, 기문둔갑: 출생국의 팔문·팔신·직부성·직사문).
+METHOD_POLE_READING = {
+    "bazi": {
+        "temperament": {
+            "initiative": "일간에 앞으로 나아가는 기운이 있어서, 하고 싶은 일이 생기면 그날 안에 손을 대 보는 편이에요.",
+            "structure": "일간이 단단히 버티는 기운이라, 아침 루틴이나 식사 시간처럼 생활의 박자가 일정할 때 몸과 마음이 편한 편이에요.",
+            "connection": "일간의 기운이 다른 기운과 섞일 때 살아나는 쪽이라, 누군가와 함께하는 일정이 있는 날 컨디션이 좋은 편이에요.",
+            "reflection": "일간의 기운이 안으로 깊어지는 쪽이라, 큰 결정을 앞두면 하룻밤 자고 나서 정하는 습관이 몸에 배어 있어요.",
+            "adaptation": "일간에 뻗어 자라는 기운이 있어서, 낯선 환경에서도 처음의 어색함이 지나면 그 자리의 방식을 금세 익혀 가요.",
+        },
+        "relationships": {
+            "initiative": "일지의 기운이 가까운 자리에서 먼저 움직이는 쪽이라, 보고 싶은 사람이 있으면 약속을 먼저 잡아야 마음이 편한 편이에요.",
+            "structure": "일지의 기운이 곁을 단단히 지키는 쪽이라, 자주 바뀌는 만남보다 오래 알고 지낸 몇 사람과의 꾸준한 연락에서 힘을 얻는 편이에요.",
+            "connection": "일지의 기운이 서로 주고받는 쪽이라, 대화를 시작하면 내 이야기보다 상대의 하루가 어땠는지 먼저 묻게 되는 편이에요.",
+            "reflection": "일지의 기운이 고요하게 머무는 쪽이라, 아무리 가까운 사이여도 혼자 있는 저녁이 있어야 다음 만남이 반가운 편이에요.",
+            "adaptation": "일지의 기운이 유연하게 뻗는 쪽이라, 만나는 사람에 따라 대화 주제와 말투를 자연스럽게 바꿔 가요.",
+        },
+        "work": {
+            "initiative": "월지의 계절 기운이 뜨겁게 움직이는 쪽이라, 일을 받으면 계획서보다 시안 하나를 먼저 만들어 보면서 속도를 내는 편이에요.",
+            "structure": "월지의 계절 기운이 단단히 다지는 쪽이라, 같은 업무를 반복하면서 나만의 순서와 체크리스트를 만들어 가요.",
+            "connection": "월지의 계절 기운이 서로 통하는 쪽이라, 혼자 끙끙대기보다 옆자리 동료와 짧게 의견을 나누면 일이 풀리는 편이에요.",
+            "reflection": "월지의 계절 기운이 안으로 모이는 쪽이라, 마감이 촉박해도 조용한 시간대를 골라 한 번에 집중하는 편이에요.",
+            "adaptation": "월지의 계절 기운이 새로 돋아나는 쪽이라, 업무 도구나 담당이 바뀌어도 하나씩 시험해 보다 보면 금세 손에 익는 편이에요.",
+        },
+        "resources": {
+            "initiative": "팔자 오행에서 뜨겁게 움직이는 기운이 많아, 배우고 싶은 것이 생기면 수강료나 장비에 먼저 돈을 쓰는 편이에요.",
+            "structure": "팔자 오행에서 단단히 쌓는 기운이 많아, 월급날 저축부터 떼어 두는 식의 정해진 순서가 있을 때 마음이 편한 편이에요.",
+            "connection": "팔자 오행에서 서로 어울리는 기운이 많아, 혼자 쓰는 돈보다 함께 밥을 사거나 선물을 고를 때 쓰는 돈이 덜 아까운 편이에요.",
+            "reflection": "팔자 오행에서 차분히 가라앉는 기운이 많아, 사고 싶은 물건도 장바구니에 담아 두고 며칠 생각한 뒤 고르는 편이에요.",
+            "adaptation": "팔자 오행에서 뻗어 자라는 기운이 많아, 수입이나 일정이 바뀌면 계획을 새로 짜는 데 큰 부담이 없는 편이에요.",
+        },
+    },
+    "ziwei": {
+        "temperament": {
+            "initiative": "명궁의 별이 앞에 서는 태도를 보여 줘서, 모임에서 첫마디를 꺼내는 역할을 자주 맡는 편이에요.",
+            "structure": "명궁의 별이 자리를 지키는 태도를 보여 줘서, 맡은 역할을 끝까지 책임지는 사람으로 기억되는 일이 많아요.",
+            "connection": "명궁의 별이 사람을 모으는 태도를 보여 줘서, 처음 만난 자리에서도 분위기를 부드럽게 만드는 쪽에 서 있어요.",
+            "reflection": "명궁의 별이 속을 다 드러내지 않는 태도를 보여 줘서, 겉으로는 담담해 보여도 속으로는 여러 경우를 따져 보는 편이에요.",
+            "adaptation": "명궁의 별이 판을 새로 짜는 태도를 보여 줘서, 계획이 흔들려도 다른 방법을 찾아내는 쪽에 마음이 가요.",
+        },
+        "relationships": {
+            "initiative": "명궁의 별이 관계에서도 앞장서는 태도라, 친구들 사이에서 여행이나 모임 계획을 먼저 꺼내는 일이 많아요.",
+            "structure": "명궁의 별이 신의를 중시하는 태도라, 한 번 한 약속을 지키는 사람에게 마음을 여는 편이에요.",
+            "connection": "명궁의 별이 사람 사이를 잇는 태도라, 서로 모르는 친구들을 소개해 주거나 다툼을 중재하는 일을 자주 맡아요.",
+            "reflection": "명궁의 별이 말을 아끼는 태도라, 친해지기까지 시간이 걸려도 한번 마음을 열면 깊은 이야기를 나누는 사이로 남아요.",
+            "adaptation": "명궁의 별이 관계의 틀을 새로 짜는 태도라, 오래된 사이에서도 만나는 방식이 바뀌면 그에 맞춰 거리를 다시 잡아요.",
+        },
+        "work": {
+            "initiative": "화권이나 화과가 붙은 별이 앞장서는 태도라, 누가 맡을지 애매한 일을 먼저 가져가는 편이에요.",
+            "structure": "화권이나 화과가 붙은 별이 책임을 지키는 태도라, 화려한 기획보다 마감과 품질을 챙기는 일에서 인정받는 편이에요.",
+            "connection": "화권이나 화과가 붙은 별이 사람을 돕는 태도라, 내 몫을 끝낸 뒤 동료의 일을 거들면서 팀 안에서 자리를 넓혀 가요.",
+            "reflection": "화권이나 화과가 붙은 별이 깊이 따지는 태도라, 남들이 넘어간 세부를 다시 살펴 문제를 미리 찾아내는 일이 많아요.",
+            "adaptation": "화권이나 화과가 붙은 별이 배우고 넓히는 태도라, 맡은 일 밖의 새 기술도 필요하면 따로 시간을 내서 익혀 두는 편이에요.",
+        },
+        "resources": {
+            "initiative": "화록이 붙은 별이 새 일을 여는 성격이라, 처음 해 보는 경험에 쓰는 돈과 시간은 아깝다는 생각이 덜 드는 편이에요.",
+            "structure": "화록이 붙은 별이 지키고 모으는 성격이라, 고정 지출과 비상금을 따로 나눠 관리하는 방식이 잘 맞는 편이에요.",
+            "connection": "화록이 붙은 별이 사람과 어울리는 성격이라, 모임이나 관계에 쓴 시간이 다른 기회로 이어진다고 느끼는 편이에요.",
+            "reflection": "화록이 붙은 별이 안을 돌보는 성격이라, 남에게 보이는 소비보다 혼자 쉬는 공간이나 취미에 쓰는 돈을 아끼지 않아요.",
+            "adaptation": "화록이 붙은 별이 흐름을 바꾸는 성격이라, 돈과 시간이 한곳에 오래 머물기보다 여러 곳을 돌며 쓰이는 편이에요.",
+        },
+    },
+    "western": {
+        "temperament": {
+            "initiative": "태양 별자리가 적극적인 표현 결이라, 좋아하는 것을 숨기기보다 먼저 말하고 보여 주는 편이에요.",
+            "structure": "태양 별자리가 차분한 표현 결이라, 말을 아끼더라도 약속한 것은 행동으로 보여 주는 편이에요.",
+            "connection": "태양 별자리가 반응을 주고받는 표현 결이라, 내 생각도 대화 속에서 말로 꺼내 볼 때 또렷해지는 편이에요.",
+            "reflection": "태양 별자리가 깊이 파고드는 표현 결이라, 관심 있는 주제가 생기면 넓게 훑기보다 하나를 오래 붙들고 있어요.",
+            "adaptation": "태양 별자리가 호기심 많은 표현 결이라, 새로 접한 정보나 유행을 주변에 먼저 전해 주는 일이 많아요.",
+        },
+        "relationships": {
+            "initiative": "금성 별자리가 호감을 숨기지 않는 결이라, 좋으면 좋다고 말로 표현할 때 관계가 편하게 풀리는 편이에요.",
+            "structure": "금성 별자리가 천천히 믿음을 쌓는 결이라, 처음엔 거리를 두다가 시간이 지날수록 표현이 늘어요.",
+            "connection": "금성 별자리가 조화와 균형을 찾는 결이라, 둘 중 한쪽이 서운하지 않게 말의 온도를 맞추는 편이에요.",
+            "reflection": "금성 별자리가 속마음을 조심스럽게 꺼내는 결이라, 좋아하는 마음도 말보다 글이나 작은 행동으로 먼저 전하는 편이에요.",
+            "adaptation": "금성 별자리가 가볍고 다양한 교류를 즐기는 결이라, 여러 모임을 오가며 서로 다른 사람들과 두루 어울리는 편이에요.",
+        },
+        "work": {
+            "initiative": "수성 별자리가 생각을 빠르게 말로 옮기는 결이라, 아이디어가 떠오르면 메모보다 동료에게 먼저 꺼내 보는 편이에요.",
+            "structure": "수성 별자리가 차근차근 정리하는 결이라, 회의 내용을 표나 목록으로 정리해 두어야 다음 일로 넘어가는 편이에요.",
+            "connection": "수성 별자리가 대화로 생각을 다듬는 결이라, 초안을 혼자 붙들기보다 누군가에게 설명하면서 빈 곳을 찾아요.",
+            "reflection": "수성 별자리가 생각을 오래 굴리는 결이라, 회의에서 바로 답하기보다 정리한 뒤 글로 의견을 보내는 편이에요.",
+            "adaptation": "수성 별자리가 여러 생각을 오가는 결이라, 두세 가지 일을 번갈아 할 때 오히려 지루하지 않은 편이에요.",
+        },
+        "resources": {
+            "initiative": "토성 별자리가 한계를 직접 부딪쳐 보는 결이라, 예산을 미리 정하기보다 써 보면서 내게 맞는 선을 찾아가요.",
+            "structure": "토성 별자리가 기준과 한도를 중시하는 결이라, 이번 달 쓸 돈의 상한을 정해 두면 오히려 덜 불안한 편이에요.",
+            "connection": "토성 별자리가 책임을 함께 나누는 결이라, 공동 경비나 더치페이처럼 규칙을 정해 함께 쓰는 방식이 편한 편이에요.",
+            "reflection": "토성 별자리가 스스로 한계를 살피는 결이라, 피곤한 날에 늘어나는 지출을 알아채고 다음 달 계획에 반영하는 편이에요.",
+            "adaptation": "토성 별자리가 틀을 고쳐 쓰는 결이라, 지난달 가계부를 보고 이번 달 규칙을 조금씩 바꿔 보는 편이에요.",
+        },
+    },
+    "vedic": {
+        "temperament": {
+            "initiative": "달의 라시로 보면 마음이 지루함에 예민해서, 새 계획을 세울 때 기분이 눈에 띄게 살아나요.",
+            "structure": "달의 라시가 익숙함에서 안정을 찾는 결이라, 자주 가는 카페나 늘 앉는 자리가 있으면 마음이 금방 편안해지는 편이에요.",
+            "connection": "달의 라시가 정을 나누는 결이라, 하루 끝에 가까운 사람과 짧게라도 안부를 주고받으면 마음의 짐이 줄어드는 편이에요.",
+            "reflection": "달의 라시가 감정을 오래 품는 결이라, 서운한 일이 있으면 바로 말하기보다 혼자 곱씹으며 마음을 정리할 시간을 찾아요.",
+            "adaptation": "달의 라시가 변화를 받아들이는 결이라, 이사나 이직처럼 큰 변화가 와도 며칠 지나면 마음이 금방 제자리를 잡아요.",
+        },
+        "relationships": {
+            "initiative": "금성의 라시가 마음이 끌리는 쪽으로 다가가는 결이라, 관심 가는 사람에게는 작은 선물이나 메시지로 먼저 신호를 보내는 편이에요.",
+            "structure": "금성의 라시가 익숙한 정을 아끼는 결이라, 매년 챙기는 생일이나 기념일 같은 작은 의식이 관계를 지켜 주는 편이에요.",
+            "connection": "금성의 라시가 함께 있는 시간을 귀하게 여기는 결이라, 특별한 이벤트보다 같이 밥 먹고 걷는 평범한 시간에서 정을 느끼는 편이에요.",
+            "reflection": "금성의 라시가 깊이 스며드는 결이라, 넓은 인맥보다 속 이야기를 나눌 한두 사람을 더 소중히 여기는 편이에요.",
+            "adaptation": "금성의 라시가 상대의 리듬에 맞춰 흐르는 결이라, 연락이 잦은 사람에게도 드문 사람에게도 크게 서운해하지 않는 편이에요.",
+        },
+        "work": {
+            "initiative": "수성의 라시가 손으로 먼저 익히는 습관을 비춰서, 설명서를 다 읽기 전에 직접 눌러 보고 만져 보며 배우는 편이에요.",
+            "structure": "수성의 라시가 익힌 것을 오래 붙드는 습관을 비춰서, 한 분야를 깊이 파고들어 기본기를 다지는 데 시간을 아끼지 않아요.",
+            "connection": "수성의 라시가 함께 배우는 습관을 비춰서, 스터디나 짝 공부처럼 서로 확인해 주는 방식에서 집중이 오래가요.",
+            "reflection": "수성의 라시가 혼자 되새기는 습관을 비춰서, 새로 배운 내용을 노트에 다시 적어 보며 내 것으로 만들어요.",
+            "adaptation": "수성의 라시가 상황에 맞춰 배우는 습관을 비춰서, 처음 맡는 일도 앞사람의 방식을 보고 내 방식으로 고쳐 쓰는 편이에요.",
+        },
+        "resources": {
+            "initiative": "토성의 라시가 기다림을 답답해하는 습관을 비춰서, 모아 두기보다 지금 필요한 곳에 바로 쓰는 쪽이 마음 편한 편이에요.",
+            "structure": "토성의 라시가 꾸준히 아끼는 습관을 비춰서, 큰돈보다 매일 조금씩 모으는 적금이나 기록에서 안심을 얻는 편이에요.",
+            "connection": "토성의 라시가 가까운 사람을 챙기는 습관을 비춰서, 가족이나 친구에게 쓰는 시간은 줄이지 않으려 애쓰는 편이에요.",
+            "reflection": "토성의 라시가 조용히 비우는 습관을 비춰서, 물건을 늘리기보다 정리하고 덜어 낼 때 오히려 여유를 느끼는 편이에요.",
+            "adaptation": "토성의 라시가 형편에 맞춰 줄이고 늘리는 습관을 비춰서, 갑자기 지출이 생겨도 다른 항목을 덜어 내며 균형을 맞춰 가요.",
+        },
+    },
+    "qimen": {
+        "temperament": {
+            "initiative": "출생국 팔문이 문을 열고 나서는 쪽이라, 고민이 길어질 때 일단 밖으로 나가 움직이면서 답을 찾아요.",
+            "structure": "출생국 팔문이 지키고 다지는 쪽이라, 낯선 일이 생겨도 먼저 할 일 목록부터 세우고 하나씩 처리해 나가요.",
+            "connection": "출생국 팔문이 쉬어 가며 어울리는 쪽이라, 막힌 일이 있을 때 사람을 만나 숨을 돌리고 나면 대응할 방법이 보이는 편이에요.",
+            "reflection": "출생국 팔문이 닫아 두고 살피는 쪽이라, 상황이 어수선할 때는 바로 나서기보다 한발 물러서서 흐름을 지켜보는 편이에요.",
+            "adaptation": "출생국 팔문이 변화에 빠르게 반응하는 쪽이라, 예상 밖의 일이 생기면 계획을 붙들기보다 그 자리에서 대응 방법을 바꿔 가요.",
+        },
+        "relationships": {
+            "initiative": "출생국 팔신이 앞에 나서 길을 트는 쪽이라, 어색한 자리에서 먼저 인사를 건네 분위기를 바꾸는 역할을 맡을 때가 있어요.",
+            "structure": "출생국 팔신이 받치고 지키는 쪽이라, 관계에서 눈에 띄는 역할보다 뒤에서 필요한 것을 챙겨 주는 자리에 있어요.",
+            "connection": "출생국 팔신이 어울려 화합하는 쪽이라, 의견이 갈릴 때 양쪽 이야기를 모아 함께 갈 수 있는 방법을 찾아요.",
+            "reflection": "출생국 팔신이 감추고 살피는 쪽이라, 새로운 사람을 만나면 바로 가까워지기보다 상대가 어떤 사람인지 천천히 알아 가요.",
+            "adaptation": "출생국 팔신이 변화에 따라 모양을 바꾸는 쪽이라, 상대의 반응이 달라지면 다가가는 방식도 곧바로 고쳐 가요.",
+        },
+        "work": {
+            "initiative": "출생국 직부성이 앞으로 밀고 나가는 쪽이라, 일이 막혀 있을 때 새 길을 내는 첫 시도를 맡는 편이에요.",
+            "structure": "출생국 직부성이 기반을 받치는 쪽이라, 팀에서 흔들리는 일정을 붙잡고 기준을 세우는 역할에 손이 가요.",
+            "connection": "출생국 직부성이 협력을 여는 쪽이라, 부서나 팀 사이에서 필요한 사람을 이어 주는 일을 자연스럽게 맡는 편이에요.",
+            "reflection": "출생국 직부성이 숨을 고르고 살피는 쪽이라, 일의 판이 커질수록 한 걸음 떨어져 전체 그림을 먼저 그려 보는 편이에요.",
+            "adaptation": "출생국 직부성이 흐름을 바꾸는 쪽이라, 계획이 틀어지면 원래 안을 고집하기보다 다른 방법을 빠르게 찾아 나가요.",
+        },
+        "resources": {
+            "initiative": "출생국 직사문이 문을 여는 쪽이라, 시간과 돈을 쓸 때 새로운 기회가 보이는 곳에 먼저 발을 들이는 편이에요.",
+            "structure": "출생국 직사문이 지키고 거두는 쪽이라, 무언가를 시작하기 전에 들어갈 시간과 비용을 미리 계산해 보는 편이에요.",
+            "connection": "출생국 직사문이 사람과 쉬어 가는 쪽이라, 바쁜 주간일수록 누군가와 쉬는 시간에 돈과 시간을 쓰면 다시 힘이 나요.",
+            "reflection": "출생국 직사문이 안으로 거두어 두는 쪽이라, 돈과 시간을 쓰기 전에 꼭 필요한지 한 번 더 따져 보는 편이에요.",
+            "adaptation": "출생국 직사문이 갑작스러운 변화에 반응하는 쪽이라, 예정에 없던 일정이 생기면 쓸 시간과 돈의 순서를 그 자리에서 다시 짜는 편이에요.",
+        },
+    },
+}
+
+# One system reading two or more poles in a chapter is not a contradiction. It
+# comes from the calculation itself, so the paragraph says which anchor produced it:
+# tied element counts, several stars in the 명궁, or 화권 and 화과 on different stars.
+MULTI_POLE_REASON = {
+    ("bazi", "resources"): "팔자에서 여러 오행이 나란히 가장 많아",
+    ("ziwei", "temperament"): "명궁에 놓인 별이 여럿이라",
+    ("ziwei", "relationships"): "명궁에 놓인 별이 여럿이라",
+    ("ziwei", "work"): "화권과 화과 두 별의 결이 달라",
+}
+MULTI_POLE_REASON_FALLBACK = "근거가 여럿이라"
+# Closing line of a system's multi-pole paragraph, in that system's own terms.
+METHOD_MULTI_SYNTHESIS = {
+    "bazi": "어느 기운이 앞에 서는지는 그 주의 생활 리듬에 따라 달라질 수 있어요.",
+    "ziwei": "별마다 드러나는 태도가 달라서, 자리에 따라 어느 태도가 먼저 나오는지 견줘 볼 수 있어요.",
+    "western": "행성마다 표현하는 결이 겹쳐 있어서, 말할 때와 행동할 때 다른 쪽이 드러날 수 있어요.",
+    "vedic": "마음의 습관이 한쪽으로만 흐르지 않아서, 편한 날과 지친 날에 다른 쪽이 나올 수 있어요.",
+    "qimen": "판 위의 움직임이 한 방향이 아니라서, 급할 때와 여유 있을 때 대응이 달라질 수 있어요.",
+}
+
+# The caveat is explained once per chapter, on the first paragraph that reads the
+# theme another way than the leading side.
+CAVEAT = "둘 중 하나만 맞는 건 아니에요. 상황마다 어느 쪽이 더 편한지 살펴보세요."
 # Inside a tie no pole leads, so each system's own reading is stated on its own line.
 SYSTEM_READ = "{methods} ‘{pole}’ 쪽으로 봐요."
 
@@ -510,8 +686,31 @@ def build_lead(claims, reader_name=None) -> dict:
             "boundary": [dict(item) for item in BOUNDARY]}
 
 
-def method_takeaway(claims_by_theme) -> str:
-    """Summarize one named, available theme without selecting away other poles."""
+def method_reading(method, theme_id, pole) -> str:
+    """One system's own sentence for a pole; the shared reading when the system is unknown."""
+    own = METHOD_POLE_READING.get(method, {}).get(theme_id, {}).get(pole)
+    return own or POLE_READING.get(theme_id, {}).get(pole, "")
+
+
+def multi_pole_reason(method, theme_id) -> str:
+    """Why one system read several directions, in plain words from its own anchor."""
+    return MULTI_POLE_REASON.get((method, theme_id), MULTI_POLE_REASON_FALLBACK)
+
+
+def method_multi_pole_reading(method, theme_id, poles) -> str:
+    """Body of one system's paragraph covering several poles: each reading in that
+    system's voice, then one closing line of the same system."""
+    readings = [method_reading(method, theme_id, pole) for pole in poles]
+    synthesis = METHOD_MULTI_SYNTHESIS.get(method, "")
+    return " ".join(text for text in (*readings, synthesis) if text)
+
+
+def method_takeaway(claims_by_theme, method=None) -> str:
+    """Summarize one named, available theme without selecting away other poles.
+
+    With ``method`` the single-pole sentence is that system's own reading, so the
+    folded method cards do not repeat one shared sentence under five names.
+    """
     for theme_id, copy in CHAPTERS.items():
         claims = claims_by_theme.get(theme_id, [])
         poles = list(dict.fromkeys(c.get("pole") for c in claims
@@ -520,7 +719,9 @@ def method_takeaway(claims_by_theme) -> str:
             continue
         prefix = f"이번 {copy['title']} 풀이에서는 "
         if len(poles) == 1:
-            return prefix + POLE_READING[theme_id][poles[0]]
+            reading = (method_reading(method, theme_id, poles[0]) if method in METHOD_POLE_READING
+                       else POLE_READING[theme_id][poles[0]])
+            return prefix + reading
         joined = _join_poles(poles)
         return prefix + joined + _particle(joined, "을", "를") + " 함께 보고, 한 가지 성향으로 좁히지 않아요."
     return ""
@@ -625,50 +826,102 @@ def _theme_paragraphs(theme, claims, labels) -> list:
     return [block["text"] for block in _theme_blocks(theme, claims, labels)]
 
 
+def _method_poles(claims, method) -> list:
+    """Poles one system read in this theme, in the order its claims came."""
+    return list(dict.fromkeys(c.get("pole") for c in claims
+                              if c.get("method") == method and c.get("pole") in POLE_LABELS))
+
+
+def _system_card(theme_id, method, poles, labels, *, also=None) -> str:
+    """One paragraph for one system, however many poles it read.
+
+    ``also`` is the leading pole when this system read it too: the paragraph then
+    names it once more (‘A’과 함께) and adds the other poles with 에서도, so every
+    pole the system read sits in this one paragraph. A system holding two or more
+    poles in the chapter says why (its own anchor) and closes in its own voice.
+    """
+    name = _with_topic_particle(method_label(method, labels))
+    listed = _list_poles(poles)
+    several = len(poles) > 1 or also is not None
+    reason = f"{multi_pole_reason(method, theme_id)} " if several else ""
+    if also is not None:
+        lead = f"‘{POLE_LABELS[also]}’"
+        head = f"{name} {reason}이 주제를 {lead}{_and_particle(lead)} 함께 {listed} 쪽에서도 봐요."
+    else:
+        head = f"{name} {reason}이 주제를 {listed} 쪽으로{' 함께' if len(poles) > 1 else ''} 봐요."
+    body = (method_multi_pole_reading(method, theme_id, poles) if several
+            else method_reading(method, theme_id, poles[0]))
+    return f"{head} {body}".rstrip()
+
+
 def _theme_blocks(theme, claims, labels) -> list:
-    """Same paragraphs as _theme_paragraphs, each tagged with the systems that wrote it."""
+    """Same paragraphs as _theme_paragraphs, each tagged with the systems that wrote it.
+
+    A chapter never shows two single-system paragraphs for the same system: when a
+    system read several poles (tied element counts, several stars in the 명궁, 화권
+    and 화과 on different stars), those poles share one paragraph that says why.
+    Systems follow the canonical order and each speaks in its own voice.
+    """
     theme_id = theme.get("id", "")
     title = CHAPTERS.get(theme_id, {}).get("title", theme.get("title", ""))
-    readings = POLE_READING.get(theme_id, {})
     if not claims:
         return [system_block("이 주제는 지금 계산된 근거가 없어서 풀이하지 않았어요. 결론을 지어내지 않고 비워 둘게요.")]
     weights, order = _pole_weights(claims)
     leaders = [pole for pole in order if weights[pole] == max(weights.values())]
-    primary = leaders[0] if len(leaders) == 1 else None
+    methods = _system_keys(claims)
+    poles_of = {method: _method_poles(claims, method) for method in methods}
     paragraphs = []
-    if primary:
-        named = "·".join(_system_names(claims, labels, primary))
-        paragraphs.append(system_block(f"{named}{_topic_particle(named)} {title}의 중심을 "
-                          f"‘{POLE_LABELS[primary]}’ 쪽으로 봐요. {readings.get(primary, '')}".rstrip(),
-                          _system_keys(claims, primary)))
-    else:
-        paragraphs.append(system_block(
+    if len(leaders) > 1:
+        opening = system_block(
             f"이 주제에서는 {count_word(len(leaders))} 방향이 같은 횟수로 나와서 하나만 대표로 고르지 않았어요. "
             f"{_tie_makeup(claims, leaders, labels)}",
-            [m for pole in leaders for m in _system_keys(claims, pole)]))
-        for pole in leaders:
-            for key in _system_keys(claims, pole):
-                name = method_label(key, labels)
-                line = SYSTEM_READ.format(methods=_with_topic_particle(name), pole=POLE_LABELS[pole])
-                reading = readings.get(pole, "")
-                paragraphs.append(system_block(f"{line} {reading}".rstrip(), [key]))
+            [m for pole in leaders for m in _system_keys(claims, pole)])
+        # A tie compares directions, so the opening stays neutral even when one
+        # system produced every tied pole; that system keeps its own paragraph below.
+        opening["system"] = CROSS
+        paragraphs.append(opening)
+        for method in methods:
+            poles = poles_of[method]
+            if len(poles) == 1:
+                line = SYSTEM_READ.format(methods=_with_topic_particle(method_label(method, labels)),
+                                          pole=POLE_LABELS[poles[0]])
+                text = f"{line} {method_reading(method, theme_id, poles[0])}".rstrip()
+            else:
+                text = _system_card(theme_id, method, poles, labels)
+            paragraphs.append(system_block(text, [method]))
         # Borrowed from the limits chapter: the reader, not the calculation, decides.
         paragraphs.append(system_block(f"{count_word(len(leaders))} 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. "
                           "아래 기록으로 직접 확인해 보세요."))
+        return paragraphs
+    primary = leaders[0]
+    leading = _system_keys(claims, primary)
+    head = f"{'·'.join(method_label(m, labels) for m in leading)}"
+    head = f"{head}{_topic_particle(head)} {title}의 중심을 ‘{POLE_LABELS[primary]}’ 쪽으로 봐요."
+    if len(leading) == 1:
+        # One system leads: its own voice, and any other pole it read stays in the
+        # same paragraph instead of a second card for the same system.
+        method = leading[0]
+        text = f"{head} {method_reading(method, theme_id, primary)}"
+        extra = [pole for pole in poles_of[method] if pole != primary]
+        if extra:
+            text += (f" {multi_pole_reason(method, theme_id)} {_list_poles(extra)} 쪽도 함께 봐요. "
+                     f"{method_multi_pole_reading(method, theme_id, extra)}")
+        paragraphs.append(system_block(text.rstrip(), leading))
+    else:
+        paragraphs.append(system_block(f"{head} {POLE_READING.get(theme_id, {}).get(primary, '')}".rstrip(), leading))
     first_caveat = True
-    for pole in order:
-        if pole in leaders:
+    for method in methods:
+        if len(leading) == 1 and method == leading[0]:
             continue
-        keys = _system_keys(claims, pole)
-        if not keys:
+        also = primary if method in leading else None
+        poles = [pole for pole in poles_of[method] if pole != primary]
+        if not poles:
             continue
-        named = "·".join(method_label(m, labels) for m in keys)
-        # 에서도 only when these systems also read the leading side.
-        also = "에서도" if any(c.get("method") in keys and c.get("pole") in leaders for c in claims) else "으로"
-        template = DIFFERENCE_FIRST if first_caveat else DIFFERENCE_NOTE
-        paragraphs.append(system_block(
-            template.format(methods=_with_topic_particle(named), pole=POLE_LABELS[pole], also=also), keys))
-        first_caveat = False
+        text = _system_card(theme_id, method, poles, labels, also=also)
+        if first_caveat:
+            text += f" {CAVEAT}"
+            first_caveat = False
+        paragraphs.append(system_block(text, [method]))
     return paragraphs
 
 
