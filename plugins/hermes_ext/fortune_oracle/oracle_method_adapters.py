@@ -12,7 +12,7 @@ method 목록:
 - western: WesternChart → OracleMethodCard (AstroMethodCard를 경유)
 - vedic: VedicChart → OracleMethodCard (AstroMethodCard를 경유)
 - ziwei: Ziwei bridge 결과 → OracleMethodCard (chart facts 없으면 blocked)
-- qimen: QimenResult → OracleMethodCard (question-time oracle — birth-based default 제외)
+- qimen: 질문 시각 또는 출생 시각 기문국 → OracleMethodCard
 
 금지:
 - 기존 계산 엔진 수정
@@ -29,6 +29,8 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
+from . import ephemeris, qimen_chaibu
+from .birth_clock import resolve_wall_time
 from .oracle_input import UnifiedOracleInput
 from .location_bridge import (
     apply_location_to_astro_input,
@@ -534,6 +536,69 @@ def adapt_qimen(
     except Exception:
         return OracleMethodCard.blocked("qimen", ERR_CALCULATION_FAILED, "기문 계산에 실패했습니다.")
 
+
+def adapt_qimen_natal(
+    inp: UnifiedOracleInput, *, four_pillars: Optional[Dict[str, str]] = None,
+) -> OracleMethodCard:
+    """Calculate the rotating board at the recorded local civil birth time."""
+    if not inp.has_birth_time:
+        return OracleMethodCard.blocked(
+            "qimen", ERR_INSUFFICIENT_BIRTH_DATA, "출생시각 미상으로 시간에 의존하는 계산을 제외했습니다.",
+        )
+
+    try:
+        parsed = inp.parse_birth_datetime()
+        if parsed is None:
+            raise ValueError("Invalid birth datetime")
+        birth_local = datetime(**parsed)
+        # The birth input cannot disambiguate a repeated local hour.
+        resolve_wall_time(birth_local, inp.timezone)
+        board = qimen_chaibu.calculate_qimen_at(birth_local, four_pillars=four_pillars, tz=inp.timezone)
+        day_pillar = board["four_pillars"]["day"]
+        day_stem = day_pillar[0]
+        effective_day_stem = day_stem
+        if day_stem == "甲":
+            effective_day_stem = qimen_chaibu._EARTH_STEMS[qimen_chaibu._GANZHI.index(day_pillar) // 10]
+
+        # In 寄坤 the moving 天芮 carries the center's stem to an outer palace.
+        day_palace, = (
+            palace for num, palace in board["palaces"].items()
+            if num != "5" and effective_day_stem in (palace["heaven_stem"], palace["attached_heaven_stem"])
+        )
+        facts = {key: board[key] for key in (
+            "rule_version", "solar_term_source", "four_pillars_source", "pai_ju", "jie_qi",
+            "dun", "ju", "yuan", "four_pillars", "zhi_fu_star", "zhi_fu_palace",
+            "zhi_shi_door", "zhi_shi_palace", "palaces",
+        )}
+        facts.update(
+            conventions={**board["conventions"], "chart_type": "時家奇門（出生時刻）"},
+            day_stem=day_stem, day_stem_effective=effective_day_stem, day_palace_num=day_palace["palace_num"],
+            day_trigram=day_palace["trigram"], day_door=day_palace["door"],
+            day_star=day_palace["star"], day_deity=day_palace["deity"],
+        )
+    except ephemeris.EphemerisUnavailable as error:
+        blocker = error.public_blocker()
+        return OracleMethodCard.blocked("qimen", ERR_CALCULATION_FAILED, blocker, blockers=[blocker])
+    except (ValueError, KeyError, TypeError):
+        return OracleMethodCard.blocked("qimen", ERR_CALCULATION_FAILED, "출생 시각의 기문국을 계산할 수 없어요.")
+
+    return OracleMethodCard(
+        method="qimen", label_ko="기문둔갑", status=STATUS_RUNNABLE,
+        backend=board["rule_version"], calculation_mode="computed", facts=facts,
+    )
+
+
+def _civil_bazi_pillars(card: OracleMethodCard) -> Optional[Dict[str, str]]:
+    basis = card.facts.get("time_basis", {})
+    if (not card.is_ok() or card.calculation_mode != "computed" or basis.get("day_hour") != "local_civil_time"
+            or basis.get("true_solar_time") is not False):
+        return None
+    eight_char = card.facts.get("eight_char", {})
+    if not all(eight_char.get(key) in qimen_chaibu._GANZHI for key in ("year", "month", "day", "time")):
+        return None
+    return {"year": eight_char["year"], "month": eight_char["month"],
+            "day": eight_char["day"], "hour": eight_char["time"]}
+
 # ---------------------------------------------------------------------------
 # Bulk adapter — all methods
 # ---------------------------------------------------------------------------
@@ -542,6 +607,7 @@ def adapt_all(
     inp: UnifiedOracleInput,
     *,
     include_qimen: bool = False,
+    include_qimen_natal: bool = False,
     question: str = "",
     store: Optional[Dict[str, Any]] = None,
     platform: str = "telegram",
@@ -554,7 +620,8 @@ def adapt_all(
 
     Args:
         inp: UnifiedOracleInput
-        include_qimen: birth-based renderer에 Qimen 포함 여부 (기본: False)
+        include_qimen: 질문 시각 기문국 포함 여부
+        include_qimen_natal: 출생 시각 기문국 포함 여부 (지정하면 이 시각을 우선함)
         question: Qimen 질문 텍스트 (include_qimen=True 시 사용)
         store: Persistent store dict (D1: for location settings)
         platform: Platform identifier (D1)
@@ -564,19 +631,21 @@ def adapt_all(
     Returns:
         OracleMethodCard 리스트
     """
+    cards = {}
     routes = [
         ("bazi", lambda: adapt_bazi(inp)),
         ("western", lambda: adapt_western(inp, store=store, platform=platform, user_id=user_id, profile=profile)),
         ("vedic", lambda: adapt_vedic(inp, store=store, platform=platform, user_id=user_id, profile=profile)),
         ("ziwei", lambda: adapt_ziwei(inp)),
     ]
-    if include_qimen:
+    if include_qimen_natal:
+        routes.append(("qimen", lambda: adapt_qimen_natal(inp, four_pillars=_civil_bazi_pillars(cards["bazi"]))))
+    elif include_qimen:
         routes.append(("qimen", lambda: adapt_qimen(inp, question=question)))
-    cards = []
     for method, route in routes:
         try:
-            cards.append(route())
+            cards[method] = route()
         except Exception:
-            cards.append(OracleMethodCard.blocked(method, ERR_CALCULATION_FAILED,
-                                                  "계산 결과를 처리할 수 없습니다."))
-    return cards
+            cards[method] = OracleMethodCard.blocked(method, ERR_CALCULATION_FAILED,
+                                                     "계산 결과를 처리할 수 없습니다.")
+    return list(cards.values())

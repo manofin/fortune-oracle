@@ -3,33 +3,11 @@
 The web page tints paragraphs from these server tags only; it never guesses a
 system from the sentence. The legacy string fields stay byte-identical.
 """
-from hermes_ext.fortune_oracle import integrated_report as report
-from hermes_ext.fortune_oracle.oracle_method_card import OracleMethodCard
+from test_fortune_oracle_integrated_boundary import PROFILE, build, complete_cards
 
 
-PROFILE = {"birth_date": "1996-04-18", "birth_time": "09:30", "timezone": "Asia/Seoul", "gender": "female"}
-BACKENDS = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",
-            "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
-SYSTEMS = {"saju", "ziwei", "western", "vedic"}
-LABEL = {"saju": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
-
-
-def card(method, facts):
-    return OracleMethodCard(method=method, status="runnable", calculation_mode="computed",
-                            backend=BACKENDS[method], facts=facts, interpretation="")
-
-
-def complete_cards():
-    return [card("bazi", {"eight_char": {"year": "甲子", "month": "甲寅", "day": "甲寅", "time": "己巳"},
-                          "elements": {"목": 5, "화": 1, "토": 1, "금": 0, "수": 1}}),
-            card("ziwei", {"ming_gong": {"index": 0}, "stars": {"0": ["天機"]}, "sihua": {"權": {"star": "文昌"}}}),
-            card("western", {"planet_positions": [{"name": "Sun", "longitude": 65.0}]}),
-            card("vedic", {"graha_positions": [{"name": "Moon", "rashi": "Mithuna", "degree": 5.0}]})]
-
-
-def build(monkeypatch, cards, profile=None):
-    monkeypatch.setattr(report, "adapt_all", lambda *_args, **_kwargs: cards)
-    return report.build_integrated_report(PROFILE if profile is None else profile)
+LABEL = {"saju": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
+SYSTEMS = set(LABEL)
 
 
 def assert_block(block, text):
@@ -53,8 +31,8 @@ def test_every_body_paragraph_has_a_structured_system_tag(monkeypatch):
 def test_cross_summary_is_neutral_and_badges_only_the_systems_it_compares(monkeypatch):
     result = build(monkeypatch, complete_cards())
     block = result["cross_summary_block"]
-    # The summary compares saju, ziwei and western; vedic is not part of it.
-    assert block["system"] == "cross" and block["systems"] == ["saju", "ziwei", "western"]
+    assert block["system"] == "cross" and block["systems"] == list(LABEL)
+    assert all(label in block["text"] for label in LABEL.values())
 
 
 def test_single_system_theme_paragraphs_are_written_by_that_system(monkeypatch):
@@ -72,24 +50,25 @@ def test_single_system_theme_paragraphs_are_written_by_that_system(monkeypatch):
                 assert named == block["systems"] or "방향" in block["text"], block
 
 
-def test_basis_and_limit_chapters_tag_each_method_and_the_ziwei_limit(monkeypatch):
+def test_basis_and_limit_chapters_tag_each_method_and_its_limits(monkeypatch):
     result = build(monkeypatch, complete_cards())
     chapters = {chapter["id"]: chapter for chapter in result["chapters"]}
     basis = chapters["basis"]["paragraph_blocks"]
-    assert [block["system"] for block in basis] == ["saju", "ziwei", "western", "vedic"]
+    assert [block["system"] for block in basis] == list(LABEL)
     for block in basis:
         assert block["text"].startswith(LABEL[block["system"]] + ":")
     limits = chapters["limits"]["paragraph_blocks"]
-    assert [block["systems"] for block in limits[:-1]] == [[]] * (len(limits) - 1)
-    assert limits[-1]["system"] == "ziwei" and limits[-1]["text"].startswith("자미두수는")
+    assert all(block["systems"] == [] for block in limits[:-2])
+    assert limits[-2]["system"] == "ziwei" and limits[-2]["text"].startswith("자미두수는")
+    assert limits[-1]["system"] == "qimen" and limits[-1]["text"].startswith("기문둔갑은")
 
 
-def test_unknown_time_never_badges_ziwei_where_it_was_excluded(monkeypatch):
+def test_unknown_time_only_badges_bazi_in_the_reading(monkeypatch):
     profile = {key: value for key, value in PROFILE.items() if key != "birth_time"}
     result = build(monkeypatch, complete_cards(), profile)
-    assert "ziwei" not in result["cross_summary_block"]["systems"]
+    assert result["cross_summary_block"]["systems"] == ["saju"]
     for chapter in result["chapters"]:
         if chapter["id"] == "basis":
-            continue  # the basis chapter's ziwei line explains the exclusion itself
+            continue  # the basis chapter gives each excluded method its own explanation
         for block in chapter["paragraph_blocks"] + [chapter["basis_block"]]:
-            assert "ziwei" not in block["systems"], (chapter["id"], block)
+            assert set(block["systems"]) <= {"saju"}, (chapter["id"], block)

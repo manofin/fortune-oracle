@@ -809,10 +809,8 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .chapter-number { white-space: nowrap; flex-shrink: 0; font-size: 13px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .chapter-body > p { font-size: 17px; margin: 0 0 14px; }
 .chapter-body > p:last-child { margin-bottom: 0; }
-/* COLOR-02: a body paragraph written by one system carries that system's badge,
-   4px bar and tint (palette from #88); a paragraph mixing systems stays neutral
-   and only lists the badges. Never colour alone (#25). qimen's palette stays
-   reserved: no server block names it. */
+/* COLOR-02: each of the five natal systems pairs its named badge with a 4px
+   bar and tint. Cross-system paragraphs use a neutral surface and named badges. */
 .system-block { margin: 0 0 14px; padding: 10px 12px 12px; border-left: 4px solid var(--muted); border-radius: 0 8px 8px 0; background: var(--paper); color: var(--ink); }
 .system-block[data-method] { border-left-color: var(--sys-accent); background: var(--sys-bg); }
 .chapter-body > .system-block:last-child { margin-bottom: 0; }

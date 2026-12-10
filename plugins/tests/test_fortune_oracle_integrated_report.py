@@ -5,7 +5,7 @@ import math
 
 import pytest
 
-from hermes_ext.fortune_oracle import integrated_report as report
+from hermes_ext.fortune_oracle import integrated_report as report, qimen_chaibu
 from hermes_ext.fortune_oracle.oracle_input import from_profile
 from hermes_ext.fortune_oracle.oracle_method_card import OracleMethodCard
 from hermes_ext.fortune_oracle.oracle_method_adapters import adapt_ziwei
@@ -15,7 +15,8 @@ PROFILE = {"birth_date": "1996-04-18", "birth_time": "09:30", "timezone": "Asia/
 
 
 def card(method, facts, mode="computed", status="runnable"):
-    backends = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter", "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
+    backends = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter", "western": "skyfield-jpl-de440s",
+                "vedic": "skyfield-jpl-de440s-lahiri", "qimen": "qimen-chaibu-v1"}
     return OracleMethodCard(method=method, status=status, backend=backends[method], calculation_mode=mode, facts=facts)
 
 
@@ -28,6 +29,15 @@ def four_cards():
         card("western", {"planet_positions": [{"name": n, "longitude": 65.0} for n in ("Sun", "Venus", "Mercury", "Saturn")]}),
         card("vedic", {"graha_positions": [{"name": n, "rashi": "Mithuna", "degree": 5.0} for n in ("Moon", "Venus", "Mercury", "Saturn")]}),
     ]
+
+
+def natal_qimen():
+    return card("qimen", {
+        "day_palace_num": 8, "day_trigram": "艮", "day_door": "生門", "day_deity": "六合",
+        "zhi_fu_star": "天輔", "zhi_fu_palace": 4, "zhi_shi_door": "開門", "zhi_shi_palace": 6,
+        "palaces": {"8": {"trigram": "艮", "door": "生門", "deity": "六合"},
+                    "4": {"trigram": "巽", "star": "天輔"}, "6": {"trigram": "乾", "door": "開門"}},
+    })
 
 
 @pytest.mark.parametrize("bad", [None, {}, {**PROFILE, "birth_date": "2026-02-30"},
@@ -45,7 +55,7 @@ def test_invalid_or_ambiguous_input_never_reaches_an_engine(monkeypatch, bad):
     monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: pytest.fail("Invalid input must stop before engine calls"))
     result = report.build_integrated_report(bad)
     assert not result["computed"] and not result["ok"]
-    assert len(result["methods"]) == 4 and not result["evidence"]
+    assert len(result["methods"]) == 5 and not result["evidence"]
     assert all(not t["claims"] and not t["reflection"] for t in result["themes"])
     assert "score" not in result
 
@@ -100,9 +110,13 @@ def test_real_iztro_minor_star_mutagen_survives_bridge():
 
 def test_roundtrip_evidence_contract_and_no_private_input(monkeypatch):
     seen = []
-    def engine(inp, profile):
+    def engine(inp, profile, *, include_qimen_natal):
+        assert include_qimen_natal
         seen.append(profile)
-        return four_cards()
+        cards = [*four_cards(), natal_qimen()]
+        # A crowded life palace can put the fifth system after the eighth evidence row.
+        cards[1].facts["stars"]["0"] = ["紫微", "破軍", "左輔", "右弼", "文昌"]
+        return cards
     monkeypatch.setattr(report, "adapt_all", engine)
     private = {**PROFILE, "display_name": "SYNTHETIC_PRIVATE_NAME", "birth_place": "SYNTHETIC_PRIVATE_PLACE",
                "latitude": 37.5665, "longitude": 126.978}
@@ -126,18 +140,65 @@ def test_roundtrip_evidence_contract_and_no_private_input(monkeypatch):
     assert [m["method"] for m in result["methods"]] == list(report.METHODS)
     assert all(m["used_in_reading"] for m in result["methods"])
     evidence = {e["id"]: e for e in result["evidence"]}
+    chapters = {c["id"]: c for c in result["chapters"]}
     for theme in result["themes"]:
         ids = {c["id"] for c in theme["claims"]}
+        why = chapters[theme["id"]]["why"]
         for claim in theme["claims"]:
             assert claim["text"] in result["text"]
             assert claim["time_scope"] == "natal"
             assert claim["rule_id"].startswith(report.RULE_VERSION)
+            assert claim["rule_id"] in why["rules"]
             assert claim["evidence_ids"] and all(evidence[i]["method"] == claim["method"] for i in claim["evidence_ids"])
+            for evidence_id in claim["evidence_ids"]:
+                assert any(evidence[evidence_id]["value"] in line for line in why["positions"])
         for comparison in theme["agreements"] + theme["differences"]:
             assert set(comparison["claim_ids"]) <= ids
             assert len(set(comparison["methods"])) >= 2
     assert all(e["value"] in result["text"] for e in evidence.values())
     assert "예측 정확도가 높아진 건 아니에요" in result["text"]
+
+
+def test_qimen_mappings_cover_the_rotating_board():
+    for mapping, names in ((report.QIMEN_DOOR_POLES, qimen_chaibu._HOME_DOORS),
+                           (report.QIMEN_DEITY_POLES, qimen_chaibu._DEITIES),
+                           (report.QIMEN_STAR_POLES, qimen_chaibu._HOME_STARS)):
+        assert set(mapping) == set(names) - {None}
+        assert set(mapping.values()) <= set(report.POLES)
+        assert all(report.QIMEN_READINGS[symbol] for symbol in mapping)
+
+
+def test_qimen_anchors_keep_both_the_reading_and_its_palace(monkeypatch):
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: [natal_qimen()])
+    result = report.build_integrated_report(PROFILE)
+    evidence = {e["id"]: e for e in result["evidence"]}
+    expected = {
+        "temperament": ("출생국 일간 낙궁의 팔문", "生門(생문) · 艮 8궁", "structure"),
+        "relationships": ("출생국 일간 낙궁의 팔신", "六合(육합) · 艮 8궁", "connection"),
+        "work": ("출생국 직부성", "天輔(천보) · 巽 4궁", "connection"),
+        "resources": ("출생국 직사문", "開門(개문) · 乾 6궁", "initiative"),
+    }
+    for theme in result["themes"]:
+        claim, = theme["claims"]
+        fact = evidence[claim["evidence_ids"][0]]
+        assert (fact["label"], fact["value"], claim["pole"]) == expected[theme["id"]]
+        assert fact["method"] == claim["method"] == "qimen" and claim["time_scope"] == "natal"
+        assert claim["text"].startswith("기문둔갑은") and claim["text"].endswith("요.")
+    assert result["title"] == "다섯 관점으로 읽는 나의 성향" and result["used_count"] == 1
+    assert result["methods"][-1]["backend"] == "qimen-chaibu-v1"
+    assert any(line.startswith("기문둔갑은") for line in result["limitations"])
+    assert {"기문국", "직부·직사"} <= {entry["term"] for entry in result["glossary"]}
+
+
+@pytest.mark.astronomy
+def test_real_de440s_five_perspectives():
+    result = report.build_integrated_report({**PROFILE, "latitude": 37.5665, "longitude": 126.978})
+    assert result["used_count"] == 5
+    assert [(m["method"], m["status"]) for m in result["methods"]] == [
+        ("bazi", "ready"), ("ziwei", "ready"), ("western", "ready"), ("vedic", "ready"), ("qimen", "ready")]
+    assert result["cross_summary_block"]["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
+    for theme in result["themes"]:
+        assert sum(claim["method"] == "qimen" for claim in theme["claims"]) == 1
 
 
 def test_mixed_version_approximate_and_missing_provenance_are_excluded(monkeypatch):
@@ -291,7 +352,7 @@ def test_relationship_practice_uses_the_calculated_day_branch_without_a_trait_cl
     assert f"계산된 일지 {day[1]}({element})" in claim["text"]
     assert "실제 관계나 성격을 확인한 결과는 아닙니다" in claim["text"]
     assert claim["pole"] == pole
-    assert claim["rule_id"] == f"natal-reflection-1/bazi/day_1/{pole}/relationships"
+    assert claim["rule_id"] == f"natal-reflection-2/bazi/day_1/{pole}/relationships"
     assert claim["evidence_ids"] == ["bazi.day_1"]
     evidence = next(item for item in result["evidence"] if item["id"] == "bazi.day_1")
     assert evidence["value"] == f"{day[1]} · {element}"

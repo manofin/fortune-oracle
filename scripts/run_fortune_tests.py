@@ -57,6 +57,7 @@ ASTRONOMY_TESTS = frozenset({
     "plugins/tests/test_fortune_oracle_ephemeris_regression.py::test_sidereal_daily_motion",
     "plugins/tests/test_fortune_oracle_ephemeris_regression.py::test_whole_sign_ascendant_and_provenance",
     "plugins/tests/test_fortune_oracle_ephemeris_regression.py::test_polar_and_absent_coordinates_omit_houses",
+    "plugins/tests/test_fortune_oracle_integrated_report.py::test_real_de440s_five_perspectives",
     "plugins/tests/test_fortune_oracle_routing_evidence.py::test_astrology_calculation_sources_survive_adapter_and_renderer",
     "plugins/tests/test_fortune_oracle_routing_evidence.py::test_qimen_calculated_facts_and_explicit_routing",
 })

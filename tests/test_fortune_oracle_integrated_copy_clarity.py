@@ -105,7 +105,7 @@ def test_every_lead_and_scene_is_present_tense_and_concrete():
 def test_boundary_lines_are_plain_and_mark_interpretation_as_reference():
     assert [(item["label"], item["text"]) for item in story.BOUNDARY] == [
         ("입력", "생년월일·출생시각 등 직접 입력한 정보"),
-        ("계산", "입력값으로 산출한 사주 팔자·명반·별자리"),
+        ("계산", "입력값으로 산출한 사주 팔자·명반·별자리·기문국"),
         ("해석", "계산 결과를 일상 언어로 풀어낸 성향 안내 (참고용)"),
     ]
 
@@ -114,23 +114,30 @@ def test_cross_summary_stays_first_and_keeps_its_structured_block(monkeypatch):
     result = build(monkeypatch, complete_cards())
     summary = result["cross_summary"]
     assert summary.startswith("같은 기질을 두고도 체계마다 보는 자리가 달라요.")
-    for name in ("사주", "자미두수", "서양 점성술"):
+    for name in ("사주", "자미두수", "서양 점성술", "베딕 점성술", "기문둔갑은"):
         assert name in summary
     assert summary.endswith("흐름을 봐요.")
     assert "읽습니다" not in summary and "습니다" not in summary
     block = result["cross_summary_block"]
     assert set(block) == {"text", "system", "systems"}
     assert block["text"] == summary and block["system"] == "cross"
-    assert block["systems"] == ["saju", "ziwei", "western"]
+    assert block["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
     assert result["text"].split("\n")[3] == summary
 
 
 def test_cross_summary_still_names_the_honest_exclusion_reason(monkeypatch):
     from test_fortune_oracle_integrated_boundary import PROFILE
     result = build(monkeypatch, complete_cards(), {**PROFILE, "birth_time": ""})
-    assert "자미두수·서양 점성술은 출생시각을 몰라서 시간에 따라 달라지는 계산은 제외했어요." in result["cross_summary"]
+    assert "자미두수·서양 점성술·베딕 점성술·기문둔갑은 출생시각을 몰라서 시간에 따라 달라지는 계산은 제외했어요." in result["cross_summary"]
     assert "습니다" not in result["cross_summary"]
     assert result["cross_summary_block"]["systems"] == ["saju"]
+
+
+def test_qimen_particles_follow_its_final_consonant():
+    label = story.METHOD_LABELS["qimen"]
+    assert label + story._topic_particle(label) == "기문둔갑은"
+    assert label + story._subject_particle(label) == "기문둔갑이"
+    assert story._join_with_and([label, "사주"]) == "기문둔갑과 사주"
 
 
 def test_free_paid_note_contrasts_what_is_free_with_what_paid_adds():

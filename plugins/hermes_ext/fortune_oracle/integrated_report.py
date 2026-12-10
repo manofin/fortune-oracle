@@ -20,19 +20,21 @@ from .oracle_input import from_profile
 from .oracle_method_adapters import adapt_all
 from .oracle_method_card import OracleMethodCard
 from .oracle_renderer import is_calculated_card
+from .qimen_chaibu import _TRIGRAMS
 from .reading_narrative import (build_cross_summary, build_chapters, cross_summary_block, build_lead, glossary_for, render_story, scopes_for,
                                 method_takeaway, _topic_particle, _join_with_and)
 
-METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
+METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
 THEMES = {"temperament": "기질", "relationships": "관계", "work": "일·학습", "resources": "자원 관리"}
-RULE_VERSION = "natal-reflection-1"
+RULE_VERSION = "natal-reflection-2"
 METHOD_BACKENDS = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",
-                   "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
+                   "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri", "qimen": "qimen-chaibu-v1"}
 BASIS = {
     "bazi": "절기 기준 년·월주와 현지 민간시 일·시주로 계산해요. 모르는 시주는 빼고, 진태양시 보정은 하지 않았어요.",
     "ziwei": "iztro 양력→음력 변환과 현지 민간 날짜·시각으로 계산해요. 진태양시 보정은 하지 않았어요.",
     "western": "DE440s 천체력의 지구 중심 겉보기 열대황도로 계산해요. 출생시각은 IANA 시간대로 UTC에 맞춰요.",
     "vedic": "Skyfield/JPL DE440s의 항성황도·Lahiri 기준으로 계산해요. 출생시각은 IANA 시간대로 UTC에 맞춰요.",
+    "qimen": "출생 시각의 절기(DE440s)와 현지 민간시로 본명 기문국(拆補·轉盤·寄坤)을 계산해요. 질문 시각 판이 아닌 출생 시각 기준이에요.",
 }
 POLES = {
     "initiative": "표현과 새로운 시도", "structure": "일관성과 안정",
@@ -67,6 +69,26 @@ STAR_POLES = {
     "貪狼": "initiative", "巨門": "reflection", "天相": "connection", "天梁": "connection",
     "七殺": "initiative", "破軍": "adaptation", "文昌": "adaptation", "文曲": "reflection",
     "左輔": "connection", "右弼": "connection",
+}
+QIMEN_DOOR_POLES = {
+    "開門": "initiative", "傷門": "initiative", "生門": "structure", "死門": "structure",
+    "休門": "connection", "景門": "connection", "杜門": "reflection", "驚門": "adaptation",
+}
+QIMEN_DEITY_POLES = {
+    "九天": "initiative", "白虎": "initiative", "值符": "structure", "九地": "structure",
+    "六合": "connection", "太陰": "reflection", "玄武": "reflection", "騰蛇": "adaptation",
+}
+QIMEN_STAR_POLES = {
+    "天沖": "initiative", "天英": "initiative", "天任": "structure", "天心": "structure", "天禽": "structure",
+    "天輔": "connection", "天柱": "connection", "天芮": "reflection", "天蓬": "adaptation",
+}
+QIMEN_READINGS = {
+    "開門": "개문", "傷門": "상문", "生門": "생문", "死門": "사문",
+    "休門": "휴문", "景門": "경문", "杜門": "두문", "驚門": "경문",
+    "九天": "구천", "白虎": "백호", "值符": "직부", "九地": "구지",
+    "六合": "육합", "太陰": "태음", "玄武": "현무", "騰蛇": "등사",
+    "天沖": "천충", "天英": "천영", "天任": "천임", "天心": "천심", "天禽": "천금",
+    "天輔": "천보", "天柱": "천주", "天芮": "천예", "天蓬": "천봉",
 }
 LIMITATIONS = [
     "이 리포트는 출생 성향을 살펴보는 간략한 전통 해석이에요. 오늘·이번 달의 운세나 사건이 일어날 시기는 계산하지 않아요.",
@@ -237,6 +259,25 @@ def _astrology(method, facts, out):
         out.add(method, theme, planet.lower(), f"{PLANET_LABELS[planet]}의 별자리", value, SIGN_POLES[index])
 
 
+def _qimen(facts, out):
+    palaces = facts["palaces"]
+    for theme, anchor, label, palace_key, poles in (
+        ("temperament", "day_door", "출생국 일간 낙궁의 팔문", "day_palace_num", QIMEN_DOOR_POLES),
+        ("relationships", "day_deity", "출생국 일간 낙궁의 팔신", "day_palace_num", QIMEN_DEITY_POLES),
+        ("work", "zhi_fu_star", "출생국 직부성", "zhi_fu_palace", QIMEN_STAR_POLES),
+        ("resources", "zhi_shi_door", "출생국 직사문", "zhi_shi_palace", QIMEN_DOOR_POLES),
+    ):
+        symbol = facts[anchor]
+        pole, reading = poles[symbol], QIMEN_READINGS[symbol]
+        number = facts[palace_key]
+        trigram = facts["day_trigram"] if palace_key == "day_palace_num" else palaces[str(number)]["trigram"]
+        if type(number) is not int or number not in (1, 2, 3, 4, 6, 7, 8, 9) or _TRIGRAMS[number] != trigram:
+            raise ValueError("Invalid natal Qimen palace")
+        place = f"{trigram} {number}궁"
+        out.add("qimen", theme, anchor, label, f"{symbol}({reading}) · {place}", pole,
+                text=f"기문둔갑은 {place}에 놓인 {reading}에서 ‘{POLES[pole]}’ 흐름을 읽어요.")
+
+
 def _compare(claims):
     groups = defaultdict(list)
     method_poles = defaultdict(set)
@@ -269,7 +310,7 @@ def _compare(claims):
 def _input_exclusion(method, inp):
     if inp is None:
         return "유효한 출생일·시각 형식·시간대가 필요합니다. 원문 입력을 다시 확인해 주세요."
-    if method in {"ziwei", "western", "vedic"} and not inp.has_birth_time:
+    if method in {"ziwei", "western", "vedic", "qimen"} and not inp.has_birth_time:
         return "출생시각 미상으로 시간에 의존하는 계산을 제외했습니다."
     if method == "ziwei" and inp.gender not in {"male", "female"}:
         return "전통 계산에 사용할 성별이 지정되지 않아 제외했습니다."
@@ -307,7 +348,7 @@ def _reader_name(profile):
 
 
 def build_integrated_report(profile=None):
-    """Return all four statuses and an evidence-linked natal report, without persistence."""
+    """Return all five statuses and an evidence-linked natal report, without persistence."""
     reader_name = _reader_name(profile)
     valid = True
     try:
@@ -320,7 +361,7 @@ def build_integrated_report(profile=None):
     exclusions = {method: _input_exclusion(method, inp) for method in METHODS}
     time_known = bool(inp and inp.has_birth_time)
     try:
-        cards = adapt_all(inp, profile=clean) if valid else []
+        cards = adapt_all(inp, profile=clean, include_qimen_natal=True) if valid else []
     except Exception:
         cards = []
     if not isinstance(cards, (list, tuple)):
@@ -345,6 +386,8 @@ def build_integrated_report(profile=None):
                     _bazi(card.facts, staged, time_known=time_known)
                 elif method == "ziwei":
                     _ziwei(card.facts, staged)
+                elif method == "qimen":
+                    _qimen(card.facts, staged)
                 else:
                     _astrology(method, card.facts, staged)
             except (TypeError, ValueError, KeyError, AttributeError):
@@ -363,7 +406,7 @@ def build_integrated_report(profile=None):
             reason = "근사 계산은 통합 해석의 근거에 포함하지 않습니다."
         elif not used:
             reason = "계산 엔진·자료를 사용할 수 없거나 현재 해석 규칙에 필요한 계산값이 부족합니다."
-            if method in {"western", "vedic"} and card:
+            if method in {"western", "vedic", "qimen"} and card:
                 reason = exclusion_reason(card.blockers) or reason
         elif status == "partial":
             reason = "계산 가능한 출생 자료만 사용했습니다. 시각·위치 또는 일부 계산 항목이 제한됩니다."
@@ -395,6 +438,9 @@ def build_integrated_report(profile=None):
     if any(m["used_in_reading"] and m["method"] == "ziwei" for m in methods):
         limitation_methods.append(("ziwei",))
         limitations.append("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 그대로 써요. 진태양시 보정이나 다른 시간대로의 날짜 이동은 하지 않았어요.")
+    if any(m["used_in_reading"] and m["method"] == "qimen" for m in methods):
+        limitation_methods.append(("qimen",))
+        limitations.append("기문둔갑은 본래 질문 시각으로 보는 경우가 많지만, 이 성향 리포트에서는 출생 시각 기준 본명국(拆補·轉盤·寄坤)을 성찰 참고로 함께 읽어요.")
     all_claims = [claim for theme in themes for claim in theme["claims"]]
     scopes = scopes_for(bazi_pillars)
 
@@ -418,7 +464,7 @@ def build_integrated_report(profile=None):
         summary.append("공통 해석을 억지로 만들지 않고, 확인된 관점과 제한사항을 함께 보여 드릴게요.")
     cross_summary = build_cross_summary(themes, methods, findings.evidence)
     report = {"ok": used_count > 0, "computed": used_count > 0, "kind": "integrated", "schema_version": 1,
-              "rule_version": RULE_VERSION, "scope": "natal", "title": "네 관점으로 읽는 나의 성향",
+              "rule_version": RULE_VERSION, "scope": "natal", "title": "다섯 관점으로 읽는 나의 성향", "used_count": used_count,
               "cross_summary": cross_summary,
               "cross_summary_block": cross_summary_block(cross_summary, methods),
               "summary": summary, "lead": lead, "chapters": chapters, "glossary": glossary_for(bazi_pillars),

@@ -111,7 +111,9 @@ def test_real_report_is_natal_provenanced_private_and_not_persisted(app):
     assert response.status_code == 200
     report = response.json
     assert report["computed"] and report["scope"] == "natal" and report["schema_version"] == 1
-    assert {m["method"] for m in report["methods"]} == {"bazi", "ziwei", "western", "vedic"}
+    assert [m["method"] for m in report["methods"]] == ["bazi", "ziwei", "western", "vedic", "qimen"]
+    assert report["title"] == "다섯 관점으로 읽는 나의 성향"
+    assert client.get("/api/qimen").status_code == 404
     ids = {e["id"] for e in report["evidence"]}
     claims = [c for t in report["themes"] for c in t["claims"]]
     assert claims and ids
@@ -147,7 +149,8 @@ def test_unknown_time_does_not_become_midnight_in_new_report(app):
     assert response.status_code == 200 and report["computed"]  # Bazi partial is usable
     methods = {m["method"]: m for m in report["methods"]}
     assert methods["bazi"]["used_in_reading"]
-    assert all(not methods[m]["used_in_reading"] for m in ("ziwei", "western", "vedic"))
+    assert all(not methods[m]["used_in_reading"] for m in ("ziwei", "western", "vedic", "qimen"))
+    assert "출생시각 미상" in methods["qimen"]["reason"]
     assert all(c["method"] == "bazi" for t in report["themes"] for c in t["claims"])
 
 
