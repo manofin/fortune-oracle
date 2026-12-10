@@ -54,6 +54,47 @@ window.FortuneReadingFlow = (() => {
     try { storage.removeItem(POSITION_KEY); } catch (_) { /* already gone */ }
   }
 
+  // Issue COLOR-02: the server tags every body paragraph with the system that wrote
+  // it. This module never guesses a system from the sentence; a missing or
+  // mismatched tag simply leaves the paragraph untinted.
+  const SYSTEM_LABELS = {saju: "사주", ziwei: "자미두수", western: "서양 점성술", vedic: "베딕 점성술"};
+  const SYSTEM_PALETTE = {saju: "bazi", ziwei: "ziwei", western: "western", vedic: "vedic"};  // --sys-<id>-* in style.css
+
+  function validBlock(block, text) {
+    if (!block || typeof block !== "object" || block.text !== text || !Array.isArray(block.systems)) return false;
+    if (!block.systems.every(id => Object.hasOwn(SYSTEM_LABELS, id)) || new Set(block.systems).size !== block.systems.length) return false;
+    return block.system === "cross" || (block.systems.length === 1 && block.systems[0] === block.system);
+  }
+
+  function paragraphBlocks(chapter) {
+    const blocks = chapter.paragraph_blocks;
+    return Array.isArray(blocks) && blocks.length === chapter.paragraphs.length
+      && blocks.every((block, i) => validBlock(block, chapter.paragraphs[i])) ? blocks : null;
+  }
+
+  // Never colour alone (#25): a named badge, a left bar and a light tint together.
+  // A sentence that mixes systems stays neutral and only lists their badges; a
+  // sentence about the whole report (no system) is left as a plain paragraph.
+  function systemBlock(node, block) {
+    if (!block || !block.systems.length) return node;
+    const wrap = document.createElement("div");
+    wrap.className = "system-block";
+    wrap.dataset.system = block.system;
+    if (block.system !== "cross") wrap.dataset.method = SYSTEM_PALETTE[block.system];
+    const badges = document.createElement("ul");
+    badges.className = "system-badges";
+    badges.setAttribute("aria-label", "이 문단에 쓴 체계");
+    block.systems.forEach(id => {
+      const badge = document.createElement("li");
+      badge.className = "system-badge";
+      badge.dataset.method = SYSTEM_PALETTE[id];
+      badge.textContent = SYSTEM_LABELS[id];
+      badges.append(badge);
+    });
+    wrap.append(badges, node);
+    return wrap;
+  }
+
   function chapterMarkup(chapter, glossary) {
     const section = document.createElement("section");
     section.className = "reading-chapter";
@@ -68,8 +109,12 @@ window.FortuneReadingFlow = (() => {
     section.append(heading);
     const body = document.createElement("div");
     body.className = "chapter-body";
-    if (chapter.basis) body.append(labeled("원국 근거", chapter.basis, "chapter-basis", glossary));
-    chapter.paragraphs.forEach(text => body.append(paragraph(text, glossary)));
+    if (chapter.basis) {
+      const basis = labeled("원국 근거", chapter.basis, "chapter-basis", glossary);
+      body.append(validBlock(chapter.basis_block, chapter.basis) ? systemBlock(basis, chapter.basis_block) : basis);
+    }
+    const blocks = paragraphBlocks(chapter);
+    chapter.paragraphs.forEach((text, i) => body.append(systemBlock(paragraph(text, glossary), blocks && blocks[i])));
     if (chapter.scene) body.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", glossary));
     if (chapter.practice) body.append(labeled("해볼 일", chapter.practice, "chapter-practice", glossary));
     if (chapter.closing) {
@@ -252,7 +297,8 @@ window.FortuneReadingFlow = (() => {
       const summary = document.createElement("p");
       summary.className = "cross-summary";
       summary.textContent = result.cross_summary;
-      box.append(summary);
+      const block = result.cross_summary_block;
+      box.append(validBlock(block, result.cross_summary) && block.system === "cross" ? systemBlock(summary, block) : summary);
     }
     const lead = result.lead;
     const conclusion = document.createElement("p");
