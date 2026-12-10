@@ -244,7 +244,7 @@ ENDINGS = ("편이에요.", "가요.", "나요.", "어요.", "아요.")
 EXTRA_GUARDS = ("읽습니다", "읽어요", "—", "성공", "실패", "보장", "단정")
 # The 100 readings avoid the "~예요" ending; count words such as "하나예요" elsewhere are fine.
 READING_ONLY_GUARDS = ("예요",)
-PREFIX = re.compile(r"^\S.*?봐요\. ")
+LABELS = {method: story.METHOD_LABELS[method] for method in METHODS}
 SENTENCE_SPLIT = re.compile(r"(?<=[.?!])\s+")
 
 
@@ -366,8 +366,7 @@ def _single_blocks(blocks):
 
 
 def _body_sentences(block):
-    body = PREFIX.sub("", block["text"], count=1)
-    return [s for s in SENTENCE_SPLIT.split(body) if s]
+    return [s for s in SENTENCE_SPLIT.split(block["text"]) if s]
 
 
 @pytest.mark.parametrize("case", list(SYNTHETIC_CHAPTERS))
@@ -397,10 +396,18 @@ def test_two_two_tie_keeps_the_tie_frame_and_four_distinct_cards():
     assert blocks[0]["text"].startswith("이 주제에서는 두 방향이 같은 횟수로 나와서 하나만 대표로 고르지 않았어요.")
     assert [b["system"] for b in blocks[1:-1]] == ["saju", "western", "vedic", "qimen"]
     assert blocks[-1]["text"] == "두 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. 아래 기록으로 직접 확인해 보세요."
-    bodies = [PREFIX.sub("", b["text"], count=1) for b in blocks[1:-1]]
-    assert len(set(bodies)) == 4
-    assert bodies[0] == story.METHOD_POLE_READING["bazi"]["temperament"]["adaptation"]
-    assert bodies[1] == story.METHOD_POLE_READING["western"]["temperament"]["adaptation"]
+    texts = [b["text"] for b in blocks[1:-1]]
+    assert len(set(texts)) == 4
+    adaptation, structure = "‘학습과 유연한 전환’", "‘일관성과 안정’"
+    # Insight first, the pole last; the second card on a pole says so with 도.
+    assert texts == [
+        f"사주에서는 {story.METHOD_POLE_READING['bazi']['temperament']['adaptation']} 그래서 {adaptation} 쪽으로 봐요.",
+        f"서양 점성술에서는 {story.METHOD_POLE_READING['western']['temperament']['adaptation']} "
+        f"서양 점성술도 그래서 {adaptation} 쪽으로 봐요.",
+        f"베딕 점성술에서는 {story.METHOD_POLE_READING['vedic']['temperament']['structure']} 그런 만큼 {structure} 쪽으로 봐요.",
+        f"기문둔갑에서는 {story.METHOD_POLE_READING['qimen']['temperament']['structure']} "
+        f"기문둔갑도 그래서 {structure} 쪽으로 봐요.",
+    ]
 
 
 @pytest.mark.parametrize("profile_override", [None, {"birth_time": ""}], ids=["time-known", "time-unknown"])
@@ -451,8 +458,11 @@ def test_borrowed_ming_has_one_clear_ziwei_card_in_each_chapter(monkeypatch, sta
         assert opening.startswith("자미두수는 ") and reason in opening and "대궁 차성" in opening, opening
         openings.append(opening)
         assert "명궁에 놓인 별" not in ziwei and "명궁의 별이" not in ziwei
+        # The borrowing note comes first; the poles wait for the closing sentence.
+        landing = [s for s in _body_sentences({"text": ziwei}) if "‘" in s][-1]
         for pole in poles:
-            assert f"‘{story.POLE_LABELS[pole]}’" in opening
+            assert f"‘{story.POLE_LABELS[pole]}’" not in opening
+            assert f"‘{story.POLE_LABELS[pole]}’" in landing
             reading = story.METHOD_POLE_READING["ziwei"][theme][pole]
             assert reading.removeprefix("명궁의 별이 ") in ziwei
         positions = [position for position in chapter["why"]["positions"] if position.startswith("자미두수 ·")]
@@ -480,11 +490,12 @@ def test_nonempty_ming_keeps_its_existing_card_copy(monkeypatch):
     result = build(monkeypatch, [ziwei])
     for chapter in result["chapters"][1:3]:
         [text] = [block["text"] for block in chapter["paragraph_blocks"] if block["system"] == "ziwei"]
-        assert text == ("자미두수는 명궁에 놓인 별이 여럿이라 이 주제를 ‘교류와 조율’과 ‘내면 탐색과 숙고’ 쪽으로 함께 봐요. "
+        assert text == ("자미두수에서는 명궁에 놓인 별이 여럿이라 두 방향이 함께 보여요. "
                         + story.METHOD_POLE_READING['ziwei'][chapter['id']]['connection']
                         .replace("명궁의 별이 ", "한쪽 별은 ", 1) + " "
                         + story.METHOD_POLE_READING['ziwei'][chapter['id']]['reflection']
                         .replace("명궁의 별이 ", "다른 별은 ", 1) + " "
+                        + "그래서 ‘교류와 조율’과 ‘내면 탐색과 숙고’ 쪽을 함께 봐요. "
                         + story.METHOD_MULTI_SYNTHESIS[("ziwei", chapter["id"])])
     assert "대궁 차성" not in result["text"]
 
@@ -538,3 +549,66 @@ def test_opener_guard_rejects_the_reported_repetition(text):
     from integrated_invariants import assert_card_openers_vary
     with pytest.raises(AssertionError):
         assert_card_openers_vary(text)
+
+
+# --- Insight first, conclusion last ------------------------------------------------
+
+def test_all_hundred_readings_read_naturally_after_the_system_prefix():
+    """"{system}에서는 " + reading never says 에서 twice in the opening clause."""
+    from integrated_invariants import assert_no_double_locative
+    for method, theme, pole, text in _all_method_readings():
+        assert_no_double_locative(f"{LABELS[method]}에서는 {text}")
+        assert story._system_card(theme, method, [pole], story.METHOD_LABELS).startswith(
+            f"{LABELS[method]}에서는 {text} ")
+    reasons = [((m, t), story.multi_pole_reason(m, t)) for m in METHODS for t in THEMES]
+    for (method, theme), reason in reasons:
+        assert_no_double_locative(f"{LABELS[method]}에서는 {reason} 두 방향이 함께 보여요.")
+    # Systems without their own reason table still open differently from each other.
+    assert len(set(story.MULTI_POLE_REASON_FALLBACK.values())) == len(METHODS)
+
+
+def test_single_system_cards_open_with_what_the_system_saw():
+    from integrated_invariants import assert_insight_first, assert_no_double_locative
+    singles = [text for text in _combined_outputs()
+               if text.startswith(tuple(LABELS.values())) and "·" not in text.split(" ", 1)[0]]
+    assert len(singles) > 400
+    for text in singles:
+        assert_insight_first(text)
+        assert_no_double_locative(text)
+        # The pole is named only after the system's own observation.
+        assert "‘" not in SENTENCE_SPLIT.split(text, maxsplit=1)[0], text
+
+
+@pytest.mark.parametrize("case", list(SYNTHETIC_CHAPTERS))
+def test_synthetic_chapter_cards_differ_and_mark_a_repeated_pole(case):
+    from integrated_invariants import assert_chapter_cards_distinct
+    theme_id, claims = SYNTHETIC_CHAPTERS[case]
+    chapter = story.build_theme_chapters([{"id": theme_id, "title": theme_id, "claims": claims}],
+                                         [], story.METHOD_LABELS)[0]
+    assert_chapter_cards_distinct(chapter["paragraph_blocks"])
+
+
+def test_third_card_on_one_pole_says_yeoksi():
+    claims = _claims([("bazi", "connection"), ("western", "connection"), ("vedic", "connection"),
+                      ("qimen", "reflection")])
+    blocks = story.build_theme_chapters([{"id": "work", "title": "일·학습", "claims": claims}],
+                                        [], story.METHOD_LABELS)[0]["paragraph_blocks"]
+    cards = {block["system"]: block["text"] for block in blocks if block["system"] != "cross"}
+    assert cards["saju"].endswith("그래서 ‘교류와 조율’ 쪽으로 봐요.")
+    assert cards["western"].endswith("서양 점성술도 그래서 ‘교류와 조율’ 쪽으로 봐요.")
+    assert cards["vedic"].endswith("베딕 점성술 역시 ‘교류와 조율’ 쪽으로 이어져요.")
+    assert "같은 이유" not in " ".join(cards.values())
+
+
+@pytest.mark.parametrize("blocks", [
+    [{"system": "ziwei", "text": "자미두수는 이 주제를 ‘학습과 유연한 전환’ 쪽으로 봐요. 화록이 붙은 별이 흐름을 바꾸는 성격이라, 쓰이는 편이에요."}],
+    [{"system": "saju", "text": "사주에서는 팔자에서 뜨겁게 움직이는 기운이 많아, 쓰는 편이에요. 그래서 ‘표현과 새로운 시도’ 쪽으로 봐요."}],
+    [{"system": "ziwei", "text": "자미두수에서는 화록이 붙은 별이 흐름을 바꾸는 성격이라, 쓰이는 편이에요. 그래서 ‘학습과 유연한 전환’ 쪽으로 봐요."},
+     {"system": "western", "text": "서양 점성술에서는 토성 별자리가 틀을 고쳐 쓰는 결이라, 바꿔 보는 편이에요. 그래서 ‘학습과 유연한 전환’ 쪽으로 봐요."}],
+    [{"system": "western", "text": "서양 점성술에서는 근거가 여럿이라 두 방향이 함께 보여요. 그래서 ‘교류와 조율’과 ‘숙고’ 쪽을 함께 봐요."},
+     {"system": "vedic", "text": "베딕 점성술에서는 근거가 여럿이라 두 방향이 함께 보여요. 그래서 ‘일관성과 안정’ 쪽으로 봐요."}],
+], ids=["conclusion-first", "double-locative", "repeated-pole-without-do", "shared-opening-clause"])
+def test_chapter_card_guard_rejects_the_reported_patterns(blocks):
+    from integrated_invariants import assert_chapter_cards_distinct
+    with pytest.raises(AssertionError):
+        assert_chapter_cards_distinct(blocks)

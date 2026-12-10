@@ -45,7 +45,7 @@ SENTENCE = re.compile(r"(?<=[.!?])\s+")
 # Anchor openers a reader on a phone saw repeated inside one card
 # ("빌려 본 별이 … 빌려 본 별이 …"). Each may appear at most once per card.
 CARD_ANCHORS = ("빌려 본 별이", "명궁의 별이", "화권이나 화과가 붙은 별이", "화록이 붙은 별이",
-                "팔자 오행에서", "일간의 기운이", "일지의 기운이", "월지의 계절 기운이")
+                "팔자 오행에", "일간의 기운이", "일지의 기운이", "월지의 계절 기운이")
 
 
 def opener(sentence, words=2):
@@ -59,6 +59,63 @@ def assert_card_openers_vary(text):
         assert opener(a) != opener(b), (opener(a), text)
     for anchor in CARD_ANCHORS:
         assert text.count(anchor) <= 1, (anchor, text)
+
+
+# Conclusion-first heads a reader saw on every card ("자미두수는 이 주제를 ‘…’ 쪽으로
+# 봐요. …"). A single-system card now opens with what that system saw instead.
+CONCLUSION_FIRST = ("이 주제를 ‘", "의 중심을 ‘")
+CONCLUSION_FIRST_ENDINGS = ("쪽으로 봐요.", "쪽으로 함께 봐요.", "쪽에서도 봐요.", "쪽을 함께 봐요.")
+QUOTED = re.compile(r"‘([^’]+)’")
+SYSTEM_PREFIX = re.compile(r"^(?:%s)(?:에서는|은|는) " % "|".join(map(re.escape, story.METHOD_LABELS.values())))
+
+
+def sentences_of(text):
+    return [s for s in SENTENCE.split(text.strip()) if s]
+
+
+def opening_clause(text):
+    """First sentence up to its first comma, the part a reader hears first."""
+    return sentences_of(text)[0].split(",", 1)[0]
+
+
+def assert_insight_first(text):
+    """A single-system card never opens with the old conclusion-first boilerplate."""
+    first = sentences_of(text)[0]
+    assert not any(phrase in first for phrase in CONCLUSION_FIRST), first
+    assert not first.endswith(CONCLUSION_FIRST_ENDINGS), first
+
+
+def assert_no_double_locative(text):
+    """"사주에서는 팔자에서 …": the opening clause says 에서 once at most."""
+    clause = opening_clause(text)
+    if "에서는 " in clause:
+        assert "에서" not in clause.split("에서는 ", 1)[1], clause
+    assert "보면" not in clause, clause
+
+
+def assert_chapter_cards_distinct(blocks):
+    """Inside one chapter, single-system cards never share a first sentence or an
+    opening clause (system name aside), and a card landing on a pole an earlier
+    card already landed on says so with 도 or 역시."""
+    firsts, clauses, seen = set(), set(), Counter()
+    for block in blocks:
+        if block["system"] == "cross":
+            continue
+        text = block["text"]
+        assert_insight_first(text)
+        assert_no_double_locative(text)
+        first = SYSTEM_PREFIX.sub("", sentences_of(text)[0], count=1)
+        clause = first.split(",", 1)[0]
+        assert first not in firsts and clause not in clauses, (first, blocks)
+        firsts.add(first)
+        clauses.add(clause)
+        landing = [s for s in sentences_of(text) if QUOTED.search(s)]
+        assert landing, text
+        poles = QUOTED.findall(landing[-1])
+        if all(seen[pole] for pole in poles):
+            label = next(name for name in story.METHOD_LABELS.values() if text.startswith(name))
+            assert landing[-1].startswith((f"{label}도 그래서 ", f"{label} 역시 ")), landing[-1]
+        seen.update(poles)
 
 
 def assert_no_cross_chapter_boilerplate(chapters):
@@ -139,6 +196,9 @@ def assert_report_grid(report, *, unknown_time=False):
         systems = [b["system"] for b in chapter["paragraph_blocks"] if b["system"] != "cross"]
         assert Counter(systems) == Counter(SYSTEM[m] for m in methods), theme_id
     assert linked == set(evidence)
+
+    for chapter in chapters:
+        assert_chapter_cards_distinct(chapter["paragraph_blocks"])
 
     for chapter in report["chapters"]:
         blocks = chapter["paragraph_blocks"]
