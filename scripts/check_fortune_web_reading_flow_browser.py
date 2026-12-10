@@ -175,6 +175,11 @@ def main():
             assert data["computed"] and len(data["chapters"]) == 7
             assert page.locator(".reading-chapter").count() == 7
             ids = [chapter["id"] for chapter in data["chapters"]]
+            practices = [chapter for chapter in data["chapters"] if chapter["practice"]]
+            assert practices
+            for chapter in practices:
+                expect(page.locator(f"#chapter-{chapter['id']} .chapter-practice .label-tag")).to_have_text("실천 제안")
+                assert f"실천 제안 — {chapter['practice']}" in data["text"]
 
             # --- one chapter at a time (default) ---------------------------------
             assert page.locator(".reading-chapter:visible").count() == 1

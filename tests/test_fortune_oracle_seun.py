@@ -94,7 +94,7 @@ def test_ready_payload_marks_the_current_month_of_the_current_year():
     assert report["summary"][1] == "지금은 자월(12월 7일~1월 4일) 庚子(경자)입니다."
     assert report["summary"][2] == "다음 세운은 2027년 丁未(정미)입니다."
     assert "일간 丁(정) 기준 겁재" in report["interpretation"]
-    assert report["reflection"].startswith("올해 해볼 일:") and report["caution"].startswith("올해 살펴볼 점:")
+    assert report["reflection"].startswith("올해의 실천:") and report["caution"].startswith("올해 살펴볼 점:")
     assert report["month_practice"]
     assert report["limits"] == list(LIMITS)
 

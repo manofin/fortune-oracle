@@ -64,7 +64,7 @@ def test_consecutive_actions_differ_for_every_natal_and_daily_pillar():
             section = reading["sections"]["action"]
             action = section["text"]
             assert action != previous, (natal_pillar, target, action)
-            assert f"해볼 일: {action}" in engine.render_daily_channel_text(reading).splitlines()
+            assert f"실천 제안: {action}" in engine.render_daily_channel_text(reading).splitlines()
             previous = action
 
 
@@ -409,7 +409,7 @@ class TestIntegrationAndCorrections(unittest.TestCase):
         self.assertNotIn("같은 개수일 때는", text)
         self.assertLess(len(text), len("\n".join(reading["lines"] + [reading["disclaimer"]])))
         self.assertTrue(5 <= len(text.splitlines()) <= 8)
-        headings = ("이날의 해석:", "해볼 일:", "주의할 점:", "계산 근거:")
+        headings = ("이날의 해석:", "실천 제안:", "주의할 점:", "계산 근거:")
         lines = text.splitlines()
         positions = [next(i for i, line in enumerate(lines) if line.startswith(heading))
                      for heading in headings]

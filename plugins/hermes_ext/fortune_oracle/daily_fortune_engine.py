@@ -512,7 +512,7 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
     favorable_label = '·'.join(e for e, _ in ordered[:2])
     favorable_match = '포함되어 가점' if day_element in favorable else '포함되지 않아 감점'
     theme_section = {"title": "이날의 해석", "text": theme, "qualifier": ""}
-    action_section = {"title": "해볼 일", "text": action, "qualifier": ""}
+    action_section = {"title": "실천 제안", "text": action, "qualifier": ""}
     caution_section = {"title": "주의할 점", "text": caution, "qualifier": ""}
     score_summary = f"{ASPECT_TITLE.get(aspect, '종합 운세')} · {score:.0f}점 — {_grade(score)}"
     relation_body = (

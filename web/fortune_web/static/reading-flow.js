@@ -125,7 +125,7 @@ window.FortuneReadingFlow = (() => {
     const blocks = paragraphBlocks(chapter);
     chapter.paragraphs.forEach((text, i) => body.append(systemBlock(paragraph(text, glossary), blocks && blocks[i])));
     if (chapter.scene) body.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", glossary));
-    if (chapter.practice) body.append(labeled("해볼 일", chapter.practice, "chapter-practice", glossary));
+    if (chapter.practice) body.append(labeled("실천 제안", chapter.practice, "chapter-practice", glossary));
     if (chapter.closing) {
       const closing = document.createElement("p");
       closing.className = "chapter-closing";

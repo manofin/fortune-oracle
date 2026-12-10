@@ -33,7 +33,7 @@ def test_short_message_preserves_complete_action_caution_and_calculation(stem):
     original = deepcopy(reading)
     text = engine.render_daily_channel_text(reading)
     action, caution = (reading["sections"][key]["text"] for key in ("action", "caution"))
-    assert f"해볼 일: {action}" in text and f"주의할 점: {caution}" in text
+    assert f"실천 제안: {action}" in text and f"주의할 점: {caution}" in text
     assert reading["date"] in text and reading["day_pillar"] in text
     assert "계산된" in text.splitlines()[0] and "경험적 해석" in text.splitlines()[0]
     assert f"{reading['date']}의 키워드는" in text
@@ -62,9 +62,9 @@ def test_detailed_practice_override_is_labelled_without_mutating_or_using_positi
     lines = engine.daily_display_lines(reading, action_override="조건 하나를 메모하세요.",
                                        caution_override="점수만으로 조건을 판단하지 마세요.")
     action, caution = (reading["sections"][key]["text"] for key in ("action", "caution"))
-    assert f"해볼 일: {action}" not in lines
+    assert f"실천 제안: {action}" not in lines
     assert f"주의할 점: {caution}" not in lines
-    assert "해볼 일 (선택한 상황에 맞춘 제안 · 별도 점수·성공 확률 아님): 조건 하나를 메모하세요." in lines
+    assert "실천 제안 (선택한 상황에 맞춘 제안 · 별도 점수·성공 확률 아님): 조건 하나를 메모하세요." in lines
     assert "주의할 점 (선택한 상황에 맞춘 제안): 점수만으로 조건을 판단하지 마세요." in lines
     assert len(lines) == len(original["lines"])
     assert sum(a != b for a, b in zip(lines, original["lines"])) == 2
@@ -73,7 +73,7 @@ def test_detailed_practice_override_is_labelled_without_mutating_or_using_positi
     assert general == reading["lines"] and general is not reading["lines"]
 
 
-@pytest.mark.parametrize("heading", ["해볼 일:", "주의할 점:"])
+@pytest.mark.parametrize("heading", ["실천 제안:", "주의할 점:"])
 @pytest.mark.parametrize("duplicate", [False, True])
 def test_practice_override_rejects_missing_or_duplicate_paragraphs(heading, duplicate):
     reading = engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
@@ -112,7 +112,7 @@ def test_telegram_daily_uses_short_text_and_preserves_detailed_reading(command, 
     assert delivered["date"] == expected
     assert "같은 개수일 때는" in full["text"]
     assert "같은 개수일 때는" not in delivered["text"]
-    assert "해볼 일:" in delivered["text"] and "주의할 점:" in delivered["text"]
+    assert "실천 제안:" in delivered["text"] and "주의할 점:" in delivered["text"]
     assert "오늘" not in delivered["text"]
     assert len(delivered["text"]) < len(full["text"])
 
@@ -157,7 +157,7 @@ def test_dynamic_voice_narrates_same_short_delivery_text_once(command, language,
         assert "English" in calls[0]["instructions"]
         assert not re.search("[가-힣]", calls[0]["text"])
     else:
-        assert "해볼 일:" in calls[0]["text"] and "주의할 점:" in calls[0]["text"]
+        assert "실천 제안:" in calls[0]["text"] and "주의할 점:" in calls[0]["text"]
         assert "Korean" in calls[0]["instructions"]
     assert result["reading"]["date"] in calls[0]["text"]
     assert result["reading"]["reading_timezone"] in calls[0]["text"]
@@ -198,7 +198,7 @@ def test_daily_delivery_default_sends_compact_reading_with_opt_out(tmp_path):
         result = run_delivery(store, send=True, sender=sender, now=NOW)
     assert result["sent"] == 1 and len(sent) == 1
     text = sent[0][1]
-    assert "해볼 일:" in text and "주의할 점:" in text
+    assert "실천 제안:" in text and "주의할 점:" in text
     assert "같은 개수일 때는" not in text
     assert "/daily_off" in text and "예측 확률이 아닙니다" in text
 

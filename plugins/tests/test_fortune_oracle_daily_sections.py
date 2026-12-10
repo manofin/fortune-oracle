@@ -23,7 +23,7 @@ NOW = datetime(2026, 10, 3, tzinfo=timezone.utc)
 LEGACY_LINES = [
     "종합 운세 · 66점 — 순풍",
     "이날의 해석: 쓸 수 있는 자원과 맡을 책임을 살피는 주제로 읽습니다.",
-    "해볼 일: 지출이나 약속을 앞두고 있다면 조건 하나를 확인해 보세요.",
+    "실천 제안: 지출이나 약속을 앞두고 있다면 조건 하나를 확인해 보세요.",
     "주의할 점: 금전적 이익이나 손실을 예고하는 뜻은 아니니 중요한 결정은 실제 정보로 판단하세요.",
     "해석 근거: 일간(나를 나타내는 기준) 목 · 일진 경술의 지지(날짜의 아래 글자) 토. "
     "내 오행이 날짜의 오행을 제어하는 관계이므로, 자원과 책임을 점검하는 주제로 읽습니다.",
@@ -42,7 +42,7 @@ LEGACY_DISCLAIMER = (
 REVIEWED_LINES = [*LEGACY_LINES]
 REVIEWED_LINES[1:5] = [
     "이날의 해석: 급한 요청에 대응할 순서를 정하는 날로 읽습니다.",
-    "해볼 일: 급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요. 들일 시간·비용의 한도도 정해 두세요.",
+    "실천 제안: 급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요. 들일 시간·비용의 한도도 정해 두세요.",
     # The 편관 caution stays; the money safety line is appended, never substituted.
     "주의할 점: 급해 보여도 마감 시각을 짐작해서 움직이지 마세요. "
     "좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요.",
@@ -84,7 +84,7 @@ def test_sections_schema_preserves_each_content_body_once(stem):
     sections = reading["sections"]
     assert set(sections) == {"schema_version", "theme", "action", "caution", "evidence"}
     assert sections["schema_version"] == 1
-    for key, title in (("theme", "이날의 해석"), ("action", "해볼 일"), ("caution", "주의할 점")):
+    for key, title in (("theme", "이날의 해석"), ("action", "실천 제안"), ("caution", "주의할 점")):
         assert set(sections[key]) == {"title", "text", "qualifier"}
         assert sections[key]["title"] == title and sections[key]["qualifier"] == ""
         assert f"{title}: {sections[key]['text']}" in reading["lines"]

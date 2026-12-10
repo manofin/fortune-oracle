@@ -29,6 +29,12 @@ def test_fonts_are_subset_not_the_full_hangul_range():
         assert path.stat().st_size < 200 * 1024, (path.name, path.stat().st_size)
 
 
+def test_practice_labels_are_covered_by_the_fallback_font():
+    labels = "실천 제안 실천 방향 실천할 점 올해의 실천"
+    missing = set(map(ord, labels)) - cmap(KOREAN)
+    assert not missing, "".join(map(chr, sorted(missing)))
+
+
 def test_report_and_ui_characters_are_all_covered():
     def Card(method, facts):
         backends = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",

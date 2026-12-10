@@ -26,7 +26,7 @@ def test_basic_reading_links_calculation_to_action_without_prediction(stem):
     assert f"일진 {reading['day_pillar']}의 지지(날짜의 아래 글자) {reading['day_element']}" in text
     assert "목 3 · 화 2 · 토 1 · 금 0 · 수 2" in text
     assert "이 점수 규칙에서 선택한 오행은 금·토" in text
-    assert "해볼 일:" in text
+    assert "실천 제안:" in text
     assert "주의할 점:" in text
     assert "경험적 해석" in text and "예측 확률" in text
     assert "실제 성격·상황이나 미래를 확인한 결과가 아닙니다" in text
@@ -50,7 +50,7 @@ def test_relation_meaning_and_practice_follow_actual_calculation(stem, relation,
     assert reading["score"] == score
     assert meaning in text and action in text
     lines = reading["lines"]
-    headings = ("이날의 해석:", "해볼 일:", "주의할 점:", "해석 근거:")
+    headings = ("이날의 해석:", "실천 제안:", "주의할 점:", "해석 근거:")
     positions = [next(i for i, line in enumerate(lines) if line.startswith(heading))
                  for heading in headings]
     assert positions == sorted(set(positions))
@@ -90,10 +90,10 @@ def test_daily_web_payload_preserves_explanation_and_failure_boundary():
     for line in result["reading"]["lines"]:
         assert line in result["text"]
     assert result["reading"]["disclaimer"] in result["text"]
-    assert "해볼 일:" in result["text"]
+    assert "실천 제안:" in result["text"]
     failure = prepare_daily_reading({}, now=now)
     assert failure["computed"] is False
-    assert "해볼 일:" not in failure["text"]
+    assert "실천 제안:" not in failure["text"]
 
 
 def test_unavailable_time_does_not_gain_invented_cycle_or_lose_uncertainty():
@@ -138,7 +138,7 @@ def test_date_changes_select_distinct_relation_themes_and_actions():
     readings = [engine._daily_from_chart(PROFILE, chart(), TARGET + timedelta(days=i), "종합")
                 for i in range(12)]
     assert len({reading["relation"] for reading in readings}) == 5
-    for heading in ("이날의 해석:", "해볼 일:"):
+    for heading in ("이날의 해석:", "실천 제안:"):
         paragraphs = [next(line for line in reading["lines"] if line.startswith(heading))
                       for reading in readings]
         assert len(set(paragraphs)) > 5

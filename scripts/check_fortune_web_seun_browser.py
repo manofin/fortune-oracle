@@ -107,7 +107,7 @@ def main():
         expect(panel.locator("#seun-guide")).to_contain_text(current["label"])
         expect(panel.locator("#seun-guide")).to_contain_text(current["pillar"])
         expect(panel.locator("#seun-guide")).to_contain_text(current["ten_god"])
-        expect(panel).not_to_contain_text("올해 해볼 일")
+        expect(panel).not_to_contain_text("올해의 실천")
         expect(panel.locator("#seun-limits")).to_contain_text("진태양시·경도 보정은 적용하지 않았습니다")
         assert "1990-05-17" not in panel.inner_text() and "합성검토" not in panel.inner_text()
         checks.append({"case": "actual_free_seun", "passed": True})
