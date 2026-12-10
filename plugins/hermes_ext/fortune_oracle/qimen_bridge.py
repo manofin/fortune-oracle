@@ -31,6 +31,10 @@ def _chart_from_board(board: dict) -> QimenChart:
         method=board["method"],
         rule_version=board["rule_version"],
         solar_term_source=board["solar_term_source"],
+        dun=board["dun"],
+        ju=board["ju"],
+        yuan=board["yuan"],
+        conventions=board["conventions"],
         four_pillars_source=board["four_pillars_source"],
         four_pillars=pillars,
         ganzhi=f"{pillars['year']}年{pillars['month']}月{pillars['day']}日{pillars['hour']}時",
@@ -59,7 +63,8 @@ def calculate_qimen(query: QimenQuery) -> QimenResult:
         error = query.validate()
         if error:
             return QimenResult.error("INVALID_INPUT", error)
-        local = datetime(query.year, query.month, query.day, query.hour, query.minute)
+        local = datetime(query.year, query.month, query.day, query.hour, query.minute,
+                         query.second, query.microsecond, fold=query.fold)
     except (TypeError, ValueError):
         return QimenResult.error("INVALID_INPUT", "질문 시각의 날짜와 시간을 확인해 주세요.")
 

@@ -15,11 +15,13 @@ from hermes_ext.fortune_oracle.natal_summary import build_natal_summary
 from hermes_ext.fortune_oracle.yongshen import calculate_yongshen
 from hermes_ext.fortune_oracle.natal_profile import build_natal_profile
 from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
+from hermes_ext.fortune_oracle.qimen_report import build_qimen_now_report
 from hermes_ext.fortune_oracle.ziwei_bridge import calculate_ziwei_chart
 from hermes_ext.fortune_oracle.ziwei_report import build_ziwei_report
 
 from .chart_boundary import (
-    free_dayun, free_natal_markers, free_natal_summary, free_seun, free_solar_time_correction, free_ziwei,
+    free_dayun, free_natal_markers, free_natal_summary, free_qimen_now, free_seun,
+    free_solar_time_correction, free_ziwei,
 )
 from . import premium_intro
 
@@ -174,6 +176,10 @@ def integrated(profile):
     """Natal report: no date forecasts, remote model, or additional persistence."""
     from hermes_ext.fortune_oracle.integrated_report import build_integrated_report
     return build_integrated_report(profile)
+
+
+def qimen_now(now=None, *, pan_style="拆補"):
+    return free_qimen_now(build_qimen_now_report(dt=now, pan_style=pan_style))
 
 
 def daily(profile, day, now=None):
