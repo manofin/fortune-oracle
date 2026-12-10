@@ -55,7 +55,8 @@ def test_inventory_names_real_tests_and_leaves_offline_checks_in_core():
 
 
 def test_profiles_discover_fortune_files_and_keep_source_guards_separate(tmp_path, monkeypatch):
-    for filename in ("tests/test_fortune_oracle_new.py", "tests/test_fortune_oracle_secret_scan.py",
+    for filename in (runner.ARCHETYPE_FILE, runner.SWEEP_FILE,
+                     "tests/test_fortune_oracle_new.py", "tests/test_fortune_oracle_secret_scan.py",
                      "tests/test_public_release_guard.py", "tests/test_unrelated.py",
                      "plugins/tests/test_daily_fortune_engine.py",
                      "tests/agent/test_fortune_oracle_private.py"):
@@ -64,17 +65,19 @@ def test_profiles_discover_fortune_files_and_keep_source_guards_separate(tmp_pat
         path.touch()
     monkeypatch.setattr(runner, "REPO", tmp_path)
     assert runner.profile_paths("core") == [
-        "plugins/tests/test_daily_fortune_engine.py", "tests/test_fortune_oracle_new.py",
+        "plugins/tests/test_daily_fortune_engine.py", runner.ARCHETYPE_FILE, "tests/test_fortune_oracle_new.py",
     ]
     assert runner.profile_paths("guard") == list(runner.GUARD_FILES)
+    assert runner.profile_paths("sweep") == [runner.SWEEP_FILE]
 
 
-def test_astronomy_collects_only_its_inventory_modules():
+def test_astronomy_collects_its_inventory_and_fast_archetypes():
     assert runner.profile_paths("astronomy") == sorted({
         nodeid.split("::", 1)[0] for nodeid in runner.ASTRONOMY_TESTS
-    })
-    assert len(runner.profile_paths("astronomy")) == 11
+    } | {runner.ARCHETYPE_FILE})
+    assert len(runner.profile_paths("astronomy")) == 12
     assert {path for path in runner.profile_paths("astronomy") if path.startswith("tests/")} == {
+        runner.ARCHETYPE_FILE,
         "tests/test_fortune_oracle_qimen_bridge.py",
         "tests/test_fortune_oracle_qimen_chaibu.py",
         "tests/test_fortune_oracle_qimen_report.py",
@@ -91,10 +94,11 @@ def test_profiles_partition_exact_nodes_and_report_deselection(monkeypatch, prof
         hook=SimpleNamespace(pytest_deselected=lambda items: removed.extend(items)),
         pluginmanager=SimpleNamespace(get_plugin=lambda _: None),
     )
-    items = [SimpleNamespace(nodeid="offline"), SimpleNamespace(nodeid="numeric")]
+    archetype = runner.ARCHETYPE_FILE + "::test_boundary"
+    items = [SimpleNamespace(nodeid=nodeid) for nodeid in ("offline", "numeric", archetype)]
     runner.profile_plugin(pytest, profile).pytest_collection_modifyitems(config, items)
-    assert [item.nodeid for item in items] == [expected]
-    assert {item.nodeid for item in items + removed} == {"offline", "numeric"}
+    assert [item.nodeid for item in items] == [expected, archetype]
+    assert {item.nodeid for item in items + removed} == {"offline", "numeric", archetype}
 
 
 def test_stale_optional_inventory_fails_collection_instead_of_silently_dropping_coverage(monkeypatch):
@@ -190,7 +194,7 @@ def test_guard_profile_rejects_module_level_import_skip(isolated_checkout):
 
 def test_no_skips_are_tolerated_in_any_profile():
     assert not runner.EXPECTED_CORE_SKIPS
-    for profile in ("core", "astronomy"):
+    for profile in ("core", "astronomy", "sweep", "guard"):
         plugin = runner.profile_plugin(pytest, profile)
         plugin.pytest_runtest_logreport(SimpleNamespace(skipped=True, nodeid="unexpected_numeric_skip"))
         assert plugin.unexpected_skips == ["unexpected_numeric_skip"]
@@ -214,6 +218,14 @@ def test_core_preflight_rejects_bridge_version_drift(monkeypatch):
     ))
     with pytest.raises(ValueError, match="differ from package-lock.json.*npm ci"):
         runner.check_profile_requirements("core")
+
+
+@pytest.mark.parametrize("profile", ["astronomy", "sweep"])
+def test_numerical_profiles_require_a_verified_kernel(profile, monkeypatch, tmp_path):
+    # A profile must not start pytest with a broken --ephemeris path.
+    monkeypatch.setenv("FORTUNE_EPHEMERIS_PATH", str(tmp_path / "previous.bsp"))
+    with pytest.raises(ValueError, match="hash-verified local JPL DE440s kernel"):
+        runner.check_profile_requirements(profile, tmp_path / "missing.bsp")
 
 
 @pytest.mark.parametrize("args", [(), ("--profile", "core", "tests/test_fortune_oracle_probe.py"),

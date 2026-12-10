@@ -16,6 +16,7 @@ import re
 import pytest
 
 from hermes_ext.fortune_oracle import reading_narrative as story
+from integrated_invariants import CERTAINTY, CERTAINTY_EXTRA, SLOP, STIFF_ENDINGS
 from test_fortune_oracle_integrated_boundary import build, complete_cards
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,34 +26,6 @@ SOURCES = (
     ROOT / "web/fortune_web/static/index.html",
     ROOT / "web/fortune_web/static/reading-flow.js",
 )
-SLOP = (
-    "주제였습니다",
-    "읽힌다는 뜻입니다",
-    "내가 가져갈지 정하는 문장",
-    "근거를 담았습니다",
-    "판매 준비 중인 유료 리포트에만 적용됩니다",
-    # Fortune-cookie images that described nobody in particular.
-    "물길을 바꾸는 강",
-    "새순이 흙을",
-    "겨울의 작은 등불",
-    "여러 등불이",
-    "갈래 길이",
-    # Past-tense narration of what the rules did, and "this means" meta talk.
-    "쪽으로 읽었습니다",
-    "쪽에서도 읽었습니다",
-    "고르라는 뜻이 아니라",
-    "살펴보라는 신호입니다",
-    "정답이라는 뜻은",
-    # Third-person report endings the reader called "완전 AI 말투".
-    "흐름이 가장 많이 나옵니다",
-    "여기에 가깝습니다",
-    "모습이 여기에",
-    "이번 계산에서는",
-)
-# 합쇼체 report endings that must not come back into the reading story.
-STIFF_ENDINGS = ("봅니다", "나옵니다", "가깝습니다", "쪽입니다", "됩니다", "않습니다", "있습니다", "습니다.")
-CERTAINTY_EXTRA = ("확실", "절대", "100%")
-CERTAINTY = ("반드시", "100%", "예언", "운명", "틀림없", "무조건")
 
 
 @pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.name)
@@ -493,11 +466,12 @@ def test_borrowed_ming_has_one_clear_ziwei_card_in_each_chapter(monkeypatch, sta
 
     note = ("자미두수 명궁에 주성이 없는 공궁이라, 기질·관계 풀이에서는 "
             "맞은편 대궁(천이궁)의 주성을 빌려(대궁 차성) 참고했어요.")
-    assert _guard_hits(note) == []
-    assert result["limitations"].count(note) == result["text"].count(note) == 1
-    assert [block for block in chapters["limits"]["paragraph_blocks"] if block["text"] == note] == [
-        {"text": note, "system": "ziwei", "systems": ["ziwei"]},
-    ]
+    ziwei_block, = [block for block in chapters["limits"]["paragraph_blocks"] if block["system"] == "ziwei"]
+    combined = ziwei_block["text"]
+    assert ziwei_block["systems"] == ["ziwei"] and "iztro의 양력→음력 변환" in combined
+    assert _guard_hits(combined) == []
+    assert combined.count(note) == result["text"].count(note) == 1
+    assert result["limitations"].count(combined) == 1
 
 
 def test_nonempty_ming_keeps_its_existing_card_copy(monkeypatch):

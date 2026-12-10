@@ -11,14 +11,12 @@ from datetime import date, datetime, timezone, tzinfo
 from types import MappingProxyType
 from zoneinfo import ZoneInfo
 
+from .natal_pillars import BRANCHES as _BRANCHES, GANZHI as _GANZHI, STEMS as _STEMS
 from .solar_terms import SolarTermInstant, current_solar_term
 
 SCHEMA_VERSION = 1
 RULE_VERSION = "qimen-chaibu-v1"
 
-_STEMS = "甲乙丙丁戊己庚辛壬癸"
-_BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
-_GANZHI = tuple(_STEMS[i % 10] + _BRANCHES[i % 12] for i in range(60))
 _EARTH_STEMS = "戊己庚辛壬癸丁丙乙"
 _RING = (1, 8, 3, 4, 9, 2, 7, 6)
 _TRIGRAMS = "　坎坤震巽中乾兌艮離"

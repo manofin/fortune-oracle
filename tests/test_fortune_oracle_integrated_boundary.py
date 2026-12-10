@@ -72,7 +72,7 @@ def assert_links_and_usage(result):
         assert (row["status"] in {"ready", "partial"}) == used
         assert bool([item for item in evidence.values() if item["method"] == name]) == used
         if not used:
-            assert row["calculation_basis"] == "해석에 사용하지 않았습니다."
+            assert row["calculation_basis"] == "해석에 사용하지 않았어요."
     for section in result["themes"]:
         ids = {claim["id"] for claim in section["claims"]}
         for item in section["agreements"] + section["differences"]:
@@ -118,7 +118,7 @@ def test_consistent_counts_accept_supported_aliases_and_omitted_zeroes(monkeypat
 
 
 @pytest.mark.parametrize("key", ["day", "month"])
-@pytest.mark.parametrize("pillar", ["?寅", "甲?", "子甲", "甲寅多", "甲", "", None, 4, False, [], {}])
+@pytest.mark.parametrize("pillar", ["?寅", "甲?", "甲丑", "子甲", "甲寅多", "甲", "", None, 4, False, [], {}])
 def test_bazi_anchor_requires_both_recognized_characters(monkeypatch, key, pillar):
     facts = bazi_facts()
     facts["eight_char"][key] = pillar
@@ -178,7 +178,31 @@ def test_ziwei_accepts_both_real_palace_boundaries(monkeypatch, index):
     result = build(monkeypatch, [card("ziwei", facts)])
     assert {claim["id"] for claim in claims(result)} == {
         "ziwei.ming_天機.temperament", "ziwei.ming_天機.relationships"}
-    assert method(result, "ziwei")["status"] == "ready"
+    assert method(result, "ziwei")["status"] == "partial"
+    assert_links_and_usage(result)
+
+
+@pytest.mark.parametrize("borrowed,expected", [(False, "ming_紫微"), (True, "borrowed_ming_太陽")])
+def test_ziwei_reads_enriched_ming_when_preview_omits_the_palace(monkeypatch, borrowed, expected):
+    ming = {"index": 0, "is_empty": borrowed,
+            "main_stars": [] if borrowed else [{"star": "紫微", "branch": "子"}],
+            "borrowed_stars": [{"star": "太陽", "branch": "午"}] if borrowed else []}
+    facts = {"ming_gong": ming, "stars": {"1": ["武曲"]}}
+    result = build(monkeypatch, [card("ziwei", facts)])
+    assert [item["id"] for item in result["evidence"]] == [f"ziwei.{expected}"]
+    assert len(claims(result, "ziwei")) == 2
+    assert_links_and_usage(result)
+
+
+@pytest.mark.parametrize("maps", [
+    {"stars_full": {"6": ["天梁"]}},
+    {"stars_full": {}, "stars": {"6": ["天梁"]}},
+])
+def test_ziwei_accepts_either_available_palace_map(monkeypatch, maps):
+    facts = {"ming_gong": {"index": 0}, **maps}
+    result = build(monkeypatch, [card("ziwei", facts)])
+    assert [item["id"] for item in result["evidence"]] == ["ziwei.borrowed_ming_天梁"]
+    assert len(claims(result, "ziwei")) == 2
     assert_links_and_usage(result)
 
 
@@ -213,11 +237,11 @@ def test_unknown_time_blocks_stale_cards_before_extract_and_keeps_bazi_partial(m
     assert {claim["method"] for claim in claims(result)} == {"bazi"}
     assert not claims(result, "bazi", "resources")
     assert method(result, "bazi")["status"] == "partial"
-    assert "계산 가능한" in method(result, "bazi")["reason"]
+    assert "계산할 수 있는" in method(result, "bazi")["reason"]
     for name in ("ziwei", "western", "vedic", "qimen"):
         row = method(result, name)
         assert row["status"] == "unavailable" and not row["used_in_reading"]
-        assert "출생시각 미상" in row["reason"]
+        assert "출생시각을 몰라서" in row["reason"]
     assert cards == before
     assert_links_and_usage(result)
 
@@ -264,7 +288,10 @@ def test_unknown_or_absent_gender_excludes_only_ziwei_stale_claims(monkeypatch, 
 @pytest.mark.parametrize("gender", ["male", "female"])
 def test_explicit_midnight_and_known_gender_keep_healthy_claims(monkeypatch, gender):
     result = build(monkeypatch, complete_cards(), {**PROFILE, "birth_time": "00:00", "gender": gender})
-    assert all(row["status"] == "ready" and row["used_in_reading"] for row in result["methods"])
+    assert all(row["used_in_reading"] for row in result["methods"])
+    for row in result["methods"]:
+        # Only Bazi and Qimen have all four anchors in this fixture.
+        assert row["status"] == ("ready" if row["method"] in {"bazi", "qimen"} else "partial")
     assert claims(result, "bazi", "resources")
     assert_links_and_usage(result)
 
@@ -297,6 +324,35 @@ def test_actual_bazi_adapter_retains_consistent_resource_evidence(monkeypatch):
     assert method(result, "bazi")["status"] == "ready"
     assert calculated == before
     assert_links_and_usage(result)
+
+
+@pytest.mark.parametrize("birth_date,characters,gloss,has_month", [
+    ("2024-02-04", 2, "두 글자", False),   # 立春: both solar year and month change.
+    ("2024-03-05", 4, "네 글자", False),   # 驚蟄: only the solar month changes.
+    ("2024-02-07", 6, "여섯 글자", True),  # Between 立春 and Lunar New Year.
+])
+def test_unknown_time_solar_terms_only_describe_confirmed_pillars(monkeypatch, birth_date, characters, gloss, has_month):
+    monkeypatch.setattr(report, "adapt_all", lambda inp, **kw: [adapt_bazi(inp)])
+    result = report.build_integrated_report({**PROFILE, "birth_date": birth_date, "birth_time": ""})
+    assert method(result, "bazi")["status"] == "partial"
+    assert claims(result, "bazi", "temperament") and claims(result, "bazi", "relationships")
+    assert bool(claims(result, "bazi", "work")) == has_month
+    assert not claims(result, "bazi", "resources")
+    chapter = next(chapter for chapter in result["chapters"] if chapter["id"] == "temperament")
+    assert f"{characters}글자(시주 제외)" in chapter["why"]["scope"]
+    for entry in result["glossary"]:
+        if entry["term"] in ("원국", "오행"):
+            assert f"확인된 {gloss}" in entry["detail"]
+
+
+@pytest.mark.parametrize("precision,crosses", [("shichen", True), ("exact", False)])
+def test_integrated_shichen_retains_bazi_boundary_notice(monkeypatch, precision, crosses):
+    monkeypatch.setattr(report, "adapt_all", lambda inp, **kw: [adapt_bazi(inp)])
+    result = report.build_integrated_report({
+        **PROFILE, "birth_date": "2024-02-04", "birth_time": "18:00", "birth_time_precision": precision,
+    })
+    assert all(claims(result, "bazi", theme) for theme in report.THEMES)
+    assert ("년·월주가 달라질 수 있어요" in method(result, "bazi")["calculation_basis"]) == crosses
 
 
 def first_body_paragraph(result):
@@ -333,9 +389,9 @@ def test_missing_kernel_summary_and_method_status_report_actual_blocker(monkeypa
     summary = first_body_paragraph(result)
     reading, exclusion = summary.split("서양 점성술·베딕 점성술·기문둔갑은 ")
     assert "사주" in reading and "자미두수" in reading
-    # Same blocker as the method row, restated in the summary's 해요체.
-    assert method(result, "western")["reason"].endswith("때문에 제외했습니다.")
-    assert exclusion == method(result, "western")["reason"].replace("제외했습니다.", "제외했어요.")
+    # Both surfaces give the same dependency and exclusion reason.
+    assert method(result, "western")["reason"].endswith("때문에 제외했어요.")
+    assert exclusion == method(result, "western")["reason"]
     assert "천체력 미설치(DE440s)" in exclusion
     assert method(result, "qimen")["reason"] == method(result, "western")["reason"]
     assert {row["method"] for row in result["evidence"]} == {"bazi", "ziwei"}

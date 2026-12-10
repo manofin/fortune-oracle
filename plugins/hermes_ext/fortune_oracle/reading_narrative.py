@@ -454,8 +454,7 @@ SCOPE = {
 }
 PERIOD_NOTE = "대운·세운은 이 성향 풀이에 쓰지 않았어요."
 
-# The cross summary speaks 해요체; the per-method reasons stay as the methods panel
-# shows them, so the known ones are restated here in the same voice.
+# Use the same 해요체 reason in the method panel, basis chapter and cross summary.
 REASON_HAEYO = {
     "유효한 출생일·시각 형식·시간대가 필요합니다. 원문 입력을 다시 확인해 주세요.":
         "유효한 출생일·시각 형식·시간대가 필요해요. 입력한 내용을 다시 확인해 주세요.",
@@ -485,33 +484,33 @@ BOUNDARY = (
 )
 
 GLOSSARY = (
-    {"term": "원국", "one_line": "태어난 순간의 사주 네 기둥, 여덟 글자를 펼쳐 놓은 표입니다.",
-     "detail": "년·월·일·시 기둥을 위아래 두 글자로 적은 표입니다. 이 리포트는 원국에서 계산된 값만 근거로 씁니다."},
-    {"term": "천간", "one_line": "각 기둥의 위쪽 글자로, 하늘의 기운을 나타냅니다.",
-     "detail": "갑·을·병·정·무·기·경·신·임·계 열 글자입니다. 일간은 이 가운데 일주 위 글자입니다."},
-    {"term": "지지", "one_line": "각 기둥의 아래쪽 글자로, 계절과 땅의 기운을 나타냅니다.",
-     "detail": "자·축·인·묘·진·사·오·미·신·유·술·해 열두 글자입니다. 일지·월지는 이 가운데 각각 일주와 월주 아래 글자입니다."},
-    {"term": "일간", "one_line": "일주 위 글자로, 성향 해석의 중심이 되는 값입니다.",
-     "detail": "이 리포트는 일간의 오행을 기질 장의 근거로 읽습니다. 일간 하나로 사람 전체를 설명하지는 않습니다."},
-    {"term": "일지", "one_line": "일주 아래 글자로, 관계 장면에서 주로 봅니다.",
-     "detail": "일지의 오행에 따라 관계에서의 제안 문구가 달라집니다. 관계의 성공이나 실패를 판정하지는 않습니다."},
-    {"term": "월지", "one_line": "월주 아래 글자로, 일과 배움의 리듬을 읽는 자리입니다.",
-     "detail": "태어난 달의 계절 기운을 담고 있어, 일·학습 장의 근거로 씁니다."},
-    {"term": "오행", "one_line": "목·화·토·금·수 다섯 기운과 그 개수입니다.",
-     "detail": "이 리포트의 개수는 천간 네 글자와 지지 네 글자, 모두 여덟 글자를 센 값입니다. 지지 안에 숨은 글자(지장간)는 넣지 않습니다."},
-    {"term": "지장간", "one_line": "지지 안에 숨어 있는 천간입니다.",
-     "detail": "전통 해석에서는 지장간까지 세기도 하지만, 이 리포트의 오행 개수와 최다 항목 판정에는 넣지 않습니다."},
-    {"term": "십성", "one_line": "일간과 다른 글자의 관계를 열 가지 이름으로 부른 것입니다.",
-     "detail": "비견·겁재·식신·상관·정재·편재·정관·편관·정인·편인입니다. 이 리포트는 십성 이름을 성격 진단으로 쓰지 않습니다."},
-    {"term": "명궁", "one_line": "자미두수 명반에서 ‘나’를 상징하는 자리입니다.",
-     "detail": "명궁에 배치된 별을 기질과 관계 장의 근거로 읽습니다. 별 이름은 성격 점수가 아닙니다."},
-    {"term": "사화", "one_line": "자미두수의 화록·화권·화과·화기 네 별의 작용입니다.",
-     "detail": "이 리포트는 화록(자원), 화권·화과(일·학습)만 근거로 씁니다. 화기는 해석에 넣지 않습니다."},
-    {"term": "대운", "one_line": "10년 단위로 바뀌는 큰 흐름입니다.",
-     "detail": "이 리포트는 출생 성향만 다루므로 대운·세운을 계산하거나 해석하지 않습니다. 시기 예측이 필요하면 별도 풀이가 필요합니다."},
-    {"term": "기문국", "one_line": "출생 시각의 절기와 간지로 아홉 궁에 팔문·구성·팔신을 배치한 기문둔갑 판입니다.",
+    {"term": "원국", "one_line": "태어난 순간의 사주 네 기둥, 여덟 글자를 펼쳐 놓은 표예요.",
+     "detail": "년·월·일·시 기둥을 위아래 두 글자로 적은 표예요. 이 리포트는 원국에서 계산된 값만 근거로 써요."},
+    {"term": "천간", "one_line": "각 기둥의 위쪽 글자로, 하늘의 기운을 나타내요.",
+     "detail": "갑·을·병·정·무·기·경·신·임·계 열 글자예요. 일간은 이 가운데 일주 위 글자예요."},
+    {"term": "지지", "one_line": "각 기둥의 아래쪽 글자로, 계절과 땅의 기운을 나타내요.",
+     "detail": "자·축·인·묘·진·사·오·미·신·유·술·해 열두 글자예요. 일지·월지는 이 가운데 각각 일주와 월주 아래 글자예요."},
+    {"term": "일간", "one_line": "일주 위 글자로, 성향 해석의 중심이 되는 값이에요.",
+     "detail": "이 리포트는 일간의 오행을 기질 장의 근거로 읽어요. 일간 하나로 사람 전체를 설명하지는 않아요."},
+    {"term": "일지", "one_line": "일주 아래 글자로, 관계 장면에서 주로 봐요.",
+     "detail": "일지의 오행에 따라 관계에서의 제안 문구가 달라져요. 실제 관계가 어떨지는 이 글자만으로 알 수 없어요."},
+    {"term": "월지", "one_line": "월주 아래 글자로, 일과 배움의 리듬을 읽는 자리예요.",
+     "detail": "태어난 달의 계절 기운을 담고 있어, 일·학습 장의 근거로 써요."},
+    {"term": "오행", "one_line": "목·화·토·금·수 다섯 기운과 그 개수예요.",
+     "detail": "이 리포트의 개수는 천간 네 글자와 지지 네 글자, 모두 여덟 글자를 센 값이에요. 지지 안에 숨은 글자(지장간)는 넣지 않아요."},
+    {"term": "지장간", "one_line": "지지 안에 숨어 있는 천간이에요.",
+     "detail": "전통 해석에서는 지장간까지 세기도 하지만, 이 리포트의 오행 개수와 최다 항목 판정에는 넣지 않아요."},
+    {"term": "십성", "one_line": "일간과 다른 글자의 관계를 열 가지 이름으로 부른 말이에요.",
+     "detail": "비견·겁재·식신·상관·정재·편재·정관·편관·정인·편인이에요. 이 리포트는 십성 이름을 성격 진단으로 쓰지 않아요."},
+    {"term": "명궁", "one_line": "자미두수 명반에서 ‘나’를 상징하는 자리예요.",
+     "detail": "명궁에 배치된 별을 기질과 관계 장의 근거로 읽어요. 별 이름은 성격 점수가 아니에요."},
+    {"term": "사화", "one_line": "자미두수의 화록·화권·화과·화기 네 별의 작용이에요.",
+     "detail": "이 리포트는 화록(자원), 화권·화과(일·학습)만 근거로 써요. 화기는 해석에 넣지 않아요."},
+    {"term": "대운", "one_line": "10년 단위로 바뀌는 큰 흐름이에요.",
+     "detail": "이 리포트는 출생 성향만 다루므로 대운·세운을 계산하거나 해석하지 않아요. 시기를 살피려면 별도 풀이가 필요해요."},
+    {"term": "기문국", "one_line": "출생 시각의 절기와 간지로 아홉 궁에 팔문·구성·팔신을 배치한 기문둔갑 판이에요.",
      "detail": "아홉 자리를 각각 궁이라고 해요. 태어난 날의 천간이 놓인 궁을 찾아 그곳의 문은 기질, 신은 관계를 읽는 데 써요."},
-    {"term": "직부·직사", "one_line": "기문국에서 일의 방향을 이끄는 직부성(별)과 실행 흐름을 맡는 직사문(문)입니다.",
+    {"term": "직부·직사", "one_line": "기문국에서 일의 방향을 이끄는 직부성(별)과 실행 흐름을 맡는 직사문(문)이에요.",
      "detail": "일하고 배울 때의 성향은 직부성에서, 돈과 시간을 쓰는 습관은 직사문에서 살펴봐요."},
 )
 
@@ -599,7 +598,7 @@ def count_word(count: int) -> str:
     return COUNT_ADNOMINAL.get(count, str(count))
 
 
-def bazi_scope(pillars=None) -> str:
+def bazi_scope(pillars=None, *, time_known=False) -> str:
     """Counting scope from the pillars the calculation actually produced.
 
     A chart without a birth time has three pillars and six characters; saying
@@ -607,31 +606,34 @@ def bazi_scope(pillars=None) -> str:
     """
     if not isinstance(pillars, int) or isinstance(pillars, bool) or not 1 <= pillars <= 4:
         return SCOPE["bazi"]
-    words = {4: "8글자", 3: "6글자(시주 제외)", 2: "4글자(일·시주 제외)", 1: "2글자(월·일·시주 제외)"}
-    return f"천간·지지 {words[pillars]} 기준, 지장간 제외"
+    scope = f"{2 * pillars}글자"
+    if pillars < 4 and not time_known:
+        scope += "(시주 제외)"
+    return f"천간·지지 {scope} 기준, 지장간 제외"
 
 
-def scopes_for(bazi_pillars=None) -> dict:
+def scopes_for(bazi_pillars=None, *, time_known=False) -> dict:
     scopes = dict(SCOPE)
-    scopes["bazi"] = bazi_scope(bazi_pillars)
+    scopes["bazi"] = bazi_scope(bazi_pillars, time_known=time_known)
     return scopes
 
 
-def glossary_for(bazi_pillars=None) -> list:
+def glossary_for(bazi_pillars=None, *, time_known=False) -> list:
     """The glossary for the chart that was actually read (never a wider one)."""
     entries = [dict(item) for item in GLOSSARY]
-    if not isinstance(bazi_pillars, int) or isinstance(bazi_pillars, bool) or bazi_pillars >= 4:
+    if type(bazi_pillars) is not int or not 1 <= bazi_pillars <= 3:
         return entries
-    characters = f"{2 * bazi_pillars}글자"
+    characters = {1: "두 글자", 2: "네 글자", 3: "여섯 글자"}[bazi_pillars]
+    coverage = f"이 풀이에서는 확인된 {characters}만 써요."
+    if not time_known:
+        coverage += " 출생시각을 몰라 시주는 뺐어요."
     terms = {entry["term"]: entry for entry in entries}
     if "원국" in terms:
-        terms["원국"]["one_line"] = "태어난 순간의 사주 기둥을 위아래 두 글자로 적은 표입니다."
-        terms["원국"]["detail"] = ("년·월·일 세 기둥을 위아래 두 글자로 적은 표입니다. "
-                                  "출생시각을 몰라 시주를 제외한 여섯 글자만 근거로 씁니다.")
+        terms["원국"]["one_line"] = "태어날 때의 사주 기둥을 위아래 두 글자로 적은 표예요."
+        terms["원국"]["detail"] = "기둥 하나마다 천간과 지지를 한 글자씩 적어요. " + coverage
     if "오행" in terms:
-        terms["오행"]["detail"] = ("이 리포트의 개수는 천간과 지지의 글자를 센 값입니다. "
-                                  f"출생시각을 몰라 시주를 제외한 {characters}를 세었습니다. "
-                                  "지지 안에 숨은 글자(지장간)는 넣지 않습니다.")
+        terms["오행"]["detail"] = ("천간과 지지에 드러난 글자마다 오행을 살펴봐요. "
+                                  f"{coverage} 지지 안에 숨은 글자(지장간)는 세지 않아요.")
     return entries
 
 
@@ -967,7 +969,9 @@ def _theme_blocks(theme, claims, labels) -> list:
         elif poles:
             text = _system_card(theme_id, method, poles, labels, also=also)
         else:
-            continue
+            # A shared opening gives the consensus. Each contributing system
+            # still has its own reading, even when it agrees on every pole.
+            text = _system_card(theme_id, method, [primary], labels)
         if first_caveat and poles:
             text += f" {CAVEAT}"
             first_caveat = False

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Run Fortune tests without the operator's store, identity, network or TTS.
 
-Use --profile core for the offline contributor baseline, --profile astronomy
-for explicitly provisioned astronomy regressions, or --profile guard for source
-scanner tests. Individual Fortune files can still be selected without a profile;
-that mode runs every assertion in those files, including optional calculations.
+Use --profile core for the offline baseline, guard for source scanner tests,
+astronomy for astronomy regressions, or sweep for the real five-engine chart
+matrix. The astronomy and sweep profiles use a local DE440s kernel. Individual
+Fortune files can be selected without a profile to run every assertion in them.
 This runner never discovers installed Hermes plugins or tests/agent.
 """
 from __future__ import annotations
@@ -26,6 +26,8 @@ GUARD_FILES = (
     "tests/test_public_release_guard.py",
     "tests/test_fortune_oracle_secret_scan.py",
 )
+ARCHETYPE_FILE = "tests/test_fortune_oracle_integrated_archetypes.py"
+SWEEP_FILE = "tests/test_fortune_oracle_integrated_sweep.py"
 
 # Exact tests requiring Skyfield/DE440s, rather than excluding
 # whole modules containing useful offline failure, privacy and geometry checks.
@@ -68,15 +70,18 @@ EXPECTED_CORE_SKIPS = frozenset()
 def profile_paths(profile):
     if profile == "guard":
         return list(GUARD_FILES)
+    if profile == "sweep":
+        return [SWEEP_FILE]
     if profile == "astronomy":
-        return sorted({nodeid.split("::", 1)[0] for nodeid in ASTRONOMY_TESTS})
+        inventory = {nodeid.split("::", 1)[0] for nodeid in ASTRONOMY_TESTS}
+        return sorted(inventory | {ARCHETYPE_FILE})
     return sorted(
         path.relative_to(REPO).as_posix()
         for folder in (REPO / "tests", REPO / "plugins/tests")
         for path in folder.glob("test_*.py")
         if (path.name.startswith("test_fortune_oracle")
             or path.name == "test_daily_fortune_engine.py")
-        and path.relative_to(REPO).as_posix() not in GUARD_FILES
+        and path.relative_to(REPO).as_posix() not in (*GUARD_FILES, SWEEP_FILE)
     )
 
 
@@ -148,14 +153,14 @@ process.stdout.write(JSON.stringify(versions));"""
         if missing_media:
             raise ValueError("Missing audio test tools: " + ", ".join(missing_media)
                              + ". Install ffmpeg (includes ffprobe); see docs/PUBLIC_SETUP.md")
-    if profile == "astronomy":
+    if profile in {"astronomy", "sweep"}:
         from hermes_ext.fortune_oracle import ephemeris
         if ephemeris_path is not None:
             os.environ["FORTUNE_EPHEMERIS_PATH"] = str(ephemeris_path)
         try:
             ephemeris.resources()
         except ephemeris.EphemerisUnavailable as error:
-            raise ValueError("Astronomy profile requires the hash-verified local JPL DE440s kernel. "
+            raise ValueError(f"{profile.capitalize()} profile requires the hash-verified local JPL DE440s kernel. "
                              "Provision it explicitly before running tests, then use --ephemeris PATH; "
                              "see docs/PUBLIC_SETUP.md") from error
 
@@ -167,7 +172,7 @@ def profile_plugin(pytest, profile):
 
         @pytest.hookimpl(tryfirst=True)
         def pytest_collection_modifyitems(self, config, items):
-            if profile == "guard":
+            if profile in {"guard", "sweep"}:
                 return
             collected = {item.nodeid for item in items}
             missing = ASTRONOMY_TESTS - collected
@@ -177,7 +182,8 @@ def profile_plugin(pytest, profile):
             selected, deselected = [], []
             for item in items:
                 optional = item.nodeid in ASTRONOMY_TESTS
-                (selected if optional == (profile == "astronomy") else deselected).append(item)
+                shared = item.nodeid.partition("::")[0] == ARCHETYPE_FILE
+                (selected if shared or optional == (profile == "astronomy") else deselected).append(item)
             items[:] = selected
             config.hook.pytest_deselected(items=deselected)
             reporter = config.pluginmanager.get_plugin("terminalreporter")
@@ -199,17 +205,17 @@ def profile_plugin(pytest, profile):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", nargs="*")
-    parser.add_argument("--profile", choices=("core", "astronomy", "guard"))
+    parser.add_argument("--profile", choices=("core", "astronomy", "guard", "sweep"))
     parser.add_argument("--ephemeris", type=Path,
-                        help="Explicit local DE440s kernel (astronomy profile only; never downloaded)")
+                        help="Explicit local DE440s kernel for the astronomy and sweep profiles (never downloaded)")
     parser.add_argument("--collect-only", action="store_true")
     parser.add_argument("--junitxml")
     parser.add_argument("-k", default="")
     args = parser.parse_args()
     if bool(args.profile) == bool(args.paths):
-        parser.error("Select either --profile core|astronomy|guard or individual Fortune test files")
-    if args.ephemeris is not None and args.profile != "astronomy":
-        parser.error("--ephemeris requires --profile astronomy")
+        parser.error("Select either --profile core|astronomy|guard|sweep or individual Fortune test files")
+    if args.ephemeris is not None and args.profile not in {"astronomy", "sweep"}:
+        parser.error("--ephemeris requires --profile astronomy or --profile sweep")
     ephemeris_path = args.ephemeris.resolve() if args.ephemeris else None
     paths = []
     for value in profile_paths(args.profile) if args.profile else args.paths:

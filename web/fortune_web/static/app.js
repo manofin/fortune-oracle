@@ -731,7 +731,7 @@ function integratedMethodCard(method, themes, evidence) {
   const state = used ? (method.status === "ready" ? "풀이에 사용" : "일부 사용") : "풀이에서 제외";
   header.append(reportElement("span", "method-label", method.label), reportElement("span", "method-state", state));
   if (used && method.takeaway?.trim()) header.append(reportElement("span", "method-takeaway", method.takeaway));
-  if (!used || method.status === "partial" || (method.reason && method.reason !== "계산된 출생 자료를 해석에 사용했습니다.")) {
+  if (!used || method.status === "partial" || (method.reason && method.reason !== "계산된 출생 자료를 해석에 사용했어요.")) {
     header.append(reportElement("span", "method-reason", method.reason || (used ? "계산한 범위의 근거만 사용합니다." : "이번 풀이에 사용할 계산 근거가 없습니다.")));
   }
   if (used) {

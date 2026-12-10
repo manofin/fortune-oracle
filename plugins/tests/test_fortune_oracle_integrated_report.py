@@ -42,6 +42,56 @@ def natal_qimen():
     })
 
 
+def test_zodiac_cusps_keep_the_computed_sign_in_bridge_and_integrated_evidence(monkeypatch):
+    from hermes_ext.fortune_oracle import vedic_bridge
+    from hermes_ext.fortune_oracle.vedic_schema import SIDEREAL_SIGNS, VedicGraha
+    from hermes_ext.fortune_oracle.western_schema import WesternPlanet
+
+    western = card("western", {"planet_positions": [
+        {"name": "Sun", "longitude": 359.9999}, {"name": "Venus", "longitude": 0.0},
+        {"name": "Mercury", "longitude": 30.0}, {"name": "Saturn", "longitude": 240.0},
+    ]})
+    sidereal_longitudes = dict(Moon=359.9999, Venus=0.0, Mercury=30.0, Saturn=240.0)
+    for sign_index, sign in enumerate(SIDEREAL_SIGNS):
+        assert vedic_bridge._longitude_to_rashi_degree(sign_index * 30.0) == (sign, 0.0)
+    assert vedic_bridge._longitude_to_rashi_degree(360.0) == ("Mesha", 0.0)
+    grahas = [VedicGraha(name, *vedic_bridge._longitude_to_rashi_degree(lon))
+              for name, lon in sidereal_longitudes.items()]
+    vedic = card("vedic", {"graha_positions": [vars(graha) for graha in grahas]})
+    monkeypatch.setattr(report, "adapt_all", lambda *_args, **_kwargs: [western, vedic])
+    result = report.build_integrated_report(PROFILE)
+    assert {row["id"]: row["value"] for row in result["evidence"]} == {
+        "western.sun": "열대황도 물고기자리 29.99…°", "western.venus": "열대황도 양자리 0.00°",
+        "western.mercury": "열대황도 황소자리 0.00°", "western.saturn": "열대황도 궁수자리 0.00°",
+        "vedic.moon": "항성황도 Meena 29.99…°", "vedic.venus": "항성황도 Mesha 0.00°",
+        "vedic.mercury": "항성황도 Vrishabha 0.00°", "vedic.saturn": "항성황도 Dhanu 0.00°",
+    }
+    assert WesternPlanet("Sun", "Pisces", 29.9999).format_kr().endswith("29.9…°")
+    assert grahas[0].format_kr().endswith("29.9…°")
+
+
+@pytest.mark.parametrize("method,fields", [
+    ("western", {}), ("western", {"longitude": 360.0}), ("western", {"longitude": -0.1}),
+    ("western", {"longitude": math.nan}), ("western", {"longitude": math.inf}),
+    ("western", {"longitude": True}), ("western", {"longitude": 10**400}),
+    ("vedic", {"rashi": "Mesha"}), ("vedic", {"rashi": "Mesha", "degree": 30.0}),
+    ("vedic", {"rashi": "Mesha", "degree": -0.1}), ("vedic", {"rashi": "Mesha", "degree": math.nan}),
+    ("vedic", {"rashi": "Mesha", "degree": math.inf}), ("vedic", {"rashi": "mesha", "degree": 0.0}),
+    ("vedic", {"degree": 0.0}), ("vedic", {"rashi": "Mesha", "degree": True}),
+])
+def test_invalid_position_keeps_other_cells_and_marks_system_partial(monkeypatch, method, fields):
+    chart = next(item for item in four_cards() if item.method == method)
+    rows = chart.facts["planet_positions" if method == "western" else "graha_positions"]
+    rows[-1] = {"name": "Saturn", **fields}
+    monkeypatch.setattr(report, "adapt_all", lambda *_args, **_kwargs: [chart])
+    result = report.build_integrated_report(PROFILE)
+    assert next(row for row in result["methods"] if row["method"] == method)["status"] == "partial"
+    assert {section["id"] for section in result["themes"] if section["claims"]} == {
+        "temperament", "relationships", "work"}
+    assert {row["id"] for row in result["evidence"]} == {
+        f"{method}.{name}" for name in ("sun" if method == "western" else "moon", "venus", "mercury")}
+
+
 @pytest.mark.parametrize("bad", [None, {}, {**PROFILE, "birth_date": "2026-02-30"},
     {**PROFILE, "birth_date": "1996-4-18"}, {**PROFILE, "birth_time": "24:00"},
     {**PROFILE, "birth_time": "9:30"}, {**PROFILE, "birth_time": None},
@@ -318,7 +368,7 @@ def test_mixed_version_approximate_and_missing_provenance_are_excluded(monkeypat
     result = report.build_integrated_report(PROFILE)
     assert [m["method"] for m in result["methods"] if m["used_in_reading"]] == ["bazi", "ziwei"]
     assert all(e["method"] not in {"western", "vedic"} for e in result["evidence"])
-    assert "근사 계산은" in result["methods"][3]["reason"]
+    assert "근사 계산이라" in result["methods"][3]["reason"]
     assert all(len(c["methods"]) <= 2 for t in result["themes"] for c in t["agreements"])
 
 
@@ -461,7 +511,7 @@ def test_relationship_practice_uses_the_calculated_day_branch_without_a_trait_cl
     claim = theme["claims"][0]
     assert claim["text"].startswith(opening)
     assert f"계산된 일지 {day[1]}({element})" in claim["text"]
-    assert "실제 관계나 성격을 확인한 결과는 아닙니다" in claim["text"]
+    assert "실제 관계나 성격을 확인한 결과는 아니에요" in claim["text"]
     assert claim["pole"] == pole
     assert claim["rule_id"] == f"natal-reflection-2/bazi/day_1/{pole}/relationships"
     assert claim["evidence_ids"] == ["bazi.day_1"]
