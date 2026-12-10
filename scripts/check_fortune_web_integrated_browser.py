@@ -75,6 +75,105 @@ def check_toc_styles(page, output, passed):
     passed.append("TOC entries are bordered 44px+ controls; the current one is filled with an AA label and pill in light and dark at 320/390px")
 
 
+PERSPECTIVES = ("bazi", "ziwei", "western", "vedic", "qimen")
+
+
+def check_perspective_colors(page, output, actual, passed):
+    """Each reading system reads as its own lens: distinct accent, border, tint and ink, all AA."""
+    used = {m["method"] for m in actual["methods"]}
+    claimed = sorted(claim["method"] for theme in actual["themes"] for claim in theme["claims"])
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.locator("#integrated-methods-section").scroll_into_view_if_needed()
+            page.wait_for_timeout(150)
+            facts = page.evaluate(f"""(ids) => {{
+              const contrast = {CONTRAST};
+              const css = getComputedStyle;
+              const root = css(document.documentElement);
+              const paper = css(document.getElementById('integrated-methods-section')).backgroundColor;
+              // Token palettes, qimen included: resolve every --sys-<id>-* through a probe.
+              const probe = document.createElement('div');
+              probe.style.cssText = 'position:absolute;visibility:hidden;border:1px solid';
+              const white = (probe.style.color = 'var(--white)', document.body.append(probe), css(probe).color);
+              const palettes = ids.map(id => {{
+                const get = key => (probe.style.color = `var(--sys-${{id}}-${{key}})`, css(probe).color);
+                const p = {{id, accent: get('accent'), bg: get('bg'), ink: get('ink'), border: get('border')}};
+                return {{...p, inkBg: contrast(p.ink, p.bg), inkWhite: contrast(p.ink, white),
+                  accentBg: contrast(p.accent, p.bg), accentPaper: contrast(p.accent, paper),
+                  borderBg: contrast(p.border, p.bg), borderPaper: contrast(p.border, paper)}};
+              }});
+              probe.remove();
+              const cards = [...document.querySelectorAll('#integrated-methods .integrated-method')].map(card => {{
+                const c = css(card), q = sel => card.querySelector(sel);
+                const label = css(q('.method-label')), state = css(q('.method-state'));
+                const takeaway = q('.method-takeaway'), reason = q('.method-reason');
+                const interp = [...card.querySelectorAll('.method-interpretation')].map(n => css(n));
+                const heads = [...card.querySelectorAll('.method-theme h5')].map(n => css(n).color);
+                return {{
+                  id: card.dataset.method, accent: c.borderLeftColor, bar: parseFloat(c.borderLeftWidth),
+                  border: c.borderTopColor, surface: c.backgroundColor, ink: label.color,
+                  label: contrast(label.color, c.backgroundColor),
+                  state: contrast(state.color, state.backgroundColor),
+                  takeaway: takeaway ? contrast(css(takeaway).color, c.backgroundColor) : null,
+                  takeawayInk: takeaway ? css(takeaway).color : null,
+                  reason: reason ? contrast(css(reason).color, c.backgroundColor) : null,
+                  accentSurface: contrast(c.borderLeftColor, c.backgroundColor),
+                  accentPaper: contrast(c.borderLeftColor, paper), borderPaper: contrast(c.borderTopColor, paper),
+                  interpOk: interp.every(n => n.borderLeftColor === c.borderLeftColor && parseFloat(n.borderLeftWidth) >= 3
+                    && contrast(n.color, c.backgroundColor) >= 4.5),
+                  headsOk: heads.every(color => color === label.color),
+                }};
+              }});
+              const tagged = sel => [...document.querySelectorAll(sel)].map(n => {{
+                const c = css(n);
+                return {{id: n.dataset.method, ink: c.color, accent: c.borderLeftColor,
+                  text: contrast(c.color, c.backgroundColor === 'rgba(0, 0, 0, 0)' ? css(document.body).backgroundColor : c.backgroundColor)}};
+              }});
+              return {{palettes, cards, claims: tagged('.theme-claims .claim-method'),
+                claimRows: tagged('.theme-claims > li'), evidence: tagged('#integrated-evidence dt'),
+                overflow: document.documentElement.scrollWidth > innerWidth}};
+            }}""", list(PERSPECTIVES))
+            label = (scheme, width)
+            assert not facts["overflow"], label
+            palettes = facts["palettes"]
+            for key in ("accent", "bg", "ink", "border"):
+                assert len({p[key] for p in palettes}) == len(PERSPECTIVES), (label, key, palettes)
+            for p in palettes:
+                assert p["inkBg"] >= 4.5 and p["inkWhite"] >= 4.5, (label, p)
+                assert min(p["accentBg"], p["accentPaper"], p["borderBg"], p["borderPaper"]) >= 3, (label, p)
+            cards = facts["cards"]
+            assert {c["id"] for c in cards} == used and len(cards) == len(used), (label, cards)
+            for key in ("accent", "border", "surface", "ink"):
+                assert len({c[key] for c in cards}) == len(cards), (label, key, cards)
+            by_id = {p["id"]: p for p in palettes}
+            for c in cards:
+                p = by_id[c["id"]]
+                assert (c["accent"], c["border"], c["surface"], c["ink"]) == (p["accent"], p["border"], p["bg"], p["ink"]), (label, c)
+                assert c["bar"] >= 4 and c["label"] >= 4.5 and c["state"] >= 4.5, (label, c)
+                assert c["accentSurface"] >= 3 and c["accentPaper"] >= 3 and c["borderPaper"] >= 3, (label, c)
+                assert c["takeaway"] is None or (c["takeaway"] >= 4.5 and c["takeawayInk"] == p["ink"]), (label, c)
+                assert c["reason"] is None or c["reason"] >= 4.5, (label, c)
+                assert c["interpOk"] and c["headsOk"], (label, c)
+            assert sorted(x["id"] for x in facts["claims"]) == claimed, label
+            assert sorted(x["id"] for x in facts["claimRows"]) == claimed, label
+            # Rows and evidence carry the 4px accent bar; the claim badge is outlined in the system border.
+            for group, key in (("claims", "border"), ("claimRows", "accent"), ("evidence", "accent")):
+                for x in facts[group]:
+                    assert x["id"] in by_id and x["accent"] == by_id[x["id"]][key], (label, group, x)
+            for group in ("claims", "evidence"):
+                for x in facts[group]:
+                    assert x["ink"] == by_id[x["id"]]["ink"] and x["text"] >= 4.5, (label, group, x)
+            assert len(facts["evidence"]) == len(actual["evidence"]), label
+            page.locator("#integrated-methods-section").screenshot(
+                path=str(output / f"{width}-{scheme}-perspectives.png"), animations="disabled")
+    page.emulate_media(color_scheme="light")
+    page.set_viewport_size({"width": 390, "height": 844})
+    passed.append("5 system palettes are pairwise distinct and AA (text 4.5, bar/border 3) in light and dark at 320/390px; "
+                  "cards, claim labels and evidence rows carry their own system colours")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8884")
@@ -158,6 +257,7 @@ def main():
         check_toc_styles(page, args.output, passed)
         page.locator("#integrated-methods-section > summary").press("Enter")
         expect(page.locator("#integrated-methods")).to_be_visible()
+        check_perspective_colors(page, args.output, actual, passed)
         panels = page.locator("#integrated-methods")
         facts = {fact["id"]: fact for fact in actual["evidence"]}
         assert panels.locator("details[open]").count() == 0
