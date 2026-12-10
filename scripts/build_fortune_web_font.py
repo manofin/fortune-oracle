@@ -11,7 +11,7 @@ actually produce:
 * ``pretendard-variable.woff2`` — the product font, subset to every character in
   the web sources and the interpreter copy (variable weights stay intact).
 * ``fortune-korean.woff2`` — the Noto fallback, subset to the characters that
-  Pretendard does not cover (mostly hanja such as 甲子 or 天機).
+  Pretendard does not cover (mostly hanja such as 甲子 or 天機) and practice labels.
 
 Every build starts from the original, unsliced font. A subset output is never
 used as the source of another build: a character dropped by one build could
@@ -42,6 +42,7 @@ NOTO_NAME = "NotoSansCJKkr-Regular.otf"
 # reach the screen from the web sources or the interpreter copy.
 BASE = set(range(0x20, 0x7F)) | {0x00B7, 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D,
                                  0x2026, 0x2190, 0x2191, 0x2192, 0x2193, 0x2197, 0x25B2, 0x25BC}
+FALLBACK_PRACTICE_LABELS = set(map(ord, "실천 제안 실천 방향 실천할 점 올해의 실천"))
 
 
 def collect_characters(source_root: Path = root, web_root: Path = web) -> set:
@@ -90,14 +91,14 @@ def build_pretendard(characters, source_dir: Path = root / "fonts", target: Path
 
 def build_fallback(characters, target_pretendard: Path = fonts / "pretendard-variable.woff2",
                    target: Path = fonts / "fortune-korean.woff2", source_dir: Path = root / "fonts") -> str:
-    """Noto keeps only what the product font cannot draw, so the pair stays under budget."""
+    """Keep missing characters and practice labels in the Noto subset."""
     noto = source_dir / NOTO_NAME
     if not noto.is_file():
         print(f"Skipped {target.name}: {noto} is missing.")
         return "skipped"
     covered = set(TTFont(str(target_pretendard)).getBestCmap())
-    fallback = characters - covered
-    build(noto, target, fallback or {0x20})
+    fallback = (characters - covered) | FALLBACK_PRACTICE_LABELS
+    build(noto, target, fallback)
     return "built"
 
 

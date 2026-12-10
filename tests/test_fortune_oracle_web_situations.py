@@ -62,11 +62,11 @@ def test_date_view_uses_one_action_and_retains_base_reading(app, scenario):
                          headers=headers).json
     assert result["reading"] == original
     assert client.get("/api/readings/today").json["reading"] == original
-    actions = [line for line in result["text"].splitlines() if line.startswith("해볼 일")]
+    actions = [line for line in result["text"].splitlines() if line.startswith("실천 제안")]
     cautions = [line for line in result["text"].splitlines() if line.startswith("주의할 점")]
     assert len(actions) == 1
     assert len(cautions) == 1
-    base_action = next(line for line in original["lines"] if line.startswith("해볼 일:"))
+    base_action = next(line for line in original["lines"] if line.startswith("실천 제안:"))
     base_caution = next(line for line in original["lines"] if line.startswith("주의할 점:"))
     if scenario == "general":
         assert actions == [base_action]
@@ -107,7 +107,7 @@ def test_wealth_date_situation_keeps_action_and_caution_on_the_same_topic(app, s
     assert "이익" in general_caution and general_caution in general["text"]
     assert general_caution not in result["text"]
     assert expected_action in result["text"] and expected_caution in result["text"]
-    assert len([line for line in result["text"].splitlines() if line.startswith("해볼 일")]) == 1
+    assert len([line for line in result["text"].splitlines() if line.startswith("실천 제안")]) == 1
     assert len([line for line in result["text"].splitlines() if line.startswith("주의할 점")]) == 1
 
 

@@ -91,7 +91,7 @@ LIMITS = (
     "세운·월운의 간지와 기간은 입춘·절기 기반 정밀 계산(lunar-javascript) 결과입니다.",
     "절기 시각은 중국 표준시(UTC+8) 기준 표를 쓰고, 기간은 절입일의 달력 날짜로 적었습니다. 실제 절입 시각과 하루 차이가 날 수 있습니다.",
     "진태양시·경도 보정은 적용하지 않았습니다.",
-    "세운·월운은 사건의 시기나 결과를 예측하지 않습니다. 이 체계에서 읽는 흐름과 확인해 볼 일만 보여 줍니다.",
+    "세운·월운은 사건의 시기나 결과를 예측하지 않습니다. 이 체계에서 읽는 흐름과 참고할 실천 제안만 보여 줍니다.",
     "성향 리포트(통합 풀이)는 대운·세운을 쓰지 않습니다. 이 화면의 계산값은 그 리포트와 별개입니다.",
 )
 
@@ -272,7 +272,7 @@ def build_seun_report(eight_char: Any, precise_seun: Any, reference_date: Any) -
         "months": months,
         "summary": summary,
         "interpretation": interpretation.strip(),
-        "reflection": (f"올해 해볼 일: {YEAR_PRACTICE[ten_god_name]}"
+        "reflection": (f"올해의 실천: {YEAR_PRACTICE[ten_god_name]}"
                        if ten_god_name in YEAR_PRACTICE else ""),
         "caution": (f"올해 살펴볼 점: {YEAR_CAUTION[ten_god_name]}"
                     if ten_god_name in YEAR_CAUTION else ""),

@@ -43,6 +43,7 @@ def inspect_reading(page, result, view, sample, semantic):
     expect(page.locator("#save-button")).to_be_enabled()
     sections = result["sections"]
     expect(page.locator("#day-relation")).to_have_text(sections["theme"]["text"])
+    expect(page.locator("#daily-action-title")).to_have_text("실천 제안")
     expect(page.locator("#daily-action")).to_have_text(sections["action"]["text"])
     expect(page.locator("#daily-caution")).to_have_text(sections["caution"]["text"])
     expect(page.locator("#reading-date")).to_have_text(result["date"])
@@ -53,11 +54,11 @@ def inspect_reading(page, result, view, sample, semantic):
     }[view])
     expect(page.locator("#full-text")).to_have_text("")
     text = result["text"]
-    actions = [line for line in text.splitlines() if line.startswith("해볼 일")]
+    actions = [line for line in text.splitlines() if line.startswith("실천 제안")]
     cautions = [line for line in text.splitlines() if line.startswith("주의할 점")]
     assert len(actions) == 1, actions
     assert len(cautions) == 1, cautions
-    base_action = next(line for line in reading["lines"] if line.startswith("해볼 일"))
+    base_action = next(line for line in reading["lines"] if line.startswith("실천 제안:"))
     base_caution = next(line for line in reading["lines"] if line.startswith("주의할 점"))
     scenario = result.get("scenario")
     if scenario in {"exam", "meeting"}:

@@ -60,7 +60,7 @@ def test_seven_daily_readings_have_no_consecutive_action_repeats(app, profile, s
         assert result["computed"] and result["date"] == now.date().isoformat()
         action = result["sections"]["action"]["text"]
         assert action != previous
-        assert f"해볼 일: {action}" in result["text"].splitlines()
+        assert f"실천 제안: {action}" in result["text"].splitlines()
         assert "예측 확률이 아닙니다" in result["text"]
         if not profile["birth_time"]:
             assert "시주와 대운은 제외합니다" in result["text"]

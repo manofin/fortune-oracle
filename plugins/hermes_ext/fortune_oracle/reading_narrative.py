@@ -794,7 +794,7 @@ def render_story(report) -> str:
         if chapter.get("scene"):
             lines.append(f"생활 장면 예시 — {chapter['scene']}")
         if chapter.get("practice"):
-            lines.append(f"해볼 일 — {chapter['practice']}")
+            lines.append(f"실천 제안 — {chapter['practice']}")
         if chapter.get("closing"):
             lines.append(chapter["closing"])
     lines.extend(["", "해석의 계산 근거"])

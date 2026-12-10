@@ -107,7 +107,7 @@ def build(output):
                       "웹의 상세 풀이와 별도 표시입니다. Telegram과 시간대를 지정한 음성 경로에는 풀이 시간대도 표시합니다.", "",
                       "```text", sample["channel_text"], "```", ""])
     lines.extend(["## 관계별 문구 확인용 합성 차트", "", "아래 차트는 분기를 확인하기 위한 가공 입력이며 실제 출생 계산 사례가 아닙니다.", "",
-                  "| 관계 | 이날의 해석 | 해볼 일 | 주의할 점 |", "| --- | --- | --- | --- |"])
+                  "| 관계 | 이날의 해석 | 실천 제안 | 주의할 점 |", "| --- | --- | --- | --- |"])
     lines.extend(f"| {r['relation']} | {r['theme']} | {r['action']} | {r['caution']} |" for r in matrix)
     lines.extend(["", "## 가림 평가 운영자용 대응표", "", "평가자에게는 아래 대응표와 전후 문서를 주지 않고 `basic-reading-blind.md`만 전달합니다.",
                   "이 원문 문서는 사례 내 표기를 고정합니다. 실제 세션의 순서는 evaluation/operator-manifest.json의 사전 배정표를 따르고, 참가자에게는 그 문서의 자료를 한 편씩 제시합니다. 무작위 실험을 실행한 결과가 아닙니다.", "",
@@ -120,14 +120,14 @@ def build(output):
              "개인적으로 느껴지는 정도와 근거의 납득도는 별개로 점수를 매깁니다. 1=전혀 그렇지 않음, 5=매우 그러함.",
              "실제 자신에 대한 적중도를 묻는 평가가 아닙니다. 근거가 납득된다는 응답도 예측의 타당성을 입증하지 않습니다. 서로 상의하기 전에 응답을 기록합니다.", "",
              "각 글: 고민 입력 없이 읽을 가치가 있음 __/5 · 이해하기 쉬움 __/5 · 행동의 실행 가능성 __/5 · 개인적으로 느껴짐 __/5 · 근거 납득도 __/5",
-             "해볼 일 하나를 본인 말로 적어주세요: ____________________",
+             "실천 제안 하나를 본인 말로 적어 주세요: ____________________",
              "단정으로 느껴진 문장 / 부담스러운 행동 / 실제로 도움이 된 문장: ____________________", "",
              "각 쌍: 더 유용한 글 X / Y / 차이 없음 / 판단 어려움 · 이유: ____________________", ""]
     for sample, order in zip(samples, [("after", "before"), ("before", "after")]):
         for label, key in zip("XY", order):
             blind.extend([f"## {sample['id']}-{label}", "", "```text", output_text(sample[key]), "```", ""])
             blind.extend(["읽을 가치 __/5 · 이해하기 쉬움 __/5 · 행동 실행 가능성 __/5 · 개인적으로 느껴짐 __/5 · 근거 납득도 __/5",
-                          "해볼 일 하나를 본인 말로: ____________________",
+                          "실천 제안 하나를 본인 말로: ____________________",
                           "도움이 된 문장 / 부담스럽거나 단정적인 문장: ____________________", ""])
     (output / "basic-reading-blind.md").write_text("\n".join(blind))
     print(f"Wrote 2 synthetic comparisons and 5 relation themes; {comparisons} non-prose comparisons passed.")
@@ -159,16 +159,30 @@ def build_dday(output):
         before = baseline_service.dated_reading(profile, request, now=DDAY_NOW)
         after = service.dated_reading(profile, request, now=DDAY_NOW)
         assert before["ok"] and after["ok"]
-        assert before["reading"] == {key: value for key, value in after["reading"].items() if key != "sections"}, "D-day calculation or legacy reading changed"
+        # Read the historical heading from its original action line.
+        baseline_reading = before["reading"]
+        baseline_action, _ = baseline_engine.RELATION_PRACTICE[baseline_reading["relation"]]
+        baseline_action_line, = [line for line in baseline_reading["lines"] if line.endswith(f": {baseline_action}")]
+        baseline_title = baseline_action_line.split(": ", 1)[0]
+        current_title = "실천 제안"
+        renamed_action_line = f"{current_title}: {baseline_action}"
+        normalized_lines = [
+            renamed_action_line if line == baseline_action_line else line
+            for line in baseline_reading["lines"]
+        ]
+        assert {**baseline_reading, "lines": normalized_lines} == {
+            key: value for key, value in after["reading"].items() if key != "sections"
+        }, "D-day calculation or base reading changed beyond the action heading"
         assert before["reflection"] == after["reflection"]
         paragraphs = {}
-        for version, payload in (("before", before), ("after", after)):
-            actions = [line for line in payload["text"].splitlines() if line.startswith("해볼 일")]
+        for version, payload, title in (("before", before, baseline_title), ("after", after, current_title)):
+            actions = [line for line in payload["text"].splitlines() if line.startswith(title)]
             cautions = [line for line in payload["text"].splitlines() if line.startswith("주의할 점")]
             assert len(actions) == len(cautions) == 1, "Expected one action and one caution"
             paragraphs[version] = {"action": actions[0], "caution": cautions[0]}
         if scenario == "general":
-            assert before["text"] == after["text"], "General D-day display changed"
+            normalized_text = before["text"].replace(baseline_action_line, renamed_action_line, 1)
+            assert normalized_text == after["text"], "General D-day display changed beyond the action heading"
         else:
             assert all("선택한 상황" in paragraph for paragraph in paragraphs["after"].values())
         scenarios.append({"scenario": scenario, "request": request,
@@ -203,9 +217,9 @@ def build_dday(output):
         f"가상 입력: `{json.dumps(profile, ensure_ascii=False)}`",
         f"고정 시각: `{DDAY_NOW.isoformat()}`. 다음 30일 중 첫 `wealth` 관계 날짜: **{target.isoformat()}**.",
         "`wealth`는 이 엔진의 오행 관계 분류입니다. 실제 재산·금전 상황을 확인한 값이 아닙니다.", "",
-        "자동 확인: 신규 표시 필드 `sections`를 제외한 기존 `reading` 필드는 세 상황 모두 전후 같으며, 상황 사이에서도 동일합니다. 점수뿐 아니라 계산 근거·원래 상세 문구도 보존됩니다.",
+        "자동 확인: 세 상황 모두 `sections`와 실천 제안 제목을 비교에서 제외했습니다. 나머지 `reading` 필드는 전후와 상황 사이에 동일하며, 점수·계산 근거·상세 문구도 보존됩니다.",
         "화면용 본문에는 행동 1개·주의 1개만 있습니다. 시험·만남의 두 문단에는 선택한 상황에 따른 제안이라는 출처 표시를 붙입니다.",
-        "general 본문은 그대로 유지됩니다. 아래는 비교에 필요한 두 문단만 발췌했으며 전체 본문은 JSON에 있습니다.", "",
+        "general 본문은 실천 제안 제목만 바뀌었습니다. 아래는 비교에 필요한 두 문단만 발췌했으며 전체 본문은 JSON에 있습니다.", "",
     ]
     for item in scenarios:
         lines.extend([f"## {item['scenario']}", ""])
@@ -220,7 +234,7 @@ def build_dday(output):
         "이 생성기는 화면·PDF·실제 기기·TTS·운영 전송을 검사하지 않습니다.", "",
     ])
     (output / "basic-reading-dday.md").write_text("\n".join(lines))
-    print(f"Wrote 3 synthetic D-day comparisons for {target}; legacy readings unchanged (sections added).")
+    print(f"Wrote 3 synthetic D-day comparisons for {target}; legacy readings match after normalizing the action heading.")
 
 
 def main():

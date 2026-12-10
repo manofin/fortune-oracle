@@ -86,6 +86,10 @@ def main():
             assert text in body
         for text in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점"):
             assert text not in body, text
+        expect(page.locator("#sample-question .sample-tagline")).to_contain_text("지금 실천할 방향을 2장으로")
+        expect(page.locator(".cmp-pair [data-block=refl] h4").filter(has_text="먼저 실천할 점")).to_have_count(2)
+        expect(page.locator('.cmp-chapter[data-chapter="04"] [data-block=refl] h4').filter(
+            has_text="실천할 점")).to_have_count(2)
         passed.append("Both samples and their hypothesis prices load without birth inputs, cookies, or API calls")
 
         def opener(product):
@@ -131,6 +135,8 @@ def main():
             assert states == ["free", "locked", "locked", "locked", "locked"], (product, states)
             assert article.locator(".toc-state.is-locked").count() >= 4
             assert article.locator(".toc-state.is-free").first.inner_text() == "무료"
+            chapter_four_title = "04 · 실천 방향과 멈출 지점"
+            expect(article.locator(".toc-preview li").nth(3).locator(".toc-item-title")).to_have_text(chapter_four_title)
             report = page.locator(f"#sp-report-{product}")
             free = report.locator('.sample-chapter[data-chapter-state="free"]')
             expect(free).to_be_visible()
@@ -140,6 +146,7 @@ def main():
             assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
             locked = report.locator('.sample-chapter[data-chapter-state="locked"]')
             assert locked.count() == 4
+            expect(locked.nth(2).locator("h3")).to_have_text(chapter_four_title)
             for index in range(4):
                 expect(locked.nth(index).locator("h3")).to_be_visible()
                 assert "잠김" in locked.nth(index).inner_text()

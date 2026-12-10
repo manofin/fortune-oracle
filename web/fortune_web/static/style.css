@@ -200,7 +200,7 @@ form .primary, form .secondary { margin-top: 1.25rem; }
 #daily-evidence p { line-height: 1.75; }
 #daily-guidance h4 { color: var(--green); font-size: .875rem; margin-bottom: .1rem; }
 /* Daily card in three Gestalt zones, grouped by spacing and one shared surface rather than rules:
-   focal (date, keywords, day pillar, theme) -> action (해볼 일 + 주의할 점) -> quiet meta (index, details, share). */
+   focal (date, keywords, day pillar, theme) -> action (실천 제안 + 주의할 점) -> quiet meta (index, details, share). */
 #daily-result .reading-lead { margin-block: .6rem 1rem; padding: 0; border: 0; background: none; }
 #daily-result #keywords { font-size: clamp(1.65rem, 3.4vw, 2.25rem); font-weight: 760; letter-spacing: -.05em; line-height: 1.15; }
 .daily-theme { margin-bottom: 1rem; }

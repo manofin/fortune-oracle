@@ -94,7 +94,7 @@ CHAPTERS = (  # same titles as the representative product outline above
     ("01", "서장, 지금 계산된 시기 세 가지"),
     ("02", "주제에 맞춰 원국 근거 다시 읽기"),
     ("03", "생활 장면과 확인 질문"),
-    ("04", "해볼 일과 멈출 지점"),
+    ("04", "실천 방향과 멈출 지점"),
     ("05", "근거·범위·다음에 확인할 것"),
 )
 CONFIDENCE = {"rule_based_low": "낮음(규칙 기반 참고)"}
@@ -404,7 +404,7 @@ def lens_column(d):
         trad_rows.append(f'<span class="cmp-overlap">대운과 세운이 모두 {E(josa(cyc["ten_god"], "이라", "라"))}, 같은 주제가 두 번 겹쳐 읽힙니다.</span>')
     links = ul([f'<span class="cmp-basis" data-source="rule">({E(label)})</span> {E(text)}' for label, text in period_links(d)])
     refl = ("<h4>이 고민에 연결하면</h4>" + links
-            + "<h4>먼저 해볼 일</h4>" + tagged(tries(d))
+            + "<h4>먼저 실천할 점</h4>" + tagged(tries(d))
             + "<h4>멈출 지점</h4>" + tagged(stops(d)))
     return (f'<div class="cmp-col" data-character="{d["character"]["key"]}">{who_line(d)}'
             + block("calc", calc)
@@ -472,7 +472,7 @@ def chapter_four(d):
         trad.append(f"<strong>다음 대운 {E(nxt['pillar'])}({E(nxt['ten_god'])}):</strong> {E(nxt['reading'])}")
     trad.append(f"<strong>{year['year']} 세운 {E(year['pillar'])}에서 살펴볼 점:</strong> {E(strip_prefix(d['seun']['caution']))}")
     month_rows = [(f"{m['label']} {m['ten_god']}", m["practice"], "engine") for m in remaining_months(d)]
-    refl = ("<h4>해볼 일</h4>" + tagged(tries(d)[:-1] + [(f"세운 {year['ten_god']}", strip_prefix(d["seun"]["reflection"]), "engine")])
+    refl = ("<h4>실천할 점</h4>" + tagged(tries(d)[:-1] + [(f"세운 {year['ten_god']}", strip_prefix(d["seun"]["reflection"]), "engine")])
             + "<h4>멈출 지점</h4>" + tagged(stops(d))
             + "<h4>남은 월운에 맞춘 실천</h4>" + tagged(month_rows))
     return (block("calc", ul([E(t) for t in lines]), "dayun_report(dayun-display-v1) · seun_report(seun-display-v1)")
@@ -548,7 +548,7 @@ def render(data: dict) -> str:
         '    <ul class="cmp-legend" aria-label="문장 구분">',
         '      <li><span class="cmp-key is-calc">계산값</span>출생정보로 엔진이 계산한 값 그대로</li>',
         '      <li><span class="cmp-key is-trad">전통 해석</span>엔진에 들어 있는 해석 문장(출처 표기)</li>',
-        '      <li><span class="cmp-key is-refl">성찰 제안</span>해볼 일·멈출 지점. 사건이나 결과를 예측하지 않고, 퇴사나 잔류를 권하지 않습니다</li>',
+        '      <li><span class="cmp-key is-refl">성찰 제안</span>실천 방향·멈출 지점. 사건이나 결과를 예측하지 않고, 퇴사나 잔류를 권하지 않습니다</li>',
         '    </ul>',
         '  </div>',
         f'  <div class="table-scroll" role="region" tabindex="0" aria-label="두 가상 인물의 계산값 비교 {len(rows)}개 항목">',
