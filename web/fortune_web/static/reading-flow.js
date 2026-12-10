@@ -57,12 +57,18 @@ window.FortuneReadingFlow = (() => {
   // Issue COLOR-02: the server tags every body paragraph with the system that wrote
   // it. This module never guesses a system from the sentence; a missing or
   // mismatched tag simply leaves the paragraph untinted.
-  const SYSTEM_LABELS = {saju: "사주", ziwei: "자미두수", western: "서양 점성술", vedic: "베딕 점성술"};
-  const SYSTEM_PALETTE = {saju: "bazi", ziwei: "ziwei", western: "western", vedic: "vedic"};  // --sys-<id>-* in style.css
+  // Badges show a 2-character name; the full name goes to aria-label and title.
+  // qimen is reserved here and in style.css only: it is not in SYSTEM_ORDER, so
+  // no block naming it is accepted or rendered.
+  const SYSTEM_LABELS = {
+    saju: ["사주", "사주팔자"], ziwei: ["자미", "자미두수"], western: ["서양", "서양 점성술"],
+    vedic: ["베딕", "베딕 점성술"], qimen: ["기문", "기문둔갑"]};
+  const SYSTEM_ORDER = ["saju", "ziwei", "western", "vedic"];  // badges always read in this order
+  const SYSTEM_PALETTE = {saju: "bazi", ziwei: "ziwei", western: "western", vedic: "vedic", qimen: "qimen"};  // --sys-<id>-* in style.css
 
   function validBlock(block, text) {
     if (!block || typeof block !== "object" || block.text !== text || !Array.isArray(block.systems)) return false;
-    if (!block.systems.every(id => Object.hasOwn(SYSTEM_LABELS, id)) || new Set(block.systems).size !== block.systems.length) return false;
+    if (!block.systems.every(id => SYSTEM_ORDER.includes(id)) || new Set(block.systems).size !== block.systems.length) return false;
     return block.system === "cross" || (block.systems.length === 1 && block.systems[0] === block.system);
   }
 
@@ -84,11 +90,14 @@ window.FortuneReadingFlow = (() => {
     const badges = document.createElement("ul");
     badges.className = "system-badges";
     badges.setAttribute("aria-label", "이 문단에 쓴 체계");
-    block.systems.forEach(id => {
+    SYSTEM_ORDER.filter(id => block.systems.includes(id)).forEach(id => {
+      const [short, full] = SYSTEM_LABELS[id];
       const badge = document.createElement("li");
       badge.className = "system-badge";
       badge.dataset.method = SYSTEM_PALETTE[id];
-      badge.textContent = SYSTEM_LABELS[id];
+      badge.textContent = short;
+      badge.setAttribute("aria-label", full);
+      badge.title = full;
       badges.append(badge);
     });
     wrap.append(badges, node);
@@ -298,7 +307,17 @@ window.FortuneReadingFlow = (() => {
       summary.className = "cross-summary";
       summary.textContent = result.cross_summary;
       const block = result.cross_summary_block;
-      box.append(validBlock(block, result.cross_summary) && block.system === "cross" ? systemBlock(summary, block) : summary);
+      const lead = validBlock(block, result.cross_summary) && block.system === "cross" ? systemBlock(summary, block) : summary;
+      // The cross summary is the card's anchor: a plain-text kicker names it before
+      // the badges, and style.css frames it above every single-system paragraph.
+      if (lead !== summary) {
+        const kicker = document.createElement("div");
+        kicker.className = "cross-kicker";
+        kicker.textContent = "교차 요약";
+        lead.prepend(kicker);
+      }
+      lead.classList.add("cross-anchor");
+      box.append(lead);
     }
     const lead = result.lead;
     const conclusion = document.createElement("p");
