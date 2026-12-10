@@ -31,6 +31,13 @@
   --metal: #52646b;
   --water: #35577a;
   --chart-down: #35577a;
+  /* One colour family per reading system, so each system's descriptions read as a separate lens.
+     ink >= 4.5:1 on its bg and on --white; accent/border >= 3:1 on its bg and on --paper. */
+  --sys-bazi-accent: #b4532f; --sys-bazi-bg: #fbeee6; --sys-bazi-ink: #8a3415; --sys-bazi-border: #b0623f;
+  --sys-ziwei-accent: #7a4fa8; --sys-ziwei-bg: #f3edf9; --sys-ziwei-ink: #5b3487; --sys-ziwei-border: #8a68b2;
+  --sys-western-accent: #2f5fae; --sys-western-bg: #ebf1fa; --sys-western-ink: #1f4a8f; --sys-western-border: #5b7fbf;
+  --sys-vedic-accent: #a86d00; --sys-vedic-bg: #fbf2df; --sys-vedic-ink: #7a4c00; --sys-vedic-border: #a57a26;
+  --sys-qimen-accent: #1f7f76; --sys-qimen-bg: #e5f4f1; --sys-qimen-ink: #145e57; --sys-qimen-border: #3d8c82;
   --small: .875rem;
   --read-measure: 40rem;
   --side: clamp(1rem, 4vw, 3.5rem);
@@ -49,6 +56,11 @@
     --line: #4a5d50;
     --accent: #ffab8e;
     --chart-down: #9bcaff;
+    --sys-bazi-accent: #f08f6c; --sys-bazi-bg: #33231d; --sys-bazi-ink: #ffbfa5; --sys-bazi-border: #b86a4d;
+    --sys-ziwei-accent: #c4a0f0; --sys-ziwei-bg: #2b2436; --sys-ziwei-ink: #ddc8fa; --sys-ziwei-border: #8e6fb8;
+    --sys-western-accent: #86b0f5; --sys-western-bg: #1d2a3b; --sys-western-ink: #bcd3fb; --sys-western-border: #5f84bf;
+    --sys-vedic-accent: #e8b450; --sys-vedic-bg: #322a19; --sys-vedic-ink: #f6d18a; --sys-vedic-border: #a8823a;
+    --sys-qimen-accent: #6fd0c3; --sys-qimen-bg: #18302d; --sys-qimen-ink: #a6e6dc; --sys-qimen-border: #4c9a90;
     --soft: #2c3e34;
     --control: #819789;
     --on-green: #142c21;
@@ -608,6 +620,27 @@ details[open] > .method-heading .method-toggle-mark::before { content: "−"; }
 #integrated-evidence { font-size: 16px; margin: 0; }
 #integrated-evidence dt { font-weight: 700; margin-top: 18px; }
 #integrated-evidence dd { margin: 8px 0 0; color: var(--muted); }
+/* Reading-system colour coding: every block tagged data-method picks up its system's
+   accent bar, tint, ink and border. The Korean system name is always printed beside it. */
+[data-method=bazi] { --sys-accent: var(--sys-bazi-accent); --sys-bg: var(--sys-bazi-bg); --sys-ink: var(--sys-bazi-ink); --sys-border: var(--sys-bazi-border); }
+[data-method=ziwei] { --sys-accent: var(--sys-ziwei-accent); --sys-bg: var(--sys-ziwei-bg); --sys-ink: var(--sys-ziwei-ink); --sys-border: var(--sys-ziwei-border); }
+[data-method=western] { --sys-accent: var(--sys-western-accent); --sys-bg: var(--sys-western-bg); --sys-ink: var(--sys-western-ink); --sys-border: var(--sys-western-border); }
+[data-method=vedic] { --sys-accent: var(--sys-vedic-accent); --sys-bg: var(--sys-vedic-bg); --sys-ink: var(--sys-vedic-ink); --sys-border: var(--sys-vedic-border); }
+[data-method=qimen] { --sys-accent: var(--sys-qimen-accent); --sys-bg: var(--sys-qimen-bg); --sys-ink: var(--sys-qimen-ink); --sys-border: var(--sys-qimen-border); }
+.integrated-method[data-method] { border-color: var(--sys-border); border-left: 4px solid var(--sys-accent); background: var(--sys-bg); }
+details.integrated-method[data-method][open] { border-color: var(--sys-accent); }
+.integrated-method[data-method] .method-label { color: var(--sys-ink); }
+.integrated-method[data-method] .method-state { color: var(--sys-ink); border-color: var(--sys-border); background: var(--white); }
+.integrated-method[data-method] .method-takeaway { color: var(--sys-ink); }
+.integrated-method[data-method] .method-toggle-mark { color: var(--sys-ink); }
+.integrated-method[data-method] .method-reading,
+.integrated-method[data-method] .method-theme + .method-theme { border-top-color: var(--sys-border); }
+.integrated-method[data-method] .method-theme h5 { color: var(--sys-ink); }
+.integrated-method[data-method] .method-interpretation { border-left: 3px solid var(--sys-accent); padding-left: 10px; }
+.theme-claims > li[data-method] { border-left: 4px solid var(--sys-accent); padding-left: 12px; }
+.claim-method[data-method] { display: inline-block; padding: 2px 8px; border: 1px solid var(--sys-border); border-radius: 4px; color: var(--sys-ink); background: var(--sys-bg); }
+#integrated-evidence dt[data-method] { color: var(--sys-ink); border-left: 4px solid var(--sys-accent); padding: 6px 10px 0; background: var(--sys-bg); }
+#integrated-evidence dd[data-method] { border-left: 4px solid var(--sys-accent); padding: 4px 10px 8px; margin-top: 0; background: var(--sys-bg); }
 .integrated-limits { padding: 20px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; margin-top: 24px; }
 .integrated-limits ul { font-size: 16px; margin: 0; padding-left: 18px; color: var(--muted); }
 .integrated-limits li + li { margin-top: 10px; }

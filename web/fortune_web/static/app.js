@@ -704,6 +704,13 @@ function publicHomeAddress() {
   if (typeof configured === "string" && /^https?:\/\//.test(configured)) return configured.replace(/\/$/, "") + "/";
   return location.origin + "/";
 }
+// Systems with a colour family in style.css (--sys-<id>-*). qimen is listed ahead of
+// its report stage so its cards pick up the jade palette as soon as the server sends them.
+const PERSPECTIVE_IDS = new Set(["bazi", "ziwei", "western", "vedic", "qimen"]);
+function perspective(node, method) {
+  if (PERSPECTIVE_IDS.has(method)) node.dataset.method = method;
+  return node;
+}
 function integratedMethodCard(method, themes, evidence) {
   // These are views of the report's existing claims and facts. Opening a card
   // does not calculate, fetch or remember another reading.
@@ -811,8 +818,9 @@ function drawIntegrated(result) {
     const details = reportElement("details", "theme-evidence"); details.append(reportElement("summary", "", "체계별 해석과 근거 보기"));
     const list = reportElement("ul", "theme-claims");
     (theme.claims || []).forEach(claim => {
-      const item = reportElement("li");
-      item.append(reportElement("span", "claim-method", methodLabels.get(claim.method) || claim.method), reportElement("p", "", claim.text));
+      const item = perspective(reportElement("li"), claim.method);
+      item.append(perspective(reportElement("span", "claim-method", methodLabels.get(claim.method) || claim.method), claim.method),
+        reportElement("p", "", claim.text));
       const refs = reportElement("ul", "claim-facts");
       (claim.evidence_ids || []).forEach(id => {
         const fact = evidence.get(id);
@@ -823,8 +831,8 @@ function drawIntegrated(result) {
     details.append(list); section.append(details); return section;
   }));
   $("integrated-evidence").replaceChildren(...result.evidence.flatMap(fact => [
-    reportElement("dt", "", `${methodLabels.get(fact.method) || fact.method} · ${fact.label}`),
-    reportElement("dd", "", fact.value),
+    perspective(reportElement("dt", "", `${methodLabels.get(fact.method) || fact.method} · ${fact.label}`), fact.method),
+    perspective(reportElement("dd", "", fact.value), fact.method),
   ]));
   $("integrated-limitations").replaceChildren(...result.limitations.map(text => reportElement("li", "", text)));
   $("integrated-text").textContent = result.text; integratedReport = result.text;
