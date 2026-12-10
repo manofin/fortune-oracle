@@ -8,12 +8,14 @@ from hermes_ext.fortune_oracle import integrated_report as report
 from hermes_ext.fortune_oracle.oracle_input import from_profile
 from hermes_ext.fortune_oracle.oracle_method_adapters import adapt_bazi
 from hermes_ext.fortune_oracle.oracle_method_card import OracleMethodCard
+from hermes_ext.fortune_oracle.qimen_chaibu import calculate_qimen_board
 
 
 PROFILE = {"birth_date": "1996-04-18", "birth_time": "09:30", "timezone": "Asia/Seoul", "gender": "female"}
 PRIVATE_MARKER = "SYNTHETIC_ADAPTER_PRIVATE_METADATA"
 BACKENDS = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",
-            "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
+            "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri",
+            "qimen": "qimen-chaibu-v1"}
 COUNTS = {"목": 5, "화": 1, "토": 1, "금": 0, "수": 1}
 
 
@@ -27,12 +29,21 @@ def bazi_facts():
             "elements": COUNTS.copy(), "arbitrary_metadata": PRIVATE_MARKER}
 
 
+def qimen_card():
+    board = calculate_qimen_board(jie_qi="立春", year_pillar="甲子", month_pillar="甲寅",
+                                  day_pillar="甲寅", hour_pillar="己巳")
+    return card("qimen", {**board, "day_stem": "甲", "day_stem_effective": "癸",
+                          "day_palace_num": 3, "day_trigram": "震", "day_door": "開門",
+                          "day_star": "天蓬", "day_deity": "六合"})
+
+
 def complete_cards():
     return [card("bazi", bazi_facts()),
             card("ziwei", {"ming_gong": {"index": 0}, "stars": {"0": ["天機"]},
                            "sihua": {"權": {"star": "文昌"}}}),
             card("western", {"planet_positions": [{"name": "Sun", "longitude": 65.0}]}),
-            card("vedic", {"graha_positions": [{"name": "Moon", "rashi": "Mithuna", "degree": 5.0}]})]
+            card("vedic", {"graha_positions": [{"name": "Moon", "rashi": "Mithuna", "degree": 5.0}]}),
+            qimen_card()]
 
 
 def build(monkeypatch, cards, profile=None):
@@ -197,12 +208,13 @@ def test_unknown_time_blocks_stale_cards_before_extract_and_keeps_bazi_partial(m
     monkeypatch.setattr(report, "is_calculated_card", input_eligible_gate)
     monkeypatch.setattr(report, "_ziwei", lambda *_args: pytest.fail("Unknown time must stop before Ziwei extraction"))
     monkeypatch.setattr(report, "_astrology", lambda *_args: pytest.fail("Unknown time must stop before astrology extraction"))
+    monkeypatch.setattr(report, "_qimen", lambda *_args: pytest.fail("Unknown time must stop before Qimen extraction"))
     result = build(monkeypatch, cards, {**PROFILE, "birth_time": ""})
     assert {claim["method"] for claim in claims(result)} == {"bazi"}
     assert not claims(result, "bazi", "resources")
     assert method(result, "bazi")["status"] == "partial"
     assert "계산 가능한" in method(result, "bazi")["reason"]
-    for name in ("ziwei", "western", "vedic"):
+    for name in ("ziwei", "western", "vedic", "qimen"):
         row = method(result, name)
         assert row["status"] == "unavailable" and not row["used_in_reading"]
         assert "출생시각 미상" in row["reason"]
@@ -210,13 +222,25 @@ def test_unknown_time_blocks_stale_cards_before_extract_and_keeps_bazi_partial(m
     assert_links_and_usage(result)
 
 
-@pytest.mark.parametrize("name", ["ziwei", "western", "vedic"])
+@pytest.mark.parametrize("name", ["ziwei", "western", "vedic", "qimen"])
 def test_excluded_stale_card_alone_cannot_make_report_computed(monkeypatch, name):
     stale = next(item for item in complete_cards() if item.method == name)
     result = build(monkeypatch, [stale], {**PROFILE, "birth_time": ""})
     assert not result["computed"] and not result["ok"]
     assert not result["evidence"] and not claims(result)
     assert all(not section["reflection"] for section in result["themes"])
+    assert_links_and_usage(result)
+
+
+def test_question_time_card_cannot_supply_natal_qimen_evidence(monkeypatch):
+    question_card = card("qimen", {
+        "question_time": PRIVATE_MARKER, "question_timezone": "Asia/Seoul",
+        "pai_ju": "陽遁五局中元", "solar_term_source": "skyfield-de440s",
+        "palaces": {"3": {"door": "開門", "star": "天蓬"}},
+    })
+    result = build(monkeypatch, [question_card])
+    assert method(result, "qimen")["status"] == "unavailable"
+    assert not any(line.startswith("기문둔갑은") for line in result["limitations"])
     assert_links_and_usage(result)
 
 
@@ -232,7 +256,7 @@ def test_unknown_or_absent_gender_excludes_only_ziwei_stale_claims(monkeypatch, 
     assert not claims(result, "ziwei")
     assert method(result, "ziwei")["status"] == "unavailable"
     assert "성별이 지정되지 않아" in method(result, "ziwei")["reason"]
-    assert all(method(result, name)["used_in_reading"] for name in ("bazi", "western", "vedic"))
+    assert all(method(result, name)["used_in_reading"] for name in ("bazi", "western", "vedic", "qimen"))
     assert profile == before
     assert_links_and_usage(result)
 
@@ -249,7 +273,8 @@ def test_eligibility_remains_tied_to_original_validated_input_when_adapter_mutat
     profile = {**PROFILE, "birth_time": "", "gender": "unknown", "display_name": PRIVATE_MARKER}
     before = deepcopy(profile)
     cards = complete_cards()
-    def stale_adapter(inp, profile):
+    def stale_adapter(inp, profile, *, include_qimen_natal):
+        assert include_qimen_natal is True
         inp.birth_datetime = "1996-04-18T09:30"
         inp.gender = "female"
         profile.update(birth_time="09:30", gender="female")
@@ -288,7 +313,8 @@ def test_cross_summary_compares_evidence_for_three_calculated_systems(monkeypatc
     summary = first_body_paragraph(result)
     assert summary == ("같은 기질을 두고도 체계마다 보는 자리가 달라요. 사주는 일간 오행에서 ‘학습과 유연한 전환’ 흐름을, "
                        "자미두수는 명궁에 배치된 별에서 ‘학습과 유연한 전환’ 흐름을, "
-                       "서양 점성술은 태양의 별자리에서 ‘일관성과 안정’ 흐름을 봐요.")
+                       "서양 점성술은 태양의 별자리에서 ‘일관성과 안정’ 흐름을 봐요. "
+                       "베딕 점성술·기문둔갑은 계산 엔진이나 자료를 쓸 수 없거나, 지금 해석 규칙에 필요한 계산값이 부족해요.")
     assert_links_and_usage(result)
 
 
@@ -296,7 +322,7 @@ def test_unknown_time_summary_names_only_bazi_as_used(monkeypatch):
     result = build(monkeypatch, complete_cards(), {**PROFILE, "birth_time": ""})
     summary = first_body_paragraph(result)
     assert summary.startswith("기질 풀이에서 사주는 일간 오행에서 ‘학습과 유연한 전환’ 흐름을 봐요.")
-    assert "자미두수·서양 점성술은 출생시각을 몰라서" in summary
+    assert "자미두수·서양 점성술·베딕 점성술·기문둔갑은 출생시각을 몰라서" in summary
     assert {row["method"] for row in result["evidence"]} == {"bazi"}
     assert_links_and_usage(result)
 
@@ -305,11 +331,12 @@ def test_missing_kernel_summary_and_method_status_report_actual_blocker(monkeypa
     monkeypatch.setenv("FORTUNE_EPHEMERIS_PATH", str(tmp_path / "de440s.bsp"))
     result = report.build_integrated_report(PROFILE)
     summary = first_body_paragraph(result)
-    reading, exclusion = summary.split("서양 점성술은 ")
+    reading, exclusion = summary.split("서양 점성술·베딕 점성술·기문둔갑은 ")
     assert "사주" in reading and "자미두수" in reading
     # Same blocker as the method row, restated in the summary's 해요체.
     assert method(result, "western")["reason"].endswith("때문에 제외했습니다.")
     assert exclusion == method(result, "western")["reason"].replace("제외했습니다.", "제외했어요.")
     assert "천체력 미설치(DE440s)" in exclusion
+    assert method(result, "qimen")["reason"] == method(result, "western")["reason"]
     assert {row["method"] for row in result["evidence"]} == {"bazi", "ziwei"}
     assert_links_and_usage(result)

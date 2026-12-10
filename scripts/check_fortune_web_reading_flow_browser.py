@@ -165,6 +165,7 @@ def main():
             page.locator("#unknown-time").uncheck()
             page.locator("#birth-time").fill(PROFILE["birth_time"])
             page.locator("#gender").select_option(PROFILE["gender"])
+            page.locator("#city-preset").select_option("서울")
             page.locator("#save-button").click()
             expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
             page.locator('[data-view="integrated"]').click()
@@ -173,6 +174,8 @@ def main():
 
             data = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
             assert data["computed"] and len(data["chapters"]) == 7
+            assert [m["method"] for m in data["methods"] if m["status"] == "ready"] == [
+                "bazi", "ziwei", "western", "vedic", "qimen"]
             assert page.locator(".reading-chapter").count() == 7
             ids = [chapter["id"] for chapter in data["chapters"]]
             practices = [chapter for chapter in data["chapters"] if chapter["practice"]]
@@ -303,9 +306,12 @@ def main():
             page.screenshot(path=str(args.output / "390-term-expanded.png"), full_page=False)
             term.click()
             expect(note).to_be_hidden()
-            page.locator("#reading-glossary summary").click()
-            assert page.locator("#glossary-list dt").count() == 12
-            passed.append("first mention expands and the 12-term glossary is present")
+            glossary_toggle = page.locator("#reading-glossary > summary")
+            expect(glossary_toggle).to_have_text("자주 나오는 말 14가지")
+            glossary_toggle.click()
+            terms = page.locator("#glossary-list dt").all_text_contents()
+            assert len(terms) == 14 and {"기문국", "직부·직사"}.issubset(terms)
+            passed.append("first mention expands and the 14-term glossary includes the two natal Qimen terms")
 
             # --- saved position survives a reload and a wait --------------------
             turn_to(page, "work")

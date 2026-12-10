@@ -58,12 +58,10 @@ window.FortuneReadingFlow = (() => {
   // it. This module never guesses a system from the sentence; a missing or
   // mismatched tag simply leaves the paragraph untinted.
   // Badges show a short name; the full name goes to aria-label and title.
-  // qimen is reserved here and in style.css only: it is not in SYSTEM_ORDER, so
-  // no block naming it is accepted or rendered.
   const SYSTEM_LABELS = {
     saju: ["사주", "사주팔자"], ziwei: ["자미", "자미두수"], western: ["점성술", "서양 점성술"],
     vedic: ["베딕", "베딕 점성술"], qimen: ["기문", "기문둔갑"]};
-  const SYSTEM_ORDER = ["saju", "ziwei", "western", "vedic"];  // badges always read in this order
+  const SYSTEM_ORDER = ["saju", "ziwei", "western", "vedic", "qimen"];  // badges always read in this order
   const SYSTEM_PALETTE = {saju: "bazi", ziwei: "ziwei", western: "western", vedic: "vedic", qimen: "qimen"};  // --sys-<id>-* in style.css
 
   function validBlock(block, text) {
@@ -342,6 +340,7 @@ window.FortuneReadingFlow = (() => {
 
   function glossaryMarkup(glossary) {
     const box = $("reading-glossary");
+    box.querySelector("summary").textContent = `자주 나오는 말 ${glossary.length}가지`;
     const list = $("glossary-list");
     list.replaceChildren();
     glossary.forEach(entry => {

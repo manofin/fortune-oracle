@@ -10,6 +10,7 @@ from fontTools.ttLib import TTFont
 
 from _fo_paths import repo_path
 from hermes_ext.fortune_oracle import integrated_report as report
+from test_fortune_oracle_integrated_boundary import qimen_card
 
 STATIC = Path(repo_path("web/fortune_web/static"))
 FONTS = STATIC / "fonts"
@@ -133,10 +134,12 @@ def test_generated_report_characters_are_covered(cmaps, monkeypatch):
                       "elements": {"목(木)": 2, "화(火)": 1, "토(土)": 1, "금(金)": 2, "수(水)": 2}}),
         card("ziwei", {"ming_gong": {"index": 0, "branch": "子"}, "stars": {"0": ["天機"]},
                        "sihua": {"權": {"star": "天機"}, "科": {"star": "文昌"}, "祿": {"star": "天梁"}}}),
+        qimen_card(),
     ]
     monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: cards)
     data = report.build_integrated_report(PROFILE)
     assert data["computed"] and data["evidence"], "the coverage sample must produce a real report"
+    assert sum(item["method"] == "qimen" for item in data["evidence"]) == 4
     text = data["text"]
     for chapter in data["chapters"]:
         text += "".join(chapter["paragraphs"]) + chapter["question"] + chapter["basis"]

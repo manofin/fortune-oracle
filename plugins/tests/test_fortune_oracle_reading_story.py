@@ -212,12 +212,12 @@ def test_takeaways_are_in_the_plain_text_and_handle_vowel_particles(monkeypatch)
     assert method["takeaway"] in result["text"]
 
 
-def test_glossary_has_twelve_findable_terms(full_report):
+def test_glossary_has_fourteen_findable_terms(full_report):
     glossary = full_report["glossary"]
-    assert len(glossary) == 12
+    assert len(glossary) == 14
     terms = [entry["term"] for entry in glossary]
-    assert len(set(terms)) == 12
-    assert {"원국", "천간", "지지", "일간", "일지", "오행", "지장간", "십성", "명궁", "대운"} <= set(terms)
+    assert len(set(terms)) == 14
+    assert {"원국", "천간", "지지", "일간", "일지", "오행", "지장간", "십성", "명궁", "대운", "기문국", "직부·직사"} <= set(terms)
     for entry in glossary:
         assert entry["one_line"] and entry["detail"]
         assert len(entry["one_line"]) <= 80

@@ -41,7 +41,7 @@ def run(checkout, *args, env=None):
 
 
 def test_inventory_names_real_tests_and_leaves_offline_checks_in_core():
-    assert len(runner.ASTRONOMY_TESTS) == 27
+    assert len(runner.ASTRONOMY_TESTS) == 28
     for nodeid in runner.ASTRONOMY_TESTS:
         filename, *names = nodeid.split("::")
         body = ast.parse((REPO / filename).read_text()).body
@@ -73,7 +73,7 @@ def test_astronomy_collects_only_its_inventory_modules():
     assert runner.profile_paths("astronomy") == sorted({
         nodeid.split("::", 1)[0] for nodeid in runner.ASTRONOMY_TESTS
     })
-    assert len(runner.profile_paths("astronomy")) == 10
+    assert len(runner.profile_paths("astronomy")) == 11
     assert {path for path in runner.profile_paths("astronomy") if path.startswith("tests/")} == {
         "tests/test_fortune_oracle_qimen_bridge.py",
         "tests/test_fortune_oracle_qimen_chaibu.py",

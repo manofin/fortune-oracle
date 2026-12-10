@@ -1,7 +1,7 @@
 """Loopback-only browser checks for explicitly enabled integrated readings.
 
-Start the temporary preview with FORTUNE_WEB_INTEGRATED_ENABLED=1 and
-FORTUNE_WEB_BIRTH_LOCATION_ENABLED=1. Both remain disabled by default.
+Start the temporary preview with the astronomy dependencies, DE440s,
+FORTUNE_WEB_INTEGRATED_ENABLED=1 and FORTUNE_WEB_BIRTH_LOCATION_ENABLED=1.
 """
 import argparse
 import copy
@@ -174,10 +174,10 @@ def check_perspective_colors(page, output, actual, passed):
                   "cards, claim labels and evidence rows carry their own system colours")
 
 
-SYSTEM_LABELS = {"saju": "사주", "ziwei": "자미", "western": "점성술", "vedic": "베딕"}
-SYSTEM_NAMES = {"saju": "사주팔자", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
-SYSTEM_PALETTE = {"saju": "bazi", "ziwei": "ziwei", "western": "western", "vedic": "vedic"}
-SYSTEM_ORDER = ("saju", "ziwei", "western", "vedic")
+SYSTEM_LABELS = {"saju": "사주", "ziwei": "자미", "western": "점성술", "vedic": "베딕", "qimen": "기문"}
+SYSTEM_NAMES = {"saju": "사주팔자", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
+SYSTEM_PALETTE = {"saju": "bazi", "ziwei": "ziwei", "western": "western", "vedic": "vedic", "qimen": "qimen"}
+SYSTEM_ORDER = tuple(SYSTEM_LABELS)
 
 
 def canonical(systems):
@@ -285,7 +285,7 @@ def check_body_system_colors(page, output, actual, passed):
 
 
 def check_system_palettes_in_body(page, output, passed):
-    """All 5 palettes (qimen reserved, probed only) keep AA for body, badge, term link and bar in a chapter body."""
+    """Check text, badges, inline terms and bars for every active palette."""
     rows = []
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
@@ -333,15 +333,10 @@ def check_system_palettes_in_body(page, output, passed):
                   "in light and dark at 320/390px")
 
 
-def check_cross_anchor(page, output, actual, passed):
-    """A 4-system cross summary leads the card with canonical badges on one line."""
-    fixture = copy.deepcopy(actual)
-    assert fixture.get("cross_summary") and fixture.get("cross_summary_block"), "the synthetic report needs a cross summary"
-    # Scrambled on purpose: the client must restore 사주 → 자미 → 점성술 → 베딕.
-    fixture["cross_summary_block"]["systems"] = ["vedic", "western", "saju", "ziwei"]
-    page.route("**/api/readings/integrated", lambda route: route.fulfill(json=fixture))
-    page.locator('[data-view="integrated"]').click()
-    expect(page.locator("#reading-lead .cross-anchor .system-badge")).to_have_count(4)
+def check_cross_anchor(page, output, passed):
+    """Measure the five badges in the live cross summary and the introduction."""
+    expect(page.locator("#reading-lead .cross-anchor .system-badge")).to_have_count(5)
+    expect(page.locator("#chapter-intro")).to_be_visible()
     page.evaluate("document.fonts.ready.then(() => true)")
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
@@ -353,13 +348,18 @@ def check_cross_anchor(page, output, actual, passed):
               const css = getComputedStyle;
               const lead = document.getElementById('reading-lead');
               const anchor = lead.firstElementChild;
-              const row = anchor.querySelector('.system-badges');
-              const rowBox = row.getBoundingClientRect();
-              const badges = [...row.querySelectorAll('.system-badge')].map(n => {
-                const r = n.getBoundingClientRect();
-                return {text: n.textContent, name: n.getAttribute('aria-label'), title: n.title,
-                        top: r.top, left: r.left, right: r.right};
-              });
+              const rows = [anchor, ...document.querySelectorAll('#chapter-intro .system-block[data-system=cross]')]
+                .map(block => {
+                  const row = block.querySelector('.system-badges');
+                  const bounds = block.getBoundingClientRect(), box = row.getBoundingClientRect();
+                  const badges = [...row.children].map(n => {
+                    const r = n.getBoundingClientRect();
+                    return {text: n.textContent, name: n.getAttribute('aria-label'), title: n.title,
+                            top: r.top, left: r.left, right: r.right};
+                  });
+                  return {left: Math.max(bounds.left, box.left), right: Math.min(bounds.right, box.right),
+                          overflow: row.scrollWidth - row.clientWidth, badges};
+                });
               const a = css(lead), own = css(anchor), text = css(anchor.querySelector('.cross-summary'));
               // One card, one bar: nothing inside the hero draws its own left bar, frame or shadow.
               // (Badges keep their 1px outline on every side; a bar is any left edge thicker than that.)
@@ -371,7 +371,7 @@ def check_cross_anchor(page, output, actual, passed):
                 first: anchor.matches('.cross-anchor.system-block[data-system=cross]'),
                 kicker: kicker ? kicker.textContent : null,
                 kickerFirst: anchor.firstElementChild === kicker,
-                badges, rowLeft: rowBox.left, rowRight: rowBox.right, rowOverflow: row.scrollWidth - row.clientWidth,
+                rows,
                 shadow: a.boxShadow, radius: parseFloat(a.borderTopLeftRadius),
                 frame: parseFloat(a.borderTopWidth), bar: parseFloat(a.borderLeftWidth), surface: a.backgroundColor,
                 innerBars, ownShadow: own.boxShadow, ownFrame: parseFloat(own.borderTopWidth),
@@ -387,12 +387,15 @@ def check_cross_anchor(page, output, actual, passed):
             label = (scheme, width)
             assert facts["documentWidth"] == width and facts["first"], (label, facts)
             assert facts["kicker"] == "교차 요약" and facts["kickerFirst"], (label, facts)
-            badges = facts["badges"]
-            assert [b["text"] for b in badges] == [SYSTEM_LABELS[s] for s in SYSTEM_ORDER], (label, badges)
-            assert [(b["name"], b["title"]) for b in badges] == [(SYSTEM_NAMES[s],) * 2 for s in SYSTEM_ORDER], (label, badges)
-            assert len({b["top"] for b in badges}) == 1, (label, badges)
-            assert all(facts["rowLeft"] <= b["left"] < b["right"] <= facts["rowRight"] for b in badges), (label, facts)
-            assert facts["rowOverflow"] == 0, (label, facts)
+            assert len(facts["rows"]) >= 2, (label, facts)
+            for row in facts["rows"]:
+                badges = row["badges"]
+                assert [b["text"] for b in badges] == [SYSTEM_LABELS[s] for s in SYSTEM_ORDER], (label, badges)
+                assert [(b["name"], b["title"]) for b in badges] == [(SYSTEM_NAMES[s],) * 2 for s in SYSTEM_ORDER], (label, badges)
+                tops = [b["top"] for b in badges]
+                assert max(tops) - min(tops) <= 2, (label, row)
+                assert all(row["left"] <= b["left"] < b["right"] <= row["right"] for b in badges), (label, row)
+                assert row["overflow"] == 0, (label, row)
             # Stronger than any lens paragraph: elevated, framed, larger and heavier text, its own surface.
             assert facts["shadow"] != "none" and not facts["lensShadow"], (label, facts)
             assert facts["radius"] >= 8 and facts["frame"] >= 1 and facts["bar"] >= 4, (label, facts)
@@ -405,10 +408,8 @@ def check_cross_anchor(page, output, actual, passed):
                                                          animations="disabled")
     page.emulate_media(color_scheme="light")
     page.set_viewport_size({"width": 390, "height": 844})
-    page.unroute("**/api/readings/integrated")
-    passed.append("4-system cross summary leads one elevated hero card (single frame, single 4px bar, no nested card) "
-                  "as '교차 요약' with badges 사주→자미→점성술→베딕 "
-                  "(full names in aria-label/title) on one line without overflow at 320/390px in light and dark")
+    passed.append("five live badges 사주→자미→점성술→베딕→기문 fit one line inside the cross summary and chapter "
+                  "paragraphs at 320/390px in light and dark, with full accessible names and zero overflow")
 
 
 def main():
@@ -453,6 +454,7 @@ def main():
             page.locator("#gender").select_option("female")
             if not unknown:
                 page.locator("#unknown-time").uncheck(); page.locator("#birth-time").fill("09:30")
+                page.locator("#city-preset").select_option("서울")
             page.locator("#save-button").click()
             expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
 
@@ -465,9 +467,12 @@ def main():
         page.locator('[data-view="integrated"]').click()
         expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         expect(page.locator("#chart-section")).to_be_hidden()
-        assert page.locator(".integrated-method").count() == 4
+        assert page.locator(".integrated-method").count() == 5
         actual = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
         assert actual["computed"] and actual["scope"] == "natal"
+        assert tuple(m["method"] for m in actual["methods"]) == PERSPECTIVES
+        assert all(m["used_in_reading"] and m["status"] == "ready" for m in actual["methods"]), actual["methods"]
+        assert page.locator('.integrated-method[data-state="ready"]').count() == 5
         assert page.locator("#integrated-text").text_content() == actual["text"]
         expect(page.locator("#reading-lead .cross-summary")).to_have_text(actual["cross_summary"])
         assert page.locator("#reading-lead > *").first.evaluate(
@@ -489,6 +494,7 @@ def main():
         passed.append("cross-summary leads, the TOC follows it directly and method detail is folded below the chapters")
         for private in ("가상<나>", "1996-04-18", "09:30"):
             assert private not in actual["text"]
+        check_cross_anchor(page, args.output, passed)
         # Chapters read one at a time: turn from 01 to 02 with the pager, which names it.
         expect(page.locator("#chapter-next")).to_contain_text("다음 장 · 02")
         page.locator("#chapter-next").click()
@@ -533,7 +539,7 @@ def main():
         why = page.locator("#chapter-temperament .chapter-why")
         why.locator("summary").click()
         expect(why.locator("ul").first).to_be_visible()
-        passed.append("real integrated API shows four statuses, sourced natal themes and unchanged report text")
+        passed.append("real integrated API shows five ready systems and their sourced natal themes")
 
         for width, height, name in ((320, 640, "small-phone"), (390, 844, "mobile"), (1280, 900, "desktop")):
             page.set_viewport_size({"width":width, "height":height})
@@ -580,6 +586,7 @@ def main():
         page.locator("#city-preset").select_option("custom")
         page.locator("#birthplace-text").fill("가상 도시")
         page.locator("#birth-latitude").fill("37.5665")
+        page.locator("#birth-longitude").fill("")
         page.locator("#save-button").click()
         expect(page.locator("#form-error")).to_contain_text("위도와 경도를 함께")
         page.locator("#birth-longitude").fill("126.978")
@@ -592,10 +599,10 @@ def main():
         expect(page.locator("#birth-latitude")).to_have_value("37.5665")
         passed.append("optional coordinates require both values, serialize as numbers and round-trip with city/timezone")
 
-        check_cross_anchor(page, args.output, actual, passed)
-
         # Partial data and text containing markup must render as text, never HTML.
         fixture = copy.deepcopy(actual)
+        fixture["cross_summary_block"]["systems"].reverse()
+        fixture["glossary"] = fixture["glossary"][:3]
         fixture["summary"] = ["가상 <img src=x onerror=alert(1)> 성찰 문장"]
         fixture["chapters"][1]["paragraphs"] = ["가상 <img src=x onerror=alert(1)> 성찰 문장"]
         # Previous schema-v1 reports did not carry a method takeaway.
@@ -605,6 +612,8 @@ def main():
         page.route("**/api/readings/integrated", lambda route: route.fulfill(json=fixture))
         page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible()
         expect(page.locator("#chapter-temperament")).to_contain_text("<img src=x")
+        assert page.locator(".cross-anchor .system-badge").all_text_contents() == list(SYSTEM_LABELS.values())
+        expect(page.locator("#reading-glossary > summary")).to_have_text("자주 나오는 말 3가지")
         # Paragraphs that no longer match their server tags fall back to plain, untinted text.
         assert page.locator("#chapter-temperament .chapter-body > p").filter(has_text="<img src=x").count() == 1
         assert page.locator("#chapter-temperament .chapter-body > .system-block > p").filter(has_text="<img src=x").count() == 0
@@ -640,7 +649,9 @@ def main():
         fact["method"] = "western" if fact["method"] == "bazi" else "bazi"
         for broken in (
             [],
-            {**actual, "methods":[None] * 4},
+            {**actual, "methods":[None] * 5},
+            {**actual, "methods":actual["methods"][:-1]},
+            {**actual, "methods":[*actual["methods"][:-1], actual["methods"][0]]},
             {**actual, "methods":[{**actual["methods"][0], "takeaway":{}}, *actual["methods"][1:]]},
             {**actual, "evidence":[None]},
             {**actual, "themes":[None]},
@@ -685,8 +696,9 @@ def main():
 
         register(unknown=True)
         page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
-        expect(page.locator(".integrated-method").nth(1)).to_contain_text("풀이에서 제외")
-        passed.append("unknown birth time keeps available interpretations and visibly excludes Ziwei")
+        for method in ("ziwei", "western", "vedic", "qimen"):
+            expect(page.locator(f'.integrated-method[data-method="{method}"]')).to_contain_text("풀이에서 제외")
+        passed.append("unknown birth time keeps available interpretations and marks time-dependent systems as excluded")
         page.evaluate("""() => {
           window.originalToBlob = HTMLCanvasElement.prototype.toBlob;
           HTMLCanvasElement.prototype.toBlob = function(callback, ...args) {

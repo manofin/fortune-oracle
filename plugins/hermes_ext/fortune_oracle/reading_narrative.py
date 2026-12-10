@@ -25,7 +25,7 @@ POLE_LABELS = {
     "reflection": "내면 탐색과 숙고",
     "adaptation": "학습과 유연한 전환",
 }
-METHOD_LABELS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
+METHOD_LABELS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
 
 # One-line conclusion and one everyday example for the dominant theme of the chart,
 # written to the reader in warm 해요체. Short everyday keywords replace the policy
@@ -274,6 +274,7 @@ SCOPE = {
     "ziwei": "명궁과 사화(화록·화권·화과) 배치 기준",
     "western": "열대황도 별자리 기준",
     "vedic": "항성황도 라시 기준",
+    "qimen": "출생 시각 본명 기문국(拆補·轉盤) 기준",
 }
 PERIOD_NOTE = "대운·세운은 이 성향 풀이에 쓰지 않았어요."
 
@@ -303,7 +304,7 @@ def reason_haeyo(reason: str) -> str:
 
 BOUNDARY = (
     {"label": "입력", "text": "생년월일·출생시각 등 직접 입력한 정보"},
-    {"label": "계산", "text": "입력값으로 산출한 사주 팔자·명반·별자리"},
+    {"label": "계산", "text": "입력값으로 산출한 사주 팔자·명반·별자리·기문국"},
     {"label": "해석", "text": "계산 결과를 일상 언어로 풀어낸 성향 안내 (참고용)"},
 )
 
@@ -332,6 +333,10 @@ GLOSSARY = (
      "detail": "이 리포트는 화록(자원), 화권·화과(일·학습)만 근거로 씁니다. 화기는 해석에 넣지 않습니다."},
     {"term": "대운", "one_line": "10년 단위로 바뀌는 큰 흐름입니다.",
      "detail": "이 리포트는 출생 성향만 다루므로 대운·세운을 계산하거나 해석하지 않습니다. 시기 예측이 필요하면 별도 풀이가 필요합니다."},
+    {"term": "기문국", "one_line": "출생 시각의 절기와 간지로 아홉 궁에 팔문·구성·팔신을 배치한 기문둔갑 판입니다.",
+     "detail": "아홉 자리를 각각 궁이라고 해요. 태어난 날의 천간이 놓인 궁을 찾아 그곳의 문은 기질, 신은 관계를 읽는 데 써요."},
+    {"term": "직부·직사", "one_line": "기문국에서 일의 방향을 이끄는 직부성(별)과 실행 흐름을 맡는 직사문(문)입니다.",
+     "detail": "일하고 배울 때의 성향은 직부성에서, 돈과 시간을 쓰는 습관은 직사문에서 살펴봐요."},
 )
 
 LIMIT_CLOSING = "읽고 나서 {whose}마음에 남는 문장 하나만 가져가세요. 나머지는 {whose}판단에 맡길게요."
@@ -344,7 +349,7 @@ def method_label(method: str, labels) -> str:
 # Issue COLOR-02: every body paragraph says which reading system wrote it, so the
 # web page can tint it without guessing from the sentence. Internal method ids stay
 # as they are; the public value uses the product name of each system.
-SYSTEM_IDS = {"bazi": "saju", "ziwei": "ziwei", "western": "western", "vedic": "vedic"}
+SYSTEM_IDS = {"bazi": "saju", "ziwei": "ziwei", "western": "western", "vedic": "vedic", "qimen": "qimen"}
 CROSS = "cross"
 
 
@@ -355,7 +360,8 @@ def system_block(text: str, methods=()) -> dict:
     listed (neutral colour, one badge each). None -> ``cross`` with an empty list:
     a sentence about the whole report that no single system wrote.
     """
-    systems = [SYSTEM_IDS[m] for m in ("bazi", "ziwei", "western", "vedic") if m in set(methods)]
+    included = set(methods)
+    systems = [system for method, system in SYSTEM_IDS.items() if method in included]
     return {"text": text, "system": systems[0] if len(systems) == 1 else CROSS, "systems": systems}
 
 
@@ -548,7 +554,7 @@ def _basis_sentence(theme, evidence_by_id, labels, scopes) -> str:
         seen.add(display_key)
         parts.append(f"{method_label(method, labels)} {fact['label']} {fact['value']}")
     used = []
-    for method in ("bazi", "ziwei", "western", "vedic"):
+    for method in SYSTEM_IDS:
         if any(fact["method"] == method for fact in facts) and method in scopes:
             used.append(scopes[method])
     scope = " / ".join(dict.fromkeys(used))
@@ -576,13 +582,13 @@ def _why(theme, evidence_by_id, labels, scopes) -> dict:
         rule = claim.get("rule_id")
         if isinstance(rule, str) and rule not in rules:
             rules.append(rule)
-    return {"positions": positions[:8], "rules": rules[:8], "period": PERIOD_NOTE,
+    return {"positions": positions, "rules": rules, "period": PERIOD_NOTE,
             "scope": " · ".join(dict.fromkeys(scopes[fact["method"]] for fact in facts
                                               if fact["method"] in scopes)) or "계산 범위 정보가 없어요."}
 
 
 def _system_keys(claims, pole=None) -> list:
-    return [m for m in ("bazi", "ziwei", "western", "vedic")
+    return [m for m in SYSTEM_IDS
             if any(c.get("method") == m and (pole is None or c.get("pole") == pole) for c in claims)]
 
 
@@ -802,13 +808,12 @@ def build_chapters(themes, methods, evidence, limitations, labels, scopes=None, 
 
 def build_cross_summary(themes, methods, evidence):
     """Compare the requested systems on the theme with the most shared evidence."""
-    systems = [row for row in methods if row["method"] in ("bazi", "ziwei", "western")]
-    used = {row["method"] for row in systems if row["used_in_reading"]}
+    used = {row["method"] for row in methods if row["used_in_reading"]}
     theme = max(themes, key=lambda t: len({c["method"] for c in t["claims"]} & used))
     readings = []
     other_topics = []
     exclusions = {}
-    for row in systems:
+    for row in methods:
         method, label = row["method"], row["label"]
         if method not in used:
             exclusions.setdefault(row["reason"], []).append(label)
@@ -839,8 +844,7 @@ def build_cross_summary(themes, methods, evidence):
 def cross_summary_block(text, methods) -> dict:
     """The cross summary compares systems, so it is always ``cross``: neutral colour,
     one badge per system the summary actually read (excluded systems get no badge)."""
-    block = system_block(text, [row["method"] for row in methods
-                                if row["method"] in ("bazi", "ziwei", "western") and row["used_in_reading"]])
+    block = system_block(text, [row["method"] for row in methods if row["used_in_reading"]])
     block["system"] = CROSS
     return block
 

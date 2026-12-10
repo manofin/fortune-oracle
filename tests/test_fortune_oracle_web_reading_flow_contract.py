@@ -70,12 +70,14 @@ def test_share_cards_end_with_a_home_link_and_no_reading():
     assert "measureText" in read("integrated-card.js")
 
 
-def test_inline_terms_expand_and_the_dictionary_has_twelve_entries():
+def test_inline_terms_expand_and_glossary_count_matches_the_dictionary():
     flow = read("reading-flow.js")
     assert "term-note" in flow and "aria-controls" in flow
     from hermes_ext.fortune_oracle import reading_narrative
-    assert len(reading_narrative.GLOSSARY) == 12
-    assert len({entry["term"] for entry in reading_narrative.GLOSSARY}) == 12
+    terms = {entry["term"] for entry in reading_narrative.GLOSSARY}
+    assert len(terms) == len(reading_narrative.GLOSSARY) == 14
+    assert {"기문국", "직부·직사"} <= terms
+    assert f"자주 나오는 말 {len(terms)}가지" in read("index.html")
 
 
 def test_the_bar_answer_is_announced_outside_the_hidden_bar():

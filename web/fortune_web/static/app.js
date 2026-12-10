@@ -715,8 +715,7 @@ function publicHomeAddress() {
   if (typeof configured === "string" && /^https?:\/\//.test(configured)) return configured.replace(/\/$/, "") + "/";
   return location.origin + "/";
 }
-// Systems with a colour family in style.css (--sys-<id>-*). qimen is listed ahead of
-// its report stage so its cards pick up the jade palette as soon as the server sends them.
+// Natal systems and their colour families in style.css (--sys-<id>-*).
 const PERSPECTIVE_IDS = new Set(["bazi", "ziwei", "western", "vedic", "qimen"]);
 function perspective(node, method) {
   if (PERSPECTIVE_IDS.has(method)) node.dataset.method = method;
@@ -775,18 +774,18 @@ function integratedMethodCard(method, themes, evidence) {
   return box;
 }
 function drawIntegrated(result) {
-  const methods = new Set(["bazi", "ziwei", "western", "vedic"]);
+  const methods = PERSPECTIVE_IDS;
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const strings = value => Array.isArray(value) && value.every(item => typeof item === "string");
   const valid = object(result) && result.schema_version === 1 && result.scope === "natal" && result.kind === "integrated"
     && typeof result.text === "string" && !!result.text.trim() && result.text.length <= 100000 && typeof result.title === "string"
     && (result.cross_summary === undefined || typeof result.cross_summary === "string")
     && strings(result.summary) && strings(result.limitations)
-    && Array.isArray(result.methods) && result.methods.length === 4
+    && Array.isArray(result.methods) && result.methods.length === methods.size
     && result.methods.every(x => object(x) && methods.has(x.method) && typeof x.label === "string" && typeof x.reason === "string"
       && (x.takeaway === undefined || typeof x.takeaway === "string")
       && typeof x.used_in_reading === "boolean" && ["ready", "partial", "unavailable"].includes(x.status))
-    && new Set(result.methods.map(x => x.method)).size === 4
+    && new Set(result.methods.map(x => x.method)).size === methods.size
     && Array.isArray(result.evidence) && result.evidence.every(x => object(x) && typeof x.id === "string"
       && methods.has(x.method) && typeof x.label === "string" && typeof x.value === "string")
     && new Set(result.evidence.map(x => x.id)).size === result.evidence.length
@@ -899,7 +898,7 @@ function validStory(result) {
     ids.add(chapter.id);
     expected += 1;
   }
-  if (!Array.isArray(result.glossary) || result.glossary.length !== 12) return false;
+  if (!Array.isArray(result.glossary) || !result.glossary.length) return false;
   const terms = new Set();
   for (const entry of result.glossary) {
     // An empty or repeated term would decorate the text with a blank or duplicate button.
