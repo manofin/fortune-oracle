@@ -240,7 +240,10 @@ def test_new_copy_spells_geumse_correctly():
 METHODS = ("bazi", "ziwei", "western", "vedic", "qimen")
 THEMES = ("temperament", "relationships", "work", "resources")
 POLES = ("initiative", "structure", "connection", "reflection", "adaptation")
-ENDINGS = ("편이에요.", "가요.", "나요.", "어요.", "아요.")
+# Any warm 해요체 ending; "~편이에요." is one choice among many, not the default.
+HAEYO_ENDING = re.compile(r"[가-힣]요\.$")
+# The card's own landing ("‘A’ 쪽으로 봐요.") and each system's multi-pole head verb.
+LANDING_ENDINGS = ("봐요.", *(verb.split()[-1] for verb in story.MULTI_HEAD_VERB.values()))
 EXTRA_GUARDS = ("읽습니다", "읽어요", "—", "성공", "실패", "보장", "단정")
 # The 100 readings avoid the "~예요" ending; count words such as "하나예요" elsewhere are fine.
 READING_ONLY_GUARDS = ("예요",)
@@ -304,7 +307,8 @@ def test_same_theme_and_pole_reads_differently_in_every_system(theme, pole):
 @pytest.mark.parametrize("method,theme,pole,text", _all_method_readings(),
                          ids=lambda v: v if isinstance(v, str) and len(v) < 15 else "")
 def test_every_method_reading_is_warm_haeyo_and_free_of_flagged_words(method, theme, pole, text):
-    assert text.endswith(ENDINGS), text
+    assert HAEYO_ENDING.search(text), text
+    assert text.split()[-1] not in LANDING_ENDINGS, text
     assert _guard_hits(text) == [], text
     assert [g for g in READING_ONLY_GUARDS if g in text] == [], text
     assert "–" not in text and "\n" not in text
@@ -562,7 +566,7 @@ def test_all_hundred_readings_read_naturally_after_the_system_prefix():
             f"{LABELS[method]}에서는 {text} ")
     reasons = [((m, t), story.multi_pole_reason(m, t)) for m in METHODS for t in THEMES]
     for (method, theme), reason in reasons:
-        assert_no_double_locative(f"{LABELS[method]}에서는 {reason} 두 방향이 함께 보여요.")
+        assert_no_double_locative(story._multi_head(method, theme, 2, story.METHOD_LABELS))
     # Systems without their own reason table still open differently from each other.
     assert len(set(story.MULTI_POLE_REASON_FALLBACK.values())) == len(METHODS)
 
@@ -612,3 +616,128 @@ def test_chapter_card_guard_rejects_the_reported_patterns(blocks):
     from integrated_invariants import assert_chapter_cards_distinct
     with pytest.raises(AssertionError):
         assert_chapter_cards_distinct(blocks)
+
+
+# --- Prose rhythm ------------------------------------------------------------------
+
+def _ending(text):
+    return text.split()[-1]
+
+
+def test_pyeonieyo_stays_a_minority_ending():
+    """63 of 100 readings once ended on "~편이에요.", so a chapter of single-system
+    cards chimed the same ending three or four times in a row."""
+    method = [_ending(text) for *_, text in _all_method_readings()]
+    assert method.count("편이에요.") < 0.35 * len(method)
+    shared = [_ending(text) for theme in story.POLE_READING.values() for text in theme.values()]
+    assert shared.count("편이에요.") < 0.35 * len(shared)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_no_three_systems_share_an_ending_within_a_theme(theme):
+    """Any three systems can sit next to each other in a chapter, and a multi-pole
+    card prints one system's readings back to back. So within a theme an ending
+    belongs to at most two systems, and to at most two poles of one system; then
+    no chart can line up three cards (or three readings) on the same ending."""
+    owners = {}
+    for method in METHODS:
+        endings = [_ending(story.METHOD_POLE_READING[method][theme][pole]) for pole in POLES]
+        for ending in set(endings):
+            assert endings.count(ending) <= 2, (method, theme, ending)
+            owners.setdefault(ending, set()).add(method)
+    crowded = {ending: sorted(methods) for ending, methods in owners.items() if len(methods) > 2}
+    assert crowded == {}, (theme, crowded)
+
+
+@pytest.mark.parametrize("case", list(SYNTHETIC_CHAPTERS))
+def test_synthetic_chapters_keep_prose_rhythm(case):
+    from integrated_invariants import assert_card_rhythm
+    theme_id, claims = SYNTHETIC_CHAPTERS[case]
+    chapter = story.build_theme_chapters([{"id": theme_id, "title": theme_id, "claims": claims}],
+                                         [], story.METHOD_LABELS)[0]
+    for block in chapter["paragraph_blocks"]:
+        assert_card_rhythm(block["text"])
+
+
+def test_every_combined_card_keeps_prose_rhythm():
+    from integrated_invariants import assert_card_rhythm
+    for text in _combined_outputs():
+        assert_card_rhythm(text)
+
+
+@pytest.mark.parametrize("blocks", [
+    [{"system": "saju", "text": "사주에서는 일간에 앞으로 나아가는 기운이 있어서, 손을 대 보는 편이에요. 그래서 ‘표현과 새로운 시도’ 쪽으로 봐요."},
+     {"system": "ziwei", "text": "자미두수에서는 명궁의 별이 앞에 서는 태도를 보여 줘서, 자주 맡는 편이에요. 자미두수도 그래서 ‘표현과 새로운 시도’ 쪽으로 봐요."},
+     {"system": "western", "text": "서양 점성술에서는 태양 별자리가 적극적인 표현 결이라, 먼저 보여 주는 편이에요. 서양 점성술 역시 ‘표현과 새로운 시도’ 쪽으로 이어져요."}],
+], ids=["three-pyeonieyo-cards"])
+def test_rhythm_guard_rejects_three_cards_on_one_ending(blocks):
+    from integrated_invariants import assert_chapter_cards_distinct
+    with pytest.raises(AssertionError):
+        assert_chapter_cards_distinct(blocks)
+
+
+def test_rhythm_guard_rejects_three_sentences_on_one_ending_in_a_card():
+    from integrated_invariants import assert_card_rhythm
+    with pytest.raises(AssertionError):
+        assert_card_rhythm("한쪽 별은 맡는 편이에요. 다른 별은 남는 편이에요. 또 다른 별은 쓰는 편이에요.")
+
+
+# --- Free 나의 팔자 and reading voice ---------------------------------------------------
+
+@pytest.mark.parametrize("birth_date,birth_time,empty_ming", [
+    ("1990-05-17", "12:30", False),
+    ("1990-05-07", "09:30", True),
+], ids=["ming-with-stars", "empty-ming"])
+def test_free_chart_and_readings_never_say_ilgseumnida(monkeypatch, tmp_path, birth_date, birth_time, empty_ming):
+    """The free 대운·세운·명궁 cards once closed on "~경향으로 읽습니다."; the whole
+    free chart, the integrated report and today's reading stay in 해요체."""
+    import secrets
+    from datetime import datetime, timezone
+    from fortune_web import create_app
+    from hermes_ext.fortune_oracle import integrated_report
+    monkeypatch.setattr(integrated_report, "adapt_all", lambda *_args, **_kwargs: complete_cards())
+    app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+                      "WEB_STORE": str(tmp_path / "web.sqlite3"), "COOKIE_SECURE": False,
+                      "NOW": datetime(2026, 10, 28, 1, tzinfo=timezone.utc), "INTEGRATED_ENABLED": True})
+    client = app.test_client()
+    headers = {"X-CSRF-Token": client.get("/api/session").json["csrf"]}
+    profile = {"birth_date": birth_date, "birth_time": birth_time, "timezone": "Asia/Seoul", "gender": "male"}
+    assert client.put("/api/profile", headers=headers, json=profile).status_code == 200
+
+    chart = client.get("/api/chart", headers=headers).get_json()
+    ming, = chart["ziwei"]["palaces"]
+    assert ming["is_empty"] is empty_ming and ming["reading"]
+    if not empty_ming:
+        assert ming["reading"].endswith("경향을 봐요.") and "이 체계에서는" in ming["reading"]
+    for key in ("dayun", "seun", "ziwei", "natal_summary"):
+        encoded = json.dumps(chart[key], ensure_ascii=False)
+        assert "읽습니다" not in encoded, key
+    for path in ("/api/readings/integrated", "/api/readings/today"):
+        response = client.get(path, headers=headers)
+        assert response.status_code == 200, path
+        assert "읽습니다" not in json.dumps(response.get_json(), ensure_ascii=False), path
+
+
+def test_paid_period_and_palace_readings_never_say_ilgseumnida():
+    """The dayun/seun interpretations and every palace reading feed the paid reading and
+    /samples; they speak in 해요체 too."""
+    from hermes_ext.fortune_oracle import dayun_report, seun_report, ziwei_report
+    lines = [*dayun_report.TEN_GOD_REFLECTION.values(), *seun_report.YEAR_READING.values()]
+    stars = [{"hanja": hanja, "korean": korean} for hanja, korean in ziwei_report.STAR_KOREAN.items()
+             if hanja in ziwei_report.STAR_THEME]
+    for star in stars:
+        lines.append(ziwei_report.ming_only_reading([star]))
+        lines.append(ziwei_report._palace_reading("영역이에요.", [], [star], "천이궁"))
+    lines.append(ziwei_report._palace_reading("영역이에요.", [], [], "천이궁"))
+    for line in lines:
+        assert "읽습니다" not in line and "참고합니다" not in line, line
+    # Star names without a final consonant take 를 (자미를 빌려), the rest 을 (칠살을 빌려).
+    assert "자미를 빌려(대궁 차성)" in ziwei_report._palace_reading("", [], [{"hanja": "紫微", "korean": "자미"}], "천이궁")
+    assert "칠살을 빌려(대궁 차성)" in ziwei_report._palace_reading("", [], [{"hanja": "七殺", "korean": "칠살"}], "천이궁")
+
+
+def test_multi_pole_heads_end_differently_per_system():
+    verbs = [story.MULTI_HEAD_VERB[method].split()[-1] for method in METHODS]
+    assert len(set(verbs)) == len(METHODS)
+    readings = {_ending(text) for *_, text in _all_method_readings()}
+    assert readings.isdisjoint(verbs)

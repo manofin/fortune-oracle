@@ -519,7 +519,7 @@ def test_tied_bazi_elements_share_one_card_that_names_both_and_says_why(monkeypa
     saju = [block for block in chapter["paragraph_blocks"] if block["system"] == "saju"]
     assert len(saju) == 1
     text = saju[0]["text"]
-    assert text.startswith("사주에서는 팔자 오행 가운데 여러 기운이 나란히 가장 많아 두 방향이 함께 보여요. ")
+    assert text.startswith("사주에서는 팔자 오행 가운데 여러 기운이 나란히 가장 많아 두 방향이 함께 잡혀요. ")
     assert "‘표현과 새로운 시도’" in text and "‘일관성과 안정’" in text
     # The reading's own clause stays; only its anchor opener may vary in a 2-pole card.
     initiative = story.METHOD_POLE_READING["bazi"]["resources"]["initiative"]
@@ -699,9 +699,9 @@ def test_agreeing_cards_lead_with_their_own_observation_and_say_do():
     assert blocks[0]["system"] == "cross"
     assert [block["text"] for block in blocks[1:]] == [
         "자미두수에서는 화록이 붙은 별이 흐름을 바꾸는 성격이라, 돈과 시간이 한곳에 오래 머물기보다 "
-        "여러 곳을 돌며 쓰이는 편이에요. 그래서 ‘학습과 유연한 전환’ 쪽으로 봐요.",
+        "여러 곳을 돌며 쓰여요. 그래서 ‘학습과 유연한 전환’ 쪽으로 봐요.",
         "서양 점성술에서는 토성 별자리가 틀을 고쳐 쓰는 결이라, 지난달 가계부를 보고 이번 달 규칙을 "
-        "조금씩 바꿔 보는 편이에요. 서양 점성술도 그래서 ‘학습과 유연한 전환’ 쪽으로 봐요.",
+        "조금씩 바꿔요. 서양 점성술도 그래서 ‘학습과 유연한 전환’ 쪽으로 봐요.",
     ]
     for block in blocks[1:]:
         assert "이 주제를" not in block["text"] and "같은 이유" not in block["text"]

@@ -277,6 +277,14 @@ def _format_star_names(stars: List[Dict[str, str]]) -> str:
     return "·".join(star["korean"] for star in stars)
 
 
+def _object_particle(word: str) -> str:
+    """을/를 for a Korean star name (자미를, 칠살을)."""
+    last = word[-1:] if word else ""
+    if "가" <= last <= "힣":
+        return "을" if (ord(last) - 0xAC00) % 28 else "를"
+    return "을"
+
+
 def _palace_reading(domain_intro: str, main_stars: List[Dict[str, str]],
                     borrowed_stars: List[Dict[str, str]], opposite_name: str) -> str:
     if main_stars:
@@ -284,8 +292,8 @@ def _palace_reading(domain_intro: str, main_stars: List[Dict[str, str]],
         names = _format_star_names(main_stars)
         if themes:
             joined = "과 ".join(themes) if len(themes) == 2 else ", ".join(themes)
-            return f"{domain_intro} 이 체계에서는 주성 {names}의 {joined}으로 읽습니다."
-        return f"{domain_intro} 주성 {names}의 흐름을 참고합니다."
+            return f"{domain_intro} 이 체계에서는 주성 {names}에서 {joined}을 봐요."
+        return f"{domain_intro} 주성 {names}의 흐름을 참고해요."
     if borrowed_stars:
         themes = [STAR_THEME[star["hanja"]] for star in borrowed_stars if star["hanja"] in STAR_THEME]
         names = _format_star_names(borrowed_stars)
@@ -293,13 +301,13 @@ def _palace_reading(domain_intro: str, main_stars: List[Dict[str, str]],
             joined = "과 ".join(themes) if len(themes) == 2 else ", ".join(themes)
             return (
                 f"{domain_intro} 주성이 없는 공궁이라 맞은편 대궁({opposite_name})의 "
-                f"{names}을 빌려(대궁 차성) {joined}으로 참고합니다."
+                f"{names}{_object_particle(names)} 빌려(대궁 차성) {joined}을 봐요."
             )
         return (
             f"{domain_intro} 주성이 없는 공궁이라 맞은편 대궁({opposite_name})의 "
-            f"{names}을 빌려(대궁 차성) 참고합니다."
+            f"{names}{_object_particle(names)} 빌려(대궁 차성) 참고해요."
         )
-    return f"{domain_intro} 주성이 없는 공궁이며 맞은편 대궁({opposite_name})에도 주성이 없어 보조 흐름만 참고합니다."
+    return f"{domain_intro} 주성이 없는 공궁이며 맞은편 대궁({opposite_name})에도 주성이 없어 보조 흐름만 참고해요."
 
 
 def ming_only_reading(main_stars: List[Dict[str, str]]) -> str:
@@ -317,11 +325,11 @@ def _borrowing_note(is_empty: bool, opposite_name: str,
         names = _format_star_names(borrowed_stars)
         return (
             f"공궁 · 대궁 차성: 이 궁에 주성이 없어 맞은편 대궁({opposite_name})의 "
-            f"주성({names})을 빌려 흐름을 참고합니다."
+            f"주성({names})을 빌려 흐름을 참고해요."
         )
     return (
         f"공궁: 이 궁과 맞은편 대궁({opposite_name}) 모두 주성이 없어 "
-        "보조 흐름만 참고합니다."
+        "보조 흐름만 참고해요."
     )
 
 
@@ -646,7 +654,7 @@ def build_ziwei_report(
     if empty_palaces:
         empty_names = "·".join(p["name"] for p in empty_palaces)
         summary.append(
-            f"주성이 없는 공궁({empty_names})은 맞은편 대궁의 주성을 빌려(대궁 차성) 흐름을 참고합니다."
+            f"주성이 없는 공궁({empty_names})은 맞은편 대궁의 주성을 빌려(대궁 차성) 흐름을 참고해요."
         )
 
     return {
