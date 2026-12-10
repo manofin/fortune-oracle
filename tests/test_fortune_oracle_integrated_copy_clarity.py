@@ -78,7 +78,7 @@ def test_every_lead_and_scene_is_present_tense_and_concrete():
         assert copy["conclusion"].startswith("생년월일로 풀어 보니 ‘"), pole
         assert f"‘{story.POLE_LABELS[pole]}’" in copy["conclusion"], pole
         assert "가장 먼저 보여요." in copy["conclusion"], pole
-        assert copy["conclusion"].endswith("분으로 보여요."), pole
+        assert copy["conclusion"].endswith("분인 것 같아요."), pole
         assert copy["analogy"].endswith("편에 가까워요."), pole
     for theme, scenes in story.SCENES.items():
         for pole, scene in scenes.items():
@@ -153,6 +153,23 @@ def _lead_variants(reader_name):
     yield "neutral", story.build_lead([], reader_name)
 
 
+@pytest.mark.parametrize("reader_name", [None, "합성"])
+def test_lead_sentences_end_with_distinct_words(reader_name):
+    for pole, lead in _lead_variants(reader_name):
+        first, second = lead["conclusion"].rstrip(".").split(". ")
+        assert first.split()[-1] != second.split()[-1], pole
+
+
+def test_report_and_web_copy_omit_template_fillers(monkeypatch):
+    report = build(monkeypatch, complete_cards())
+    static = ROOT / "web/fortune_web/static"
+    for text in (json.dumps(report, ensure_ascii=False), (static / "index.html").read_text(),
+                 (static / "app.js").read_text()):
+        for phrase in ("이번 기질 풀이", "이번 관계 풀이", "이번 일·학습 풀이", "이번 자원 관리 풀이",
+                       "이번 계산에서", "이번 풀이에", "이번 풀이의"):
+            assert phrase not in text, phrase
+
+
 @pytest.mark.parametrize("pole", ALL_POLES)
 def test_named_lead_addresses_the_reader_warmly(pole):
     lead = story.build_lead([{"id": "x", "method": "bazi", "pole": pole}], NAME)
@@ -167,7 +184,7 @@ def test_named_adaptation_lead_matches_the_requested_voice(monkeypatch):
     lead = result["lead"]
     assert lead["pole"] == "adaptation"
     assert lead["conclusion"] == (f"{NAME}님의 생년월일로 풀어 보니 ‘학습’과 ‘유연함’이 가장 먼저 보여요. "
-                                  "상황에 따라 새로 배우고 적용하는 데 큰 어려움이 없는 분으로 보여요.")
+                                  "상황에 따라 새로 배우고 적용하는 데 큰 어려움이 없는 분인 것 같아요.")
     assert lead["analogy"] == (f"회사에서 쓰던 업무 도구가 바뀌어도 며칠 만에 금세 익숙해지는 사람이 바로 {NAME}님 같은 분이에요.")
     closings = {c["id"]: c["closing"] for c in result["chapters"]}
     assert f"{NAME}님의 경험" in closings["intro"] and f"{NAME}님 마음" in closings["limits"]
@@ -431,6 +448,7 @@ def test_only_differing_views_add_the_check_back_to_a_single_leader_practice(the
 
 
 SYNTHETIC_CHAPTERS = {
+    "one-system-consensus": ("work", _claims([("western", "adaptation")])),
     "bazi-tie-fire-earth": ("resources", _claims([("bazi", "initiative"), ("bazi", "structure")])),
     "bazi-tie-plus-others": ("resources", _claims([("bazi", "initiative"), ("bazi", "structure"),
                                                    ("ziwei", "structure"), ("western", "adaptation"),
@@ -464,11 +482,20 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
     singles = _single_blocks(chapter["paragraph_blocks"])
     systems = [block["system"] for block in singles]
     assert len(systems) == len(set(systems)), (case, chapter["paragraphs"])
-    # After the opening (a lone leading system may open the chapter), cards follow
-    # the canonical order 사주 → 자미 → 점성술 → 베딕 → 기문.
-    order = list(story.SYSTEM_IDS.values())
-    later = [block["system"] for block in chapter["paragraph_blocks"][1:] if block["system"] != "cross"]
-    assert later == sorted(later, key=order.index), later
+    summary = chapter["paragraph_blocks"][0]
+    leaders = story.dominant_poles(claims)
+    assert summary["role"] == "summary" and summary["system"] == "cross"
+    assert all(story.POLE_LABELS[p] in summary["headline"] for p in leaders)
+    supporting = {c["method"] for c in claims if c["pole"] in leaders}
+    if len(leaders) == 1:
+        assert summary["label"] == "큰 줄기"
+        assert summary.get("meta") == (f"{len(supporting)}개 체계 일치" if len(supporting) > 1 else None)
+    else:
+        assert summary["label"] == f"{story.count_word(len(leaders))} 갈래 큰 줄기"
+    computed = {c["method"] for c in claims}
+    expected = [(system, role) for role, methods in (("majority", supporting), ("minority", computed - supporting))
+                for method, system in story.SYSTEM_IDS.items() if method in methods]
+    assert [(b["system"], b["role"]) for b in singles] == expected
     sentences = [s for block in singles for s in _body_sentences(block)]
     assert len(sentences) == len(set(sentences)), (case, sentences)
     for text in chapter["paragraphs"]:
@@ -480,7 +507,7 @@ def test_two_two_tie_keeps_the_tie_frame_and_four_distinct_cards():
     blocks = story.build_theme_chapters([{"id": theme_id, "title": "기질", "claims": claims}],
                                         [], story.METHOD_LABELS)[0]["paragraph_blocks"]
     assert blocks[0]["system"] == "cross"
-    assert blocks[0]["text"].startswith("이 주제에서는 두 방향이 같은 횟수로 나와서 하나만 대표로 고르지 않았어요.")
+    assert blocks[0]["text"] == "‘유연함’(사주·서양 점성술), ‘꾸준함’(베딕 점성술·기문둔갑) 쪽 근거가 같은 비중으로 나왔어요."
     assert [b["system"] for b in blocks[1:-1]] == ["saju", "western", "vedic", "qimen"]
     assert blocks[-1]["text"] == "두 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. 아래 기록으로 직접 확인해 보세요."
     texts = [b["text"] for b in blocks[1:-1]]
@@ -645,6 +672,9 @@ def test_all_hundred_readings_read_naturally_after_the_system_prefix():
     from integrated_invariants import assert_no_double_locative
     for method, theme, pole, text in _all_method_readings():
         assert_no_double_locative(f"{LABELS[method]}에서는 {text}")
+        takeaway = story.method_takeaway({theme: [{"pole": pole}]}, method)
+        assert takeaway == f"{story.CHAPTERS[theme]['title']}에서는 {text}"
+        assert_no_double_locative(takeaway)
         assert story._system_card(theme, method, [pole], story.METHOD_LABELS).startswith(
             f"{LABELS[method]}에서는 {text} ")
     reasons = [((m, t), story.multi_pole_reason(m, t)) for m in METHODS for t in THEMES]

@@ -436,12 +436,12 @@ def test_method_takeaway_is_scoped_to_available_claims_and_keeps_multiple_poles(
     methods = {m["method"]: m for m in report.build_integrated_report(PROFILE)["methods"]}
     assert methods["bazi"]["takeaway"] == methods["vedic"]["takeaway"] == ""
     ziwei = methods["ziwei"]["takeaway"]
-    assert "기질 풀이" in ziwei and "유연함" in ziwei and "소통" in ziwei
+    assert ziwei.startswith("기질에서는 ") and "유연함" in ziwei and "소통" in ziwei
     assert "한 가지 성향으로 좁히지 않아요" in ziwei
     western = methods["western"]["takeaway"]
-    assert "일·학습 풀이" in western and "기질" not in western
+    assert western.startswith("일·학습에서는 ") and "기질" not in western
     # The folded method card speaks in that system's own voice, not the shared sentence.
-    assert western == "이번 일·학습 풀이에서는 " + story.METHOD_POLE_READING["western"]["work"]["adaptation"]
+    assert western == "일·학습에서는 " + story.METHOD_POLE_READING["western"]["work"]["adaptation"]
     assert story.POLE_READING["work"]["adaptation"] not in western
 
 
@@ -451,7 +451,7 @@ def test_unavailable_method_has_no_takeaway_even_with_stale_facts(monkeypatch):
     monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: cards)
     methods = report.build_integrated_report(PROFILE)["methods"]
     assert not methods[2]["used_in_reading"] and methods[2]["takeaway"] == ""
-    assert methods[0]["takeaway"].startswith("이번 기질 풀이에서는 ")
+    assert methods[0]["takeaway"].startswith("기질에서는 ")
 
 
 @pytest.mark.parametrize("malformed", [None, [], {"stars": {"0": ["天機", []]}, "ming_gong": {"index": 0}},
