@@ -225,7 +225,7 @@ def main():
         boundary = page.locator("#premium-free-boundary")
         expect(boundary).to_be_visible()
         assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
-        assert boundary.locator(".free-boundary-note").inner_text() == "다음 대운과 12개월 흐름, 12궁 해설은 정밀 풀이에서"
+        assert boundary.locator(".free-boundary-note").inner_text() == "돈·일·관계 풀이와 다음 대운, 12개월 흐름은 정밀 풀이에서"
         assert page.locator("text=여기까지 무료").count() == 1
         # Issue #18: each tier's price is stated once, in the same card as the topic
         # chips, and labelled hypothetical once per price instead of on every topic.
