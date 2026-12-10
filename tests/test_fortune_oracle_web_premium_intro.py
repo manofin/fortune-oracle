@@ -104,7 +104,7 @@ def test_empty_ming_palace_is_stated_without_borrowed_stars():
     assert ming["is_empty"] is True
     intro = chart["premium_intro"]
     assert any("주성이 없는 공궁입니다." in paragraph for paragraph in intro["paragraphs"])
-    assert "명궁 풀이 외의 해석" not in intro["basis"] and "해석은 2장부터" in intro["basis"]
+    assert "명궁 풀이 외의" not in intro["basis"] and "영역별 해석은 2장부터" in intro["basis"]
 
 
 @pytest.mark.parametrize("reports", [

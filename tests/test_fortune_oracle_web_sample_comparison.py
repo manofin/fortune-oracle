@@ -40,22 +40,28 @@ def offline_sample_environment(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def built():
-    data, fragment = gen.build()
-    return {"data": data, "fragment": fragment, "rows": gen.comparison_rows(data["A"], data["B"])}
+    data, fragments = gen.build()
+    return {"data": data, "fragments": fragments, "rows": gen.comparison_rows(data["A"], data["B"])}
 
 
-def committed():
-    _, block, _ = gen.split_committed(SAMPLES.read_text(encoding="utf-8"))
-    assert block is not None, "comparison markers are missing from samples.html"
-    return block
+def committed(name=None):
+    """One generated block, or both in page order."""
+    html = SAMPLES.read_text(encoding="utf-8")
+    blocks = []
+    for key in [name] if name else gen.BLOCKS:
+        _, block, _ = gen.split_committed(html, key)
+        assert block is not None, f"sample-comparison-{key} markers are missing from samples.html"
+        blocks.append(block)
+    return "".join(blocks)
 
 
 def text(html):
     return unescape(re.sub(r"<[^>]+>", " ", html))
 
 
-def column(block, key):
-    pair = block[block.index('<div class="cmp-pair">'):block.index('<p class="cmp-source')]
+def column(block, key, wrapper="cmp-pair"):
+    pair = block[block.index(f'<div class="{wrapper}">'):]
+    pair = pair[:pair.index('<p class="cmp-source')]
     start = pair.index(f'<div class="cmp-col" data-character="{key}">')
     end = pair.find('<div class="cmp-col"', start + 1)
     return pair[start:end if end > 0 else len(pair)]
@@ -81,8 +87,60 @@ def test_check_mode_fails_on_a_stale_block(tmp_path, capsys):
     assert "stale" in capsys.readouterr().err
 
 
-def test_committed_block_is_the_fresh_engine_output(built):
-    assert committed() == built["fragment"]
+def test_committed_blocks_are_the_fresh_engine_output(built):
+    for name in gen.BLOCKS:
+        assert committed(name) == built["fragments"][name], name
+
+
+@pytest.mark.parametrize("name", ["lead", "proof"])
+def test_check_mode_names_the_stale_block(tmp_path, capsys, name):
+    stale = tmp_path / "samples.html"
+    block = committed(name)
+    stale.write_text(SAMPLES.read_text(encoding="utf-8").replace(block, block.replace("가상 인물", "인물", 1)),
+                     encoding="utf-8")
+    assert gen.main(["--check", "--samples", str(stale)]) == 1
+    assert f"stale or missing ({name})" in capsys.readouterr().err
+
+
+def test_write_mode_refuses_a_page_without_markers(tmp_path, capsys):
+    bare = tmp_path / "samples.html"
+    bare.write_text("<main></main>\n", encoding="utf-8")
+    assert gen.main(["--write", "--samples", str(bare)]) == 1
+    assert bare.read_text(encoding="utf-8") == "<main></main>\n"
+
+
+def test_page_shows_the_takeaway_then_prices_then_the_calculated_proof():
+    html = SAMPLES.read_text(encoding="utf-8")
+    lead, proof = committed("lead"), committed("proof")
+    assert html.index(lead) < html.index('id="sample-list"') < html.index(proof)
+    body = html[html.index("<body>"):]
+    assert body.index("그래서 같은 고민이 이렇게 다르게 읽힙니다") < body.index("원</") < body.index('data-compare="calculated"')
+    assert "3,900" not in lead and "9,900" not in lead
+    assert "<table" not in lead and "<details" not in lead
+    for heading in ("<h4>해석</h4>", "<h4>먼저 실천할 점</h4>", "<h4>멈출 지점</h4>"):
+        assert lead.count(heading) == 2, heading
+    assert 'data-compare="calculated"' in proof and proof.count('class="cmp-chapters"') == 2
+
+
+def test_example_chapters_use_the_comprehensive_outline_titles():
+    html = SAMPLES.read_text(encoding="utf-8")
+    card = html[html.index('data-product="precise_topic_v1"'):]
+    card = card[:card.index("</article>")]
+    outline = re.findall(r'class="toc-item-title">([^<]+)</span>', card)
+    assert outline == [f"{number} · {title}" for number, title in gen.CHAPTERS]
+    for key in "AB":
+        for number, title in gen.CHAPTERS:
+            assert f"{number} · {title} <span" in chapter(committed("proof"), key, number)
+
+
+def test_each_chapter_reads_the_palaces_its_title_names():
+    block = committed("proof")
+    for key in "AB":
+        assert "재백궁" in text(chapter(block, key, "02"))
+        assert "관록궁" in text(chapter(block, key, "03"))
+        assert "부처궁" in text(chapter(block, key, "04"))
+        five = text(chapter(block, key, "05"))
+        assert "다음 대운" in five and "남은 월운에 맞춘 실천" in five
 
 
 def test_sixteen_items_are_calculated_separately_and_all_differ(built):
@@ -115,7 +173,8 @@ def test_shared_pillars_get_different_ten_gods_and_the_reason_is_stated(built):
     ma, mb = gen.current_month(a), gen.current_month(b)
     assert (ya["pillar"], ma["pillar"]) == (yb["pillar"], mb["pillar"])
     assert ya["ten_god"] != yb["ten_god"] and ma["ten_god"] != mb["ten_god"]
-    lead = text(committed()[:committed().index('<ul class="cmp-legend"')])
+    proof = committed("proof")
+    lead = text(proof[:proof.index('<ul class="cmp-legend"')])
     assert "십성은 일간을 기준으로 정하기 때문에" in lead
     assert f"같은 {ya['pillar']} 해라도" in lead and ya["ten_god"] in lead and yb["ten_god"] in lead
 
@@ -123,9 +182,11 @@ def test_shared_pillars_get_different_ten_gods_and_the_reason_is_stated(built):
 def test_calculated_reading_and_prompt_blocks_stay_separate(built):
     block = committed()
     for key in "AB":
-        col = column(block, key)
-        assert re.findall(r'data-block="(\w+)"', col) == ["calc", "trad", "refl"], key
-        calc, trad, refl = re.split(r'<div class="cmp-block is-(?:trad|refl)"', col)
+        refl = column(committed("lead"), key)
+        assert re.findall(r'data-block="(\w+)"', refl) == ["refl"], key
+        evidence = column(committed("proof"), key, "cmp-evidence")
+        assert re.findall(r'data-block="(\w+)"', evidence) == ["calc", "trad"], key
+        calc, trad = evidence.split('<div class="cmp-block is-trad"')
         d = built["data"][key]
         month = gen.current_month(d)
         # Engine reading lines carry the value they read.
@@ -134,13 +195,21 @@ def test_calculated_reading_and_prompt_blocks_stay_separate(built):
         # A practice sentence is a prompt, never a traditional reading.
         assert month["practice"] not in text(trad)
         assert f"[월운 {month['ten_god']}]" in text(refl) and month["practice"] in text(refl)
-        assert "이 고민에 연결하면" in refl and "이 고민에 연결하면" not in calc + trad
+        assert "<h4>해석</h4>" in refl and "<h4>해석</h4>" not in evidence
         assert gen.PERIOD_LENS[gen.current_cycle(d)["ten_god"]] in text(refl)
-    note = text(block[block.index('<p class="cmp-source'):])
-    assert "[대운]·[월운] 문장은 엔진의 실천 문장입니다" in note and "엔진 출력 아님" in note
+    note = text(committed("lead")[committed("lead").index('<p class="cmp-source'):])
+    assert "[대운]·[월운] 문장은 엔진의 실천 문장이에요" in note and "엔진 출력 아님" in note
     for key in "AB":
         for number in ("02", "03", "04"):
             assert re.findall(r'data-block="(\w+)"', chapter(block, key, number)) == ["calc", "trad", "refl"]
+        assert re.findall(r'data-block="(\w+)"', chapter(block, key, "05")) == ["calc", "trad", "refl", "scope"]
+
+
+def test_rule_table_speaks_plainly(built):
+    assert "읽습니다" not in committed()
+    for lens in (gen.PERIOD_LENS.values(), *(pair for table in (gen.FAVORABLE_LENS, gen.CAUTION_LENS) for pair in table.values())):
+        for sentence in lens:
+            assert not re.search(r"(합니다|습니다|입니다)\.", sentence), sentence
 
 
 def test_rule_table_lines_are_marked_and_engine_lines_are_not():
@@ -159,7 +228,8 @@ def test_no_certainty_fear_or_hype_wording():
     for word in ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지", "곧 마감"):
         assert word not in whole, word
     assert not re.search(r"(?i)(countdown|timer|rating|star-score)", whole)
-    assert "사건이나 결과를 예측하지 않고, 퇴사나 잔류를 권하지 않습니다" in block
+    assert "사건이나 결과를 예측하지 않고, 퇴사나 잔류를 권하지 않아요" in text(committed("lead"))
+    assert "사건이나 결과를 예측하지 않고, 퇴사나 잔류를 권하지 않습니다" in text(committed("proof"))
 
 
 def test_no_real_person_data_and_western_vedic_are_excluded_not_invented():
@@ -205,23 +275,24 @@ def test_samples_route_stays_static_and_the_block_adds_no_behaviour(app, monkeyp
     response = client.get("/samples")
     assert response.status_code == 200 and "Set-Cookie" not in response.headers
     body = response.get_data(as_text=True)
-    assert 'id="sample-compare"' in body and committed() in body
+    assert 'id="sample-compare"' in body and 'id="sample-proof"' in body
+    assert all(committed(name) in body for name in gen.BLOCKS)
     block = committed()
     for marker in ("<script", "data-sample-", "<form", "<input", "<img", "http://", "https://"):
         assert marker not in block, marker
     assert not re.search(r"<[^>]+\son\w+=", block)
     # The generated comparison is separate from the two measured product cards.
     assert re.findall(r'<article class="sample-card" data-product="([^"]+)"', body) == [
-        "precise_topic_v1", "single_question_v1"]
+        "single_question_v1", "precise_topic_v1"]
     assert body.count('class="free-boundary"') == 1
 
 
-def test_sample_summary_is_first_paragraph_before_any_rows_or_chapters(built):
-    block = committed()
+def test_proof_summary_is_first_paragraph_before_any_rows_or_chapters(built):
+    block = committed("proof")
     first = re.search(r"<p\b([^>]*)>(.*?)</p>", block, re.S)
     assert "cross-summary" in first[1]
     assert first.end() < block.index("<table") < block.index("<details")
     assert built["data"]["A"]["seun"]["seun"]["ten_god"] in first[2]
     assert "사주" in first[2] and "자미두수" in first[2] and "관록궁" in first[2]
     assert "서양 점성술은 천체력 미설치(DE440s)" in first[2]
-    assert "수성" not in block
+    assert "수성" not in committed()

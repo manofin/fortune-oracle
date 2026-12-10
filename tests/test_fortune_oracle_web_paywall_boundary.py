@@ -5,7 +5,7 @@ markup and the public notice page tied to the same contract:
 
 * every precise report outline item carries a `무료` or `잠김` state and keeps its title,
 * the precise sample shows chapter 1 as real text and ends it with `여기까지 무료`,
-* the single-question product has its own two-chapter public sample,
+* the single-topic product lists five topics, a five-chapter outline and a preview,
 * the paid section is one summary card: one price, one /terms link and the
   topic chips that record interest (issue #18),
 * refund, terms, business and privacy notices are reachable from that card,
@@ -21,7 +21,12 @@ from test_fortune_oracle_web import app  # noqa: F401  (pytest fixture)
 
 STATIC = Path(__file__).resolve().parents[1] / "web/fortune_web/static"
 DOCS = Path(__file__).resolve().parents[1] / "docs"
-THEMES = ("relationships", "resources", "career", "study")
+THEMES = ("relationships", "resources", "career", "study", "question")
+CHIP_LABELS = ("연애운", "금전운", "일·진로", "공부·준비", "질문 하나")
+COMPREHENSIVE_TITLES = ["01 · 지금 내 위치와 시기 한눈에", "02 · 돈의 흐름과 재물 습관", "03 · 일·진로와 나에게 맞는 방식",
+                        "04 · 연애·인간관계의 습관", "05 · 10년 대운 흐름과 앞으로 12개월"]
+TOPIC_TITLES = ["01 · 지금 내 위치와 시기 한눈에", "02 · 이 주제에서 내가 반복하는 패턴", "03 · 기회로 잡을 선택 vs 피해야 할 실수",
+                "04 · 10년 대운과 앞으로 12개월 흐름", "05 · 지금 바로 실행할 행동과 멈출 지점"]
 PRICES = {"precise_topic_v1": "9,900원", "single_question_v1": "3,900원"}
 EXPERIMENT_NOTICE = "가설 가격 · 시험 중 · 청구되지 않음"
 NOTICE_LINKS = ("/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy")
@@ -91,14 +96,16 @@ def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
     assert note == "다음 대운과 12개월 흐름, 12궁 해설은 정밀 풀이에서"
 
 
-def test_locked_chapters_name_what_the_free_chart_leaves_out():
-    # The paid part is what chart_boundary.py cuts: later 대운, the other 11 months,
-    # the other 11 palaces, and the topic interpretation/action/monthly practice.
+def test_locked_chapters_cover_money_work_relationships_and_the_long_flow():
     premium = index_section(read("index.html"), "premium-interest")
+    assert re.findall(r'class="premium-toc-title">([^<]+)</span>', premium) == COMPREHENSIVE_TITLES
     notes = re.findall(r'data-premium-state="locked">.*?<span class="premium-toc-note">(.*?)</span>', premium, flags=re.S)
-    locked = " ".join(notes)
-    for scope in ("다음 대운부터 전체 구간과 해설", "나머지 11궁 해설", "나머지 11개월 월운", "행동 계획"):
-        assert scope in locked, scope
+    assert len(notes) == 4
+    for note, scope in zip(notes, ("재백궁", "관록궁", "잘 맞는 상대의 결", "다음 대운까지의 10년 변곡점")):
+        assert scope in note, scope
+    # Paid copy sells reflection, never health or accident forecasts.
+    for word in ("건강", "질병", "사고", "수명"):
+        assert word not in premium, word
 
 
 def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
@@ -111,41 +118,49 @@ def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
     note = re.search(r'<p id="reading-toc-note"[^>]*>(.*?)</p>', report, flags=re.S)
     assert "잠김" not in re.sub(r'<p id="reading-toc-note".*?</p>', "", report, flags=re.S)
     assert note and "전 장 무료" in note.group(1)
+    # The paid half of the note describes both tiers, not the old one-topic product.
+    assert "종합 정밀 풀이" in note.group(1) and "한 주제 정밀 풀이" in note.group(1)
+    assert "고민 하나" not in note.group(1) and "12궁" not in note.group(1)
     assert 'if (note) note.hidden = false' in flow
 
 
-def test_one_summary_card_prices_once_next_to_the_topic_chips():
-    # Issue #18: one card, one price, six topic chips instead of six priced cards.
+def test_one_summary_card_prices_each_tier_once_above_its_choice():
+    # Issue #18: one card, not a priced card per topic. Two tiers, each priced once.
     premium = index_section(read("index.html"), "premium-interest")
     assert premium.count('class="premium-summary"') == 1
     assert 'class="premium-card"' not in premium and 'class="premium-grid"' not in premium
     card = premium[premium.index('class="premium-summary"'):]
-    # 「질문 하나 풀이」 is offered only inside the opened chapter 01 (issue #20), so
-    # the representative price is the only one on the card itself.
-    intro = premium[premium.index('id="premium-free-chapter"'):premium.index("</details>")]
-    outside = premium.replace(intro, "")
-    assert card.count("9,900원") == 1 and premium.count("9,900") == 1
-    assert outside.count("가설 가격") == 1 and "가설 가격 · 판매 준비 중" in card
+    assert premium.count("9,900") == 1 and premium.count("3,900") == 1
+    assert premium.count("가설 가격") == 2 and "가설 가격 · 판매 준비 중" in card
+    topics = card[card.index('class="premium-topics"'):]
     assert card.index('id="premium-price"') < card.index('class="premium-topics"')
+    assert "한 주제 정밀 풀이 · 주제당 3,900원" in topics and "5종 · 가설 가격" in topics
     chips = re.findall(r'<button type="button" class="premium-chip" data-premium-interest="([^"]+)" '
                        r'data-premium-label="([^"]+)"[^>]*>([^<]+)</button>', card)
     assert [theme for theme, _, _ in chips] == list(THEMES)
+    assert [label for _, label, _ in chips] == list(CHIP_LABELS)
     for theme, label, text in chips:
         assert label == text
         assert f'id="premium-status-{theme}"' in card
 
 
-def test_question_product_is_offered_only_while_reading_chapter_one():
+def test_chips_match_the_labels_the_client_and_server_accept():
+    from fortune_web import metrics
+    assert metrics.PREMIUM_THEMES == set(THEMES)
+    declared = re.search(r"const PREMIUM_THEMES = new Set\(\[([^\]]+)\]\)", read("app.js")).group(1)
+    assert set(re.findall(r'"(\w+)"', declared)) == set(THEMES)
+    assert metrics.PRODUCT_SAMPLES == set(PRICES)
+
+
+def test_chapter_one_points_to_the_single_topic_sample():
     html = read("index.html")
     premium = index_section(html, "premium-interest")
     intro = premium[premium.index('id="premium-free-chapter"'):premium.index("</details>")]
     offer = re.search(r'<p id="premium-question-offer"([^>]*)>(.*?)</p>', intro, flags=re.S)
     assert offer and "hidden" in offer.group(1) and "data-premium-intro-ready" in offer.group(1)
-    text = re.sub(r"<[^>]+>", "", offer.group(2))
-    assert "질문 하나 풀이" in text and f"3,900원 · {EXPERIMENT_NOTICE}" in text
-    assert "2장" in text and "별도 상품" in text
-    # Not on the home first screen: the offer exists once, inside chapter 01 only.
-    assert html.count("질문 하나 풀이") == 1 and html.count("3,900") == 1
+    assert "한 주제 정밀 풀이" in offer.group(2) and 'href="/samples#sample-question"' in offer.group(2)
+    # The price lives with the topic chips only.
+    assert "3,900" not in intro and html.count("3,900") == 1
 
 
 def test_the_payment_card_links_once_to_the_notice_page():
@@ -163,6 +178,7 @@ def test_the_payment_card_links_once_to_the_notice_page():
 def test_sample_preview_reads_chapter_one_then_stops_at_the_boundary():
     article = article_blocks(read("samples.html"))["precise_topic_v1"]
     assert toc_states(article) == ["free", "locked", "locked", "locked", "locked"]
+    assert re.findall(r'class="toc-item-title">([^<]+)</span>', article) == COMPREHENSIVE_TITLES
     assert article.count("무료") >= 2 and article.count("잠김") >= 4
     report = report_block(article)
     free, *locked = report_chapters(report)
@@ -185,14 +201,15 @@ def test_home_and_samples_show_the_same_representative_product():
     # Issue #20 acceptance 3: the precise report has the same name, outline and price.
     home = index_section(read("index.html"), "premium-interest")
     article = article_blocks(read("samples.html"))["precise_topic_v1"]
-    name = "정밀 풀이 · 한 주제"
-    assert name in home and f">{name}</h2>" in article
+    name = "종합 정밀 풀이"
+    assert name in home and f">{name}</h3>" in article
     home_titles = re.findall(r'class="premium-toc-title">([^<]+)</span>', home)
     sample_titles = re.findall(r'class="toc-item-title">([^<]+)</span>', article)
     assert home_titles == sample_titles and len(home_titles) == 5
     home_notes = re.findall(r'<span class="premium-toc-note">([^<]+)</span>', home)
     sample_notes = re.findall(r'이 장에서 다루는 것 · ([^<]+)</p>', article)
     assert home_notes[1:] == sample_notes
+    assert re.findall(r'<span class="toc-item-note">([^<]+)</span>', article) == home_notes
     assert "9,900원" in home and "판매 준비 중" in home
     assert "9,900원" in article and EXPERIMENT_NOTICE in article
     samples = read("samples.html")
@@ -215,21 +232,29 @@ def test_sample_chapter_one_is_the_engine_output_for_the_stated_profile():
     assert html_unescape(re.search(r'<p class="chapter-basis">(.*?)</p>', free).group(1)) == intro["basis"]
 
 
-def test_precise_sample_links_to_a_standalone_question_sample():
+def test_comprehensive_sample_links_to_the_single_topic_sample():
     articles = article_blocks(read("samples.html"))
     report = report_block(articles["precise_topic_v1"])
     offer = re.search(r'<p class="sample-question-offer[^"]*">(.*?)</p>', report, flags=re.S).group(1)
-    assert "질문 하나 풀이" in offer and f"3,900원 · {EXPERIMENT_NOTICE}" in offer
+    assert "한 주제 정밀 풀이" in offer and f"주제당 3,900원 · {EXPERIMENT_NOTICE}" in offer
     assert 'href="#sample-question"' in offer
     assert report.index("여기까지 무료") < report.index("sample-question-offer")
 
-    question = articles["single_question_v1"]
-    assert 'id="sample-question"' in question and ">질문 하나 풀이</h2>" in question
+
+def test_single_topic_card_lists_five_topics_the_outline_and_a_preview():
+    question = article_blocks(read("samples.html"))["single_question_v1"]
+    assert 'id="sample-question"' in question and ">한 주제 정밀 풀이</h3>" in question
+    topics = re.findall(r"<li><strong>([^<]+)</strong>", question)
+    assert topics == ["연애운", "금전운", "일·진로", "공부·준비", "질문 하나 (맞춤 고민)"]
+    assert "각 3,900원" in question and "주제당 <strong" in question
+    outline = question[question.index('aria-label="한 주제 풀이 목차"'):]
+    assert re.findall(r"<li>([^<]+)</li>", outline[:outline.index("</ul>")]) == TOPIC_TITLES
     assert 'data-sample-open="single_question_v1"' in question
     sample = report_block(question)
     chapters = re.findall(r'<section class="sample-chapter"[^>]*>(.*?)</section>', sample, flags=re.S)
     assert len(chapters) == 2
     assert all('<p class="lh-multi">' in chapter for chapter in chapters)
+    assert set(re.findall(r"<h3[^>]*>([^<]+)</h3>", sample)) <= set(TOPIC_TITLES)
 
 
 def test_sample_card_prices_and_notices_sit_with_the_interest_button():

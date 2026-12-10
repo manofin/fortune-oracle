@@ -27,9 +27,9 @@ for folder in ("plugins", "web"):
     sys.path.insert(0, str(REPO / folder))
 from fortune_web import create_app  # noqa: E402
 
-THEMES = ("relationships", "resources", "career", "study")
-THEME_LABELS = {"relationships": "연애·관계", "resources": "돈·생활 습관", "career": "일·진로",
-                "study": "공부·준비"}
+THEMES = ("relationships", "resources", "career", "study", "question")
+THEME_LABELS = {"relationships": "연애운", "resources": "금전운", "career": "일·진로",
+                "study": "공부·준비", "question": "질문 하나"}
 CONFIRMED = "관심을 기록했어요. 알림은 발송되지 않아요."
 NOTICE_ANCHORS = ['id="refund"', 'id="terms"', 'id="business"', 'id="privacy"']
 PRICE_NOTE = "가설 가격 · 판매 준비 중"
@@ -131,7 +131,7 @@ def main():
         page.locator('[data-view="today"]').click()
         expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
         expect(section).to_be_visible()
-        # Issue #18: one summary card with four topic chips, not six priced cards.
+        # Issue #18: one summary card with five topic chips, not priced cards per topic.
         assert section.locator(".premium-summary").count() == 1
         assert section.locator("article.premium-card").count() == 0
         assert section.locator("[data-premium-interest]").evaluate_all(
@@ -143,13 +143,14 @@ def main():
         }""")
         text = section.inner_text()
         assert "준비 중" in text and "유료" in text
+        assert "종합 정밀 풀이" in text and "한 주제 정밀 풀이 · 주제당 3,900원" in text
         assert section.locator(".premium-privacy").inner_text() == (
             "연락처는 받지 않으며 알림도 보내지 않습니다. "
             "관심은 이 브라우저 세션 기준으로 테마별 하루 한 번 집계하고, "
             "정보 삭제나 만료 후에는 날짜별 합계만 남습니다."
         )
         assert "출시 알림 받기" not in text and "19.9" not in text
-        passed.append("One forthcoming paid-reflection card with four topic chips appears only after a successful free result, after More readings")
+        passed.append("One forthcoming paid-reflection card with five topic chips appears only after a successful free result, after More readings")
 
         for width, height, label in ((320, 640, "small-phone"), (390, 844, "mobile"), (1280, 960, "desktop")):
             page.set_viewport_size({"width": width, "height": height})
@@ -168,7 +169,7 @@ def main():
             section.screenshot(path=str(args.output / f"{label}-premium-cards.png"), animations="disabled")
             page.screenshot(path=str(args.output / f"{label}-full-page.png"), full_page=True, animations="disabled")
         page.set_viewport_size({"width": 390, "height": 844})
-        passed.append("320/390/1280px layouts fit without horizontal overflow; all four topic chips have at least 44px targets")
+        passed.append("320/390/1280px layouts fit without horizontal overflow; all five topic chips have at least 44px targets")
         # The daily view draws the chart, so chapter 01 is ready there as well.
         page.locator("#premium-free-chapter summary").click()
         expect(page.locator("#premium-intro-body p").first).to_contain_text("대운 구간입니다")
@@ -197,7 +198,7 @@ def main():
         # place; it is not the free reading's first chapter.
         free_chapter = page.locator("#premium-free-chapter")
         assert free_chapter.evaluate("node => node.tagName") == "DETAILS"
-        assert "서장" in free_chapter.locator("summary").inner_text()
+        assert "지금 내 위치와 시기 한눈에" in free_chapter.locator("summary").inner_text()
         assert free_chapter.get_attribute("open") is None
         free_chapter.locator("summary").click()
         intro = page.locator("#premium-intro-body p")
@@ -205,10 +206,10 @@ def main():
         assert intro.count() >= 3
         intro_text = page.locator("#premium-intro-body").inner_text()
         expect(page.locator("#premium-intro-basis")).to_be_visible()
-        # 「질문 하나 풀이」 is offered while reading chapter 01, not on the first screen.
+        # Chapter 01 links to the single-topic sample; its price stays by the chips.
         offer = page.locator("#premium-question-offer")
         expect(offer).to_be_visible()
-        assert "3,900원 · 가설 가격 · 시험 중 · 청구되지 않음" in offer.inner_text()
+        assert "한 주제 정밀 풀이" in offer.inner_text() and "3,900" not in offer.inner_text()
         assert offer.get_by_role("link").get_attribute("href") == "/samples#sample-question"
         first_free_href = page.locator("#reading-toc a[data-chapter]").first.get_attribute("href")
         free_first_text = page.locator(first_free_href).inner_text()
@@ -221,20 +222,20 @@ def main():
         free_chapter.locator("summary").click()
         expect(intro.first).to_be_hidden()
         expect(offer).to_be_hidden()
-        assert "질문 하나 풀이" not in section.inner_text()
         boundary = page.locator("#premium-free-boundary")
         expect(boundary).to_be_visible()
         assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
         assert boundary.locator(".free-boundary-note").inner_text() == "다음 대운과 12개월 흐름, 12궁 해설은 정밀 풀이에서"
         assert page.locator("text=여기까지 무료").count() == 1
-        # Issue #18: the price is stated once, in the same card as the topic chips,
-        # and the hypothetical price is labelled once instead of on every topic.
+        # Issue #18: each tier's price is stated once, in the same card as the topic
+        # chips, and labelled hypothetical once per price instead of on every topic.
         price = section.locator(".premium-price")
         assert price.count() == 1
         expect(price).to_be_visible()
         assert "9,900원" in price.inner_text() and PRICE_NOTE in price.inner_text()
         section_text = section.inner_text()
-        assert section_text.count("9,900") == 1 and section_text.count("가설 가격") == 1, section_text
+        assert section_text.count("9,900") == 1 and section_text.count("3,900") == 1, section_text
+        assert section_text.count("가설 가격") == 2, section_text
         # One notice link; the four notices live on the one /terms page.
         terms = section.locator(".premium-terms a")
         assert terms.count() == 1 and terms.get_attribute("href") == "/terms"
@@ -309,7 +310,7 @@ def main():
         assert receipt.value.status == 202 and receipt.value.json()["ok"] is True
         expect(button("relationships")).to_have_attribute("data-confirmed", "true")
         expect(button("relationships")).to_have_text(THEME_LABELS["relationships"])
-        expect(button("relationships")).to_have_attribute("aria-label", "연애·관계 관심 보냈어요")
+        expect(button("relationships")).to_have_attribute("aria-label", "연애운 관심 보냈어요")
         expect(status("relationships")).to_have_text(CONFIRMED)
         assert status("relationships").get_attribute("role") == "status"
         section.screenshot(path=str(args.output / "mobile-confirmed-interest.png"), animations="disabled")
@@ -370,6 +371,16 @@ def main():
         button("study").click()
         expect(status("study")).to_have_text(CONFIRMED)
         passed.append("Stalled interest request times out and allows retry; a late ACK cannot overwrite the timed-out state")
+
+        with page.expect_response(lambda response: urlsplit(response.url).path == "/api/events"
+                                  and response.request.post_data_json == {"event": "premium_interest", "view": "question"}) as receipt:
+            button("question").click()
+        assert receipt.value.status == 202 and receipt.value.json()["ok"] is True
+        expect(status("question")).to_have_text(CONFIRMED)
+        expect(button("question")).to_have_attribute("aria-label", "질문 하나 관심 보냈어요")
+        assert len(premium_events("question")) == 1
+        section.screenshot(path=str(args.output / "mobile-all-five-topics.png"), animations="disabled")
+        passed.append("The fifth chip 질문 하나 sends view=question and confirms on the real 202 ACK")
 
         # Fixed browser wall time moves only UI deduplication to another KST day;
         # the server's real day deduplication has independent HTTP regression tests.

@@ -1,4 +1,4 @@
-"""Issue #20: chapter 01 (서장) of the paid 「정밀 풀이 · 한 주제」 reading.
+"""Issue #20: chapter 01 (서장) of the paid 「종합 정밀 풀이」 reading.
 
 The free web reading's first chapter is the integrated personality story. The paid
 reading starts somewhere else: the three period values the free chart already
@@ -11,12 +11,12 @@ months, no other palaces, no interpretation/practice text.
 """
 
 RULE_VERSION = "premium-intro-v1"
-TITLE = "지금 계산된 시기 세 가지"
+TITLE = "지금 내 위치와 시기 한눈에"
 BASIS = "위 시기 값은 출생정보로 계산했으며 무료 화면과 같은 계산입니다."
-BASIS_WITH_MING = "명궁 풀이 외의 해석은 2장부터 고른 주제에 맞춰 붙습니다."
-BASIS_WITHOUT_MING = "해석은 2장부터 고른 주제에 맞춰 붙습니다."
-CLOSING = ("정밀 풀이는 위 계산값을 고른 주제 하나에 맞춰 엮습니다. 2장부터 다음 대운 이후의 흐름, "
-           "나머지 11개월 월운, 나머지 11궁 해설을 주제에 맞춰 읽고, 실천 방향과 멈출 지점을 정리합니다.")
+BASIS_WITH_MING = "명궁 풀이 외의 영역별 해석은 2장부터 붙습니다."
+BASIS_WITHOUT_MING = "영역별 해석은 2장부터 붙습니다."
+CLOSING = ("종합 정밀 풀이는 위 계산값을 바탕으로 2장부터 돈의 흐름과 재물 습관, 일·진로, 연애·인간관계, "
+           "다음 대운과 12개월 흐름까지 한 편에 정리해요.")
 
 
 def _ready(report):

@@ -10,7 +10,7 @@ from test_fortune_oracle_web import app, session, PROFILE
 from metrics_report import read_counts
 
 
-THEMES = ("relationships", "resources", "career", "study")
+THEMES = ("relationships", "resources", "career", "study", "question")
 
 
 def interest(theme="relationships"):
