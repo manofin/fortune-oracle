@@ -259,7 +259,7 @@ def _compare(claims):
                 label = METHODS[method]
                 by_method.append(f"{label}{_topic_particle(label)} "
                                  + _join_with_and([f"‘{POLES[pole]}’" for pole in poles]))
-        differences.append({"text": "강조점이 다릅니다: " + ", ".join(by_method) + ". 어느 한쪽이 정답이라는 뜻은 아닙니다.",
+        differences.append({"text": "강조점이 다릅니다: " + ", ".join(by_method) + ". 어느 한쪽만 맞는 것은 아닙니다.",
                             "methods": [m for m in METHODS if m in method_poles],
                             "claim_ids": [c["id"] for c in claims]})
     return agreements, differences
