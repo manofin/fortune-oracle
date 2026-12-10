@@ -536,6 +536,26 @@ def test_ziwei_two_ming_stars_and_split_sihua_stay_in_one_card(monkeypatch):
         assert "쪽으로 함께 봐요." in ziwei[0] and story.METHOD_MULTI_SYNTHESIS["ziwei"] in ziwei[0]
 
 
+@pytest.mark.parametrize("reference", ["claim", "evidence"])
+def test_borrowed_ming_multi_pole_reason_accepts_either_reference(reference):
+    claims = []
+    for star, pole in [("太陽", "connection"), ("巨門", "reflection")]:
+        evidence_id = f"ziwei.borrowed_ming_{star}"
+        claim = {"id": f"synthetic.{star}", "method": "ziwei", "pole": pole}
+        if reference == "claim":
+            claim["id"] = f"{evidence_id}.temperament"
+        else:
+            claim["evidence_ids"] = [evidence_id]
+        claims.append(claim)
+
+    chapter = story.build_theme_chapters([{"id": "temperament", "title": "기질", "claims": claims}],
+                                         [], report.METHODS)[0]
+    assert _single_systems(chapter) == ["ziwei"]
+    [text] = [block["text"] for block in chapter["paragraph_blocks"] if block["system"] == "ziwei"]
+    assert text.startswith("자미두수는 명궁에 주성이 없어 맞은편 천이궁에서 빌려 본 별이 여럿이라")
+    assert "‘교류와 조율’과 ‘내면 탐색과 숙고’" in text
+
+
 def test_leading_system_with_a_second_pole_keeps_one_card(monkeypatch):
     # 자미두수 alone: 天機 twice (명궁 + nothing else) is impossible, so use claims directly.
     claims = [{"id": "a", "method": "ziwei", "pole": "adaptation"}, {"id": "b", "method": "ziwei", "pole": "adaptation"},

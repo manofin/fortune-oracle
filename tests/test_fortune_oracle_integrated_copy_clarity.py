@@ -445,3 +445,69 @@ def test_real_five_system_report_has_one_card_per_system_per_chapter(monkeypatch
     methods = {row["method"]: row for row in result["methods"] if row["used_in_reading"]}
     takeaways = [row["takeaway"] for row in methods.values()]
     assert len(takeaways) == len(set(takeaways))
+
+
+@pytest.mark.parametrize("stars,poles,reason", [
+    (["太陽", "巨門"], ("connection", "reflection"),
+     "명궁에 주성이 없어 맞은편 천이궁에서 빌려 본 별이 여럿이라"),
+    (["紫微"], ("initiative",), "명궁에 주성이 없어 맞은편 천이궁의 별을 빌려"),
+], ids=["two-poles", "one-pole"])
+def test_borrowed_ming_has_one_clear_ziwei_card_in_each_chapter(monkeypatch, stars, poles, reason):
+    cards = {card.method: card for card in complete_cards()}
+    cards["ziwei"].facts["stars"] = {"0": [], "6": stars}
+    # With one borrowed pole, Ziwei shares the leading pole in both chapters.
+    cards["western"].facts["planet_positions"] = [{"name": name, "longitude": 5.0} for name in ("Sun", "Venus")]
+    cards["vedic"].facts["graha_positions"] = [
+        {"name": name, "rashi": "Mesha", "degree": 5.0} for name in ("Moon", "Venus")
+    ]
+    result = build(monkeypatch, list(cards.values()))
+    chapters = {chapter["id"]: chapter for chapter in result["chapters"]}
+    openings = []
+    for number, theme in enumerate(("temperament", "relationships"), start=2):
+        chapter = chapters[theme]
+        assert chapter["number"] == number
+        blocks = chapter["paragraph_blocks"]
+        assert {system for block in blocks for system in block["systems"]} == set(story.SYSTEM_IDS.values())
+        if len(poles) == 1:
+            assert blocks[0]["system"] == "cross" and "ziwei" in blocks[0]["systems"]
+        singles = _single_blocks(blocks)
+        systems = [block["system"] for block in singles]
+        assert len(systems) == len(set(systems))
+        [ziwei] = [block["text"] for block in singles if block["system"] == "ziwei"]
+        opening = SENTENCE_SPLIT.split(ziwei, maxsplit=1)[0]
+        assert opening.startswith("자미두수는 ") and reason in opening and "대궁 차성" in opening, opening
+        openings.append(opening)
+        assert "명궁에 놓인 별" not in ziwei and "명궁의 별이" not in ziwei
+        for pole in poles:
+            assert f"‘{story.POLE_LABELS[pole]}’" in opening
+            reading = story.METHOD_POLE_READING["ziwei"][theme][pole]
+            assert reading.removeprefix("명궁의 별이 ") in ziwei
+        positions = [position for position in chapter["why"]["positions"] if position.startswith("자미두수 ·")]
+        assert len(positions) == len(stars)
+        assert all("명궁 공궁 · 천이궁 차성" in position and "(대궁 차성)" in position for position in positions)
+        sentences = [sentence for block in singles for sentence in _body_sentences(block)]
+        assert len(sentences) == len(set(sentences)), (theme, sentences)
+        for paragraph in chapter["paragraphs"]:
+            assert _guard_hits(paragraph) == [], paragraph
+    assert len(openings) == len(set(openings))
+
+    note = ("자미두수 명궁에 주성이 없는 공궁이라, 기질·관계 풀이에서는 "
+            "맞은편 대궁(천이궁)의 주성을 빌려(대궁 차성) 참고했어요.")
+    assert _guard_hits(note) == []
+    assert result["limitations"].count(note) == result["text"].count(note) == 1
+    assert [block for block in chapters["limits"]["paragraph_blocks"] if block["text"] == note] == [
+        {"text": note, "system": "ziwei", "systems": ["ziwei"]},
+    ]
+
+
+def test_nonempty_ming_keeps_its_existing_card_copy(monkeypatch):
+    ziwei = next(card for card in complete_cards() if card.method == "ziwei")
+    ziwei.facts["stars"] = {"0": ["太陽", "巨門"], "6": ["紫微"]}
+    result = build(monkeypatch, [ziwei])
+    for chapter in result["chapters"][1:3]:
+        [text] = [block["text"] for block in chapter["paragraph_blocks"] if block["system"] == "ziwei"]
+        assert text == ("자미두수는 명궁에 놓인 별이 여럿이라 이 주제를 ‘교류와 조율’과 ‘내면 탐색과 숙고’ 쪽으로 함께 봐요. "
+                        f"{story.METHOD_POLE_READING['ziwei'][chapter['id']]['connection']} "
+                        f"{story.METHOD_POLE_READING['ziwei'][chapter['id']]['reflection']} "
+                        f"{story.METHOD_MULTI_SYNTHESIS['ziwei']}")
+    assert "대궁 차성" not in result["text"]
