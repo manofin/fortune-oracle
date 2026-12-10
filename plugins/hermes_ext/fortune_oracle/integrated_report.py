@@ -421,7 +421,7 @@ def build_integrated_report(profile=None):
         methods.append({"method": method, "label": label, "status": status, "used_in_reading": used,
                         "engine_status": engine_status, "calculation_mode": mode, "backend": backend,
                         "calculation_basis": calculation_basis,
-                        "reason": reason, "takeaway": method_takeaway(staged.claims) if used else ""})
+                        "reason": reason, "takeaway": method_takeaway(staged.claims, method=method) if used else ""})
     themes = []
     for theme_id, title in THEMES.items():
         claims = findings.claims[theme_id]
