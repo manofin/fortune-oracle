@@ -12,6 +12,7 @@ from collections import defaultdict
 from datetime import date, datetime
 import math
 import re
+import unicodedata
 from zoneinfo import ZoneInfo
 
 from .ephemeris import exclusion_reason
@@ -28,10 +29,10 @@ RULE_VERSION = "natal-reflection-1"
 METHOD_BACKENDS = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",
                    "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
 BASIS = {
-    "bazi": "절기 기준 년·월주와 현지 민간시 일·시주. 미상 시주는 제외하며 진태양시 보정은 적용하지 않습니다.",
-    "ziwei": "iztro 양력→음력 변환과 현지 민간 날짜·시각. 진태양시 보정은 적용하지 않습니다.",
-    "western": "DE440s 천체력의 지구 중심 겉보기 열대황도. IANA 출생시각을 UTC로 변환합니다.",
-    "vedic": "Skyfield/JPL DE440s의 항성황도·Lahiri 기준. IANA 출생시각을 UTC로 변환합니다.",
+    "bazi": "절기 기준 년·월주와 현지 민간시 일·시주로 계산해요. 모르는 시주는 빼고, 진태양시 보정은 하지 않았어요.",
+    "ziwei": "iztro 양력→음력 변환과 현지 민간 날짜·시각으로 계산해요. 진태양시 보정은 하지 않았어요.",
+    "western": "DE440s 천체력의 지구 중심 겉보기 열대황도로 계산해요. 출생시각은 IANA 시간대로 UTC에 맞춰요.",
+    "vedic": "Skyfield/JPL DE440s의 항성황도·Lahiri 기준으로 계산해요. 출생시각은 IANA 시간대로 UTC에 맞춰요.",
 }
 POLES = {
     "initiative": "표현과 새로운 시도", "structure": "일관성과 안정",
@@ -68,11 +69,11 @@ STAR_POLES = {
     "左輔": "connection", "右弼": "connection",
 }
 LIMITATIONS = [
-    "이 리포트는 출생 성향을 살펴보는 간략한 전통 해석입니다. 오늘·이번 달의 운세나 사건 발생 시기를 계산하지 않습니다.",
-    "계산된 간지·별 배치와 성향 해석은 구분됩니다. 해석 규칙은 서비스의 성찰용 분류이며 과학적 성격 진단이나 예측 확률이 아닙니다.",
-    "여러 체계의 공통점은 해석 주제의 반복입니다. 독립적인 증거가 늘거나 예측 정확도가 높아졌다는 뜻이 아닙니다.",
-    "체계별 황도·역법·해석 기준이 달라 강조점이 다를 수 있습니다. 서로 다른 관점을 하나의 점수로 합치지 않습니다.",
-    "이 결과는 출생정보의 파생 데이터이며 익명화된 정보가 아닙니다. 의학·투자·법률 결정을 지시하지 않습니다.",
+    "이 리포트는 출생 성향을 살펴보는 간략한 전통 해석이에요. 오늘·이번 달의 운세나 사건이 일어날 시기는 계산하지 않아요.",
+    "계산된 간지·별 배치와 성향 해석은 서로 달라요. 해석 규칙은 서비스의 성찰용 분류이고, 과학적 성격 진단이나 예측 확률이 아니에요.",
+    "여러 체계의 공통점은 같은 해석 주제가 반복된 거예요. 독립적인 증거가 늘거나 예측 정확도가 높아진 건 아니에요.",
+    "체계마다 황도·역법·해석 기준이 달라서 강조점이 다를 수 있어요. 서로 다른 관점을 하나의 점수로 합치지 않아요.",
+    "이 결과는 출생정보에서 나온 데이터라 익명화된 정보가 아니에요. 의학·투자·법률 결정을 대신하지 않아요.",
 ]
 
 
@@ -283,8 +284,31 @@ def _bazi_pillar_count(facts):
     return sum(1 for key in ("year", "month", "day", "time") if _valid_pillar(pillars.get(key)))
 
 
+DISPLAY_NAME_MAX = 30
+
+
+def _reader_name(profile):
+    """Optional name for addressing the reader as "OO님". Never required or calculated with.
+
+    Control and format characters (including zero-width and bidi marks) are dropped,
+    whitespace is collapsed, a trailing "님" is removed so the copy never prints
+    "OO님님", and the result is capped at 30 characters. Anything else -> None.
+    The name stays inside the returned report; this module logs nothing.
+    """
+    raw = profile.get("display_name") if isinstance(profile, dict) else None
+    if not isinstance(raw, str):
+        return None
+    text = "".join(ch for ch in raw if not unicodedata.category(ch).startswith("C"))
+    text = " ".join(text.split())
+    if text.endswith("님"):
+        text = text[:-1].rstrip()
+    text = text[:DISPLAY_NAME_MAX].strip()
+    return text or None
+
+
 def build_integrated_report(profile=None):
     """Return all four statuses and an evidence-linked natal report, without persistence."""
+    reader_name = _reader_name(profile)
     valid = True
     try:
         clean = _input(profile)
@@ -350,7 +374,7 @@ def build_integrated_report(profile=None):
         if used and method == "bazi":
             clock = card.facts.get("time_basis")
             if isinstance(clock, dict) and clock.get("true_solar_time") is True:
-                calculation_basis = "년·월주는 출생 순간의 절기 기준이며, 일·시주는 경도와 균시차로 보정한 진태양시 기준입니다."
+                calculation_basis = "년·월주는 출생 순간의 절기 기준이고, 일·시주는 경도와 균시차로 보정한 진태양시 기준이에요."
         methods.append({"method": method, "label": label, "status": status, "used_in_reading": used,
                         "engine_status": engine_status, "calculation_mode": mode, "backend": backend,
                         "calculation_basis": calculation_basis,
@@ -370,19 +394,28 @@ def build_integrated_report(profile=None):
     limitation_methods = [()] * len(limitations)
     if any(m["used_in_reading"] and m["method"] == "ziwei" for m in methods):
         limitation_methods.append(("ziwei",))
-        limitations.append("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 사용합니다. 진태양시 보정이나 다른 시간대로의 날짜 이동을 적용하지 않습니다.")
-    lead = build_lead([claim for theme in themes for claim in theme["claims"]])
+        limitations.append("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 그대로 써요. 진태양시 보정이나 다른 시간대로의 날짜 이동은 하지 않았어요.")
+    all_claims = [claim for theme in themes for claim in theme["claims"]]
     scopes = scopes_for(bazi_pillars)
-    chapters = build_chapters(themes, methods, list(findings.evidence.values()), limitations, METHODS, scopes,
-                              limitation_methods)
-    summary = [lead["conclusion"]]
+
+    def story_parts(name):
+        return (build_lead(all_claims, name),
+                build_chapters(themes, methods, list(findings.evidence.values()), limitations, METHODS, scopes,
+                               limitation_methods, name))
+
+    # The name only addresses the reader on their own screen (lead and two chapter
+    # closings). The plain-text story feeds the shareable image, and the summary
+    # list is a recap, so both are always written without it.
+    plain_lead, plain_chapters = story_parts(None)
+    lead, chapters = story_parts(reader_name) if reader_name else (plain_lead, plain_chapters)
+    summary = [plain_lead["conclusion"]]
     for theme in themes:
         if theme["agreements"]:
             summary.append(f"{theme['title']}: {theme['agreements'][0]['text']}")
         if len(summary) == 3:
             break
     if len(summary) == 1:
-        summary.append("공통 해석을 억지로 만들지 않고, 확인된 관점과 제한사항을 함께 보여드립니다.")
+        summary.append("공통 해석을 억지로 만들지 않고, 확인된 관점과 제한사항을 함께 보여 드릴게요.")
     cross_summary = build_cross_summary(themes, methods, findings.evidence)
     report = {"ok": used_count > 0, "computed": used_count > 0, "kind": "integrated", "schema_version": 1,
               "rule_version": RULE_VERSION, "scope": "natal", "title": "네 관점으로 읽는 나의 성향",
@@ -391,5 +424,5 @@ def build_integrated_report(profile=None):
               "summary": summary, "lead": lead, "chapters": chapters, "glossary": glossary_for(bazi_pillars),
               "methods": methods, "themes": themes,
               "evidence": list(findings.evidence.values()), "limitations": limitations}
-    report["text"] = render_story(report)
+    report["text"] = render_story({**report, "lead": plain_lead, "chapters": plain_chapters})
     return report

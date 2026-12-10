@@ -27,74 +27,100 @@ POLE_LABELS = {
 }
 METHOD_LABELS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
 
-# One-line conclusion and one everyday example for the dominant theme of the chart.
-# The conclusion says which theme the rules counted most often, in the present tense,
-# and how that theme tends to show up in ordinary life. It does not measure the reader,
-# so the second sentence stays "~편으로 봅니다" and the example stays "~에 가깝습니다".
+# One-line conclusion and one everyday example for the dominant theme of the chart,
+# written to the reader in warm 해요체. Short everyday keywords replace the policy
+# labels here; the chapters keep the labels so the evidence stays traceable.
+# ``trait`` keeps the hedge "~분으로 보여요" (an impression, not a measurement) and
+# ``scene`` is an adnominal clause that ends either "~사람이 바로 OO님 같은 분이에요"
+# when the reader gave a display name, or "~편에 가까워요" when they did not.
 POLE_LEAD = {
     "initiative": {
-        "conclusion": ("이번 계산에서는 ‘표현과 새로운 시도’ 흐름이 가장 많이 나옵니다. "
-                       "계획을 오래 다듬기보다 먼저 손을 대 보고, 해 보면서 방향을 고치는 편으로 봅니다."),
-        "analogy": "새 운동을 고를 때 후기를 끝까지 읽기보다 체험 수업부터 가 보는 모습이 여기에 가깝습니다.",
+        "keywords": "‘새 시도’와 ‘추진력’",
+        "trait": "계획을 오래 다듬기보다 먼저 해 보면서 방향을 잡아 가는 분으로 보여요.",
+        "scene": "새 운동을 고를 때 후기를 끝까지 읽기보다 체험 수업부터 가 보는",
     },
     "structure": {
-        "conclusion": ("이번 계산에서는 ‘일관성과 안정’ 흐름이 가장 많이 나옵니다. "
-                       "한 번 정한 순서와 기준을 지키며, 같은 일을 꾸준히 쌓아 가는 편으로 봅니다."),
-        "analogy": "매일 비슷한 시간에 일어나 같은 순서로 하루를 시작할 때 마음이 편한 모습이 여기에 가깝습니다.",
+        "keywords": "‘꾸준함’과 ‘안정감’",
+        "trait": "한 번 정한 순서와 기준을 지키며 같은 일을 차곡차곡 쌓아 가는 분으로 보여요.",
+        "scene": "매일 비슷한 시간에 일어나 같은 순서로 하루를 시작해야 마음이 놓이는",
     },
     "connection": {
-        "conclusion": ("이번 계산에서는 ‘교류와 조율’ 흐름이 가장 많이 나옵니다. "
-                       "혼자 결론을 내기보다 사람과 이야기하며 맞춰 갈 때 힘이 나는 편으로 봅니다."),
-        "analogy": "고민이 생기면 혼자 붙잡고 있기보다 친구에게 말하다가 생각이 정리되는 모습이 여기에 가깝습니다.",
+        "keywords": "‘소통’과 ‘조율’",
+        "trait": "혼자 결론을 내기보다 사람과 이야기하며 맞춰 갈 때 힘이 나는 분으로 보여요.",
+        "scene": "고민이 생기면 혼자 붙잡고 있기보다 친구에게 이야기하다가 생각이 정리되는",
     },
     "reflection": {
-        "conclusion": ("이번 계산에서는 ‘내면 탐색과 숙고’ 흐름이 가장 많이 나옵니다. "
-                       "바로 답하기보다 혼자 생각을 정리한 뒤에 움직이는 편으로 봅니다."),
-        "analogy": "단체 대화방에 바로 답하기보다 생각을 정리해 두었다가 한 번에 답하는 모습이 여기에 가깝습니다.",
+        "keywords": "‘깊은 생각’과 ‘성찰’",
+        "trait": "바로 답하기보다 혼자 생각을 정리한 뒤에 움직이는 분으로 보여요.",
+        "scene": "단체 대화방에 바로 답하기보다 생각을 정리해 두었다가 한 번에 답하는",
     },
     "adaptation": {
-        "conclusion": ("이번 계산에서는 ‘학습과 유연한 전환’ 흐름이 가장 많이 나옵니다. "
-                       "상황이 바뀌면 새로 배우고, 거기에 맞춰 방법을 바꾸는 편으로 봅니다."),
-        "analogy": "회사에서 쓰던 업무 도구가 바뀌어도 며칠 만에 새 방식에 익숙해지는 모습이 여기에 가깝습니다.",
+        "keywords": "‘학습’과 ‘유연함’",
+        "trait": "상황에 따라 새로 배우고 적용하는 데 큰 어려움이 없는 분으로 보여요.",
+        "scene": "회사에서 쓰던 업무 도구가 바뀌어도 며칠 만에 금세 익숙해지는",
     },
 }
+# One short keyword per pole, used when several poles tie and are listed together.
+POLE_WORDS = {"initiative": "새 시도", "structure": "꾸준함", "connection": "소통",
+              "reflection": "깊은 생각", "adaptation": "유연함"}
 
 # A tie is not a winner: name every tied theme and say plainly that none was chosen.
 # ``{count}`` is the number of tied directions (두/세/네/다섯), never a fixed "두".
 TIE_LEAD = {
-    "analogy": "{count} 흐름 중 어느 쪽이 내게 맞는지는 최근 일주일의 장면 몇 개를 떠올려 보며 직접 고르면 됩니다.",
+    "conclusion": "{opening}생년월일로 풀어 보니 {listed} {count} 흐름이 같은 만큼 자주 보여요. "
+                  "하나만 대표로 고르지 않고 {count} 흐름을 함께 볼게요.",
+    "analogy": "{count} 흐름 중 어느 쪽이 {whom} 더 맞는지는 최근 일주일의 장면 몇 개를 떠올려 보면 직접 고를 수 있어요.",
 }
 # Adnominal counts for 2-5 tied directions, and the bare number nouns used when a
-# tie is split between systems ("사주가 셋, 자미두수가 하나를 읽었습니다").
+# tie is split between systems ("사주에서 셋, 자미두수에서 하나예요").
 COUNT_ADNOMINAL = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯"}
 COUNT_NOUN = {1: "하나", 2: "둘", 3: "셋", 4: "넷", 5: "다섯"}
 
 NEUTRAL_LEAD = {
-    "conclusion": "지금은 한 줄로 단정하기보다, 계산된 근거와 한계를 함께 보는 편이 맞습니다.",
-    "analogy": "아래 장마다 계산된 값과 계산하지 못한 값을 나눠 보여 드립니다.",
+    "conclusion": "{opening}생년월일로는 아직 한 줄로 정리할 만큼 계산된 근거가 모이지 않았어요. "
+                  "지금은 계산된 값과 한계를 함께 보는 편이 좋아요.",
+    "analogy": "아래 장마다 계산된 값과 계산하지 못한 값을 나눠서 보여 드릴게요.",
 }
+
+
+def lead_copy(pole, reader_name=None) -> dict:
+    """Conclusion and analogy for one pole, addressed to the reader by name only if given."""
+    copy = POLE_LEAD[pole]
+    opening = f"{reader_name}님의 " if reader_name else ""
+    keywords = copy["keywords"]
+    analogy = (f"{copy['scene']} 사람이 바로 {reader_name}님 같은 분이에요." if reader_name
+               else f"{copy['scene']} 편에 가까워요.")
+    return {"conclusion": f"{opening}생년월일로 풀어 보니 {keywords}{_subject_particle(keywords)} 가장 먼저 보여요. "
+                          f"{copy['trait']}",
+            "analogy": analogy}
+
+
+def neutral_copy(reader_name=None) -> dict:
+    opening = f"{reader_name}님의 " if reader_name else ""
+    return {"conclusion": NEUTRAL_LEAD["conclusion"].format(opening=opening), "analogy": NEUTRAL_LEAD["analogy"]}
+
 
 # Chapter copy. The question form is what a reader actually asks before reading.
 CHAPTERS = {
     "temperament": {
         "title": "기질",
         "question": "내 성향은 타고난 건지, 환경이 만든 건지",
-        "closing": "설명보다, 직접 적어 본 장면 하나가 더 정확한 단서입니다.",
+        "closing": "설명보다 직접 적어 본 장면 하나가 더 정확한 단서가 돼요.",
     },
     "relationships": {
         "title": "관계",
         "question": "가까워지는 방식에도 나만의 속도가 있을까요",
-        "closing": "가까움은 한 번에 정해지지 않고, 작은 확인이 쌓여 만들어집니다.",
+        "closing": "가까움은 한 번에 정해지지 않아요. 작은 확인이 쌓이면서 만들어져요.",
     },
     "work": {
         "title": "일·학습",
         "question": "일이 잘 풀리는 사람은 뭐가 다를까요",
-        "closing": "잘 맞는 방식은 재능보다 먼저, 반복해 본 경험에서 드러납니다.",
+        "closing": "나에게 잘 맞는 방식은 재능보다 먼저, 여러 번 해 본 경험에서 보여요.",
     },
     "resources": {
         "title": "자원 관리",
         "question": "돈과 시간은 어디로 새고 있을까요",
-        "closing": "아끼는 것보다 먼저, 어디에 쓰고 있는지 아는 것이 출발점입니다.",
+        "closing": "아끼는 것보다 먼저, 어디에 쓰고 있는지 아는 데서 시작해요.",
     },
 }
 
@@ -105,151 +131,175 @@ CHAPTERS = {
 SCENES = {
     "temperament": {
         "initiative": ("혹시 요즘 처음 해 보는 일에 마음이 가거나, 같은 자리에 오래 있으면 답답한 날이 있나요? "
-                       "새로 시작할 때 기운이 살아나는 편이라서일 수 있습니다. "
+                       "새로 시작할 때 기운이 살아나는 편이라서일 수 있어요. "
                        "그 느낌이 최근 경험과 맞는지 한번 견줘 보세요."),
         "structure": ("혹시 요즘 정해 둔 순서가 흐트러져서 하루가 흔들린 적이 있나요? "
-                      "반복되는 규칙 안에서 마음이 놓이는 편이면 그런 날이 유독 버겁게 느껴질 수 있습니다."),
+                      "반복되는 규칙 안에서 마음이 놓이는 편이면 그런 날이 유독 버겁게 느껴질 수 있어요."),
         "connection": ("혹시 요즘 사람을 만나고 오면 기운이 나고, 혼자 오래 있으면 처지나요? "
-                       "사람과 주고받는 자리에서 편해지는 편이라서일 수 있습니다."),
+                       "사람과 주고받는 자리에서 편해지는 편이라서일 수 있어요."),
         "reflection": ("혹시 요즘 말을 고르느라 답이 늦어지거나, 혼자 정리할 시간이 없어 답답했나요? "
-                       "혼자 생각을 정리해야 다음 걸음이 편한 편이라서일 수 있습니다."),
+                       "혼자 생각을 정리해야 다음 걸음이 편한 편이라서일 수 있어요."),
         "adaptation": ("혹시 요즘 하던 방식이 갑자기 바뀌어 며칠 적응하느라 힘들었나요? "
                        "힘들어도 배우면서 결국 자리를 잡는 편인지, 지난번 변화를 떠올려 보세요."),
         "tie": ("혹시 요즘 어떤 자리가 편했는지 한마디로 말하기 어려운 날이 있었나요? "
-                "이 장의 계산 결과도 한쪽으로 기울지 않습니다."),
+                "이 주제의 계산 결과도 한쪽으로 기울지 않아요."),
     },
     "relationships": {
         "initiative": ("혹시 요즘 연락을 기다리다가 먼저 보내지 못해 아쉬운 날이 있었나요? "
                        "마음이 있을 때 먼저 말을 꺼내면 관계가 더 쉽게 풀리는 편인지 떠올려 보세요."),
         "structure": ("혹시 요즘 만날 때마다 시간이 달라져서 약속 잡기가 어려웠나요? "
-                      "정해 둔 요일이나 자리처럼 반복되는 약속이 관계를 붙잡아 주는 편이면, 약속이 흔들릴 때 거리가 더 멀게 느껴질 수 있습니다."),
+                      "정해 둔 요일이나 자리처럼 반복되는 약속이 관계를 붙잡아 주는 편이면, 약속이 흔들릴 때 거리가 더 멀게 느껴질 수 있어요."),
         "connection": ("혹시 요즘 상대의 말을 듣다가 내 이야기는 미뤄 둔 날이 있었나요? "
-                       "듣고 맞춰 주는 데서 만족을 얻는 편이면 내 이야기가 뒤로 밀리기 쉽습니다."),
+                       "듣고 맞춰 주는 데서 만족을 얻는 편이면 내 이야기가 뒤로 밀리기 쉬워요."),
         "reflection": ("혹시 요즘 대화가 길어질수록 말수가 줄어드는 자신을 봤나요? "
-                       "가까운 사이에서도 혼자 정리할 시간이 필요한 편이라서일 수 있습니다."),
+                       "가까운 사이에서도 혼자 정리할 시간이 필요한 편이라서일 수 있어요."),
         "adaptation": ("혹시 요즘 친구마다 말투와 대화 방식을 바꿔 가며 맞추고 있나요? "
-                       "상대에 맞춰 방식을 바꾸는 게 어렵지 않은 편이면 그게 자연스러울 수 있습니다."),
+                       "상대에 맞춰 방식을 바꾸는 게 어렵지 않은 편이면 그게 자연스러울 수 있어요."),
         "tie": ("혹시 요즘 가까운 사람과의 거리감이 달라졌는데 이유를 하나로 말하기 어렵나요? "
-                "이 장도 {count} 관점이 함께 나와 한쪽으로 정하지 않습니다."),
+                "이 주제도 {count} 관점이 함께 나와서 한쪽으로 정하지 않아요."),
     },
     "work": {
         "initiative": ("혹시 요즘 해야 할 일은 많은데 시작이 자꾸 밀리나요? "
-                       "새 일을 먼저 시작해야 추진력이 붙는 편이면, 첫 걸음을 작게 떼는 쪽이 도움이 될 수 있습니다."),
+                       "새 일을 먼저 시작해야 추진력이 붙는 편이면, 첫걸음을 작게 떼는 쪽이 도움이 될 수 있어요."),
         "structure": ("혹시 요즘 일을 벌여 놓고 마무리에서 지치나요? "
-                      "정한 절차대로 끝까지 마무리할 때 성과가 남는 편이면, 벌여 둔 일이 많을수록 더 지칠 수 있습니다."),
+                      "정한 절차대로 끝까지 마무리할 때 성과가 남는 편이면, 벌여 둔 일이 많을수록 더 지칠 수 있어요."),
         "connection": ("혹시 요즘 혼자 결정하다 보니 확신이 서지 않았나요? "
-                       "함께 일하고 의견을 주고받을 때 더 나아지는 편이라서일 수 있습니다."),
+                       "함께 일하고 의견을 주고받을 때 더 나아지는 편이라서일 수 있어요."),
         "reflection": ("혹시 요즘 회의가 많은 주에 집중이 흐트러졌나요? "
-                       "혼자 몰입하는 시간이 있어야 일이 깊어지는 편이라서일 수 있습니다."),
+                       "혼자 몰입하는 시간이 있어야 일이 깊어지는 편이라서일 수 있어요."),
         "adaptation": ("혹시 요즘 맡은 일이 바뀌어서 다시 익히느라 시간이 걸렸나요? "
                        "일이 바뀌어도 빨리 익혀 자리를 잡는 편인지, 지난번 변화를 떠올려 보세요."),
         "tie": ("혹시 요즘 일이 풀리는 날과 막히는 날의 차이를 설명하기 어렵나요? "
-                "이 장도 {count} 관점이 함께 나와 한쪽으로 정하지 않습니다."),
+                "이 주제도 {count} 관점이 함께 나와서 한쪽으로 정하지 않아요."),
     },
     "resources": {
         "initiative": ("혹시 요즘 새로운 시도에 쓴 시간은 아깝지 않았나요? "
-                       "새로운 일에 시간을 쓸 때 덜 지치는 편이라서일 수 있습니다."),
+                       "새로운 일에 시간을 쓸 때 덜 지치는 편이라서일 수 있어요."),
         "structure": ("혹시 요즘 계획 없이 쓴 돈 때문에 마음이 불편했나요? "
-                      "미리 정한 계획 안에서 쓸 때 마음이 놓이는 편이라서일 수 있습니다."),
+                      "미리 정한 계획 안에서 쓸 때 마음이 놓이는 편이라서일 수 있어요."),
         "connection": ("혹시 요즘 사람과 보낸 시간은 기억나는데 혼자 쓴 시간은 잘 기억나지 않나요? "
-                       "사람과 나누는 데 쓰는 시간이 아깝지 않은 편이라서일 수 있습니다."),
+                       "사람과 나누는 데 쓰는 시간이 아깝지 않은 편이라서일 수 있어요."),
         "reflection": ("혹시 요즘 쉬는 날에도 해야 할 일이 머리를 떠나지 않아 지출까지 늘었나요? "
-                       "혼자 회복하는 시간과 쓰는 돈이 어떻게 이어지는지 한번 돌아볼 만합니다."),
+                       "혼자 회복하는 시간과 쓰는 돈이 어떻게 이어지는지 한번 돌아봐도 좋아요."),
         "adaptation": ("혹시 요즘 갑자기 생긴 지출 때문에 계획을 몇 번이나 다시 세웠나요? "
-                       "상황에 따라 계획을 바꾸는 게 답답하지 않은 편이면, 그런 날도 크게 흔들리지 않았을 수 있습니다."),
+                       "상황에 따라 계획을 바꾸는 게 답답하지 않은 편이면, 그런 날도 크게 흔들리지 않았을 수 있어요."),
         "tie": ("혹시 요즘 쓴 돈과 시간이 어디로 갔는지 한 가지로 설명하기 어렵나요? "
-                "이 장의 계산 결과도 {count} 방향으로 나뉩니다."),
+                "이 주제의 계산 결과도 {count} 방향으로 나뉘어요."),
     },
 }
 
 PRACTICES = {
     "temperament": {
-        "initiative": "이번 주에 미뤄 둔 작은 일 하나를 첫 걸음만 시작해 보세요. 잘 되면 계속하고, 아니면 멈추는 것으로 충분합니다.",
-        "structure": "오늘 한 번, 하루에 지키고 싶은 순서 하나를 정해 그대로 해 보세요. 지키지 못해도 다음 날 다시 정하면 됩니다.",
-        "connection": "오늘 만나는 사람 한 명에게 짧게라도 먼저 말을 걸어 보세요. 말을 꺼내는 것만으로 내게 편한 자리인지 알 수 있습니다.",
-        "reflection": "오늘 10분만 혼자 정리하는 시간을 두고, 머리에 남은 일을 한 줄씩 적어 보세요. 적고 나서 무엇이 남는지 보면 됩니다.",
-        "adaptation": "이번 주에 달라진 일 하나를 골라, 예전 방식과 지금 방식을 한 줄씩 적어 보세요. 달라진 점이 보이면 그게 내가 익힌 방식입니다.",
+        "initiative": "이번 주에 미뤄 둔 작은 일 하나를 첫걸음만 시작해 보세요. 잘 되면 계속하고, 아니면 멈춰도 충분해요.",
+        "structure": "오늘 한 번, 하루에 지키고 싶은 순서 하나를 정해 그대로 해 보세요. 지키지 못해도 다음 날 다시 정하면 돼요.",
+        "connection": "오늘 만나는 사람 한 명에게 짧게라도 먼저 말을 걸어 보세요. 말을 꺼내는 것만으로 내게 편한 자리인지 알 수 있어요.",
+        "reflection": "오늘 10분만 혼자 정리하는 시간을 두고, 머리에 남은 일을 한 줄씩 적어 보세요. 적고 나서 무엇이 남는지 보면 돼요.",
+        "adaptation": "이번 주에 달라진 일 하나를 골라, 예전 방식과 지금 방식을 한 줄씩 적어 보세요. 달라진 점이 보이면 그게 내가 익힌 방식이에요.",
         "tie": ("이번 주에 편했던 날과 불편했던 날을 한 줄씩 적어 보세요. 다 적은 뒤에는 {poles} 중 어느 쪽이 "
-                "그 장면에 맞았는지 표시해 보세요. 맞는 설명이 없으면 그렇게 남겨도 됩니다."),
+                "그 장면에 맞았는지 표시해 보세요. 맞는 설명이 없으면 그렇게 남겨도 돼요."),
     },
     "relationships": {
-        "initiative": "다음 대화에서 한 번만 먼저 안부를 물어보세요. 상대의 반응을 보며 내 속도를 조절하면 됩니다.",
-        "structure": "가까운 사람과 정기적으로 만날 날 하나를 정해 보세요. 지키지 못해도 다음 약속을 다시 잡으면 됩니다.",
-        "connection": "다음 대화에서 한 번만, 상대가 중요하게 보는 점을 물어보세요. 내 방식을 설명하기 전에 상대의 기준을 듣는 것만으로도 대화의 온도가 달라집니다.",
-        "reflection": "답이 늦어질 것 같으면 짧게 알리고, 생각할 시간을 요청해 보세요. 기다리는 쪽도 이유를 알면 덜 불안합니다.",
-        "adaptation": "요즘 자주 만나는 사람 한 명과는 평소와 다른 방식으로 대화를 시작해 보세요. 맞지 않으면 원래 방식으로 돌아가면 됩니다.",
-        "tie": "다음 대화 뒤에 내가 먼저 말을 꺼냈는지, 상대에게 맞춘 날이었는지 한 줄로 적어 보세요. 둘 중 어느 쪽이었는지 보이면 됩니다.",
+        "initiative": "다음 대화에서 한 번만 먼저 안부를 물어보세요. 상대의 반응을 보며 내 속도를 조절하면 돼요.",
+        "structure": "가까운 사람과 정기적으로 만날 날 하나를 정해 보세요. 지키지 못해도 다음 약속을 다시 잡으면 돼요.",
+        "connection": "다음 대화에서 한 번만, 상대가 중요하게 보는 점을 물어보세요. 내 방식을 설명하기 전에 상대의 기준을 듣는 것만으로도 대화의 온도가 달라져요.",
+        "reflection": "답이 늦어질 것 같으면 짧게 알리고, 생각할 시간을 요청해 보세요. 기다리는 쪽도 이유를 알면 덜 불안해요.",
+        "adaptation": "요즘 자주 만나는 사람 한 명과는 평소와 다른 방식으로 대화를 시작해 보세요. 맞지 않으면 원래 방식으로 돌아가면 돼요.",
+        "tie": "다음 대화 뒤에 내가 먼저 말을 꺼냈는지, 상대에게 맞춘 날이었는지 한 줄로 적어 보세요. 둘 중 어느 쪽이었는지 보이면 돼요.",
     },
     "work": {
-        "initiative": "이번 주 과제 하나는 완성보다 첫 걸음에 초점을 두고 시작해 보세요. 시작한 뒤에 방향을 고쳐도 늦지 않습니다.",
-        "structure": "이번 주 과제 하나에만 순서를 정해 끝까지 해 보세요. 잘 맞으면 다음 과제에도 그대로 써 보면 됩니다.",
-        "connection": "이번 주에 한 번, 혼자 정하던 일을 누군가에게 물어보세요. 답을 따르라는 것이 아니라 관점을 하나 더 받는 것입니다.",
-        "reflection": "이번 주에 집중할 시간을 30분만 따로 비워 두세요. 그 시간에 무엇이 정리되는지 적어 보면 됩니다.",
-        "adaptation": "이번 주에 익힌 일 하나를 한 줄로 적어 보세요. 그 문장이 다음에 비슷한 일이 왔을 때 쓸 기준이 됩니다.",
-        "tie": "이번 주 과제 하나를 시작 방식과 마무리 방식으로 나눠 적어 보세요. 어느 쪽이 더 수월했는지 보면 됩니다.",
+        "initiative": "이번 주 과제 하나는 완성보다 첫걸음에 초점을 두고 시작해 보세요. 시작한 뒤에 방향을 고쳐도 늦지 않아요.",
+        "structure": "이번 주 과제 하나에만 순서를 정해 끝까지 해 보세요. 잘 맞으면 다음 과제에도 그대로 써 보면 돼요.",
+        "connection": "이번 주에 한 번, 혼자 정하던 일을 누군가에게 물어보세요. 답을 그대로 따르기보다 관점을 하나 더 받아 보는 거예요.",
+        "reflection": "이번 주에 집중할 시간을 30분만 따로 비워 두세요. 그 시간에 무엇이 정리되는지 적어 보면 돼요.",
+        "adaptation": "이번 주에 익힌 일 하나를 한 줄로 적어 보세요. 그 문장이 다음에 비슷한 일이 왔을 때 쓸 기준이 돼요.",
+        "tie": "이번 주 과제 하나를 시작 방식과 마무리 방식으로 나눠 적어 보세요. 어느 쪽이 더 수월했는지 보면 돼요.",
     },
     "resources": {
-        "initiative": "이번 주에 새로 시작한 일에 쓴 시간을 함께 적어 보세요. 아깝지 않았는지가 다음 선택의 기준이 됩니다.",
-        "structure": "이번 주에 한 번, 쓸 돈과 쓸 시간을 미리 정해 두고 그 안에서 써 보세요. 넘겨도 다음 주에 다시 정하면 됩니다.",
-        "connection": "이번 주에 사람과 보낸 시간과 혼자 보낸 시간을 나란히 적어 보세요. 어느 쪽이 회복에 도움이 됐는지 보이면 충분합니다.",
-        "reflection": "이번 주에 한 번, 소비를 적기 전에 그날의 피로를 한 줄로 적어 보세요. 둘을 같이 보면 어떤 날에 지출이 늘었는지 알 수 있습니다.",
-        "adaptation": "이번 주에 계획이 달라진 날을 하나 골라, 무엇을 달리했는지 적어 보세요. 그 이유가 남으면 다음 계획에 쓸 수 있습니다.",
+        "initiative": "이번 주에 새로 시작한 일에 쓴 시간을 함께 적어 보세요. 아깝지 않았는지가 다음 선택의 기준이 돼요.",
+        "structure": "이번 주에 한 번, 쓸 돈과 쓸 시간을 미리 정해 두고 그 안에서 써 보세요. 넘겨도 다음 주에 다시 정하면 돼요.",
+        "connection": "이번 주에 사람과 보낸 시간과 혼자 보낸 시간을 나란히 적어 보세요. 어느 쪽이 회복에 도움이 됐는지 보이면 충분해요.",
+        "reflection": "이번 주에 한 번, 소비를 적기 전에 그날의 피로를 한 줄로 적어 보세요. 둘을 같이 보면 어떤 날에 지출이 늘었는지 알 수 있어요.",
+        "adaptation": "이번 주에 계획이 달라진 날을 하나 골라, 무엇을 달리했는지 적어 보세요. 그 이유가 남으면 다음 계획에 쓸 수 있어요.",
         "tie": ("이번 주에는 지출을 적을 때 그날 일정도 한 줄 붙여 보세요. 다 적은 뒤에는 위 {count} 방향 {poles} 중 "
-                "어느 쪽이 그 기록에 맞았는지 표시해 보세요. 맞는 설명이 없으면 그렇게 남겨도 됩니다."),
+                "어느 쪽이 그 기록에 맞았는지 표시해 보세요. 맞는 설명이 없으면 그렇게 남겨도 돼요."),
     },
 }
 
 # Plain reading for each theme and pole. Everyday words, no jargon first, and each
-# sentence describes the side of the theme ("~쪽입니다") instead of asserting the
+# sentence describes the side of the theme ("~편이에요") instead of asserting the
 # reader's character.
 POLE_READING = {
     "temperament": {
-        "initiative": "새로운 자리나 처음 해 보는 일에서 기운이 살아나는 쪽입니다.",
-        "structure": "한 번 정한 규칙을 지키며 오래 해 온 일에서 안정감을 얻는 쪽입니다.",
-        "connection": "사람과 이야기를 나누고 맞춰 가는 자리에서 편해지는 쪽입니다.",
-        "reflection": "혼자 정리하는 시간이 있어야 다음 걸음이 편해지는 쪽입니다.",
-        "adaptation": "상황이 바뀌어도 배우면서 자리를 잡아 가는 쪽입니다.",
+        "initiative": "새로운 자리나 처음 해 보는 일에서 기운이 살아나는 편이에요.",
+        "structure": "한 번 정한 규칙을 지키며 오래 해 온 일에서 안정감을 얻는 편이에요.",
+        "connection": "사람과 이야기를 나누고 맞춰 가는 자리에서 편해지는 편이에요.",
+        "reflection": "혼자 정리하는 시간이 있어야 다음 걸음이 편해지는 편이에요.",
+        "adaptation": "상황이 바뀌어도 배우면서 자리를 잡아 가는 편이에요.",
     },
     "relationships": {
-        "initiative": "마음이 있으면 먼저 말을 꺼낼 때 관계가 쉽게 풀리는 쪽입니다.",
-        "structure": "약속과 반복되는 만남이 관계를 오래 붙잡아 주는 쪽입니다.",
-        "connection": "상대의 말을 듣고 맞춰 주는 데서 관계의 만족을 얻는 쪽입니다.",
-        "reflection": "가까운 사이에서도 혼자 정리할 시간이 필요한 쪽입니다.",
-        "adaptation": "상대에 맞춰 대화 방식을 바꾸는 게 어렵지 않은 쪽입니다.",
+        "initiative": "마음이 있으면 먼저 말을 꺼낼 때 관계가 쉽게 풀리는 편이에요.",
+        "structure": "약속과 반복되는 만남이 관계를 오래 붙잡아 주는 편이에요.",
+        "connection": "상대의 말을 듣고 맞춰 주는 데서 관계의 만족을 얻는 편이에요.",
+        "reflection": "가까운 사이에서도 혼자 정리할 시간이 필요한 편이에요.",
+        "adaptation": "상대에 맞춰 대화 방식을 바꾸는 게 어렵지 않은 편이에요.",
     },
     "work": {
-        "initiative": "새로운 일을 먼저 시작할 때 추진력이 붙는 쪽입니다.",
-        "structure": "정해진 절차를 지키며 끝까지 마무리할 때 성과가 남는 쪽입니다.",
-        "connection": "함께 일하고 의견을 주고받을 때 더 나아지는 쪽입니다.",
-        "reflection": "혼자 몰입하는 시간이 있어야 일이 깊어지는 쪽입니다.",
-        "adaptation": "일이 바뀌어도 빨리 익혀 자리를 잡는 쪽입니다.",
+        "initiative": "새로운 일을 먼저 시작할 때 추진력이 붙는 편이에요.",
+        "structure": "정해진 절차를 지키며 끝까지 마무리할 때 성과가 남는 편이에요.",
+        "connection": "함께 일하고 의견을 주고받을 때 더 나아지는 편이에요.",
+        "reflection": "혼자 몰입하는 시간이 있어야 일이 깊어지는 편이에요.",
+        "adaptation": "일이 바뀌어도 빨리 익혀 자리를 잡는 편이에요.",
     },
     "resources": {
-        "initiative": "새로운 시도에 시간을 쓸 때 덜 지치는 쪽입니다.",
-        "structure": "미리 정한 계획 안에서 쓸 때 마음이 놓이는 쪽입니다.",
-        "connection": "사람과 나누는 데 쓰는 시간이 아깝지 않은 쪽입니다.",
+        "initiative": "새로운 시도에 시간을 쓸 때 덜 지치는 편이에요.",
+        "structure": "미리 정한 계획 안에서 쓸 때 마음이 놓이는 편이에요.",
+        "connection": "사람과 나누는 데 쓰는 시간이 아깝지 않은 편이에요.",
         "reflection": "혼자 회복하는 시간과 소비가 어떤 관계인지, 최근 경험을 한번 돌아봐도 좋아요.",
-        "adaptation": "상황에 따라 계획을 바꾸는 게 답답하지 않은 쪽입니다.",
+        "adaptation": "상황에 따라 계획을 바꾸는 게 답답하지 않은 편이에요.",
     },
 }
 
 # The full caveat is explained once; later chapters keep the note to one line.
 # ``{methods}`` already carries its 은/는 particle, ``{also}`` is 에서도 only when the
 # same system also read the leading pole, and 으로 when this is its only reading.
-DIFFERENCE_NOTE = "{methods} 이 주제를 ‘{pole}’ 쪽{also} 봅니다."
-DIFFERENCE_FIRST = ("{methods} 이 주제를 ‘{pole}’ 쪽{also} 봅니다. 둘 중 하나만 맞는 것은 아닙니다. "
+DIFFERENCE_NOTE = "{methods} 이 주제를 ‘{pole}’ 쪽{also} 봐요."
+DIFFERENCE_FIRST = ("{methods} 이 주제를 ‘{pole}’ 쪽{also} 봐요. 둘 중 하나만 맞는 건 아니에요. "
                     "상황마다 어느 쪽이 더 편한지 살펴보세요.")
 # Inside a tie no pole leads, so each system's own reading is stated on its own line.
-SYSTEM_READ = "{methods} ‘{pole}’ 쪽으로 봅니다."
+SYSTEM_READ = "{methods} ‘{pole}’ 쪽으로 봐요."
 
-# Counting scope, stated in the sentence that uses the value.
+# Counting scope as short labels, stated next to the values that use it.
 SCOPE = {
-    "bazi": "천간·지지 8글자 기준이며 지장간은 세지 않았습니다",
-    "ziwei": "명궁과 사화(화록·화권·화과) 배치 기준입니다",
-    "western": "열대황도 별자리 기준입니다",
-    "vedic": "항성황도 라시 기준입니다",
+    "bazi": "천간·지지 8글자 기준, 지장간 제외",
+    "ziwei": "명궁과 사화(화록·화권·화과) 배치 기준",
+    "western": "열대황도 별자리 기준",
+    "vedic": "항성황도 라시 기준",
 }
-PERIOD_NOTE = "대운·세운은 이 성향 풀이에 쓰지 않았습니다."
+PERIOD_NOTE = "대운·세운은 이 성향 풀이에 쓰지 않았어요."
+
+# The cross summary speaks 해요체; the per-method reasons stay as the methods panel
+# shows them, so the known ones are restated here in the same voice.
+REASON_HAEYO = {
+    "유효한 출생일·시각 형식·시간대가 필요합니다. 원문 입력을 다시 확인해 주세요.":
+        "유효한 출생일·시각 형식·시간대가 필요해요. 입력한 내용을 다시 확인해 주세요.",
+    "출생시각 미상으로 시간에 의존하는 계산을 제외했습니다.":
+        "출생시각을 몰라서 시간에 따라 달라지는 계산은 제외했어요.",
+    "전통 계산에 사용할 성별이 지정되지 않아 제외했습니다.":
+        "전통 계산에 쓸 성별이 지정되지 않아 제외했어요.",
+    "근사 계산은 통합 해석의 근거에 포함하지 않습니다.":
+        "근사 계산이라 통합 해석의 근거에는 넣지 않았어요.",
+    "계산 엔진·자료를 사용할 수 없거나 현재 해석 규칙에 필요한 계산값이 부족합니다.":
+        "계산 엔진이나 자료를 쓸 수 없거나, 지금 해석 규칙에 필요한 계산값이 부족해요.",
+}
+
+
+def reason_haeyo(reason: str) -> str:
+    if reason in REASON_HAEYO:
+        return REASON_HAEYO[reason]
+    # ephemeris.exclusion_reason: "<known dependency> 때문에 제외했습니다."
+    if reason.endswith("제외했습니다."):
+        return reason[:-len("제외했습니다.")] + "제외했어요."
+    return reason
 
 BOUNDARY = (
     {"label": "입력", "text": "생년월일·출생시각 등 직접 입력한 정보"},
@@ -284,7 +334,7 @@ GLOSSARY = (
      "detail": "이 리포트는 출생 성향만 다루므로 대운·세운을 계산하거나 해석하지 않습니다. 시기 예측이 필요하면 별도 풀이가 필요합니다."},
 )
 
-LIMIT_CLOSING = "읽고 나서 마음에 남는 문장 하나만 가져가세요. 나머지는 내 판단의 몫으로 남겨 둡니다."
+LIMIT_CLOSING = "읽고 나서 {whose}마음에 남는 문장 하나만 가져가세요. 나머지는 {whose}판단에 맡길게요."
 
 
 def method_label(method: str, labels) -> str:
@@ -376,7 +426,7 @@ def bazi_scope(pillars=None) -> str:
     if not isinstance(pillars, int) or isinstance(pillars, bool) or not 1 <= pillars <= 4:
         return SCOPE["bazi"]
     words = {4: "8글자", 3: "6글자(시주 제외)", 2: "4글자(일·시주 제외)", 1: "2글자(월·일·시주 제외)"}
-    return f"천간·지지 {words[pillars]} 기준이며 지장간은 세지 않았습니다"
+    return f"천간·지지 {words[pillars]} 기준, 지장간 제외"
 
 
 def scopes_for(bazi_pillars=None) -> dict:
@@ -434,21 +484,22 @@ def dominant_pole(claims) -> str | None:
     return leaders[0] if len(leaders) == 1 else None
 
 
-def build_lead(claims) -> dict:
+def build_lead(claims, reader_name=None) -> dict:
+    """Lead conclusion and analogy. ``reader_name`` is an already cleaned display name or None."""
     leaders = dominant_poles(claims)
     pole = None
     if not leaders:
-        story = NEUTRAL_LEAD
+        story = neutral_copy(reader_name)
     elif len(leaders) > 1:
-        joined = _join_poles(leaders)
         count = count_word(len(leaders))
-        listed = ", ".join(f"‘{POLE_LABELS[pole]}’" for pole in leaders)
-        story = {"conclusion": (f"이번 계산에서는 {listed} {count} 흐름이 같은 횟수로 나옵니다. "
-                                f"하나를 대표 성향으로 정하지 않고 {count} 흐름을 함께 봅니다."),
-                 "analogy": TIE_LEAD["analogy"].format(count=count)}
+        listed = ", ".join(f"‘{POLE_WORDS[pole]}’" for pole in leaders)
+        opening = f"{reader_name}님의 " if reader_name else ""
+        whom = f"{reader_name}님께" if reader_name else "내게"
+        story = {"conclusion": TIE_LEAD["conclusion"].format(opening=opening, listed=listed, count=count),
+                 "analogy": TIE_LEAD["analogy"].format(count=count, whom=whom)}
     else:
         pole = leaders[0]
-        story = POLE_LEAD.get(pole, NEUTRAL_LEAD)
+        story = lead_copy(pole, reader_name) if pole in POLE_LEAD else neutral_copy(reader_name)
     return {"pole": pole, "poles": leaders, "conclusion": story["conclusion"], "analogy": story["analogy"],
             "boundary": [dict(item) for item in BOUNDARY]}
 
@@ -465,7 +516,7 @@ def method_takeaway(claims_by_theme) -> str:
         if len(poles) == 1:
             return prefix + POLE_READING[theme_id][poles[0]]
         joined = _join_poles(poles)
-        return prefix + joined + _particle(joined, "을", "를") + " 함께 보며, 한 가지 성향으로 좁히지 않습니다."
+        return prefix + joined + _particle(joined, "을", "를") + " 함께 보고, 한 가지 성향으로 좁히지 않아요."
     return ""
 
 
@@ -504,7 +555,9 @@ def _basis_sentence(theme, evidence_by_id, labels, scopes) -> str:
     text = ", ".join(parts[:3])
     if len(parts) > 3:
         text += f" 외 {len(parts) - 3}개"
-    return text + (f"입니다. {scope}." if scope else "입니다.")
+    # Evidence values end in a digit, a symbol or a syllable, so any copula glued
+    # on would have to guess its form. The value list stands on its own instead.
+    return text + (f". 계산 범위: {scope}." if scope else ".")
 
 
 def _why(theme, evidence_by_id, labels, scopes) -> dict:
@@ -516,7 +569,7 @@ def _why(theme, evidence_by_id, labels, scopes) -> dict:
                                   and claim.get("pole") in POLE_LABELS))
         line = f"{method_label(fact['method'], labels)} · {fact['label']}: {fact['value']}"
         if poles:
-            line += f" → 이 풀이의 해석 규칙에서 {_join_poles(poles)} 주제로 연결했습니다."
+            line += f" → 이 풀이의 해석 규칙에서 {_join_poles(poles)} 주제로 연결했어요."
         positions.append(line)
     rules = []
     for claim in theme.get("claims", []):
@@ -525,7 +578,7 @@ def _why(theme, evidence_by_id, labels, scopes) -> dict:
             rules.append(rule)
     return {"positions": positions[:8], "rules": rules[:8], "period": PERIOD_NOTE,
             "scope": " · ".join(dict.fromkeys(scopes[fact["method"]] for fact in facts
-                                              if fact["method"] in scopes)) or "계산 범위 정보가 없습니다."}
+                                              if fact["method"] in scopes)) or "계산 범위 정보가 없어요."}
 
 
 def _system_keys(claims, pole=None) -> list:
@@ -549,10 +602,11 @@ def _tie_makeup(claims, leaders, labels) -> str:
     per_system = [(name, n) for name, n in per_system if n]
     if len(per_system) == 1:
         name = per_system[0][0]
-        return f"{count_word(len(leaders))} 방향 모두 {name} 안에서 나옵니다."
+        return f"{count_word(len(leaders))} 방향 모두 {name} 안에서 나와요."
     if all(n == 1 for _, n in per_system) and len(per_system) == len(leaders):
-        return f"{count_word(len(per_system))} 체계가 서로 다른 쪽을 봅니다."
-    return ", ".join(f"{name}에서 {COUNT_NOUN.get(n, str(n))}" for name, n in per_system) + "입니다."
+        return f"{count_word(len(per_system))} 체계가 서로 다른 쪽을 봐요."
+    listed = ", ".join(f"{name}에서 {COUNT_NOUN.get(n, str(n))}" for name, n in per_system)
+    return listed + ("예요." if _particle(listed, "이", "") == "" else "이에요.")
 
 
 def _theme_paragraphs(theme, claims, labels) -> list:
@@ -571,7 +625,7 @@ def _theme_blocks(theme, claims, labels) -> list:
     title = CHAPTERS.get(theme_id, {}).get("title", theme.get("title", ""))
     readings = POLE_READING.get(theme_id, {})
     if not claims:
-        return [system_block("이 주제는 지금 계산된 근거가 없어 풀이하지 않습니다. 결론을 지어내지 않고 비워 둡니다.")]
+        return [system_block("이 주제는 지금 계산된 근거가 없어서 풀이하지 않았어요. 결론을 지어내지 않고 비워 둘게요.")]
     weights, order = _pole_weights(claims)
     leaders = [pole for pole in order if weights[pole] == max(weights.values())]
     primary = leaders[0] if len(leaders) == 1 else None
@@ -579,11 +633,11 @@ def _theme_blocks(theme, claims, labels) -> list:
     if primary:
         named = "·".join(_system_names(claims, labels, primary))
         paragraphs.append(system_block(f"{named}{_topic_particle(named)} {title}의 중심을 "
-                          f"‘{POLE_LABELS[primary]}’ 쪽으로 봅니다. {readings.get(primary, '')}".rstrip(),
+                          f"‘{POLE_LABELS[primary]}’ 쪽으로 봐요. {readings.get(primary, '')}".rstrip(),
                           _system_keys(claims, primary)))
     else:
         paragraphs.append(system_block(
-            f"이 주제에서는 {count_word(len(leaders))} 방향이 같은 횟수로 나와 하나를 대표로 고르지 않습니다. "
+            f"이 주제에서는 {count_word(len(leaders))} 방향이 같은 횟수로 나와서 하나만 대표로 고르지 않았어요. "
             f"{_tie_makeup(claims, leaders, labels)}",
             [m for pole in leaders for m in _system_keys(claims, pole)]))
         for pole in leaders:
@@ -593,7 +647,7 @@ def _theme_blocks(theme, claims, labels) -> list:
                 reading = readings.get(pole, "")
                 paragraphs.append(system_block(f"{line} {reading}".rstrip(), [key]))
         # Borrowed from the limits chapter: the reader, not the calculation, decides.
-        paragraphs.append(system_block(f"{count_word(len(leaders))} 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않습니다. "
+        paragraphs.append(system_block(f"{count_word(len(leaders))} 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. "
                           "아래 기록으로 직접 확인해 보세요."))
     first_caveat = True
     for pole in order:
@@ -633,8 +687,8 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
         ) if claims else ""
         if theme.get("differences"):
             poles = list(dict.fromkeys(c["pole"] for c in claims if c.get("pole") in POLE_LABELS))
-            practice += (f" 해본 뒤에는 {_list_poles(poles)} 중 어느 관점이 그 장면에 맞았는지도 "
-                         "짧게 적어 보세요. 맞는 설명이 없으면 그렇게 남겨도 됩니다.")
+            practice += (f" 해 본 뒤에는 {_list_poles(poles)} 중 어느 관점이 그 장면에 맞았는지도 "
+                         "짧게 적어 보세요. 맞는 설명이 없으면 그렇게 남겨도 돼요.")
         chapters.append({
             "id": theme["id"], "group": "themes", "number": number,
             "title": copy.get("title", theme["title"]),
@@ -671,22 +725,23 @@ def _instrument_particle(word: str) -> str:
     return "로"
 
 
-def build_intro_chapter(used_methods, excluded_methods) -> dict:
+def build_intro_chapter(used_methods, excluded_methods, reader_name=None) -> dict:
     used = _list_names(used_methods)
-    paragraph_text = (f"{used}{_instrument_particle(used)} 계산한 값을 기질·관계·일·자원 관리 네 장의 성향 안내로 풀어 씁니다." if used
-                      else "이 리포트는 계산된 체계가 없어 성향을 단정하지 않습니다.")
+    paragraph_text = (f"{used}{_instrument_particle(used)} 계산한 값을 기질·관계·일·자원 관리 네 장의 성향 안내로 풀어 볼게요." if used
+                      else "이 리포트는 계산된 체계가 없어서 성향을 단정하지 않아요.")
     if excluded_methods:
         names = _list_names(excluded_methods)
-        paragraph_text += (f" {names}{_topic_particle(names)} 이번 계산에서 빠져 "
-                           "결론에 넣지 않습니다.")
-    paragraph_text += " 직접 입력한 정보, 그것으로 계산한 결과, 그 결과를 풀어 쓴 안내는 입력·계산·해석 세 줄로 나눠 두었습니다."
+        paragraph_text += (f" {names}{_topic_particle(names)} 이번 계산에서 빠져서 "
+                           "결론에 넣지 않았어요.")
+    paragraph_text += " 직접 입력한 정보, 그것으로 계산한 결과, 그 결과를 풀어 쓴 안내는 입력·계산·해석 세 줄로 나눠 두었어요."
+    whose = f"{reader_name}님의" if reader_name else "내"
     intro = {
         "id": "intro", "group": "start", "number": 1, "title": "한 줄 결론",
         "question": "이 리포트, 어디서부터 읽으면 좋을까요",
         "basis": "", "paragraphs": [paragraph_text],
-        "scene": "", "practice": "", "closing": "결론이 내 경험과 맞지 않는다고 느껴져도 괜찮습니다. 그 어긋남은 각 장에서 직접 확인해 볼 단서가 됩니다.",
+        "scene": "", "practice": "", "closing": f"결론이 {whose} 경험과 맞지 않는다고 느껴져도 괜찮아요. 그 어긋남이 각 장에서 직접 확인해 볼 단서가 돼요.",
         "claim_ids": [], "why": {"positions": [], "rules": [], "period": PERIOD_NOTE,
-                                 "scope": "이 장은 요약이며, 계산 범위는 각 장의 근거에 적었습니다."},
+                                 "scope": "이 장은 요약이고, 계산 범위는 각 장의 근거에 적어 두었어요."},
     }
     return intro
 
@@ -699,30 +754,33 @@ def build_basis_chapter(methods, number) -> dict:
             paragraphs.append(f"{method['label']}: " + (f"{takeaway} " if takeaway else "")
                               + method["calculation_basis"])
         else:
-            paragraphs.append(f"{method['label']}: {method['reason']}")
+            paragraphs.append(f"{method['label']}: {reason_haeyo(method['reason'])}")
     return {
         "id": "basis", "group": "close", "number": number, "title": "계산 근거", "question": "이 결론은 무엇을 보고 내렸나요",
         "basis": "", "paragraphs": paragraphs, "scene": "", "practice": "",
-        "closing": "숫자와 글자는 계산값이고, 그 위에 붙은 문장은 해석 규칙입니다.",
+        "closing": "숫자와 글자는 계산값이고, 그 위에 붙은 문장은 해석 규칙이에요.",
         "claim_ids": [], "why": {"positions": [], "rules": [], "period": PERIOD_NOTE,
-                                 "scope": "체계마다 역법과 황도 기준이 달라 같은 장면도 다르게 읽힐 수 있습니다."},
+                                 "scope": "체계마다 역법과 황도 기준이 달라서 같은 장면도 다르게 볼 수 있어요."},
     }
 
 
-def build_limit_chapter(limitations, number) -> dict:
+def build_limit_chapter(limitations, number, reader_name=None) -> dict:
+    whose = f"{reader_name}님 " if reader_name else ""
     return {
         "id": "limits", "group": "close", "number": number, "title": "읽기 전에 알아둘 점",
         "question": "어디까지 믿고, 어디부터 내 판단일까요",
-        "basis": "", "paragraphs": list(limitations), "scene": "", "practice": "", "closing": LIMIT_CLOSING,
+        "basis": "", "paragraphs": list(limitations), "scene": "", "practice": "",
+        "closing": LIMIT_CLOSING.format(whose=whose),
         "claim_ids": [], "why": {"positions": [], "rules": [], "period": PERIOD_NOTE,
-                                 "scope": "이 리포트는 오늘의 운세나 사건 시기를 계산하지 않습니다."},
+                                 "scope": "이 리포트는 오늘의 운세나 사건 시기를 계산하지 않아요."},
     }
 
 
-def build_chapters(themes, methods, evidence, limitations, labels, scopes=None, limitation_methods=None) -> list:
+def build_chapters(themes, methods, evidence, limitations, labels, scopes=None, limitation_methods=None,
+                   reader_name=None) -> list:
     used = [method["label"] for method in methods if method["used_in_reading"]]
     excluded = [method["label"] for method in methods if not method["used_in_reading"]]
-    intro = build_intro_chapter(used, excluded)
+    intro = build_intro_chapter(used, excluded, reader_name)
     used_ids = [method["method"] for method in methods if method["used_in_reading"]]
     intro["paragraph_blocks"] = [system_block(text, used_ids) for text in intro["paragraphs"]]
     chapters = [intro]
@@ -732,7 +790,7 @@ def build_chapters(themes, methods, evidence, limitations, labels, scopes=None, 
     basis["paragraph_blocks"] = [system_block(text, [method["method"]])
                                  for text, method in zip(basis["paragraphs"], methods)]
     chapters.append(basis)
-    limits = build_limit_chapter(limitations, len(chapters) + 1)
+    limits = build_limit_chapter(limitations, len(chapters) + 1, reader_name)
     owners = list(limitation_methods or [])
     owners += [()] * (len(limitations) - len(owners))
     limits["paragraph_blocks"] = [system_block(text, owner) for text, owner in zip(limits["paragraphs"], owners)]
@@ -767,14 +825,14 @@ def build_cross_summary(themes, methods, evidence):
     sentences = []
     title = theme["title"]
     if len(readings) > 1:
-        sentences.append(f"같은 {title}{_particle(title, '을', '를')} 두고 체계마다 보는 자리가 다릅니다. "
-                         + ", ".join(readings) + " 봅니다.")
+        sentences.append(f"같은 {title}{_particle(title, '을', '를')} 두고도 체계마다 보는 자리가 달라요. "
+                         + ", ".join(readings) + " 봐요.")
     elif readings:
-        sentences.append(f"{title} 풀이에서 {readings[0]} 봅니다.")
+        sentences.append(f"{title} 풀이에서 {readings[0]} 봐요.")
     if other_topics:
-        sentences.append(f"{_with_topic_particle('·'.join(other_topics))} 이 주제 대신 다른 장의 근거로 씁니다.")
+        sentences.append(f"{_with_topic_particle('·'.join(other_topics))} 이 주제 대신 다른 장의 근거로 써요.")
     for reason, labels in exclusions.items():
-        sentences.append(f"{_with_topic_particle('·'.join(labels))} {reason}")
+        sentences.append(f"{_with_topic_particle('·'.join(labels))} {reason_haeyo(reason)}")
     return " ".join(sentences)
 
 

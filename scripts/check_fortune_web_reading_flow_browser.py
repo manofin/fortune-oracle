@@ -446,8 +446,17 @@ def main():
             passed.append("an older response without chapters falls back to the list layout")
 
             # --- privacy --------------------------------------------------------
-            for private in (PROFILE["display_name"], PROFILE["birth_date"], PROFILE["birth_time"]):
+            for private in (PROFILE["birth_date"], PROFILE["birth_time"]):
                 assert private not in json.dumps(data, ensure_ascii=False)
+            # The nickname greets the owner in the lead and two closings only; the
+            # plain-text story that becomes the share image never carries it.
+            name = PROFILE["display_name"]
+            named = [data["lead"]["conclusion"], data["lead"]["analogy"],
+                     *(c["closing"] for c in data["chapters"] if c["id"] in ("intro", "limits"))]
+            assert all(f"{name}님" in text for text in named), named
+            encoded = json.dumps(data, ensure_ascii=False)
+            assert encoded.count(name) == sum(json.dumps(t, ensure_ascii=False).count(name) for t in named)
+            assert name not in data["text"] and all(name not in line for line in data["summary"])
             assert not external, external
             assert not errors, errors
 

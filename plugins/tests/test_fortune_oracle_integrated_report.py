@@ -112,8 +112,16 @@ def test_roundtrip_evidence_contract_and_no_private_input(monkeypatch):
     assert json.loads(encoded) == result
     assert private == before
     assert "display_name" not in seen[0] and "birth_place" not in seen[0]
-    for raw in (private["display_name"], private["birth_place"], private["birth_date"], private["birth_time"], "37.5665", "126.978"):
+    for raw in (private["birth_place"], private["birth_date"], private["birth_time"], "37.5665", "126.978"):
         assert raw not in encoded
+    # The nickname only addresses the reader in the on-screen lead and two closings;
+    # the plain-text story (share image source) and the summary stay anonymous.
+    name = private["display_name"]
+    shown = {"lead.conclusion": result["lead"]["conclusion"], "lead.analogy": result["lead"]["analogy"],
+             **{f"{c['id']}.closing": c["closing"] for c in result["chapters"] if name in c["closing"]}}
+    assert set(shown) == {"lead.conclusion", "lead.analogy", "intro.closing", "limits.closing"}
+    assert encoded.count(name) == sum(text.count(name) for text in shown.values())
+    assert name not in result["text"] and all(name not in line for line in result["summary"])
     assert result["computed"] and result["scope"] == "natal" and result["schema_version"] == 1
     assert [m["method"] for m in result["methods"]] == list(report.METHODS)
     assert all(m["used_in_reading"] for m in result["methods"])
@@ -129,7 +137,7 @@ def test_roundtrip_evidence_contract_and_no_private_input(monkeypatch):
             assert set(comparison["claim_ids"]) <= ids
             assert len(set(comparison["methods"])) >= 2
     assert all(e["value"] in result["text"] for e in evidence.values())
-    assert "예측 정확도가 높아졌다는 뜻이 아닙니다" in result["text"]
+    assert "예측 정확도가 높아진 건 아니에요" in result["text"]
 
 
 def test_mixed_version_approximate_and_missing_provenance_are_excluded(monkeypatch):
@@ -209,7 +217,7 @@ def test_method_takeaway_is_scoped_to_available_claims_and_keeps_multiple_poles(
     assert methods["bazi"]["takeaway"] == methods["vedic"]["takeaway"] == ""
     ziwei = methods["ziwei"]["takeaway"]
     assert "기질 풀이" in ziwei and "학습과 유연한 전환" in ziwei and "교류와 조율" in ziwei
-    assert "한 가지 성향으로 좁히지 않습니다" in ziwei
+    assert "한 가지 성향으로 좁히지 않아요" in ziwei
     western = methods["western"]["takeaway"]
     assert "일·학습 풀이" in western and "기질" not in western
     assert "일이 바뀌어도 빨리 익혀" in western

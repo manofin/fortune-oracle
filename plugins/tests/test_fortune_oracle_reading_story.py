@@ -176,8 +176,8 @@ def test_agreement_and_difference_are_connected_to_reflection_and_practice(monke
     chapter = next(c for c in result["chapters"] if c["id"] == "temperament")
     paragraphs = " ".join(chapter["paragraphs"])
     assert "자미두수·서양 점성술은 기질의 중심을 ‘학습과 유연한 전환’" in paragraphs
-    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 봅니다" in paragraphs
-    assert "둘 중 하나만 맞는 것은 아닙니다" in paragraphs
+    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 봐요" in paragraphs
+    assert "둘 중 하나만 맞는 건 아니에요" in paragraphs
     assert "일관성과 안정" in chapter["practice"] and "학습과 유연한 전환" in chapter["practice"]
     assert "맞는 설명이 없으면" in chapter["practice"]
     assert chapter["practice"] in result["text"]
@@ -250,7 +250,8 @@ def test_uncomputed_report_has_neutral_lead_and_no_invented_scene(monkeypatch):
     monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: [])
     result = report.build_integrated_report(PROFILE)
     assert not result["computed"]
-    assert result["lead"]["conclusion"] == story.NEUTRAL_LEAD["conclusion"]
+    assert result["lead"]["conclusion"] == story.neutral_copy()["conclusion"]
+    assert "님" not in result["lead"]["conclusion"]
     for chapter in result["chapters"]:
         if chapter["id"] in {"temperament", "relationships", "work", "resources"}:
             assert chapter["scene"] == "" and chapter["practice"] == ""
@@ -303,7 +304,7 @@ def test_theme_opening_names_only_the_systems_that_read_the_leading_pole(monkeyp
     assert "‘학습과 유연한 전환’" in opening
     assert "사주" not in opening                      # 사주 did not read this pole
     later = " ".join(chapter["paragraphs"][1:])
-    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 봅니다." in later
+    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 봐요." in later
     # Every system that took part in the theme appears somewhere in the body.
     for label in ("사주", "자미두수", "서양 점성술"):
         assert label in " ".join(chapter["paragraphs"])
@@ -314,9 +315,9 @@ def test_each_differing_pole_is_kept_including_two_poles_from_one_system(monkeyp
     chapter = next(chapter for chapter in result["chapters"] if chapter["id"] == "temperament")
     body = " ".join(chapter["paragraphs"])
     assert "자미두수·서양 점성술은" in chapter["paragraphs"][0]
-    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 봅니다." in body
+    assert "사주는 이 주제를 ‘일관성과 안정’ 쪽으로 봐요." in body
     # The second pole 자미두수 read for the same theme is not dropped either.
-    assert "자미두수는 이 주제를 ‘교류와 조율’ 쪽에서도 봅니다." in body
+    assert "자미두수는 이 주제를 ‘교류와 조율’ 쪽에서도 봐요." in body
 
 
 def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
@@ -326,17 +327,17 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
     assert story.dominant_pole(claims) is None
     lead = story.build_lead(claims)
     assert lead["pole"] is None and lead["poles"] == ["structure", "connection"]
-    assert "‘일관성과 안정’, ‘교류와 조율’ 두 흐름이 같은 횟수로" in lead["conclusion"]
-    assert lead["analogy"] == story.TIE_LEAD["analogy"].format(count="두")
+    assert "‘꾸준함’, ‘소통’ 두 흐름이 같은 만큼 자주 보여요" in lead["conclusion"]
+    assert lead["analogy"] == story.TIE_LEAD["analogy"].format(count="두", whom="내게")
     chapters = story.build_theme_chapters([{"id": "temperament", "title": "기질", "claims": claims}],
                                           [], report.METHODS)
     chapter = chapters[0]
-    assert "하나를 대표로 고르지 않습니다" in chapter["paragraphs"][0]
+    assert "하나만 대표로 고르지 않았어요" in chapter["paragraphs"][0]
     body = " ".join(chapter["paragraphs"])
-    assert "사주는 ‘일관성과 안정’ 쪽으로 봅니다." in body
-    assert "자미두수는 ‘교류와 조율’ 쪽으로 봅니다." in body
+    assert "사주는 ‘일관성과 안정’ 쪽으로 봐요." in body
+    assert "자미두수는 ‘교류와 조율’ 쪽으로 봐요." in body
     # The calculation does not pick a side; the reader's own record does.
-    assert chapter["paragraphs"][-1].startswith("두 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않습니다.")
+    assert chapter["paragraphs"][-1].startswith("두 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요.")
     # A tied theme still gets its own scene and one action, not an empty page.
     assert chapter["scene"].startswith("혹시 요즘") and chapter["practice"]
 
@@ -360,7 +361,7 @@ def test_tie_copy_states_the_actual_number_of_tied_directions(poles):
     word = _COUNT_WORDS[len(poles)]
     lead = story.build_lead(claims)
     assert lead["poles"] == poles
-    assert f"{word} 흐름을 함께 봅니다" in lead["conclusion"]
+    assert f"{word} 흐름을 함께 볼게요" in lead["conclusion"]
     assert f"{word} 흐름 중" in lead["analogy"]
     wrong = [w for n, w in _COUNT_WORDS.items() if n != len(poles)]
     for text in (lead["conclusion"], lead["analogy"]):
@@ -380,14 +381,14 @@ def test_tie_paragraph_distinguishes_a_tie_inside_one_system_from_a_tie_across_s
     mixed = [{"id": "a", "method": "bazi", "pole": "initiative"}, {"id": "b", "method": "bazi", "pole": "structure"},
              {"id": "c", "method": "bazi", "pole": "reflection"}, {"id": "d", "method": "ziwei", "pole": "connection"}]
     opening = _tie_chapter("resources", mixed)["paragraphs"][0]
-    assert "네 방향" in opening and "사주에서 셋, 자미두수에서 하나입니다." in opening
+    assert "네 방향" in opening and "사주에서 셋, 자미두수에서 하나예요." in opening
     inside = [{"id": "a", "method": "bazi", "pole": "initiative"}, {"id": "b", "method": "bazi", "pole": "structure"},
               {"id": "c", "method": "bazi", "pole": "reflection"}]
     opening = _tie_chapter("resources", inside)["paragraphs"][0]
-    assert "세 방향 모두 사주 안에서 나옵니다" in opening
+    assert "세 방향 모두 사주 안에서 나와요" in opening
     across = [{"id": "a", "method": "bazi", "pole": "adaptation"}, {"id": "b", "method": "ziwei", "pole": "connection"}]
     opening = _tie_chapter("temperament", across)["paragraphs"][0]
-    assert "두 체계가 서로 다른 쪽을 봅니다." in opening
+    assert "두 체계가 서로 다른 쪽을 봐요." in opening
     assert "모두 사주 안에서" not in opening
 
 
@@ -395,7 +396,7 @@ def test_single_dominant_pole_uses_that_poles_lead(monkeypatch):
     result = build(monkeypatch, four_cards())
     assert result["lead"]["pole"] == "adaptation"
     assert result["lead"]["poles"] == ["adaptation"]
-    assert result["lead"]["conclusion"] == story.POLE_LEAD["adaptation"]["conclusion"]
+    assert result["lead"]["conclusion"] == story.lead_copy("adaptation")["conclusion"]
     assert not result["lead"]["conclusion"].startswith("당신은")
 
 

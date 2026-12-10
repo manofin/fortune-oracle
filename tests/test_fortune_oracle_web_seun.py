@@ -68,7 +68,7 @@ def test_the_integrated_reading_does_not_start_using_periods(app):  # noqa: F811
     text = json.dumps(report, ensure_ascii=False)
     assert "seun" not in text
     chapters = report["chapters"]
-    assert all(chapter["why"]["period"] == "대운·세운은 이 성향 풀이에 쓰지 않았습니다."
+    assert all(chapter["why"]["period"] == "대운·세운은 이 성향 풀이에 쓰지 않았어요."
                for chapter in chapters)
 
 

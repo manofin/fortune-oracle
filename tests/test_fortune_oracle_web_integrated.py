@@ -118,9 +118,24 @@ def test_real_report_is_natal_provenanced_private_and_not_persisted(app):
     assert all(c["rule_id"] and c["time_scope"] == "natal" and c["evidence_ids"]
                and set(c["evidence_ids"]) <= ids for c in claims)
     body = json.dumps(report, ensure_ascii=False)
-    for private in (PROFILE["birth_date"], PROFILE["display_name"], LOCATED["birthplace_text"],
-                    "37.5665", "126.978"):
+    for private in (PROFILE["birth_date"], LOCATED["birthplace_text"], "37.5665", "126.978"):
         assert private not in body
+    # The optional nickname only addresses the owner on their own screen: the lead
+    # and two chapter closings. The plain-text story (the share image source), the
+    # summary, evidence, claims and method rows never carry it.
+    name = PROFILE["display_name"]
+    closings = {c["id"]: c["closing"] for c in report["chapters"]}
+    assert f"{name}님" in report["lead"]["conclusion"] and f"{name}님" in report["lead"]["analogy"]
+    named = {"lead.conclusion", "lead.analogy", "intro.closing", "limits.closing"}
+    scrubbed = json.loads(body)
+    scrubbed["lead"].pop("conclusion"), scrubbed["lead"].pop("analogy")
+    for chapter in scrubbed["chapters"]:
+        if chapter["id"] in {"intro", "limits"}:
+            assert name in chapter.pop("closing")
+    assert name not in json.dumps(scrubbed, ensure_ascii=False), named
+    assert name not in report["text"] and "님" not in report["text"]
+    assert all(name not in text for text in report["summary"])
+    assert closings["temperament"] and name not in closings["temperament"]
     assert json.loads(body) == report
     assert Path(app.config["WEB_STORE"]).read_bytes() == before
 

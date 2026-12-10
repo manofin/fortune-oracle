@@ -286,17 +286,17 @@ def test_cross_summary_compares_evidence_for_three_calculated_systems(monkeypatc
     cards[2].facts["planet_positions"][0]["longitude"] = 35.0
     result = build(monkeypatch, cards)
     summary = first_body_paragraph(result)
-    assert summary == ("같은 기질을 두고 체계마다 보는 자리가 다릅니다. 사주는 일간 오행에서 ‘학습과 유연한 전환’ 흐름을, "
+    assert summary == ("같은 기질을 두고도 체계마다 보는 자리가 달라요. 사주는 일간 오행에서 ‘학습과 유연한 전환’ 흐름을, "
                        "자미두수는 명궁에 배치된 별에서 ‘학습과 유연한 전환’ 흐름을, "
-                       "서양 점성술은 태양의 별자리에서 ‘일관성과 안정’ 흐름을 봅니다.")
+                       "서양 점성술은 태양의 별자리에서 ‘일관성과 안정’ 흐름을 봐요.")
     assert_links_and_usage(result)
 
 
 def test_unknown_time_summary_names_only_bazi_as_used(monkeypatch):
     result = build(monkeypatch, complete_cards(), {**PROFILE, "birth_time": ""})
     summary = first_body_paragraph(result)
-    assert summary.startswith("기질 풀이에서 사주는 일간 오행에서 ‘학습과 유연한 전환’ 흐름을 봅니다.")
-    assert "자미두수·서양 점성술은 출생시각 미상" in summary
+    assert summary.startswith("기질 풀이에서 사주는 일간 오행에서 ‘학습과 유연한 전환’ 흐름을 봐요.")
+    assert "자미두수·서양 점성술은 출생시각을 몰라서" in summary
     assert {row["method"] for row in result["evidence"]} == {"bazi"}
     assert_links_and_usage(result)
 
@@ -307,7 +307,9 @@ def test_missing_kernel_summary_and_method_status_report_actual_blocker(monkeypa
     summary = first_body_paragraph(result)
     reading, exclusion = summary.split("서양 점성술은 ")
     assert "사주" in reading and "자미두수" in reading
-    assert exclusion == method(result, "western")["reason"]
+    # Same blocker as the method row, restated in the summary's 해요체.
+    assert method(result, "western")["reason"].endswith("때문에 제외했습니다.")
+    assert exclusion == method(result, "western")["reason"].replace("제외했습니다.", "제외했어요.")
     assert "천체력 미설치(DE440s)" in exclusion
     assert {row["method"] for row in result["evidence"]} == {"bazi", "ziwei"}
     assert_links_and_usage(result)
