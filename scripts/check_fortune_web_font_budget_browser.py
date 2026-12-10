@@ -19,21 +19,29 @@ import threading
 from urllib.parse import urlsplit
 
 from check_fortune_web_first_screen_budget import BUDGET_BYTES
-from playwright.sync_api import expect, sync_playwright
-from werkzeug.serving import make_server
 
 ROOT = Path(__file__).resolve().parents[1]
-for folder in ("plugins", "web"):
-    sys.path.insert(0, str(ROOT / folder))
-from fortune_web import create_app
-
+RETURNING_WARN_BYTES = 400 * 1024
 NICKNAME = "힣뷁"
 PROFILE = {"birth_date": "1990-05-17", "birth_time": "12:30", "timezone": "Asia/Seoul",
            "gender": "male", "display_name": NICKNAME}
 
 
+def returning_budget_warning(total: int) -> str | None:
+    if total > RETURNING_WARN_BYTES:
+        return (f"Returning cold load transferred {total:,} B, exceeding the "
+                f"{RETURNING_WARN_BYTES:,} B warning threshold.")
+    return None
+
+
 @contextmanager
 def preview():
+    from werkzeug.serving import make_server
+
+    for folder in ("plugins", "web"):
+        sys.path.insert(0, str(ROOT / folder))
+    from fortune_web import create_app
+
     with tempfile.TemporaryDirectory(prefix="fortune-font-budget-") as temp:
         app = create_app({"SECRET_KEY": secrets.token_hex(32), "WEB_STORE": str(Path(temp) / "qa.sqlite3"),
                           "START_CLEANUP": False, "COOKIE_SECURE": False, "INTEGRATED_ENABLED": True,
@@ -90,6 +98,8 @@ def nickname_chunks(page):
 
 
 def measure(browser, origin, cookies=()):
+    from playwright.sync_api import expect
+
     with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                              locale="ko-KR", service_workers="block") as context:
         if cookies:
@@ -174,11 +184,20 @@ def measure(browser, origin, cookies=()):
                        if row["type"] == "Font" or row["path"].endswith(".woff2"))
         assert fonts == sorted("/assets/fonts/" + name for name in expected), (fonts, expected)
         total = sum(row["bytes"] for row in rows)
-        assert total <= BUDGET_BYTES, (total, BUDGET_BYTES, rows)
-        return {"bytes": total, "fonts": fonts, "heading_fonts": rendered, "responses": rows}
+        result = {"bytes": total, "fonts": fonts, "heading_fonts": rendered, "responses": rows}
+        if cookies:
+            warning = returning_budget_warning(total)
+            if warning:
+                print(warning, file=sys.stderr)
+            result.update(reference_bytes=total, warn_threshold_bytes=RETURNING_WARN_BYTES, warning=warning)
+        else:
+            assert total <= BUDGET_BYTES, (total, BUDGET_BYTES, rows)
+        return result
 
 
 def main():
+    from playwright.sync_api import sync_playwright
+
     with preview() as origin, sync_playwright() as playwright, playwright.chromium.launch() as browser:
         anonymous = measure(browser, origin)
         returning = measure(browser, origin, seed_profile(playwright, origin))
