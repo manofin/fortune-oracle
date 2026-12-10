@@ -422,7 +422,7 @@ def test_real_five_system_report_has_one_card_per_system_per_chapter(monkeypatch
 
 @pytest.mark.parametrize("stars,poles,reason", [
     (["太陽", "巨門"], ("connection", "reflection"),
-     "명궁에 주성이 없어 맞은편 천이궁에서 빌려 본 별이 여럿이라"),
+     "명궁에 주성이 없어 맞은편 천이궁의 별 여럿을 빌려(대궁 차성)"),
     (["紫微"], ("initiative",), "명궁에 주성이 없어 맞은편 천이궁의 별을 빌려"),
 ], ids=["two-poles", "one-pole"])
 def test_borrowed_ming_has_one_clear_ziwei_card_in_each_chapter(monkeypatch, stars, poles, reason):
@@ -481,7 +481,60 @@ def test_nonempty_ming_keeps_its_existing_card_copy(monkeypatch):
     for chapter in result["chapters"][1:3]:
         [text] = [block["text"] for block in chapter["paragraph_blocks"] if block["system"] == "ziwei"]
         assert text == ("자미두수는 명궁에 놓인 별이 여럿이라 이 주제를 ‘교류와 조율’과 ‘내면 탐색과 숙고’ 쪽으로 함께 봐요. "
-                        f"{story.METHOD_POLE_READING['ziwei'][chapter['id']]['connection']} "
-                        f"{story.METHOD_POLE_READING['ziwei'][chapter['id']]['reflection']} "
-                        f"{story.METHOD_MULTI_SYNTHESIS['ziwei']}")
+                        + story.METHOD_POLE_READING['ziwei'][chapter['id']]['connection']
+                        .replace("명궁의 별이 ", "한쪽 별은 ", 1) + " "
+                        + story.METHOD_POLE_READING['ziwei'][chapter['id']]['reflection']
+                        .replace("명궁의 별이 ", "다른 별은 ", 1) + " "
+                        + story.METHOD_MULTI_SYNTHESIS[("ziwei", chapter["id"])])
     assert "대궁 차성" not in result["text"]
+
+
+def test_multi_pole_synthesis_has_twenty_distinct_clean_closing_lines():
+    table = story.METHOD_MULTI_SYNTHESIS
+    assert set(table) == {(m, t) for m in METHODS for t in THEMES}
+    lines = list(table.values())
+    assert len(lines) == len(set(lines)) == 20
+    assert story.CAVEAT not in lines
+    for (method, theme), line in table.items():
+        assert _guard_hits(line) == [], (method, theme, line)
+        assert line.endswith("요.") and "\n" not in line, line
+        assert story.multi_pole_synthesis(method, theme) == line
+    # A theme outside the four chapters still gets that system's own closing line.
+    for method in METHODS:
+        fallback = story.multi_pole_synthesis(method, "unknown")
+        assert fallback == story.METHOD_MULTI_SYNTHESIS_FALLBACK[method] and _guard_hits(fallback) == []
+
+
+def test_multi_pole_cards_never_open_two_sentences_alike():
+    from integrated_invariants import assert_card_openers_vary
+    for text in _combined_outputs():
+        assert_card_openers_vary(text)
+    for method in METHODS:
+        for theme in THEMES:
+            for count in range(2, len(POLES) + 1):
+                body = story.method_multi_pole_reading(method, theme, POLES[:count])
+                assert_card_openers_vary(body)
+                # Every reading after the head opens with an ordinal, not the anchor.
+                starts = [s.split()[0] for s in SENTENCE_SPLIT.split(body)[:count]]
+                assert starts[:2] == ["한쪽", "다른"], (method, theme, body)
+
+
+@pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize("theme", THEMES)
+def test_single_pole_readings_keep_their_own_anchor(method, theme):
+    for pole in POLES:
+        reading = story.METHOD_POLE_READING[method][theme][pole]
+        assert story.method_reading(method, theme, pole) == reading
+        assert story.method_multi_pole_reading(method, theme, [pole]) == (
+            f"{reading} {story.METHOD_MULTI_SYNTHESIS[(method, theme)]}")
+
+
+@pytest.mark.parametrize("text", [
+    "자미두수는 대궁 차성으로 기질을 함께 봐요. 빌려 본 별이 자리를 지키는 태도를 보여 줘서, 기억돼요. "
+    "빌려 본 별이 앞에 서는 태도를 보여 줘서, 맡는 편이에요.",
+    "자미두수는 이 주제를 함께 봐요. 명궁의 별이 앞장서는 태도라, 많아요. 다음 문장이에요. 명궁의 별이 말을 아끼는 태도라, 남아요.",
+], ids=["borrowed-reported", "ming-non-consecutive"])
+def test_opener_guard_rejects_the_reported_repetition(text):
+    from integrated_invariants import assert_card_openers_vary
+    with pytest.raises(AssertionError):
+        assert_card_openers_vary(text)

@@ -3,6 +3,7 @@ from collections import Counter
 import re
 
 from hermes_ext.fortune_oracle import integrated_report
+from hermes_ext.fortune_oracle import reading_narrative as story
 
 SLOP = (
     "주제였습니다",
@@ -41,6 +42,37 @@ UNKNOWN_TIME_CELLS = {("bazi", theme) for theme in ("temperament", "relationship
 BAD_PROSE = re.compile("|".join(map(re.escape, SLOP + CERTAINTY + CERTAINTY_EXTRA + STIFF_ENDINGS))
                        + r"|니다[.!?]")
 SENTENCE = re.compile(r"(?<=[.!?])\s+")
+# Anchor openers a reader on a phone saw repeated inside one card
+# ("빌려 본 별이 … 빌려 본 별이 …"). Each may appear at most once per card.
+CARD_ANCHORS = ("빌려 본 별이", "명궁의 별이", "화권이나 화과가 붙은 별이", "화록이 붙은 별이",
+                "팔자 오행에서", "일간의 기운이", "일지의 기운이", "월지의 계절 기운이")
+
+
+def opener(sentence, words=2):
+    return " ".join(sentence.split()[:words])
+
+
+def assert_card_openers_vary(text):
+    """No two consecutive sentences of one card open with the same two words or anchor."""
+    sentences = [s for s in SENTENCE.split(text.strip()) if s]
+    for a, b in zip(sentences, sentences[1:]):
+        assert opener(a) != opener(b), (opener(a), text)
+    for anchor in CARD_ANCHORS:
+        assert text.count(anchor) <= 1, (anchor, text)
+
+
+def assert_no_cross_chapter_boilerplate(chapters):
+    """CAVEAT at most once per report and never beside a multi-pole closing line;
+    each multi-pole closing line at most once per report."""
+    syntheses = set(story.METHOD_MULTI_SYNTHESIS.values()) | set(story.METHOD_MULTI_SYNTHESIS_FALLBACK.values())
+    texts = [block["text"] for chapter in chapters if chapter["group"] == "themes"
+             for block in chapter["paragraph_blocks"]]
+    assert sum(text.count(story.CAVEAT) for text in texts) <= 1
+    for text in texts:
+        if story.CAVEAT in text:
+            assert not any(line in text for line in syntheses), text
+    for line in syntheses:
+        assert sum(text.count(line) for text in texts) <= 1, line
 
 
 def record_adapter_facts(monkeypatch):
@@ -119,9 +151,12 @@ def assert_report_grid(report, *, unknown_time=False):
             assert system not in systems, (chapter["id"], system)
             systems.add(system)
             assert block["systems"] == [system] and block["text"].strip()
+            assert_card_openers_vary(block["text"])
             for sentence in SENTENCE.split(block["text"].strip()):
                 assert sentence not in sentences, (chapter["id"], system, sentence)
                 sentences.add(sentence)
+
+    assert_no_cross_chapter_boilerplate(report["chapters"])
 
     # Includes the text export, glossary, method reasons, claim appendix,
     # folded evidence and chapter blocks, as well as the visible lead.

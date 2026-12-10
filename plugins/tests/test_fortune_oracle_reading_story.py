@@ -510,8 +510,11 @@ def test_tied_bazi_elements_share_one_card_that_names_both_and_says_why(monkeypa
     text = saju[0]["text"]
     assert text.startswith("사주는 팔자에서 여러 오행이 나란히 가장 많아 이 주제를 ")
     assert "‘표현과 새로운 시도’" in text and "‘일관성과 안정’" in text
-    assert story.METHOD_POLE_READING["bazi"]["resources"]["initiative"] in text
-    assert story.METHOD_MULTI_SYNTHESIS["bazi"] in text
+    # The reading's own clause stays; only its anchor opener may vary in a 2-pole card.
+    initiative = story.METHOD_POLE_READING["bazi"]["resources"]["initiative"]
+    assert initiative.split(", ", 1)[1] in text
+    assert text.endswith(story.METHOD_MULTI_SYNTHESIS[("bazi", "resources")])
+    assert text.count("팔자 오행에서") <= 1
     if with_others:
         # 자미두수·베딕 also read structure, so it leads; 사주's card restates that side
         # once and adds its second element with 에서도.
@@ -519,7 +522,9 @@ def test_tied_bazi_elements_share_one_card_that_names_both_and_says_why(monkeypa
         assert "이 주제를 ‘일관성과 안정’과 함께 ‘표현과 새로운 시도’ 쪽에서도 봐요." in text
     else:
         assert "이 주제를 ‘표현과 새로운 시도’와 ‘일관성과 안정’ 쪽으로 함께 봐요." in text
-        assert story.METHOD_POLE_READING["bazi"]["resources"]["structure"] in text
+        assert "한쪽 기운은 뜨겁게 움직이는 쪽이라, " in text
+        assert "다른 기운은 단단히 쌓는 쪽이라, " in text
+        assert "팔자 오행에서" not in text
         # The tie opening compares directions, so it stays neutral, not a second 사주 card.
         assert chapter["paragraph_blocks"][0]["system"] == "cross"
         assert chapter["paragraph_blocks"][0]["systems"] == ["saju"]
@@ -534,7 +539,13 @@ def test_ziwei_two_ming_stars_and_split_sihua_stay_in_one_card(monkeypatch):
         ziwei = [b["text"] for b in chapters[theme_id]["paragraph_blocks"] if b["system"] == "ziwei"]
         assert len(ziwei) == 1, (theme_id, chapters[theme_id]["paragraphs"])
         assert ziwei[0].startswith(f"자미두수는 {reason} 이 주제를 "), ziwei[0]
-        assert "쪽으로 함께 봐요." in ziwei[0] and story.METHOD_MULTI_SYNTHESIS["ziwei"] in ziwei[0]
+        assert "쪽으로 함께 봐요." in ziwei[0]
+        assert ziwei[0].endswith(story.METHOD_MULTI_SYNTHESIS[("ziwei", theme_id)])
+        assert "한쪽 별은 " in ziwei[0] and "다른 별은 " in ziwei[0]
+        assert "명궁의 별이" not in ziwei[0] and "화권이나 화과가 붙은 별이" not in ziwei[0]
+    syntheses = [story.METHOD_MULTI_SYNTHESIS[("ziwei", t)] for t in ("temperament", "relationships", "work")]
+    assert len(set(syntheses)) == 3
+    assert sum(story.CAVEAT in p for c in result["chapters"] for p in c["paragraphs"]) <= 1
 
 
 @pytest.mark.parametrize("reference", ["claim", "evidence"])
@@ -553,8 +564,10 @@ def test_borrowed_ming_multi_pole_reason_accepts_either_reference(reference):
                                          [], report.METHODS)[0]
     assert _single_systems(chapter) == ["ziwei"]
     [text] = [block["text"] for block in chapter["paragraph_blocks"] if block["system"] == "ziwei"]
-    assert text.startswith("자미두수는 명궁에 주성이 없어 맞은편 천이궁에서 빌려 본 별이 여럿이라")
-    assert "‘교류와 조율’과 ‘내면 탐색과 숙고’" in text
+    assert text.startswith("자미두수는 명궁에 주성이 없어 맞은편 천이궁의 별 여럿을 빌려(대궁 차성) 기질을 ")
+    assert "‘교류와 조율’과 ‘내면 탐색과 숙고’ 쪽으로 함께 봐요. 한쪽 별은 사람을 모으는 태도를" in text
+    assert " 다른 별은 속을 다 드러내지 않는 태도를" in text
+    assert "빌려 본 별이" not in text and "명궁의 별이" not in text
 
 
 def test_leading_system_with_a_second_pole_keeps_one_card(monkeypatch):
@@ -584,9 +597,70 @@ def test_non_leading_systems_each_speak_in_their_own_voice_with_one_caveat():
     assert _single_systems(chapter) == ["saju", "ziwei", "western", "vedic", "qimen"]
     cards = {block["system"]: block["text"] for block in blocks[1:]}
     assert sum(story.CAVEAT in text for text in cards.values()) == 1
-    assert story.CAVEAT in cards["western"]
+    # 서양 점성술 and 기문둔갑 close with their own multi-pole line, so the caveat
+    # lands on the first single-pole contrasting card instead of stacking on them.
+    assert story.CAVEAT in cards["vedic"]
+    for system in ("western", "qimen"):
+        assert story.CAVEAT not in cards[system]
     for method, system in story.SYSTEM_IDS.items():
         pole = "structure" if method in {"bazi", "ziwei"} else "connection"
         assert story.METHOD_POLE_READING[method]["relationships"][pole] in cards[system]
     assert "에서도 봐요." in cards["western"] and "에서도 봐요." in cards["qimen"]
     assert "에서도" not in cards["vedic"]
+
+
+def empty_ming_multi_pole_cards():
+    """Empty 명궁 borrowing 太陽·巨門, 화권/화과 on different stars, and tied 화·토 in 사주."""
+    cards = tied_fire_earth_cards()
+    ziwei = next(row for row in cards if row.method == "ziwei")
+    ziwei.facts["stars"] = {"0": [], "6": ["太陽", "巨門"]}
+    return cards
+
+
+@pytest.mark.parametrize("cards", [empty_ming_multi_pole_cards, tied_fire_earth_cards, four_cards, mixed_cards,
+                                   tie_cards, two_pole_cards],
+                         ids=["empty-ming-multi", "tied-elements", "four", "mixed", "tie", "two-pole"])
+def test_report_has_no_repeated_openers_or_cross_chapter_boilerplate(monkeypatch, cards):
+    from integrated_invariants import assert_card_openers_vary, assert_no_cross_chapter_boilerplate
+    result = build(monkeypatch, cards())
+    themes = [chapter for chapter in result["chapters"] if chapter["group"] == "themes"]
+    for chapter in themes:
+        for block in chapter["paragraph_blocks"]:
+            assert_card_openers_vary(block["text"])
+    assert_no_cross_chapter_boilerplate(result["chapters"])
+    assert result["text"].count(story.CAVEAT) <= 1
+
+
+def test_empty_ming_report_reads_each_borrowed_star_once_and_varies_closings(monkeypatch):
+    result = build(monkeypatch, empty_ming_multi_pole_cards())
+    chapters = {chapter["id"]: chapter for chapter in result["chapters"]}
+    closings = []
+    for theme_id in ("temperament", "relationships", "work"):
+        [text] = [b["text"] for b in chapters[theme_id]["paragraph_blocks"] if b["system"] == "ziwei"]
+        assert "한쪽 별은 " in text and "다른 별은 " in text, text
+        for anchor in ("빌려 본 별이", "명궁의 별이", "화권이나 화과가 붙은 별이"):
+            assert anchor not in text, (anchor, text)
+        closing = story.METHOD_MULTI_SYNTHESIS[("ziwei", theme_id)]
+        assert text.endswith(closing) and story.CAVEAT not in text
+        closings.append(closing)
+    [ziwei] = [b["text"] for b in chapters["temperament"]["paragraph_blocks"] if b["system"] == "ziwei"]
+    assert ziwei.startswith("자미두수는 명궁에 주성이 없어 맞은편 천이궁의 별 여럿을 빌려(대궁 차성) 기질을 ")
+    assert len(set(closings)) == 3
+    [saju] = [b["text"] for b in chapters["resources"]["paragraph_blocks"] if b["system"] == "saju"]
+    assert saju.endswith(story.METHOD_MULTI_SYNTHESIS[("bazi", "resources")])
+
+
+def test_caveat_is_said_once_per_report_on_a_single_pole_card():
+    claims = [{"id": "a", "method": "bazi", "pole": "structure"}, {"id": "b", "method": "ziwei", "pole": "structure"},
+              {"id": "c", "method": "western", "pole": "connection"}]
+    themes = [{"id": theme_id, "title": theme_id, "claims": [dict(c, id=f"{theme_id}.{c['id']}") for c in claims]}
+              for theme_id in ("temperament", "relationships", "work", "resources")]
+    chapters = story.build_theme_chapters(themes, [], report.METHODS)
+    hits = [(c["id"], p) for c in chapters for p in c["paragraphs"] if story.CAVEAT in p]
+    assert len(hits) == 1 and hits[0][0] == "temperament"
+    assert hits[0][1].startswith("서양 점성술은 이 주제를 ‘교류와 조율’ 쪽으로 봐요.")
+    # Direct calls keep the per-call default, and an already-shown caveat is not repeated.
+    blocks = story._theme_blocks(themes[1], themes[1]["claims"], report.METHODS)
+    assert sum(story.CAVEAT in b["text"] for b in blocks) == 1
+    blocks = story._theme_blocks(themes[1], themes[1]["claims"], report.METHODS, caveat_shown=True)
+    assert all(story.CAVEAT not in b["text"] for b in blocks)
