@@ -10,7 +10,8 @@ window.FortuneShareCard = Object.freeze({
     // A short same-origin home hint for whoever receives the image. Never the reading.
     const homeLabel = typeof home === "string" && home.length <= 80
       ? home.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
-    await Promise.all([document.fonts.load("40px Pretendard", "하루의키워드"), document.fonts.load("40px FortuneKorean", "하루의키워드")]);
+    // Static labels are in core. Load any additional faces before measuring the words.
+    await document.fonts.load("40px Pretendard", "日" + keywords.join("") + homeLabel);
     canvas.width = 1080; canvas.height = 1350;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("이 브라우저에서 이미지 카드를 만들 수 없습니다.");
@@ -21,7 +22,7 @@ window.FortuneShareCard = Object.freeze({
     // Same -3% tracking as the page where the canvas supports it.
     const setTracking = (size, em = -0.03) => { if ("letterSpacing" in ctx) ctx.letterSpacing = `${(em * size).toFixed(2)}px`; };
     const text = (value, x, y, size, color = colors.ink, align = "left", weight = 400, tracking = -0.03) => {
-      ctx.fillStyle = color; ctx.font = `${weight} ${size}px Pretendard, FortuneKorean, sans-serif`; setTracking(size, tracking);
+      ctx.fillStyle = color; ctx.font = `${weight} ${size}px Pretendard, sans-serif`; setTracking(size, tracking);
       ctx.textAlign = align; ctx.fillText(value, x, y);
     };
     const line = (x1, y, x2, color) => {
@@ -31,7 +32,7 @@ window.FortuneShareCard = Object.freeze({
     // One shared alignment for identity/date, the keyword group and supporting facts.
     // Brand mark: the same square terracotta 日 seal as the web header (.brand-mark, 1.65rem x 1.7rem).
     ctx.fillStyle = colors.seal; ctx.fillRect(72, 58, 52, 54);
-    ctx.fillStyle = colors.paper; ctx.font = "650 36px FortuneKorean, serif"; ctx.textAlign = "center";
+    ctx.fillStyle = colors.paper; ctx.font = "650 36px Pretendard, serif"; ctx.textAlign = "center";
     setTracking(36, 0); ctx.textBaseline = "middle"; ctx.fillText("日", 98, 86); ctx.textBaseline = "alphabetic";
     text("FORTUNE ORACLE", 144, 94, 26, colors.ink, "left", 740, 0.085);
     text(date.replaceAll("-", "."), 1008, 94, 44, colors.ink, "right");
@@ -42,9 +43,9 @@ window.FortuneShareCard = Object.freeze({
     // Common region + similarity: the three words have equal weight, spacing and color.
     ctx.fillStyle = colors.panel; ctx.beginPath(); ctx.roundRect(64, 366, 952, 648, 20); ctx.fill();
     let wordSize = 124;
-    ctx.font = `${wordSize}px Pretendard, FortuneKorean`; setTracking(wordSize);
+    ctx.font = `${wordSize}px Pretendard`; setTracking(wordSize);
     while (keywords.some(word => ctx.measureText(word).width > 750) && wordSize > 32) {
-      ctx.font = `${--wordSize}px Pretendard, FortuneKorean`; setTracking(wordSize);
+      ctx.font = `${--wordSize}px Pretendard`; setTracking(wordSize);
     }
     const metrics = ctx.measureText(keywords.join(""));
     const wordOffset = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;

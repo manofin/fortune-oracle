@@ -176,7 +176,7 @@ FORTUNE_WEB_INTEGRATED_ENABLED=1 FORTUNE_WEB_BIRTH_LOCATION_ENABLED=1 \
 
 등록·재방문·삭제 격리, 응답 유실·늦은 응답, PNG 형식·한글 표시와 계측 입력 경계를 검증한다. 네이티브 공유·클립보드는 대역이므로 실제 모바일 앱 게시나 공개 배포까지 검증했다는 뜻은 아니다.
 
-웹 글꼴은 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. `scripts/build_fortune_web_font.py` 재생성에는 fonttools·brotli가 필요하다. 공통 OG 이미지 재생성은 `scripts/build_fortune_web_og_image.py`와 Playwright를 사용한다. 제3자 고지·출처를 유지한다. 프로젝트 자체 자료에는 루트 [LICENSE](../LICENSE)가 적용된다.
+웹 글꼴은 Pretendard Variable과 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. 재생성에 필요한 원본과 fonttools·brotli 버전은 `scripts/build_fortune_web_font.py`에서 확인한다. 첫 화면의 실제 전송량은 `python scripts/check_fortune_web_font_budget_browser.py`로 측정한다. 공통 OG 이미지 재생성은 `scripts/build_fortune_web_og_image.py`와 Playwright를 사용한다. 제3자 고지·출처를 유지한다. 프로젝트 자체 자료에는 루트 [LICENSE](../LICENSE)가 적용된다.
 
 ## 개인정보 처리방침과 운영자 정보
 

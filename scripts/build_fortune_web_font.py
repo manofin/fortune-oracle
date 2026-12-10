@@ -1,113 +1,235 @@
-"""Build the checked-in web fonts from the OFL-licensed source fonts.
+"""Build self-hosted web fonts using the packages in web/requirements-test.txt.
 
-Build dependencies only: fonttools and brotli. No external font request at runtime.
-Keep web/fortune_web/static/fonts/OFL.txt and Pretendard-OFL.txt with the outputs.
+Download Pretendard-1.3.9.zip from the orioncactus/pretendard v1.3.9 GitHub
+release and extract public/variable/PretendardVariable.ttf. Then run:
 
-Issue #12 pins a first-screen transfer budget of about 300KB. The previous
-outputs carried the whole Hangul syllable range in both files (about 3.3MB), so
-each build now keeps only the characters the web UI and the reading copy can
-actually produce:
+    python scripts/build_fortune_web_font.py --pretendard /path/to/PretendardVariable.ttf
 
-* ``pretendard-variable.woff2`` — the product font, subset to every character in
-  the web sources and the interpreter copy (variable weights stay intact).
-* ``fortune-korean.woff2`` — the Noto fallback, subset to the characters that
-  Pretendard does not cover (mostly hanja such as 甲子 or 天機) and practice labels.
-
-Every build starts from the original, unsliced font. A subset output is never
-used as the source of another build: a character dropped by one build could
-never come back, and a later build would silently mix in the fallback font. When
-the original Pretendard file is not in ``plugins/hermes_ext/fortune_oracle/fonts``
-this script leaves the checked-in ``woff2`` untouched and says so instead of
-narrowing it further.
-
-Glyph coverage is asserted by ``plugins/tests/test_fortune_oracle_web_fonts.py``
-against a generated report, so a new word in the copy fails the tests instead of
-rendering as a blank box.
+The repository supplies the Noto original and both OFL licenses. Subsets never
+serve as inputs. The generated stylesheet records the exact on-disk cmaps.
 """
+import argparse
+from hashlib import sha256
+from itertools import batched, groupby
 from pathlib import Path
-import sys
+from tempfile import TemporaryDirectory
 
 from fontTools import subset
+from fontTools.misc.roundTools import otRound
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.scaleUpem import scale_upem
 
-repo = Path(__file__).resolve().parents[1]
-root = repo / "plugins/hermes_ext/fortune_oracle"
-web = repo / "web/fortune_web/static"
-fonts = web / "fonts"
-
-PRETENDARD_NAMES = ("PretendardVariable.ttf", "PretendardVariable.otf")
-NOTO_NAME = "NotoSansCJKkr-Regular.otf"
-
-# ASCII, punctuation used by the UI, and every non-ASCII character that can
-# reach the screen from the web sources or the interpreter copy.
-BASE = set(range(0x20, 0x7F)) | {0x00B7, 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D,
-                                 0x2026, 0x2190, 0x2191, 0x2192, 0x2193, 0x2197, 0x25B2, 0x25BC}
-FALLBACK_PRACTICE_LABELS = set(map(ord, "실천 제안 실천 방향 실천할 점 올해의 실천"))
-
-
-def collect_characters(source_root: Path = root, web_root: Path = web) -> set:
-    characters = set(BASE)
-    for source in list(source_root.glob("*.py")) + [p for p in web_root.glob("*") if p.is_file()]:
-        if source.suffix in (".py", ".html", ".js", ".css"):
-            characters.update(ord(char) for char in source.read_text(encoding="utf-8") if ord(char) > 127)
-    characters.update(ord(char) for char in "가나다라마바사아자차카타파하")
-    return characters
+REPO = Path(__file__).resolve().parents[1]
+PLUGIN = REPO / "plugins/hermes_ext/fortune_oracle"
+STATIC = REPO / "web/fortune_web/static"
+PRETENDARD_SHA256 = "3090ccde0442bb347aa7685d9ba8b17436a60682df6e8f92a9a670de14056e22"
+HANGUL = set(range(0xAC00, 0xD7A4))
+JAMO = (set(range(0x1100, 0x1200)) | set(range(0x3131, 0x318F))
+        | set(range(0xA960, 0xA97D)) | set(range(0xD7B0, 0xD7C7)) | set(range(0xD7CB, 0xD7FC)))
+KSX = {ord(bytes((row, col)).decode("euc_kr")) for row in range(0xB0, 0xC9)
+       for col in range(0xA1, 0xFF)}
+CORE_SOURCES = (STATIC / "index.html", STATIC / "app.js", STATIC / "share-card.js",
+                STATIC / "integrated-card.js", PLUGIN / "daily_fortune_engine.py",
+                PLUGIN / "natal_profile.py", PLUGIN / "natal_summary.py",
+                REPO / "scripts/build_fortune_web_og_image.py")
 
 
-def resolve_pretendard_source(source_dir: Path = root / "fonts"):
-    """The original, unsliced Pretendard file, or None when this checkout lacks it."""
-    for name in PRETENDARD_NAMES:
-        candidate = source_dir / name
-        if candidate.is_file():
-            return candidate
-    return None
+def characters(paths):
+    return {ord(c) for path in paths for c in path.read_text(encoding="utf-8") if ord(c) >= 32}
 
 
-def build(source: Path, target: Path, unicodes) -> None:
+def cmap(path):
+    with TTFont(path) as font:
+        return set(font.getBestCmap())
+
+
+def subset_font(source, points, features=()):
+    font = TTFont(source, recalcTimestamp=False)
     options = subset.Options()
-    options.flavor = "woff2"
-    options.layout_features = []
+    options.hinting = False
+    options.layout_features = list(features)
+    options.desubroutinize = True
+    # Keep source copyright and OFL metadata with each derived file.
     options.name_IDs = ["*"]
-    font = subset.load_font(str(source), options)
     builder = subset.Subsetter(options=options)
-    builder.populate(unicodes=sorted(unicodes))
+    builder.populate(unicodes=points)
     builder.subset(font)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    subset.save_font(font, str(target), options)
-    print(f"Built {target.name}: {target.stat().st_size} bytes, {len(set(unicodes))} characters")
+    # Subsetting retains aliases that point to a selected glyph. Confine
+    # those cmap entries to the face that owns the codepoint.
+    for table in font["cmap"].tables:
+        if table.isUnicode() and hasattr(table, "cmap"):
+            table.cmap = {cp: glyph for cp, glyph in table.cmap.items() if cp in points}
+    return font
 
 
-def build_pretendard(characters, source_dir: Path = root / "fonts", target: Path = fonts / "pretendard-variable.woff2") -> str:
-    """Rebuild the product font only from the original; never from its own output."""
-    source = resolve_pretendard_source(source_dir)
-    if source is None:
-        print(f"Skipped {target.name}: no original Pretendard font ({', '.join(PRETENDARD_NAMES)}) "
-              f"in {source_dir}. The checked-in subset is left as it is — rebuild it where the "
-              f"original font is available instead of slicing an already subset file.")
-        return "skipped"
-    build(source, target, characters)
-    return "built"
+def add_core_glyphs(font, noto_path, points):
+    # Pretendard contains no Hanja. Copy the home screen's Noto outlines into
+    # core at its native UPM. These regular outlines stay fixed across weights.
+    with TTFont(noto_path) as noto:
+        outlines = noto.getGlyphSet()
+        source_cmap = noto.getBestCmap()
+        scale = font["head"].unitsPerEm / noto["head"].unitsPerEm
+        order = list(font.getGlyphOrder())
+        for cp in sorted(points):
+            name = f"uni{cp:04X}"
+            source_name = source_cmap[cp]
+            pen = TTGlyphPen(None)
+            quad = Cu2QuPen(pen, max_err=1, reverse_direction=True)
+            outlines[source_name].draw(TransformPen(quad, (scale, 0, 0, scale, 0, 0)))
+            font["glyf"][name] = pen.glyph()
+            font["hmtx"][name] = tuple(otRound(n * scale) for n in noto["hmtx"][source_name])
+            order.append(name)
+            for table in font["cmap"].tables:
+                if table.isUnicode() and table.format in (4, 12):
+                    table.cmap[cp] = name
+        font.setGlyphOrder(order)
+        font["OS/2"].recalcUnicodeRanges(font)
+        font["OS/2"].recalcCodePageRanges(font)
+        names = font["name"]
+        notices = names.getDebugName(0) + " / " + noto["name"].getDebugName(0)
+        for record in names.names:
+            if record.nameID == 0:
+                record.string = notices
 
 
-def build_fallback(characters, target_pretendard: Path = fonts / "pretendard-variable.woff2",
-                   target: Path = fonts / "fortune-korean.woff2", source_dir: Path = root / "fonts") -> str:
-    """Keep missing characters and practice labels in the Noto subset."""
-    noto = source_dir / NOTO_NAME
-    if not noto.is_file():
-        print(f"Skipped {target.name}: {noto} is missing.")
-        return "skipped"
-    covered = set(TTFont(str(target_pretendard)).getBestCmap())
-    fallback = (characters - covered) | FALLBACK_PRACTICE_LABELS
-    build(noto, target, fallback)
-    return "built"
+def write_font(font, dest):
+    # Pretendard is a reserved primary font name. CSS uses a family alias.
+    family = "Fortune Sans"
+    names = font["name"]
+    for record in names.names:
+        if record.nameID in (1, 4, 16):
+            record.string = family
+        elif record.nameID in (3, 6, 25):
+            record.string = {3: dest.stem, 6: "FortuneSans-Regular", 25: "FortuneSans"}[record.nameID]
+        elif record.nameID >= 256 and "Pretendard" in record.toUnicode():
+            record.string = record.toUnicode().replace("PretendardVariable", "FortuneSans")
+    if "CFF " in font:
+        cff = font["CFF "].cff
+        cff.fontNames[0] = "FortuneSans-Regular"
+        top = cff.topDictIndex[0]
+        top.FamilyName = top.FullName = family
+    if "gvar" in font:
+        # A 512-unit web em keeps the full weight axis and reduces the
+        # encoded size of outlines and variation deltas. Positions round
+        # to the nearest grid point (less than 0.001 em per coordinate).
+        scale_upem(font, 512)
+    font.flavor = "woff2"
+    font.save(dest)
+    font.close()
 
 
-def main() -> int:
-    characters = collect_characters()
-    build_pretendard(characters)
-    build_fallback(characters)
-    return 0
+def unicode_ranges(points):
+    ranges = []
+    for _, group in groupby(enumerate(sorted(points)), key=lambda item: item[1] - item[0]):
+        values = [value for _, value in group]
+        span = f"U+{values[0]:X}"
+        if len(values) > 1:
+            span += f"-{values[-1]:X}"
+        ranges.append(span)
+    return ", ".join(ranges)
+
+
+def build(pretendard, noto, output):
+    if sha256(pretendard.read_bytes()).hexdigest() != PRETENDARD_SHA256:
+        raise ValueError("expected the original PretendardVariable.ttf from the v1.3.9 release")
+    pret = cmap(pretendard)
+    noto_points = cmap(noto)
+    ui_paths = [p for p in STATIC.iterdir() if p.suffix in (".html", ".js", ".css") and p.name != "fonts.css"]
+    ui = characters(ui_paths + list(STATIC.parent.glob("*.py")))
+    copy = characters([*PLUGIN.glob("*.py"), *PLUGIN.glob("scripts/*.py"), *PLUGIN.glob("scripts/*.mjs")])
+    required = ui | HANGUL | JAMO | (copy & (pret | noto_points))
+    hanja = {cp for cp in ui | copy if 0x3400 <= cp <= 0x9FFF or 0xF900 <= cp <= 0xFAFF}
+    required |= hanja
+    missing = required - pret - noto_points
+    if missing:
+        raise ValueError(f"missing source glyphs: {unicode_ranges(missing)}")
+
+    # Common Korean copy changes with the product. Keep all landing-page text
+    # and daily labels together, then take the rest of the KS X 1001 block.
+    home = characters(CORE_SOURCES)
+    core_noto = (home & hanja) | (required - pret - hanja - JAMO)
+    core = (home & HANGUL) | ((required & pret) - HANGUL - JAMO) | set(range(32, 127))
+    # Around 270 variable syllables per file yields ~40–55 KiB transfers.
+    chunks = [("pretendard-core", core | core_noto, pretendard)]
+    for i, codes in enumerate(batched(sorted(KSX - core), 1000), 1):
+        chunks.append((f"pretendard-ksx-{i:02}", set(codes), pretendard))
+    for i, codes in enumerate(batched(sorted(HANGUL - core - KSX), 270), 1):
+        points = set(codes)
+        if i == 1:
+            points |= JAMO & pret
+        chunks.append((f"pretendard-hangul-{i:02}", points, pretendard))
+    chunks.append(("fortune-jamo", JAMO - pret, noto))
+    chunks.append(("fortune-hanja", required - pret - core_noto - JAMO, noto))
+
+    output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output) as scratch:
+        tmp = Path(scratch)
+        rules = []
+        seen = set()
+        total = 0
+        print("Font                           cmap  glyphs     bytes", flush=True)
+        for name, points, source in chunks:
+            is_core = name == "pretendard-core"
+            features = ("ljmo", "vjmo", "tjmo", "ccmp") if name == "fortune-jamo" else ()
+            font = subset_font(source, points - core_noto if is_core else points, features)
+            if is_core:
+                add_core_glyphs(font, noto, core_noto)
+            dest = tmp / f"{name}.woff2"
+            write_font(font, dest)
+            with TTFont(dest) as result:
+                actual = set(result.getBestCmap())
+                glyph_count = len(result.getGlyphOrder())
+            if actual != points or (seen & actual):
+                raise ValueError(f"{dest.name}: missing {unicode_ranges(points - actual)}, "
+                                 f"extra {unicode_ranges(actual - points)}, overlap {unicode_ranges(seen & actual)}")
+            seen |= actual
+            size = dest.stat().st_size
+            total += size
+            print(f"{dest.name:<29} {len(actual):5} {glyph_count:7} {size:9,}", flush=True)
+            rules.append(f"""@font-face {{
+  font-family: Pretendard;
+  src: url('/assets/fonts/{dest.name}') format('woff2');
+  font-style: normal;
+  font-weight: 45 930;
+  font-display: swap;
+  unicode-range: {unicode_ranges(actual)};
+}}
+""")
+        if required - seen or len(KSX & seen) != 2350:
+            raise ValueError(f"incomplete font union: {unicode_ranges(required - seen)}")
+        css = "/* Generated by scripts/build_fortune_web_font.py */\n" + "\n".join(rules)
+        (tmp / "fonts.css").write_text(css, encoding="utf-8")
+        fonts = output / "fonts"
+        fonts.mkdir(exist_ok=True)
+        for name, _, _ in chunks:
+            (tmp / f"{name}.woff2").replace(fonts / f"{name}.woff2")
+        (tmp / "fonts.css").replace(output / "fonts.css")
+        names = {name for name, _, _ in chunks}
+        old_fonts = [fonts / "fortune-korean.woff2", fonts / "pretendard-variable.woff2",
+                     *fonts.glob("pretendard-ksx-[0-9][0-9].woff2"),
+                     *fonts.glob("pretendard-hangul-[0-9][0-9].woff2")]
+        for stale in old_fonts:
+            if stale.is_file() and stale.stem not in names:
+                stale.unlink()
+    print(f"{len(chunks)} chunks, {total:,} bytes, {len(seen):,} unique cmap codepoints")
+    print(f"Modern Hangul {len(HANGUL & seen):,} / 11,172; KS X 1001 {len(KSX & seen):,} / 2,350; "
+          f"Jamo {len(JAMO & seen)} / {len(JAMO)}; app Hanja {len(hanja & seen)} / {len(hanja)}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pretendard", type=Path, required=True)
+    parser.add_argument("--noto", type=Path, default=PLUGIN / "fonts/NotoSansCJKkr-Regular.otf")
+    parser.add_argument("--output-dir", type=Path, default=STATIC, help="static directory for fonts/ and fonts.css")
+    args = parser.parse_args()
+    try:
+        build(args.pretendard, args.noto, args.output_dir)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"{exc}\n")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

@@ -1,21 +1,10 @@
 #!/usr/bin/env python3
-"""Measure the first screen of the fortune web app against the issue #12 budget.
+"""Estimate the compressed assets for the anonymous first screen of the web app.
 
-First screen means everything the browser must fetch to draw the input screen
-and be ready to show a reading, with the transfer encoding a static host uses.
-This is a static estimate of the assets, not a measurement of a running server:
-scripts/check_fortune_web_reading_flow_browser.py reads the browser's own
-``encodedBodySize`` for the same files. The 300 KiB ceiling is 300 KiB plus a
-2.5% rounding allowance agreed as "300KB 안팎".
-
-* the HTML document (the Jinja template, since both flags only add markup),
-* the stylesheet and the four deferred scripts,
-* the two subset font files requested by ``@font-face``.
-
-Images are not included because they are lazy-loaded (``loading="lazy"`` with an
-explicit size), and the Open Graph image is fetched by link previews, not by the
-reader's browser. The accepted ceiling is "300KB 안팎": 300 KiB plus the 2.5%
-rounding an "around" budget allows.
+Measure the full HTML template (both feature flags), stylesheets and deferred
+scripts with gzip, plus the core WOFF2 at its on-disk size. For actual network
+transfer including response headers and on-demand nickname fonts, run
+``scripts/check_fortune_web_font_budget_browser.py``.
 
 Usage:
     python3 scripts/check_fortune_web_first_screen_budget.py [--json]
@@ -29,11 +18,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 STATIC = REPO / "web/fortune_web/static"
-TEXT_ASSETS = ("index.html", "style.css", "app.js", "share-card.js", "integrated-card.js", "reading-flow.js")
-FONT_ASSETS = ("fonts/pretendard-variable.woff2", "fonts/fortune-korean.woff2")
-BUDGET_BYTES = int(300 * 1024 * 1.025)
+TEXT_ASSETS = ("index.html", "fonts.css", "style.css", "app.js",
+               "share-card.js", "integrated-card.js", "reading-flow.js")
+FONT_ASSETS = ("fonts/pretendard-core.woff2",)
+BUDGET_BYTES = 314_880
 TEXT_BUDGET_BYTES = 120 * 1024
-FONT_BUDGET_BYTES = 210 * 1024
+FONT_BUDGET_BYTES = 140 * 1024
 
 
 def transferred_bytes(path: Path) -> int:

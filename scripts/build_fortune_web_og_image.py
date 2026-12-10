@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 def main():
     static = Path(__file__).resolve().parents[1] / "web/fortune_web/static"
-    font = base64.b64encode((static / "fonts/pretendard-variable.woff2").read_bytes()).decode()
+    font = base64.b64encode((static / "fonts/pretendard-core.woff2").read_bytes()).decode()
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()

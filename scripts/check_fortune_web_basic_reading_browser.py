@@ -232,7 +232,7 @@ def main():
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(args.url)
         page.evaluate("document.fonts.ready")
-        assert page.evaluate("document.fonts.check('14px FortuneKorean', '가나다甲乙')")
+        assert page.evaluate("document.fonts.check('14px Pretendard', '오늘의日')")
         for sample, birthday, clock, gender in (
             ("synthetic-a", "1990-05-15", "07:30", "male"),
             ("synthetic-b", "1988-03-02", "", "unknown"),

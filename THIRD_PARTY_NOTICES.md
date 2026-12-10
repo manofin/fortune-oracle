@@ -5,9 +5,9 @@
 | 자료 | 출처 | 포함된 고지 |
 | --- | --- | --- |
 | `bazi_reference.py`가 참조한 bazi-skill 자료 | [jinchenma94/bazi-skill](https://github.com/jinchenma94/bazi-skill) | [MIT 고지](licenses/bazi-skill-MIT.txt) |
-| Noto Sans CJK KR 글꼴 및 웹용 서브셋 | [Noto CJK](https://github.com/notofonts/noto-cjk) | [Sans OFL](plugins/hermes_ext/fortune_oracle/fonts/NotoSans-OFL.txt), [웹 글꼴 OFL](web/fortune_web/static/fonts/OFL.txt) |
+| Noto Sans CJK KR 글꼴 및 웹용 한자·자모 (홈 코어에 포함된 글리프 포함) | [Noto CJK](https://github.com/notofonts/noto-cjk) | [Sans OFL](plugins/hermes_ext/fortune_oracle/fonts/NotoSans-OFL.txt), [웹 글꼴 OFL](web/fortune_web/static/fonts/OFL.txt) |
 | Noto Serif CJK KR 글꼴 | [Noto CJK](https://github.com/notofonts/noto-cjk) | [Serif OFL](plugins/hermes_ext/fortune_oracle/fonts/NotoSerif-OFL.txt) |
-| Pretendard Variable 웹 글꼴 | [orioncactus/pretendard](https://github.com/orioncactus/pretendard) | [Pretendard OFL](web/fortune_web/static/fonts/Pretendard-OFL.txt) |
+| Pretendard Variable 웹 글꼴 서브셋 | [orioncactus/pretendard v1.3.9](https://github.com/orioncactus/pretendard/releases/tag/v1.3.9) | [Pretendard OFL](web/fortune_web/static/fonts/Pretendard-OFL.txt) |
 | 출생 도시 대표 좌표 (0.01° 단위로 반올림) | 기상청 [단기예보 조회서비스](https://www.data.go.kr/data/15084084/openapi.do) 첨부 격자·위경도표(2610), 시 단위 좌표 보완에 [Wikidata P625](https://www.wikidata.org/wiki/Property:P625)와 [통계청 행정구역별 좌표 (화성시)](https://lib1.mods.go.kr/dl_image2/IMG/01/000000000253/SERVICE/000000000253_01.PDF#page=21) | 기상청 [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do), [Wikidata CC0](https://www.wikidata.org/wiki/Wikidata:Licensing) |
 
 한국 음력 입력 변환은 [korean-lunar-calendar](https://pypi.org/project/korean-lunar-calendar/) 0.4.0 (MIT)을 사용합니다. 소스나 역법 표를 복사하지 않고 Python 의존성으로 설치합니다. 검증 범위와 한국/중국 달력 차이는 [한국 음력 입력](docs/web-lunar-calendar.md)에 기록합니다.

@@ -25,10 +25,10 @@ def test_first_screen_is_within_the_issue_budget():
     data = run_budget()
     assert data["ok"], data
     assert not data["missing"]
-    assert data["total_bytes"] <= 300 * 1024 * 1.025
+    assert data["total_bytes"] <= 314_880
     assert {row["path"] for row in data["rows"]} == {
-        "index.html", "style.css", "app.js", "share-card.js", "integrated-card.js", "reading-flow.js",
-        "fonts/pretendard-variable.woff2", "fonts/fortune-korean.woff2"}
+        "index.html", "fonts.css", "style.css", "app.js", "share-card.js", "integrated-card.js", "reading-flow.js",
+        "fonts/pretendard-core.woff2"}
 
 
 def test_text_path_is_small_and_gzip_measured():

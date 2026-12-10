@@ -5,7 +5,7 @@ enabled, registers a synthetic chart (1992-08-14 10:30, 홍길동) and verifies 
 reading flow: folding table of contents, progress bar, aria-current, the saved
 position across reloads and tab switches, inline glossary terms, the bottom
 choice bar (shown only near the end, with its answer visible outside the bar),
-the share-card home address and the first-screen font weight.
+the share-card home address and the report’s on-demand fonts.
 
 The report reads one chapter at a time by default: a chapter is opened from the
 table of contents or the bottom pager (which names the next chapter), and a
@@ -421,13 +421,12 @@ def main():
             passed.append("both share cards end with the configured public address, measured to fit")
             print("checks so far:", len(passed), flush=True)
 
-            # --- first-screen weight and fonts ----------------------------------
-            entries = page.evaluate("performance.getEntriesByType('resource').map(e => ({name:e.name, size:e.transferSize, encoded:e.encodedBodySize}))")
-            fonts = {Path(urlparse(entry["name"]).path).name: entry for entry in entries if entry["name"].endswith(".woff2")}
-            assert set(fonts) == {"pretendard-variable.woff2", "fortune-korean.woff2"}, fonts.keys()
-            assert all(entry["encoded"] < 200 * 1024 for entry in fonts.values()), fonts
-            assert page.evaluate("document.fonts.check('700 16px Pretendard')")
-            passed.append("both web fonts load subset files under 200KB")
+            # Reading and exporting the report uses the Hanja face on demand.
+            fonts = page.evaluate("""performance.getEntriesByType('resource')
+                .filter(e => e.name.endsWith('.woff2')).map(e => new URL(e.name).pathname)""")
+            assert "/assets/fonts/pretendard-core.woff2" in fonts, fonts
+            assert "/assets/fonts/fortune-hanja.woff2" in fonts, fonts
+            passed.append("the report and its share cards use the local core and Hanja faces")
 
             # --- an older server without the story still renders the list layout ---
             legacy = {key: value for key, value in data.items() if key not in {"chapters", "lead", "glossary"}}
