@@ -78,6 +78,22 @@ def opening_clause(text):
     return sentences_of(text)[0].split(",", 1)[0]
 
 
+def sentence_ending(sentence):
+    """The last word of a sentence ("편이에요.", "가요."), the part the ear repeats."""
+    return sentence.split()[-1] if sentence.split() else ""
+
+
+def assert_no_three_endings_in_a_row(endings, context=None):
+    """Prose rhythm: never three consecutive sentences ending on the same word."""
+    for a, b, c in zip(endings, endings[1:], endings[2:]):
+        assert not (a == b == c), (a, endings, context)
+
+
+def assert_card_rhythm(text):
+    """Inside one card, no three consecutive sentences share an ending."""
+    assert_no_three_endings_in_a_row([sentence_ending(s) for s in sentences_of(text)], text)
+
+
 def assert_insight_first(text):
     """A single-system card never opens with the old conclusion-first boilerplate."""
     first = sentences_of(text)[0]
@@ -95,13 +111,15 @@ def assert_no_double_locative(text):
 
 def assert_chapter_cards_distinct(blocks):
     """Inside one chapter, single-system cards never share a first sentence or an
-    opening clause (system name aside), and a card landing on a pole an earlier
-    card already landed on says so with 도 or 역시."""
-    firsts, clauses, seen = set(), set(), Counter()
+    opening clause (system name aside), a card landing on a pole an earlier
+    card already landed on says so with 도 or 역시, and no three cards in a row
+    end their first sentence on the same word."""
+    firsts, clauses, seen, endings = set(), set(), Counter(), []
     for block in blocks:
         if block["system"] == "cross":
             continue
         text = block["text"]
+        endings.append(sentence_ending(sentences_of(text)[0]))
         assert_insight_first(text)
         assert_no_double_locative(text)
         first = SYSTEM_PREFIX.sub("", sentences_of(text)[0], count=1)
@@ -116,6 +134,9 @@ def assert_chapter_cards_distinct(blocks):
             label = next(name for name in story.METHOD_LABELS.values() if text.startswith(name))
             assert landing[-1].startswith((f"{label}도 그래서 ", f"{label} 역시 ")), landing[-1]
         seen.update(poles)
+    # Prose rhythm: three single-system cards in a row never open on a sentence
+    # with the same ending (편이에요. / 편이에요. / 편이에요.).
+    assert_no_three_endings_in_a_row(endings, [block["text"] for block in blocks])
 
 
 def assert_no_cross_chapter_boilerplate(chapters):
@@ -212,6 +233,7 @@ def assert_report_grid(report, *, unknown_time=False):
             systems.add(system)
             assert block["systems"] == [system] and block["text"].strip()
             assert_card_openers_vary(block["text"])
+            assert_card_rhythm(block["text"])
             for sentence in SENTENCE.split(block["text"].strip()):
                 assert sentence not in sentences, (chapter["id"], system, sentence)
                 sentences.add(sentence)
