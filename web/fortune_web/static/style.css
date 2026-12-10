@@ -163,6 +163,7 @@ input[type=checkbox] { accent-color: var(--green); width: 1.125rem; height: 1.12
 .check { display: inline-flex; gap: .45rem; align-items: center; min-height: 44px; margin-bottom: 0; margin-top: .35rem; color: var(--muted); font-weight: 500; }
 .field-note, .privacy-note { margin-top: .45rem; line-height: 1.6; }
 form .primary, form .secondary { margin-top: 1.25rem; }
+#confirm-exact-time-btn { margin-top: .5rem; }
 .privacy-note { line-height: 1.55; }
 #form-card { scroll-margin-top: 20px; }
 .coordinate-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); column-gap: .8rem; }
@@ -903,6 +904,8 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
   .toc-list { padding-inline: 8px; }
   .toc-list a { padding-inline: 13px 8px; gap: 8px; }
   .toc-list a[aria-current="location"] { padding-left: 8px; }
+  .system-badges { column-gap: 4px; }
+  .system-badge { padding-inline: 6px; }
 }
 
 /* Page-by-page reading: one chapter, one chart page, one view at a time.

@@ -174,7 +174,7 @@ def check_perspective_colors(page, output, actual, passed):
                   "cards, claim labels and evidence rows carry their own system colours")
 
 
-SYSTEM_LABELS = {"saju": "사주", "ziwei": "자미", "western": "서양", "vedic": "베딕"}
+SYSTEM_LABELS = {"saju": "사주", "ziwei": "자미", "western": "점성술", "vedic": "베딕"}
 SYSTEM_NAMES = {"saju": "사주팔자", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
 SYSTEM_PALETTE = {"saju": "bazi", "ziwei": "ziwei", "western": "western", "vedic": "vedic"}
 SYSTEM_ORDER = ("saju", "ziwei", "western", "vedic")
@@ -332,14 +332,15 @@ def check_system_palettes_in_body(page, output, passed):
 
 
 def check_cross_anchor(page, output, actual, passed):
-    """A 4-system cross summary leads the card: canonical 2-char badges on one line, framed above the lenses."""
+    """A 4-system cross summary leads the card with canonical badges on one line."""
     fixture = copy.deepcopy(actual)
     assert fixture.get("cross_summary") and fixture.get("cross_summary_block"), "the synthetic report needs a cross summary"
-    # Scrambled on purpose: the client must restore 사주 → 자미 → 서양 → 베딕.
+    # Scrambled on purpose: the client must restore 사주 → 자미 → 점성술 → 베딕.
     fixture["cross_summary_block"]["systems"] = ["vedic", "western", "saju", "ziwei"]
     page.route("**/api/readings/integrated", lambda route: route.fulfill(json=fixture))
     page.locator('[data-view="integrated"]').click()
     expect(page.locator("#reading-lead .cross-anchor .system-badge")).to_have_count(4)
+    page.evaluate("document.fonts.ready.then(() => true)")
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         for width in (320, 390):
@@ -350,10 +351,12 @@ def check_cross_anchor(page, output, actual, passed):
               const css = getComputedStyle;
               const lead = document.getElementById('reading-lead');
               const anchor = lead.firstElementChild;
-              const badges = [...anchor.querySelectorAll('.system-badge')].map(n => {
+              const row = anchor.querySelector('.system-badges');
+              const rowBox = row.getBoundingClientRect();
+              const badges = [...row.querySelectorAll('.system-badge')].map(n => {
                 const r = n.getBoundingClientRect();
                 return {text: n.textContent, name: n.getAttribute('aria-label'), title: n.title,
-                        top: r.top, right: r.right};
+                        top: r.top, left: r.left, right: r.right};
               });
               const a = css(anchor), text = css(anchor.querySelector('.cross-summary'));
               const lenses = [...document.querySelectorAll('#integrated-chapters .system-block')];
@@ -362,7 +365,7 @@ def check_cross_anchor(page, output, actual, passed):
                 first: anchor.matches('.cross-anchor.system-block[data-system=cross]'),
                 kicker: kicker ? kicker.textContent : null,
                 kickerFirst: anchor.firstElementChild === kicker,
-                badges, anchorRight: anchor.getBoundingClientRect().right - parseFloat(a.paddingRight),
+                badges, rowLeft: rowBox.left, rowRight: rowBox.right, rowOverflow: row.scrollWidth - row.clientWidth,
                 shadow: a.boxShadow, radius: parseFloat(a.borderTopLeftRadius),
                 frame: parseFloat(a.borderTopWidth), bar: parseFloat(a.borderLeftWidth), surface: a.backgroundColor,
                 size: parseFloat(text.fontSize), weight: Number(text.fontWeight),
@@ -370,18 +373,18 @@ def check_cross_anchor(page, output, actual, passed):
                 lensWeight: Math.max(...lenses.map(b => Number(css(b.querySelector(':scope > p')).fontWeight))),
                 lensShadow: lenses.map(b => css(b).boxShadow).filter(v => v !== 'none'),
                 lensTints: lenses.map(b => css(b).backgroundColor),
-                overflow: document.documentElement.scrollWidth > innerWidth,
+                documentWidth: document.documentElement.scrollWidth,
               };
             }""")
             label = (scheme, width)
-            assert not facts["overflow"] and facts["first"], (label, facts)
+            assert facts["documentWidth"] == width and facts["first"], (label, facts)
             assert facts["kicker"] == "교차 요약" and facts["kickerFirst"], (label, facts)
             badges = facts["badges"]
-            assert [b["text"] for b in badges] == ["사주", "자미", "서양", "베딕"], (label, badges)
+            assert [b["text"] for b in badges] == [SYSTEM_LABELS[s] for s in SYSTEM_ORDER], (label, badges)
             assert [(b["name"], b["title"]) for b in badges] == [(SYSTEM_NAMES[s],) * 2 for s in SYSTEM_ORDER], (label, badges)
-            # One line: every badge top within 2px, and the row ends inside the card.
-            assert max(b["top"] for b in badges) - min(b["top"] for b in badges) <= 2, (label, badges)
-            assert max(b["right"] for b in badges) <= facts["anchorRight"] + .5, (label, facts)
+            assert len({b["top"] for b in badges}) == 1, (label, badges)
+            assert all(facts["rowLeft"] <= b["left"] < b["right"] <= facts["rowRight"] for b in badges), (label, facts)
+            assert facts["rowOverflow"] == 0, (label, facts)
             # Stronger than any lens paragraph: elevated, framed, larger and heavier text, its own surface.
             assert facts["shadow"] != "none" and not facts["lensShadow"], (label, facts)
             assert facts["radius"] >= 8 and facts["frame"] >= 1 and facts["bar"] >= 4, (label, facts)
@@ -393,8 +396,8 @@ def check_cross_anchor(page, output, actual, passed):
     page.emulate_media(color_scheme="light")
     page.set_viewport_size({"width": 390, "height": 844})
     page.unroute("**/api/readings/integrated")
-    passed.append("4-system cross summary leads as an elevated '교차 요약' card; 2-char badges read 사주→자미→서양→베딕 "
-                  "(full names in aria-label/title) on one line at 320/390px in light and dark")
+    passed.append("4-system cross summary leads as an elevated '교차 요약' card with badges 사주→자미→점성술→베딕 "
+                  "(full names in aria-label/title) on one line without overflow at 320/390px in light and dark")
 
 
 def main():

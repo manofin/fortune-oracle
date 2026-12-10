@@ -271,6 +271,7 @@
           <p class="field-note" id="birth-time-note">출생시각을 모르면 시주와 대운은 계산하지 않아요.</p>
           <label class="check"><input id="use-solar-time" type="checkbox" aria-describedby="solar-time-note" disabled> 진태양시로 일주·시주 계산하기</label>
           <p id="solar-time-note" class="field-note">정확한 출생시각을 입력하면 보정할 수 있어요.</p>
+          <button id="confirm-exact-time-btn" class="secondary" type="button" hidden></button>
           <div id="solar-fields"{% if not birth_location_enabled %} hidden{% endif %}>
             <label for="city-preset">출생 도시</label>
             <select id="city-preset" aria-describedby="city-preset-note"{% if not birth_location_enabled %} disabled{% endif %}>

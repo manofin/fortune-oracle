@@ -366,8 +366,11 @@ function syncBirthZone() {
 }
 function syncSolarFields(event) {
   const toggle = $("use-solar-time"), preset = cityPreset;
+  const time = $("birth-time").value;
+  const hasTime = !$("unknown-time").checked && Boolean(time);
+  const isShichen = hasTime && birthTimePrecision === "shichen";
   const wasChecked = toggle.checked;
-  toggle.disabled = $("unknown-time").checked || !$("birth-time").value || birthTimePrecision === "shichen";
+  toggle.disabled = !hasTime || isShichen;
   if (toggle.disabled) toggle.checked = false;
   if (!toggle.checked) {
     savedSolarLongitude = undefined;
@@ -375,9 +378,17 @@ function syncSolarFields(event) {
       birthLongitude.value = "";
     }
   }
-  $("solar-time-note").textContent = toggle.disabled
-    ? "정확한 출생시각을 입력하면 보정할 수 있어요."
-    : "기본값은 현지 시계 시각입니다. 보정을 켜면 경도와 균시차를 반영합니다.";
+  const confirmTime = $("confirm-exact-time-btn");
+  const note = $("solar-time-note");
+  confirmTime.hidden = !isShichen;
+  if (isShichen) {
+    confirmTime.textContent = `${time}을 정확한 시각으로 쓰기`;
+    note.textContent = `지금은 시진 범위의 대표 시각(${time})이라 진태양시 보정이 꺼져 있어요. 시각을 직접 고치거나 아래 버튼으로 확정하면 켤 수 있어요.`;
+  } else {
+    note.textContent = hasTime
+      ? "기본값은 현지 시계 시각입니다. 보정을 켜면 경도와 균시차를 반영합니다."
+      : "정확한 출생시각을 입력하면 보정할 수 있어요.";
+  }
   preset.disabled = !birthLocationEnabled && !toggle.checked;
   $("solar-fields").hidden = preset.disabled;
   if (preset.disabled && preset.value === "custom") {
@@ -1517,6 +1528,11 @@ $("birth-form").addEventListener("reset", () => {
   birthTimePrecision = "exact"; savedSolarLongitude = undefined; queueMicrotask(syncSolarFields);
 });
 $("birth-time").addEventListener("input", () => { birthTimePrecision = "exact"; clearBirthTimeError(); syncSolarFields(); });
+$("confirm-exact-time-btn").addEventListener("click", () => {
+  birthTimePrecision = "exact";
+  syncSolarFields();
+  $("use-solar-time").focus();
+});
 $("unknown-time").addEventListener("change", () => {
   birthTimePrecision = "exact";
   clearBirthTimeError();
