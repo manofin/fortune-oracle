@@ -1,59 +1,141 @@
-"""The bundled web fonts must stay subset and still cover every report character."""
+"""Check the character maps Chromium can select from the bundled WOFF2 faces."""
 from pathlib import Path
+import re
+import subprocess
+import sys
+import unicodedata
 
 import pytest
+from fontTools.ttLib import TTFont
 
 from _fo_paths import repo_path
+from hermes_ext.fortune_oracle import integrated_report as report
 
-fontTools = pytest.importorskip("fontTools")
-from fontTools.ttLib import TTFont  # noqa: E402
-
-from hermes_ext.fortune_oracle import integrated_report as report  # noqa: E402
-
-FONTS = Path(repo_path("web/fortune_web/static/fonts"))
-PRETENDARD = FONTS / "pretendard-variable.woff2"
-KOREAN = FONTS / "fortune-korean.woff2"
+STATIC = Path(repo_path("web/fortune_web/static"))
+FONTS = STATIC / "fonts"
+PLUGIN = Path(repo_path("plugins/hermes_ext/fortune_oracle"))
+BUILD = Path(repo_path("scripts/build_fortune_web_font.py"))
 PROFILE = {"birth_date": "1992-08-14", "birth_time": "10:30", "timezone": "Asia/Seoul", "gender": "male"}
 
 
-def cmap(path):
-    return set(TTFont(str(path)).getBestCmap())
+@pytest.fixture(scope="module")
+def cmaps():
+    result = {}
+    for path in FONTS.glob("*.woff2"):
+        with TTFont(path) as font:
+            assert font.flavor == "woff2", path.name
+            if path.name.startswith("pretendard-"):
+                axes = {axis.axisTag: axis for axis in font["fvar"].axes}
+                assert (axes["wght"].minValue, axes["wght"].maxValue) == (45, 930), path.name
+            result[path.name] = set(font.getBestCmap())
+            unicode_points = {point for table in font["cmap"].tables if table.isUnicode() for point in table.cmap}
+            assert unicode_points == result[path.name], path.name
+        assert result[path.name], path.name
+    return result
 
 
-def test_fonts_are_subset_not_the_full_hangul_range():
-    for path in (PRETENDARD, KOREAN):
-        assert path.exists()
-        glyphs = cmap(path)
-        hangul = sum(1 for code in glyphs if 0xAC00 <= code <= 0xD7A3)
-        assert hangul < 3000, (path.name, hangul)          # the full range is 11,172 syllables
-        assert path.stat().st_size < 200 * 1024, (path.name, path.stat().st_size)
+def test_each_face_declares_exactly_its_cmap(cmaps):
+    referenced = set()
+    seen_codepoints = set()
+    for sheet in STATIC.glob("*.css"):
+        for block in re.findall(r"@font-face\s*\{([^}]+)\}", sheet.read_text(encoding="utf-8")):
+            face = dict(prop.strip().split(":", 1) for prop in block.split(";") if prop.strip())
+            assert face["font-display"].strip() == "swap"
+            assert face["font-family"].strip().strip("\"'") == "Pretendard"
+            source = re.fullmatch(
+                r"""url\(["']?/assets/fonts/([\w.-]+\.woff2)["']?\)\s+format\(["']woff2["']\)""",
+                face["src"].strip(),
+            )
+            assert source, face["src"]
+            name = source.group(1)
+            assert name not in referenced, name
+            referenced.add(name)
+
+            declared = set()
+            for entry in face["unicode-range"].strip().split(","):
+                match = re.fullmatch(r"U\+([0-9A-F]{1,6})(?:-([0-9A-F]{1,6}))?", entry.strip(), re.I)
+                assert match, (name, entry)
+                first, last = match.groups()
+                declared.update(range(int(first, 16), int(last or first, 16) + 1))
+            assert declared == cmaps[name], name
+            assert declared.isdisjoint(seen_codepoints), name
+            seen_codepoints.update(declared)
+    assert referenced == set(cmaps)
 
 
-def test_practice_labels_are_covered_by_the_fallback_font():
-    labels = "실천 제안 실천 방향 실천할 점 올해의 실천"
-    missing = set(map(ord, labels)) - cmap(KOREAN)
-    assert not missing, "".join(map(chr, sorted(missing)))
+def test_public_pages_load_the_shared_font_stylesheet():
+    for template in STATIC.glob("*.html"):
+        html = template.read_text(encoding="utf-8")
+        assert '<link rel="stylesheet" href="/assets/fonts.css">' in html, template.name
 
 
-def test_report_and_ui_characters_are_all_covered():
-    def Card(method, facts):
-        backends = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",
-                    "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri"}
+def test_core_and_on_demand_tiers_cover_every_hangul_syllable_and_jamo(cmaps):
+    covered = set.union(*cmaps.values())
+    modern = set(range(0xAC00, 0xD7A4))
+    assert len(modern) == 11172 and modern <= covered
+
+    # KS X 1001 rows 16–40, independently decoded from the standard EUC-KR table.
+    ksx = {ord(bytes([row, col]).decode("euc_kr"))
+           for row in range(0xB0, 0xC9) for col in range(0xA1, 0xFF)}
+    core = cmaps["pretendard-core.woff2"]
+    standard_faces = [codes for name, codes in cmaps.items() if name.startswith("pretendard-ksx")]
+    assert standard_faces and len(ksx) == 2350
+    assert ksx <= core.union(*standard_faces)
+    assert set(map(ord, "똑럴램넷떼웠힣뷁")) <= covered
+    rare_faces = [codes for name, codes in cmaps.items() if name.startswith("pretendard-hangul-")]
+    assert set(map(ord, "힣뷁")) <= set.union(*rare_faces)
+
+    for start, end in ((0x1100, 0x11FF), (0x3131, 0x318E), (0xA960, 0xA97C),
+                       (0xD7B0, 0xD7C6), (0xD7CB, 0xD7FB)):
+        assert set(range(start, end + 1)) <= covered
+    assert set(range(0x20, 0x7F)) <= core
+    for name, chars in cmaps.items():
+        assert len(modern & chars) < 3000, name
+        limit_kib = 65 if name.startswith("pretendard-hangul-") else 200
+        assert (FONTS / name).stat().st_size <= limit_kib * 1024, name
+
+
+def is_hanja(char):
+    return unicodedata.name(char, "").startswith(("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"))
+
+
+def test_ui_reading_copy_and_hanja_are_covered(cmaps):
+    covered = set.union(*cmaps.values())
+    # Include UI text, CSS content, JS templates, and copy returned by the web service.
+    web_sources = list(STATIC.parent.glob("*.py")) + [
+        path for path in STATIC.iterdir() if path.suffix in {".html", ".js", ".css"}
+    ]
+    reading_sources = [*PLUGIN.glob("*_report.py"), PLUGIN / "reading_narrative.py",
+                       PLUGIN / "daily_fortune_engine.py", PLUGIN / "localization.py"]
+    for path in web_sources + reading_sources:
+        required = {ord(char) for char in path.read_text(encoding="utf-8") if ord(char) >= 0x20}
+        assert not (missing := required - covered), (path.name, "".join(map(chr, sorted(missing))))
+
+    # Non-Hanja text alone should never trigger the Hanja download.
+    fallback = cmaps["fortune-hanja.woff2"]
+    assert all(is_hanja(chr(cp)) for cp in fallback)
+
+    # Also include Hanja from all the calculation tables and bridge inputs/outputs.
+    sources = [*PLUGIN.glob("*.py"), *(PLUGIN / "scripts").glob("*.mjs"), *(PLUGIN / "scripts").glob("*.py")]
+    for path in sources:
+        hanja = {ord(char) for char in set(path.read_text(encoding="utf-8")) if is_hanja(char)}
+        assert not (missing := hanja - covered), (path.name, "".join(map(chr, sorted(missing))))
+
+
+def test_generated_report_characters_are_covered(cmaps, monkeypatch):
+    def card(method, facts):
+        backends = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter"}
         return report.OracleMethodCard(method=method, status="runnable", backend=backends[method],
                                        calculation_mode="computed", facts=facts)
 
     cards = [
-        Card("bazi", {"eight_char": {"year": "甲子", "month": "甲寅", "day": "壬戌", "time": "己巳"},
+        card("bazi", {"eight_char": {"year": "甲子", "month": "甲寅", "day": "壬戌", "time": "己巳"},
                       "elements": {"목(木)": 2, "화(火)": 1, "토(土)": 1, "금(金)": 2, "수(水)": 2}}),
-        Card("ziwei", {"ming_gong": {"index": 0, "branch": "子"}, "stars": {"0": ["天機"]},
+        card("ziwei", {"ming_gong": {"index": 0, "branch": "子"}, "stars": {"0": ["天機"]},
                        "sihua": {"權": {"star": "天機"}, "科": {"star": "文昌"}, "祿": {"star": "天梁"}}}),
     ]
-    original = report.adapt_all
-    report.adapt_all = lambda *_a, **_kw: cards
-    try:
-        data = report.build_integrated_report(PROFILE)
-    finally:
-        report.adapt_all = original
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: cards)
+    data = report.build_integrated_report(PROFILE)
     assert data["computed"] and data["evidence"], "the coverage sample must produce a real report"
     text = data["text"]
     for chapter in data["chapters"]:
@@ -61,51 +143,25 @@ def test_report_and_ui_characters_are_all_covered():
         text += chapter["scene"] + chapter["practice"] + chapter["closing"]
     for entry in data["glossary"]:
         text += entry["term"] + entry["one_line"] + entry["detail"]
-    covered = cmap(PRETENDARD) | cmap(KOREAN)
-    missing = sorted({char for char in text if ord(char) > 0x1F and ord(char) not in covered})
+    covered = set.union(*cmaps.values())
+    missing = sorted({char for char in text if ord(char) >= 0x20 and ord(char) not in covered})
     assert not missing, "".join(missing)
 
 
-def test_font_faces_swap_and_declare_the_subset_files():
-    css = Path(repo_path("web/fortune_web/static/style.css")).read_text(encoding="utf-8")
-    assert "font-display: swap" in css
-    assert "/assets/fonts/pretendard-variable.woff2" in css
-    assert "/assets/fonts/fortune-korean.woff2" in css
-
-
-def load_build_script():
-    import importlib.util
-    path = Path(repo_path("scripts/build_fortune_web_font.py"))
-    spec = importlib.util.spec_from_file_location("build_fortune_web_font", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_the_build_never_subsets_an_already_subset_file(tmp_path):
-    """A missing original must not narrow the checked-in font any further."""
-    module = load_build_script()
-    target = tmp_path / "pretendard-variable.woff2"
-    target.write_bytes(PRETENDARD.read_bytes())
-    before = target.read_bytes()
-    assert module.resolve_pretendard_source(tmp_path / "no-source-fonts") is None
-    assert module.build_pretendard({0x20}, tmp_path / "no-source-fonts", target) == "skipped"
-    assert target.read_bytes() == before
-
-
-def test_rebuilding_from_the_original_keeps_characters_added_later(tmp_path):
-    """Two builds from the same original: a word added in between must still be covered."""
-    module = load_build_script()
-    original = Path(repo_path("plugins/hermes_ext/fortune_oracle/fonts/NotoSansCJKkr-Regular.otf"))
-    if not original.exists():
-        pytest.skip("the OFL Noto source font is not in this checkout")
-    source = tmp_path / "src"
-    source.mkdir()
-    # The Noto file stands in for an original: what matters is that the build reads an
-    # unsliced font, not the file it wrote on the previous run.
-    (source / "PretendardVariable.ttf").write_bytes(original.read_bytes())
-    target = tmp_path / "pretendard-variable.woff2"
-    module.build_pretendard({ord("가")}, source, target)
-    assert ord("나") not in set(TTFont(str(target)).getBestCmap())
-    module.build_pretendard({ord("가"), ord("나")}, source, target)
-    assert {ord("가"), ord("나")} <= set(TTFont(str(target)).getBestCmap())
+@pytest.mark.parametrize("subset_as_source", [False, True], ids=["missing-source", "already-subset"])
+def test_build_requires_an_original_source_before_touching_shipped_assets(tmp_path, subset_as_source):
+    original = tmp_path / "PretendardVariable.ttf"
+    output = tmp_path / "static"
+    target = output / "fonts/pretendard-core.woff2"
+    target.parent.mkdir(parents=True)
+    core = (FONTS / target.name).read_bytes()
+    target.write_bytes(core)
+    if subset_as_source:
+        original.write_bytes(core)
+    result = subprocess.run([sys.executable, str(BUILD), "--pretendard", str(original), "--output-dir", str(output)],
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 1
+    expected_error = "expected the original" if subset_as_source else str(original)
+    assert expected_error in result.stderr, result.stderr
+    assert target.read_bytes() == core
+    assert set(output.rglob("*.*")) == {target}

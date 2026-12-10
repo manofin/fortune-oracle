@@ -81,7 +81,7 @@ def main():
         page.evaluate("history.replaceState({}, '', '?campaign=synthetic#private-result')")
         page.locator("#open-share").click()
         expect_share_preview()
-        assert page.evaluate("document.fonts.check('40px FortuneKorean', '오늘의키워드')")
+        assert page.evaluate("document.fonts.check('40px Pretendard', '오늘의키워드')")
         for width, height, label in ((320, 640, "small-phone"), (390, 844, "mobile"), (1280, 900, "desktop")):
             page.set_viewport_size({"width":width, "height":height})
             geometry = page.evaluate("""() => {

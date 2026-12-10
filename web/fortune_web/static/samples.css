@@ -1,13 +1,11 @@
 @charset "UTF-8";
 /* The public reading shelf uses the same paper, forest, and cinnabar as the home page. */
-@font-face{font-family:Pretendard;src:url('/assets/fonts/pretendard-variable.woff2') format('woff2-variations'),url('/assets/fonts/pretendard-variable.woff2') format('woff2');font-style:normal;font-weight:45 930;font-display:swap}
-@font-face{font-family:FortuneKorean;src:url('/assets/fonts/fortune-korean.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
 :root{
   color-scheme:light dark;
   --paper:#f6f4ed;--white:#fffdf7;--ink:#192f29;--green:#174d3d;
   --muted:#53675c;--line:#c9cfc2;--accent:#a6422d;--danger:#a6422d;
   --soft:#e9eee4;--on-green:#fffdf7;--disabled:#69776d;--backdrop:#12271db3;
-  font-family:Pretendard,FortuneKorean,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
   color:var(--ink);background:var(--paper);font-synthesis:none;
 }
 *,*::before,*::after{box-sizing:border-box}

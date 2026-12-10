@@ -4,7 +4,7 @@ window.FortuneIntegratedCard = (() => {
   const HOME_PREFIX = "내 사주로 시작하기 · ";
   const HOME_MAX_WIDTH = 920;            // the content column is 80..1000 on a 1080px canvas
   const HOME_MAX_SIZE = 24, HOME_MIN_SIZE = 20;
-  const homeFont = size => `${size}px Pretendard, FortuneKorean, sans-serif`;
+  const homeFont = size => `${size}px Pretendard, sans-serif`;
 
   // The canvas cannot carry a clickable link, so the last page prints the home
   // address. It must fit: measure the real width instead of guessing from length,
@@ -39,12 +39,12 @@ window.FortuneIntegratedCard = (() => {
       const homeLabel = typeof home === "string" && home.length <= 80
         ? home.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
       const check = () => { if (!isCurrent()) throw new DOMException("취소됨", "AbortError"); };
-      await Promise.all([document.fonts.load("38px Pretendard", text), document.fonts.load("38px FortuneKorean", text)]);
+      await document.fonts.load("38px Pretendard", "日" + text + homeLabel);
       check();
       const canvas = document.createElement("canvas"); canvas.width = 1080; canvas.height = 1350;
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("이 브라우저에서 이미지를 만들 수 없습니다.");
-      ctx.font = "38px Pretendard, FortuneKorean, sans-serif";
+      ctx.font = "38px Pretendard, sans-serif";
       if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
       // Every character belongs to exactly one line's source, including literal newlines.
       // Wrapping never trims, substitutes, summarizes or drops characters.
@@ -87,18 +87,18 @@ window.FortuneIntegratedCard = (() => {
         ctx.fillStyle = "#f6f2ea"; ctx.fillRect(0, 0, 1080, 1350);
         ctx.fillStyle = "#17241d"; ctx.fillRect(0, 0, 1080, 156);
         ctx.fillStyle = "#a6422d"; ctx.fillRect(80, 30, 40, 42);
-        ctx.fillStyle = "#f6f2ea"; ctx.font = "650 28px FortuneKorean, serif"; ctx.textAlign = "center";
+        ctx.fillStyle = "#f6f2ea"; ctx.font = "650 28px Pretendard, serif"; ctx.textAlign = "center";
         ctx.textBaseline = "middle"; ctx.fillText("日", 100, 52);
         ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-        ctx.font = "26px Pretendard, FortuneKorean, sans-serif"; ctx.fillStyle = "#a3d5b8";
+        ctx.font = "26px Pretendard, sans-serif"; ctx.fillStyle = "#a3d5b8";
         ctx.fillText("FORTUNE ORACLE", 136, 61);
-        ctx.font = "44px Pretendard, FortuneKorean, sans-serif"; ctx.fillStyle = "#fffdf8";
+        ctx.font = "44px Pretendard, sans-serif"; ctx.fillStyle = "#fffdf8";
         ctx.fillText("여러 관점으로 읽는 나", 80, 128);
-        ctx.fillStyle = "#192f29"; ctx.font = "38px Pretendard, FortuneKorean, sans-serif";
+        ctx.fillStyle = "#192f29"; ctx.font = "38px Pretendard, sans-serif";
         const content = contents[page];
         content.forEach((row, index) => ctx.fillText(row.text, 80, 228 + index * 54));
         ctx.strokeStyle = "#ddd5c5"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(80, 1230); ctx.lineTo(1000, 1230); ctx.stroke();
-        ctx.font = "26px Pretendard, FortuneKorean, sans-serif"; ctx.fillStyle = "#53675c";
+        ctx.font = "26px Pretendard, sans-serif"; ctx.fillStyle = "#53675c";
         ctx.fillText("출생 성향 리포트 · 결과 원문", 80, 1288);
         ctx.textAlign = "right"; ctx.fillText(`${page + 1} / ${pageCount}`, 1000, 1288);
         if (page + 1 === pageCount) {

@@ -1,14 +1,16 @@
 """Same-origin mobile web API. All user data lives outside the Telegram store."""
-from functools import wraps
 from datetime import date
+from functools import lru_cache, wraps
+import gzip
 import hashlib
 import hmac
+from io import BytesIO
 import os
 from pathlib import Path
 import threading
 from urllib.parse import urlsplit
 
-from flask import Flask, g, jsonify, request, render_template_string, send_file
+from flask import Flask, g, jsonify, request, render_template_string, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from . import metrics, service
@@ -18,7 +20,7 @@ from .rate_limit import FixedWindowLimiter
 
 def create_app(config=None):
     static = Path(__file__).parent / "static"
-    app = Flask(__name__, static_folder=str(static), static_url_path="/assets")
+    app = Flask(__name__, static_folder=None)
     app.config.update(
         SECRET_KEY=os.environ.get("FORTUNE_WEB_SECRET", ""),
         WEB_STORE=os.environ.get("FORTUNE_WEB_STORE", ""),
@@ -181,8 +183,18 @@ def create_app(config=None):
             if origin and origin.rstrip("/") != expected_origin:
                 return error("origin_invalid", "요청한 화면의 주소를 확인해 주세요.", 403)
 
+    def accepts_gzip():
+        return request.accept_encodings.best_match(("gzip", "identity")) == "gzip"
+
     @app.after_request
     def private_response(response):
+        # These first-screen bodies contain public markup or the calculated
+        # reading. The session bootstrap has its own response with a CSRF token.
+        if request.endpoint in {"index", "chart", "reading"} and response.status_code == 200 and response.content_length:
+            response.vary.add("Accept-Encoding")
+            if accepts_gzip():
+                response.set_data(gzip.compress(response.get_data(), compresslevel=6, mtime=0))
+                response.headers["Content-Encoding"] = "gzip"
         response.headers.update({
             "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
@@ -238,6 +250,31 @@ def create_app(config=None):
                 return error("feature_unavailable", "아직 제공하지 않는 풀이입니다.", 404)
             return fn(*args, **kwargs)
         return wrapped
+
+    # Cache only the public stylesheets and scripts. Werkzeug handles range and
+    # conditional requests against the representation selected by the client.
+    text_assets = {file.name for file in static.iterdir() if file.suffix in {".css", ".js"}}
+
+    @lru_cache(maxsize=32)
+    def gzip_asset(path, mtime_ns):
+        data = gzip.compress(path.read_bytes(), compresslevel=9, mtime=0)
+        return data, hashlib.sha256(data).hexdigest()
+
+    @app.get("/assets/<path:filename>", endpoint="static")
+    def asset(filename):
+        if filename not in text_assets:
+            return send_from_directory(static, filename)
+        if accepts_gzip():
+            path = static / filename
+            modified = path.stat()
+            data, etag = gzip_asset(path, modified.st_mtime_ns)
+            response = send_file(BytesIO(data), download_name=filename, etag=etag,
+                                 last_modified=modified.st_mtime, conditional=True)
+            response.headers["Content-Encoding"] = "gzip"
+        else:
+            response = send_from_directory(static, filename)
+        response.vary.add("Accept-Encoding")
+        return response
 
     @app.get("/")
     def index():

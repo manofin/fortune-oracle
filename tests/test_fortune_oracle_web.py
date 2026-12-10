@@ -1,4 +1,5 @@
 """HTTP contracts with real engines, isolated browser identities, and a temporary DB."""
+import gzip
 import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -35,6 +36,26 @@ def session(client):
     response = client.get("/api/session")
     assert response.status_code == 200
     return {"X-CSRF-Token": response.json["csrf"]}
+
+
+@pytest.mark.parametrize("path", ["/", "/assets/app.js"])
+def test_public_text_negotiates_gzip(app, path):
+    client = app.test_client()
+    identity = client.get(path, headers={"Accept-Encoding": "gzip;q=0"})
+    compressed = client.get(path, headers={"Accept-Encoding": "gzip"})
+    assert "Accept-Encoding" in identity.vary and "Accept-Encoding" in compressed.vary
+    assert "Content-Encoding" not in identity.headers
+    assert compressed.headers["Content-Encoding"] == "gzip"
+    assert gzip.decompress(compressed.data) == identity.data
+
+
+def test_static_gzip_etag_identifies_the_encoded_representation(app):
+    client = app.test_client()
+    etag = client.get("/assets/app.js", headers={"Accept-Encoding": "gzip"}).headers["ETag"]
+    headers = {"If-None-Match": etag, "Accept-Encoding": "gzip"}
+    assert client.get("/assets/app.js", headers=headers).status_code == 304
+    assert client.get("/assets/app.js", headers={"If-None-Match": etag}).status_code == 200
+    assert "Content-Encoding" not in client.get("/api/session", headers=headers).headers
 
 
 @pytest.mark.parametrize("profile", [

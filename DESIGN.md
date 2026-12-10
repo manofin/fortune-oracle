@@ -58,9 +58,9 @@ colors:
   dialog-backdrop: "#10241cca"
 typography:
   ui:
-    fontFamily: 'Pretendard, FortuneKorean, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif'
+    fontFamily: 'Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif'
   ideographs:
-    fontFamily: "FortuneKorean, serif"
+    fontFamily: "Pretendard, serif"
   headline-display:
     fontWeight: 770
     lineHeight: 1.06
@@ -141,10 +141,10 @@ components:
 
 ## Typography
 
-- 기본 글꼴은 YAML의 `typography.ui` 스택이다. 로컬 Pretendard(`/assets/fonts/pretendard-variable.woff2`, 굵기 `45 930`)에서 UI와 본문을 읽고, FortuneKorean(`/assets/fonts/fortune-korean.woff2`, `100 900`)이 한자와 일부 한글을 보완한다. 간지와 인장처럼 한자 중심인 곳에는 `FortuneKorean, serif`를 쓴다. 두 폰트는 `font-display: swap`, 메인 화면은 `font-synthesis: none`을 유지한다.
+- 모든 페이지는 같은 출처의 `fonts.css`를 사용한다. 브라우저는 `unicode-range`에 따라 화면에 쓰인 글자에 해당하는 WOFF2만 받는다. 익명 홈의 문구와 인장·예시 명식의 한자는 `pretendard-core.woff2`에 담는다. 나머지 KS X 1001 음절, 드문 현대 한글 음절, 자모, 풀이용 한자는 별도 파일에 담아 현대 한글 11,172자를 모두 지원한다. 한자 글리프는 Noto Sans CJK KR에서 가져온다. 모든 서브셋에 `font-display: swap`을 적용하고 메인 화면은 `font-synthesis: none`을 유지한다.
 - 메인 입력란과 기본 풀이 본문에는 `1rem`을 쓴다. 짧은 해석·실천·주의 문장은 행간 `1.6`, 원문·통합 풀이·기본 풀이 계산 근거는 `1.75`다. 일일 카드의 계산 근거는 `35rem` 이하에서만 `1.65`를 쓴다. 주요 입력 라벨과 도움말에는 `--small`(`.875rem`) 이상을 쓰고, 기본 풀이 상세와 긴 원문은 `--read-measure`(`40rem`)로 읽기 폭을 제한한다.
 - 홈 제목 크기는 `clamp(2.6rem, 5.4vw, 4.7rem)`, `35rem` 이하에서는 `clamp(2.4rem, 9.6vw, 3.3rem)`이다. 제목은 `text-wrap: balance`로 줄을 고르고, 기본 한국어 본문은 `word-break: keep-all`과 `overflow-wrap: anywhere`로 배치한다. 날짜·도수·지수·가격처럼 나란히 읽는 숫자는 `tabular-nums`를 쓴다. 본문을 작은 글자나 말줄임으로 줄여 정해진 높이에 끼워 맞추지 않는다.
-- 첫 화면 전송량은 314,880바이트 이하다. UI 문구를 바꾸면 실제 글리프를 확인하고, 로컬 폰트 서브셋을 바꿀 때는 전송량을 다시 잰다.
+- 첫 화면 전송량은 314,880바이트 이하다. 글꼴이나 문구를 바꿀 때는 `scripts/check_fortune_web_font_budget_browser.py`로 캐시가 빈 Chromium에서 익명 방문과 드문 음절이 들어간 별명의 재방문을 확인한다. 측정에는 문서·정적 파일·API 응답이 모두 들어간다.
 
 ## Layout
 

@@ -41,7 +41,7 @@ with sync_playwright() as p:
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(args.url)
         page.evaluate("document.fonts.ready")
-        assert page.evaluate("document.fonts.check('14px FortuneKorean', '가나다甲乙')")
+        assert page.evaluate("document.fonts.check('14px Pretendard', '오늘의日')")
         expect(page.locator("#empty-state")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     a.screenshot(path=str(args.output / "mobile-entry.png"), full_page=True)
