@@ -18,6 +18,8 @@ credit for the reading it actually made.
 """
 from __future__ import annotations
 
+import re
+
 POLE_LABELS = {
     "initiative": "표현과 새로운 시도",
     "structure": "일관성과 안정",
@@ -429,17 +431,63 @@ MULTI_POLE_REASON = {
     ("ziwei", "work"): "화권과 화과 두 별의 결이 달라",
 }
 MULTI_POLE_REASON_FALLBACK = "근거가 여럿이라"
-# Closing line of a system's multi-pole paragraph, in that system's own terms.
+# Closing line of a system's multi-pole paragraph, in that system's own terms and
+# for that chapter, so two chapters never end a multi-pole card the same way.
 METHOD_MULTI_SYNTHESIS = {
-    "bazi": "어느 기운이 앞에 서는지는 그 주의 생활 리듬에 따라 달라질 수 있어요.",
-    "ziwei": "별마다 드러나는 태도가 달라서, 자리에 따라 어느 태도가 먼저 나오는지 견줘 볼 수 있어요.",
-    "western": "행성마다 표현하는 결이 겹쳐 있어서, 말할 때와 행동할 때 다른 쪽이 드러날 수 있어요.",
-    "vedic": "마음의 습관이 한쪽으로만 흐르지 않아서, 편한 날과 지친 날에 다른 쪽이 나올 수 있어요.",
-    "qimen": "판 위의 움직임이 한 방향이 아니라서, 급할 때와 여유 있을 때 대응이 달라질 수 있어요.",
+    ("bazi", "temperament"): "기운이 여럿 겹친 만큼, 쉬는 날과 바쁜 날에 앞에 서는 쪽이 바뀔 수 있어요.",
+    ("bazi", "relationships"): "가까운 사이에서도 만나는 사람에 따라 먼저 드러나는 기운이 달라질 수 있어요.",
+    ("bazi", "work"): "맡은 일의 성격에 따라 어느 기운이 앞에 서는지 달라질 수 있어요.",
+    ("bazi", "resources"): "어느 기운이 앞에 서는지는 그 주의 생활 리듬에 따라 달라질 수 있어요.",
+    ("ziwei", "temperament"): "별마다 드러나는 태도가 달라서, 자리에 따라 어느 태도가 먼저 나오는지 견줘 볼 수 있어요.",
+    ("ziwei", "relationships"): "누구와 함께 있느냐에 따라 어느 별의 태도가 먼저 나오는지 달라질 수 있어요.",
+    ("ziwei", "work"): "일의 무게가 클 때와 가벼울 때 앞에 서는 별이 바뀌는지 지켜볼 만해요.",
+    ("ziwei", "resources"): "돈과 시간을 쓰는 자리마다 어느 별의 성격이 먼저 움직이는지 견줘 볼 수 있어요.",
+    ("western", "temperament"): "행성마다 표현하는 결이 겹쳐 있어서, 말할 때와 행동할 때 다른 쪽이 드러날 수 있어요.",
+    ("western", "relationships"): "처음 만난 사이와 오래된 사이에서 다른 결이 먼저 나올 수 있어요.",
+    ("western", "work"): "혼자 하는 일과 함께 하는 일에서 앞에 서는 결이 달라질 수 있어요.",
+    ("western", "resources"): "큰 지출과 일상 지출에서 기준이 다르게 작동할 수 있어요.",
+    ("vedic", "temperament"): "마음의 습관이 한쪽으로만 흐르지 않아서, 편한 날과 지친 날에 다른 쪽이 나올 수 있어요.",
+    ("vedic", "relationships"): "마음을 쓰는 방식이 여러 갈래라서, 가까운 정도에 따라 다른 모습이 나올 수 있어요.",
+    ("vedic", "work"): "배우는 내용이 낯선지 익숙한지에 따라 손이 가는 습관이 바뀔 수 있어요.",
+    ("vedic", "resources"): "형편이 넉넉한 달과 빠듯한 달에 다른 습관이 앞에 설 수 있어요.",
+    ("qimen", "temperament"): "판 위의 움직임이 한 방향이 아니라서, 급할 때와 여유 있을 때 대응이 달라질 수 있어요.",
+    ("qimen", "relationships"): "팔신이 가리키는 결이 여럿이라, 자리의 분위기에 따라 다가가는 방식이 달라질 수 있어요.",
+    ("qimen", "work"): "판의 흐름이 바뀌면 일에서 맡는 역할도 함께 바뀔 수 있어요.",
+    ("qimen", "resources"): "일정이 빡빡한 주와 한가한 주에 시간과 돈을 쓰는 순서가 달라질 수 있어요.",
+}
+# Used only when a caller passes a theme outside the four chapters.
+METHOD_MULTI_SYNTHESIS_FALLBACK = {
+    "bazi": "어느 기운이 앞에 서는지는 생활 리듬에 따라 달라질 수 있어요.",
+    "ziwei": "별마다 드러나는 태도가 달라서, 자리에 따라 먼저 나오는 쪽이 바뀔 수 있어요.",
+    "western": "행성마다 결이 겹쳐 있어서, 장면에 따라 다른 쪽이 드러날 수 있어요.",
+    "vedic": "마음의 습관이 한쪽으로만 흐르지 않아서, 날에 따라 다른 쪽이 나올 수 있어요.",
+    "qimen": "판 위의 움직임이 한 방향이 아니라서, 때에 따라 대응이 달라질 수 있어요.",
 }
 
-# The caveat is explained once per chapter, on the first paragraph that reads the
-# theme another way than the leading side.
+# Inside one multi-pole card every reading would otherwise open with the same anchor
+# (명궁의 별이 … 명궁의 별이 …). The card head already names the anchor, so each
+# reading after it opens with an ordinal instead: 한쪽 별은 / 다른 별은 / 또 다른 별은.
+MULTI_POLE_ORDINALS = ("한쪽", "다른", "또 다른", "그다음")
+MULTI_POLE_LAST = "마지막"
+MULTI_POLE_ANCHORS = {
+    "bazi": (
+        (r"^일간에 (.+?) 기운이 있어서, ", r"{o} 기운은 \1 쪽이라, "),
+        (r"^일간이 (.+?) 기운이라, ", r"{o} 기운은 \1 쪽이라, "),
+        (r"^팔자 오행에서 (.+?) 기운이 많아, ", r"{o} 기운은 \1 쪽이라, "),
+        (r"^(?:일간의|일지의|월지의 계절) 기운이 ", "{o} 기운은 "),
+    ),
+    "ziwei": ((r"^(?:명궁의|빌려 본|화권이나 화과가 붙은|화록이 붙은) 별이 ", "{o} 별은 "),),
+    "western": ((r"^(?:태양|금성|수성|토성) 별자리가 ", "{o} 별자리는 "),),
+    "vedic": (
+        (r"^달의 라시로 보면 ", "{o} 라시로 보면 "),
+        (r"^(?:달|금성|수성|토성)의 라시가 ", "{o} 라시는 "),
+    ),
+    "qimen": ((r"^출생국 (팔문|팔신|직부성|직사문)이 ", r"{o} \1은 "),),
+}
+
+# The caveat is explained once per report, on the first single-pole card that reads
+# a theme another way than the leading side. A multi-pole card already closes with
+# its own synthesis line, so the caveat never rides on one.
 CAVEAT = "둘 중 하나만 맞는 건 아니에요. 상황마다 어느 쪽이 더 편한지 살펴보세요."
 # Inside a tie no pole leads, so each system's own reading is stated on its own line.
 SYSTEM_READ = "{methods} ‘{pole}’ 쪽으로 봐요."
@@ -699,16 +747,46 @@ def method_reading(method, theme_id, pole, *, borrowed_ming=False) -> str:
 def multi_pole_reason(method, theme_id, *, borrowed_ming_poles=()) -> str:
     """Why one system read several directions, in plain words from its own anchor."""
     if method == "ziwei" and len(borrowed_ming_poles) > 1:
-        return "명궁에 주성이 없어 맞은편 천이궁에서 빌려 본 별이 여럿이라"
+        return "명궁에 주성이 없어 맞은편 천이궁의 별 여럿을 빌려(대궁 차성)"
     return MULTI_POLE_REASON.get((method, theme_id), MULTI_POLE_REASON_FALLBACK)
 
 
-def method_multi_pole_reading(method, theme_id, poles, *, borrowed_ming_poles=()) -> str:
+def multi_pole_synthesis(method, theme_id) -> str:
+    """Closing line of one system's multi-pole card in one chapter."""
+    return METHOD_MULTI_SYNTHESIS.get((method, theme_id), METHOD_MULTI_SYNTHESIS_FALLBACK.get(method, ""))
+
+
+def _ordinal(index, total) -> str:
+    if index >= len(MULTI_POLE_ORDINALS) - 1 and index == total - 1:
+        return MULTI_POLE_LAST
+    return MULTI_POLE_ORDINALS[min(index, len(MULTI_POLE_ORDINALS) - 1)]
+
+
+def _vary_anchor(method, text, index, total) -> str:
+    """Swap the reading's anchor subject for an ordinal (한쪽 별은, 다른 기운은 ...)."""
+    for pattern, template in MULTI_POLE_ANCHORS.get(method, ()):
+        if re.match(pattern, text):
+            return re.sub(pattern, template.replace("{o}", _ordinal(index, total)), text, count=1)
+    return text
+
+
+def method_multi_pole_reading(method, theme_id, poles, *, borrowed_ming_poles=(), start=0) -> str:
     """Body of one system's paragraph covering several poles: each reading in that
-    system's voice, then one closing line of the same system."""
-    readings = [method_reading(method, theme_id, pole, borrowed_ming=pole in borrowed_ming_poles)
-                for pole in poles]
-    synthesis = METHOD_MULTI_SYNTHESIS.get(method, "")
+    system's voice, then one closing line of the same system.
+
+    With two or more readings in one card, each reading opens with an ordinal
+    instead of repeating the same anchor. ``start`` counts readings of the same
+    system already printed earlier in the card (the leading pole), so the extra
+    poles continue the sequence with 다른 / 또 다른. A lone reading stays as is.
+    """
+    total = start + len(poles)
+    readings = []
+    for offset, pole in enumerate(poles):
+        text = method_reading(method, theme_id, pole, borrowed_ming=pole in borrowed_ming_poles)
+        if total > 1:
+            text = _vary_anchor(method, text, start + offset, total)
+        readings.append(text)
+    synthesis = multi_pole_synthesis(method, theme_id)
     return " ".join(text for text in (*readings, synthesis) if text)
 
 
@@ -865,7 +943,8 @@ def _borrowed_ming_card(theme_id, claims, poles, labels) -> str:
     listed = _list_poles(poles)
     if len(borrowed_poles) > 1:
         reason = multi_pole_reason("ziwei", theme_id, borrowed_ming_poles=borrowed_poles)
-        head = f"{name} {reason}, 대궁 차성으로 {title}의 {listed} 쪽을 함께 봐요."
+        focus = title + _particle(title, "을", "를")
+        head = f"{name} {reason} {focus} {listed} 쪽으로 함께 봐요."
     else:
         focus = title + _particle(title, "을", "를")
         head = f"{name} 명궁에 주성이 없어 맞은편 천이궁의 별을 빌려(대궁 차성) {focus} {listed} 쪽으로 봐요."
@@ -896,7 +975,12 @@ def _system_card(theme_id, method, poles, labels, *, also=None) -> str:
     return f"{head} {body}".rstrip()
 
 
-def _theme_blocks(theme, claims, labels) -> list:
+def _has_multi_synthesis(text) -> bool:
+    return any(line in text for line in (*METHOD_MULTI_SYNTHESIS.values(),
+                                         *METHOD_MULTI_SYNTHESIS_FALLBACK.values()))
+
+
+def _theme_blocks(theme, claims, labels, *, caveat_shown=False) -> list:
     """Same paragraphs as _theme_paragraphs, each tagged with the systems that wrote it.
 
     A chapter never shows two single-system paragraphs for the same system: when a
@@ -953,11 +1037,10 @@ def _theme_blocks(theme, claims, labels) -> list:
             extra = [pole for pole in poles_of[method] if pole != primary]
             if extra:
                 text += (f" {multi_pole_reason(method, theme_id)} {_list_poles(extra)} 쪽도 함께 봐요. "
-                         f"{method_multi_pole_reading(method, theme_id, extra)}")
+                         f"{method_multi_pole_reading(method, theme_id, extra, start=1)}")
         paragraphs.append(system_block(text.rstrip(), leading))
     else:
         paragraphs.append(system_block(f"{head} {POLE_READING.get(theme_id, {}).get(primary, '')}".rstrip(), leading))
-    first_caveat = True
     for method in methods:
         if len(leading) == 1 and method == leading[0]:
             continue
@@ -972,9 +1055,9 @@ def _theme_blocks(theme, claims, labels) -> list:
             # A shared opening gives the consensus. Each contributing system
             # still has its own reading, even when it agrees on every pole.
             text = _system_card(theme_id, method, [primary], labels)
-        if first_caveat and poles:
+        if not caveat_shown and poles and not _has_multi_synthesis(text):
             text += f" {CAVEAT}"
-            first_caveat = False
+            caveat_shown = True
         paragraphs.append(system_block(text, [method]))
     return paragraphs
 
@@ -984,6 +1067,7 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
     scopes = scopes or SCOPE
     evidence_by_id = {fact["id"]: fact for fact in evidence}
     chapters = []
+    caveat_shown = False  # CAVEAT is said once for the whole report
     number = 2  # chapter 1 is the introduction
     for theme in themes:
         copy = CHAPTERS.get(theme["id"], {})
@@ -994,7 +1078,8 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
         # borrowing one side's example.
         key = pole or "tie"
         count = count_word(len(leaders))
-        blocks = _theme_blocks(theme, claims, labels)
+        blocks = _theme_blocks(theme, claims, labels, caveat_shown=caveat_shown)
+        caveat_shown = caveat_shown or any(CAVEAT in block["text"] for block in blocks)
         practice = PRACTICES.get(theme["id"], {}).get(key, "").format(
             count=count, poles=_list_poles(leaders)
         ) if claims else ""
