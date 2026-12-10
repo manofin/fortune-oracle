@@ -209,7 +209,7 @@ def test_method_takeaway_is_scoped_to_available_claims_and_keeps_multiple_poles(
     assert methods["bazi"]["takeaway"] == methods["vedic"]["takeaway"] == ""
     ziwei = methods["ziwei"]["takeaway"]
     assert "기질 풀이" in ziwei and "학습과 유연한 전환" in ziwei and "교류와 조율" in ziwei
-    assert "한 가지 성향으로 좁히지 않았습니다" in ziwei
+    assert "한 가지 성향으로 좁히지 않습니다" in ziwei
     western = methods["western"]["takeaway"]
     assert "일·학습 풀이" in western and "기질" not in western
     assert "일이 바뀌어도 빨리 익혀" in western
