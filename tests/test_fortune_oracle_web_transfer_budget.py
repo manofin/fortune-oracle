@@ -1,7 +1,6 @@
 """Issue #12: first screen stays inside the 300KB-ish budget and the fonts stay subset.
 
-The budget command is the same one a maintainer runs before release; these tests
-only pin its result so a new asset cannot quietly push the first screen over.
+These tests pin the static asset budget and the browser's returning-visit warning.
 """
 import gzip
 import json
@@ -29,6 +28,23 @@ def test_first_screen_is_within_the_issue_budget():
     assert {row["path"] for row in data["rows"]} == {
         "index.html", "fonts.css", "style.css", "app.js", "share-card.js", "integrated-card.js", "reading-flow.js",
         "fonts/pretendard-core.woff2"}
+
+
+def test_browser_budget_and_returning_warning(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    from check_fortune_web_font_budget_browser import (
+        BUDGET_BYTES,
+        RETURNING_WARN_BYTES,
+        returning_budget_warning,
+    )
+
+    assert BUDGET_BYTES == int(300 * 1024 * 1.025) == 314_880
+    assert RETURNING_WARN_BYTES == 400 * 1024 == 409_600
+    assert returning_budget_warning(RETURNING_WARN_BYTES - 1) is None
+    assert returning_budget_warning(RETURNING_WARN_BYTES) is None
+
+    warning = returning_budget_warning(RETURNING_WARN_BYTES + 1)
+    assert isinstance(warning, str) and warning
 
 
 def test_text_path_is_small_and_gzip_measured():

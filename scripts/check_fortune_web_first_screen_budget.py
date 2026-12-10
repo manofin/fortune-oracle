@@ -21,9 +21,15 @@ STATIC = REPO / "web/fortune_web/static"
 TEXT_ASSETS = ("index.html", "fonts.css", "style.css", "app.js",
                "share-card.js", "integrated-card.js", "reading-flow.js")
 FONT_ASSETS = ("fonts/pretendard-core.woff2",)
+# Issue #12 ("첫 화면 예산 300KB 안팎") is the basis for the 300 KiB budget.
+# A 2.5% rounding allowance gives 307.5 KiB, or int(300 * 1024 * 1.025) = 314,880 B.
+# The browser enforces this limit, core-only font loading and zero external
+# requests for anonymous cold loads. The returning nickname (힣뷁) case requires
+# selective chunks, self-hosted glyphs and zero external requests. Its transfer
+# total is a reference measurement with a non-blocking warning above 400 KiB (409,600 B).
 BUDGET_BYTES = 314_880
-TEXT_BUDGET_BYTES = 120 * 1024
-FONT_BUDGET_BYTES = 140 * 1024
+TEXT_BUDGET_BYTES = 120 * 1024  # 122,880 B of compressed text assets
+FONT_BUDGET_BYTES = 140 * 1024  # 143,360 B for pretendard-core.woff2
 
 
 def transferred_bytes(path: Path) -> int:
