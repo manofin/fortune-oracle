@@ -32,6 +32,7 @@ def create_app(config=None):
         PUBLIC_ORIGIN=os.environ.get("FORTUNE_WEB_PUBLIC_ORIGIN", ""),
         INTEGRATED_ENABLED=os.environ.get("FORTUNE_WEB_INTEGRATED_ENABLED", "") == "1",
         BIRTH_LOCATION_ENABLED=os.environ.get("FORTUNE_WEB_BIRTH_LOCATION_ENABLED", "") == "1",
+        QIMEN_ENABLED=os.environ.get("FORTUNE_WEB_QIMEN_ENABLED", "") == "1",
     )
     privacy_keys = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
                     "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
@@ -45,7 +46,7 @@ def create_app(config=None):
         app.config["PRIVACY_EFFECTIVE_DATE"] = ""
     # Environment opt-in is exactly "1"; Python callers must supply actual True.
     # A non-empty string such as "false" must never publish a reserved feature.
-    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED"):
+    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED"):
         app.config[flag] = app.config[flag] is True
     index_template = (static / "index.html").read_text(encoding="utf-8")
     if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
@@ -140,18 +141,21 @@ def create_app(config=None):
             return
         if isinstance(request.routing_exception, HTTPException):
             raise request.routing_exception
+        if request.endpoint == "qimen_now" and not app.config["QIMEN_ENABLED"]:
+            return error("feature_unavailable", "아직 제공하지 않는 풀이입니다.", 404)
         # A separate, higher transport ceiling bounds database lookups, including
         # forged cookies. Normal sessions behind one proxy have distinct budgets.
         peer = ("peer", request.remote_addr or "unknown")
         ingress_decision = ingress.consume(peer)
         if ingress_decision.error:
             return limited_response(ingress_decision)
-        # Recipient lookups use only the invite. Even when the browser already
-        # owns a session, these read-only requests never load or update it.
+        # The current board and recipient invite lookups use the peer budget
+        # and need no session data, even when the browser sends its cookie.
         invite_lookup = request.endpoint in {"preview_compat_invite", "read_compat_invite"}
-        token = "" if invite_lookup else request.cookies.get(app.config["COOKIE_NAME"], "")
+        session_free = invite_lookup or request.endpoint == "qimen_now"
+        token = "" if session_free else request.cookies.get(app.config["COOKIE_NAME"], "")
         try:
-            g.token, g.record = token, None if invite_lookup else store.find(token)
+            g.token, g.record = token, None if session_free else store.find(token)
         except Exception:
             if request.path == "/api/events" and request.method == "POST":
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
@@ -379,6 +383,13 @@ def create_app(config=None):
     @require_profile
     def chart():
         return jsonify(service.chart(g.record["profile"], app.config["NOW"]))
+
+    @app.get("/api/qimen")
+    @calculation_slot
+    def qimen_now():
+        board = service.qimen_now(app.config["NOW"], pan_style=request.args.get("pan_style", "拆補"))
+        status_code = {"ready": 200, "unsupported_method": 400}.get(board["status"], 503)
+        return jsonify(board), status_code
 
     @app.get("/api/kline")
     @require_profile

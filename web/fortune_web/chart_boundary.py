@@ -1,4 +1,4 @@
-"""Public /api/chart projections. New engine fields require explicit opt-in."""
+"""Public chart projections. New engine fields require explicit opt-in."""
 
 from hermes_ext.fortune_oracle.ziwei_report import ming_only_reading
 
@@ -26,6 +26,43 @@ _NATAL_MARKER_EVIDENCE = (
 
 def _fields(source, names):
     return {key: source[key] for key in names if key in source}
+
+
+def _qimen_values(source, names, *, lists=()):
+    # A structural value may acquire an attached reading in a future engine.
+    # Only primitive values are part of the free v1 contract.
+    public = {key: value for key, value in _fields(source, names).items()
+              if type(value) in (str, int)}
+    for key, item_type in lists:
+        items = source.get(key)
+        if isinstance(items, list):
+            public[key] = [item for item in items if type(item) is item_type]
+    return public
+
+
+def free_qimen_now(report):
+    """Expose only the calculation basis and structural values of a ready board."""
+    public = _qimen_values(report, (
+        "schema_version", "rule_version", "status", "basis_note",
+        "reference_time_kst", "next_shichen_start_kst",
+    ))
+    if report["status"] != "ready":
+        public.update(_qimen_values(report, ("error_code", "reason")))
+        return public
+    public.update(_qimen_values(report, (
+        "solar_term_source", "dun", "ju", "yuan", "jie_qi", "pai_ju", "xun_shou",
+        "zhi_fu_star", "zhi_fu_palace", "zhi_shi_door", "zhi_shi_palace",
+        "horse_branch", "horse_palace",
+    ), lists=(("void_branches", str), ("void_palaces", int))))
+    pillars = report.get("four_pillars")
+    if isinstance(pillars, dict):
+        public["four_pillars"] = _qimen_values(pillars, ("year", "month", "day", "hour"))
+    conventions = report.get("conventions")
+    if isinstance(conventions, dict):
+        public["conventions"] = _qimen_values(conventions, (
+            "chart_type", "method", "plate", "center", "horse", "void",
+        ), lists=(("deities", str),))
+    return public
 
 
 def _current_period(rows, index, fields):

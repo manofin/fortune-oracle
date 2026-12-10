@@ -35,6 +35,7 @@ ASTRONOMY_TESTS = frozenset({
     "tests/test_fortune_oracle_qimen_bridge.py::test_question_time_chart_and_reading_with_de440s",
     "tests/test_fortune_oracle_qimen_chaibu.py::test_timestamp_boards_with_de440s",
     "tests/test_fortune_oracle_qimen_chaibu.py::test_timestamp_revalidates_retargeted_kernel",
+    "tests/test_fortune_oracle_qimen_report.py::test_now_report_matches_golden_boards_with_de440s",
     "tests/test_fortune_oracle_solar_terms.py::test_all_terms_cross_the_apparent_solar_longitude_within_one_second",
     "tests/test_fortune_oracle_solar_terms.py::test_published_2026_term_times",
     "tests/test_fortune_oracle_solar_terms.py::test_current_term_boundaries_and_timezones",

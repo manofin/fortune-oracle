@@ -36,6 +36,9 @@ class QimenQuery:
     four_pillars: Optional[Mapping[str, str]] = None
     option: Optional[int] = None
     pan_style: Optional[str] = None
+    second: int = 0
+    microsecond: int = 0
+    fold: int = 0
 
     def validate(self) -> Optional[str]:
         """검증 실패 시 오류 메시지 반환, 성공 시 None."""
@@ -49,6 +52,8 @@ class QimenQuery:
             return f"시는 0~23 사이여야 합니다: {self.hour}"
         if self.minute < 0 or self.minute > 59:
             return f"분은 0~59 사이여야 합니다: {self.minute}"
+        if not 0 <= self.second < 60 or not 0 <= self.microsecond < 1_000_000:
+            return "질문 시각의 초를 확인해 주세요."
         return None
 
 
@@ -111,6 +116,10 @@ class QimenChart:
     void_palaces: List[int] = field(default_factory=list)
     rule_version: str = ""
     solar_term_source: str = ""
+    dun: str = ""
+    ju: Optional[int] = None
+    yuan: str = ""
+    conventions: Dict[str, Any] = field(default_factory=dict)
 
     def get_palace(self, name: str | int) -> Optional[QimenPalace]:
         """Look up a palace by trigram or Luo Shu number."""
