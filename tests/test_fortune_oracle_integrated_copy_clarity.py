@@ -131,7 +131,7 @@ def test_free_paid_note_contrasts_what_is_free_with_what_paid_adds():
     note = re.sub(r"<[^>]+>", " ", match.group(1))
     free, _, paid = note.partition("정밀 풀이")
     assert "전 장 무료" in free and "타고난 성향" in free
-    for added in ("대운", "월운", "12궁"):
+    for added in ("대운", "월운", "12개월"):
         assert added in paid and added not in free
     assert "유료" in paid and "준비 중" in paid
     assert [word for word in CERTAINTY if word in note] == []

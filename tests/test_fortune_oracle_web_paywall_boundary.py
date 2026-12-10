@@ -118,6 +118,9 @@ def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
     note = re.search(r'<p id="reading-toc-note"[^>]*>(.*?)</p>', report, flags=re.S)
     assert "잠김" not in re.sub(r'<p id="reading-toc-note".*?</p>', "", report, flags=re.S)
     assert note and "전 장 무료" in note.group(1)
+    # The paid half of the note describes both tiers, not the old one-topic product.
+    assert "종합 정밀 풀이" in note.group(1) and "한 주제 정밀 풀이" in note.group(1)
+    assert "고민 하나" not in note.group(1) and "12궁" not in note.group(1)
     assert 'if (note) note.hidden = false' in flow
 
 
@@ -225,12 +228,8 @@ def test_sample_chapter_one_is_the_engine_output_for_the_stated_profile():
     intro = service.chart(profile, datetime(2026, 12, 7, 3, tzinfo=timezone.utc))["premium_intro"]
     free = report_chapters(report_block(article))[0][1]
     paragraphs = [html_unescape(text) for text in re.findall(r'<p class="lh-multi">(.*?)</p>', free, flags=re.S)]
-    # The calculated paragraphs and basis sentence are verbatim. The engine's last
-    # paragraph and second basis sentence still describe a one-topic product
-    # (premium_intro.py), so the comprehensive sample leaves them out.
-    assert paragraphs == intro["paragraphs"][:-1]
-    basis = html_unescape(re.search(r'<p class="chapter-basis">(.*?)</p>', free).group(1))
-    assert intro["basis"].startswith(basis + " ") and basis.endswith("같은 계산입니다.")
+    assert paragraphs == intro["paragraphs"]
+    assert html_unescape(re.search(r'<p class="chapter-basis">(.*?)</p>', free).group(1)) == intro["basis"]
 
 
 def test_comprehensive_sample_links_to_the_single_topic_sample():
