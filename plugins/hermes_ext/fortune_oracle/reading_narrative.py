@@ -282,6 +282,24 @@ def method_label(method: str, labels) -> str:
     return labels.get(method, method)
 
 
+# Issue COLOR-02: every body paragraph says which reading system wrote it, so the
+# web page can tint it without guessing from the sentence. Internal method ids stay
+# as they are; the public value uses the product name of each system.
+SYSTEM_IDS = {"bazi": "saju", "ziwei": "ziwei", "western": "western", "vedic": "vedic"}
+CROSS = "cross"
+
+
+def system_block(text: str, methods=()) -> dict:
+    """One paragraph and the systems behind it.
+
+    Exactly one system -> that system. Two or more -> ``cross`` with every system
+    listed (neutral colour, one badge each). None -> ``cross`` with an empty list:
+    a sentence about the whole report that no single system wrote.
+    """
+    systems = [SYSTEM_IDS[m] for m in ("bazi", "ziwei", "western", "vedic") if m in set(methods)]
+    return {"text": text, "system": systems[0] if len(systems) == 1 else CROSS, "systems": systems}
+
+
 # Particle helpers: these names may or may not end in a batchim (사주 vs 점성술),
 # so a fixed 는/와 glued onto them prints "서양 점성술는" or "‘일관성과 안정’와".
 # A quoted label closes with ’, so the closing quote is skipped when looking at
@@ -535,30 +553,39 @@ def _theme_paragraphs(theme, claims, labels) -> list:
     frequent pole. Systems that read the same theme another way (or a second
     way) keep their own sentence, so no perspective disappears from the body.
     """
+    return [block["text"] for block in _theme_blocks(theme, claims, labels)]
+
+
+def _theme_blocks(theme, claims, labels) -> list:
+    """Same paragraphs as _theme_paragraphs, each tagged with the systems that wrote it."""
     theme_id = theme.get("id", "")
     title = CHAPTERS.get(theme_id, {}).get("title", theme.get("title", ""))
     readings = POLE_READING.get(theme_id, {})
     if not claims:
-        return ["이 주제는 지금 계산된 근거가 없어 해석하지 않았습니다. 결론을 지어내지 않고 비워 둡니다."]
+        return [system_block("이 주제는 지금 계산된 근거가 없어 해석하지 않았습니다. 결론을 지어내지 않고 비워 둡니다.")]
     weights, order = _pole_weights(claims)
     leaders = [pole for pole in order if weights[pole] == max(weights.values())]
     primary = leaders[0] if len(leaders) == 1 else None
     paragraphs = []
     if primary:
         named = "·".join(_system_names(claims, labels, primary))
-        paragraphs.append(f"{named}{_topic_particle(named)} {title}의 중심을 "
-                          f"‘{POLE_LABELS[primary]}’ 쪽으로 읽었습니다. {readings.get(primary, '')}".rstrip())
+        paragraphs.append(system_block(f"{named}{_topic_particle(named)} {title}의 중심을 "
+                          f"‘{POLE_LABELS[primary]}’ 쪽으로 읽었습니다. {readings.get(primary, '')}".rstrip(),
+                          _system_keys(claims, primary)))
     else:
-        paragraphs.append(f"이 주제에서는 {count_word(len(leaders))} 방향이 비슷한 횟수로 나와 대표를 고르지 않았습니다. "
-                          f"{_tie_makeup(claims, leaders, labels)}")
+        paragraphs.append(system_block(
+            f"이 주제에서는 {count_word(len(leaders))} 방향이 비슷한 횟수로 나와 대표를 고르지 않았습니다. "
+            f"{_tie_makeup(claims, leaders, labels)}",
+            [m for pole in leaders for m in _system_keys(claims, pole)]))
         for pole in leaders:
-            for name in _system_names(claims, labels, pole):
+            for key in _system_keys(claims, pole):
+                name = method_label(key, labels)
                 line = SYSTEM_READ.format(methods=_with_topic_particle(name), pole=POLE_LABELS[pole])
                 reading = readings.get(pole, "")
-                paragraphs.append(f"{line} {reading}".rstrip())
+                paragraphs.append(system_block(f"{line} {reading}".rstrip(), [key]))
         # Borrowed from the limits chapter: the reader, not the calculation, decides.
-        paragraphs.append(f"{count_word(len(leaders))} 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않습니다. "
-                          "아래 기록으로 직접 확인해 보세요.")
+        paragraphs.append(system_block(f"{count_word(len(leaders))} 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않습니다. "
+                          "아래 기록으로 직접 확인해 보세요."))
     first_caveat = True
     for pole in order:
         if pole in leaders:
@@ -570,7 +597,8 @@ def _theme_paragraphs(theme, claims, labels) -> list:
         # 에서도 only when these systems also read the leading side.
         also = "에서도" if any(c.get("method") in keys and c.get("pole") in leaders for c in claims) else "으로"
         template = DIFFERENCE_FIRST if first_caveat else DIFFERENCE_NOTE
-        paragraphs.append(template.format(methods=_with_topic_particle(named), pole=POLE_LABELS[pole], also=also))
+        paragraphs.append(system_block(
+            template.format(methods=_with_topic_particle(named), pole=POLE_LABELS[pole], also=also), keys))
         first_caveat = False
     return paragraphs
 
@@ -590,6 +618,7 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
         # borrowing one side's example.
         key = pole or "tie"
         count = count_word(len(leaders))
+        blocks = _theme_blocks(theme, claims, labels)
         practice = PRACTICES.get(theme["id"], {}).get(key, "").format(
             count=count, poles=_list_poles(leaders)
         ) if claims else ""
@@ -602,7 +631,10 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
             "title": copy.get("title", theme["title"]),
             "question": copy.get("question", theme["title"]),
             "basis": _basis_sentence(theme, evidence_by_id, labels, scopes),
-            "paragraphs": _theme_paragraphs(theme, claims, labels),
+            "basis_block": system_block(_basis_sentence(theme, evidence_by_id, labels, scopes),
+                                        [fact["method"] for fact in _evidence_for(theme, evidence_by_id)]),
+            "paragraphs": [block["text"] for block in blocks],
+            "paragraph_blocks": blocks,
             "scene": SCENES.get(theme["id"], {}).get(key, "").format(count=count) if claims else "",
             "practice": practice,
             "closing": copy.get("closing", "") if claims else "",
@@ -678,13 +710,26 @@ def build_limit_chapter(limitations, number) -> dict:
     }
 
 
-def build_chapters(themes, methods, evidence, limitations, labels, scopes=None) -> list:
+def build_chapters(themes, methods, evidence, limitations, labels, scopes=None, limitation_methods=None) -> list:
     used = [method["label"] for method in methods if method["used_in_reading"]]
     excluded = [method["label"] for method in methods if not method["used_in_reading"]]
-    chapters = [build_intro_chapter(used, excluded)]
+    intro = build_intro_chapter(used, excluded)
+    used_ids = [method["method"] for method in methods if method["used_in_reading"]]
+    intro["paragraph_blocks"] = [system_block(text, used_ids) for text in intro["paragraphs"]]
+    chapters = [intro]
     chapters.extend(build_theme_chapters(themes, evidence, labels, scopes))
-    chapters.append(build_basis_chapter(methods, len(chapters) + 1))
-    chapters.append(build_limit_chapter(limitations, len(chapters) + 1))
+    basis = build_basis_chapter(methods, len(chapters) + 1)
+    # One paragraph per method, in the same order build_basis_chapter writes them.
+    basis["paragraph_blocks"] = [system_block(text, [method["method"]])
+                                 for text, method in zip(basis["paragraphs"], methods)]
+    chapters.append(basis)
+    limits = build_limit_chapter(limitations, len(chapters) + 1)
+    owners = list(limitation_methods or [])
+    owners += [()] * (len(limitations) - len(owners))
+    limits["paragraph_blocks"] = [system_block(text, owner) for text, owner in zip(limits["paragraphs"], owners)]
+    chapters.append(limits)
+    for chapter in chapters:
+        chapter.setdefault("basis_block", system_block(chapter["basis"]))
     return chapters
 
 
@@ -718,6 +763,15 @@ def build_cross_summary(themes, methods, evidence):
     for reason, labels in exclusions.items():
         sentences.append(f"{_with_topic_particle('·'.join(labels))} {reason}")
     return " ".join(sentences)
+
+
+def cross_summary_block(text, methods) -> dict:
+    """The cross summary compares systems, so it is always ``cross``: neutral colour,
+    one badge per system the summary actually read (excluded systems get no badge)."""
+    block = system_block(text, [row["method"] for row in methods
+                                if row["method"] in ("bazi", "ziwei", "western") and row["used_in_reading"]])
+    block["system"] = CROSS
+    return block
 
 
 def render_story(report) -> str:
