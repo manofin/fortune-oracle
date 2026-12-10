@@ -93,7 +93,7 @@ def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
     # The confirmed boundary sentence, once on the whole home page.
     assert premium.count('class="free-boundary"') == 1 and read("index.html").count("여기까지 무료") == 1
     note = re.search(r'<span class="free-boundary-note">(.*?)</span>', premium[boundary - 200:]).group(1)
-    assert note == "다음 대운과 12개월 흐름, 12궁 해설은 정밀 풀이에서"
+    assert note == "돈·일·관계 풀이와 다음 대운, 12개월 흐름은 정밀 풀이에서"
 
 
 def test_locked_chapters_cover_money_work_relationships_and_the_long_flow():
