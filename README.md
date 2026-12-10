@@ -19,6 +19,7 @@ npm ci --prefix plugins/hermes_ext/fortune_oracle/scripts
 
 - [설치·검증·배포 준비](docs/PUBLIC_SETUP.md)
 - [웹 기능과 개인정보 경계](web/README.md)
+- [시각 디자인 정본](DESIGN.md)
 - [제품·명령 계약](docs/FORTUNE_ORACLE_PRODUCT_SPEC.md)
 - [비밀 설정과 공개 경계](docs/SECURITY.md)
 - [제3자 자료 고지](THIRD_PARTY_NOTICES.md)
