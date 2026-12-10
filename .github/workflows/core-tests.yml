@@ -44,6 +44,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check for changes to the integrated chart sweep
+        id: sweep_paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          base=$BASE_SHA
+          # A new branch has no push-before SHA. Compare against its fork point.
+          if [[ "$base" =~ ^0+$ && "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]]; then
+            base=$(git merge-base HEAD "origin/$DEFAULT_BRANCH" || true)
+          fi
+          # PR checkout is the test merge against BASE_SHA. Force a sweep on
+          # manual runs and when a force push removed the comparison commit.
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]] &&
+             git rev-parse --verify --quiet "${base}^{commit}" >/dev/null &&
+             git diff --quiet --no-renames "$base" HEAD -- \
+               ':(glob)plugins/hermes_ext/fortune_oracle/**/*.py' \
+               ':(glob)plugins/hermes_ext/fortune_oracle/scripts/**/*.mjs' \
+               ':(glob)plugins/hermes_ext/fortune_oracle/scripts/**/*.js' \
+               'plugins/hermes_ext/fortune_oracle/scripts/package*.json' \
+               'plugins/hermes_ext/fortune_oracle/*requirements.txt' \
+               web/fortune_web/service.py web/fortune_web/chart_boundary.py \
+               web/fortune_web/static/app.js web/fortune_web/static/integrated-card.js \
+               web/requirements-astronomy-test.txt scripts/run_fortune_tests.py \
+               ':(glob)**/test_fortune_oracle_integrated*.py' \
+               ':(glob)**/integrated_*.py' ':(glob)tests/fixtures/**/*.json' \
+               tests/conftest.py plugins/tests/conftest.py tests/test_fortune_oracle_test_profiles.py \
+               .github/workflows/core-tests.yml; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
@@ -67,3 +100,6 @@ jobs:
         run: python -B -m hermes_ext.fortune_oracle.ephemeris_setup --output "$RUNNER_TEMP/fortune-ephemeris/de440s.bsp"
       - name: Run offline astronomy numeric and provenance regressions
         run: python -B scripts/run_fortune_tests.py --profile astronomy --ephemeris "$RUNNER_TEMP/fortune-ephemeris/de440s.bsp"
+      - name: Sweep all 20 integrated chart cells with the five engines
+        if: steps.sweep_paths.outputs.run == 'true'
+        run: python -B scripts/run_fortune_tests.py --profile sweep --ephemeris "$RUNNER_TEMP/fortune-ephemeris/de440s.bsp"

@@ -134,6 +134,9 @@ def test_approximate_values_cannot_enter_core_temperament_or_long_term_flow():
     ('western', {'provenance':{'ephemeris':'DE440s'}, 'planet_positions':[]}),
     ('western', {'planet_positions':[{'name':'Sun','longitude':float('nan')}]}),
     ('western', {'planet_positions':[{'name':'Sun','longitude':360}]}),
+    ('western', {'planet_positions':[{'name':'Rahu','longitude':0}]}),
+    ('vedic', {'graha_positions':[{'name':'Moon','degree':0}]}),
+    ('vedic', {'graha_positions':[{'name':'Moon','degree':0,'rashi':'mesha'}]}),
     ('ziwei', {'stars':{}, 'backend':'iztro'}),
     ('qimen', {'palaces':{'0':{'index':0}}}),
 ])

@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from hermes_ext.fortune_oracle import ephemeris, oracle_method_adapters as adapters, qimen_chaibu
+from hermes_ext.fortune_oracle import ephemeris, integrated_report, oracle_method_adapters as adapters, qimen_chaibu
 from hermes_ext.fortune_oracle.oracle_input import UnifiedOracleInput
 from hermes_ext.fortune_oracle.oracle_method_card import OracleMethodCard
 from hermes_ext.fortune_oracle.solar_terms import SOLAR_TERMS, SolarTermInstant
@@ -46,6 +46,34 @@ def test_day_stem_lands_on_rotating_heaven_plate(fixed_term, day, effective, num
     assert cell[stem_layer] == effective
     for layer in ("trigram", "door", "star", "deity"):
         assert facts[f"day_{layer}"] == cell[layer]
+
+
+def test_all_sixty_day_pillars_reach_all_four_report_cells(fixed_term, monkeypatch):
+    stems = "甲乙丙丁戊己庚辛壬癸"
+    branches = "子丑寅卯辰巳午未申酉戌亥"
+    anchors = {"temperament": "day_door", "relationships": "day_deity",
+               "work": "zhi_fu_star", "resources": "zhi_shi_door"}
+    seen = {anchor: set() for anchor in anchors.values()}
+    profile = {"birth_date": "2024-02-02", "birth_time": "05:30", "timezone": INPUT.timezone}
+    for i in range(60):
+        day = stems[i % 10] + branches[i % 12]
+        hour = stems[(2 * i + i % 12) % 10] + branches[i % 12]
+        pillars = {"year": "癸卯", "month": "乙丑", "day": day, "hour": hour}
+        card = adapters.adapt_qimen_natal(INPUT, four_pillars=pillars)
+        assert card.status == "runnable", day
+        monkeypatch.setattr(integrated_report, "adapt_all", lambda *args, **kw: [card])
+        result = integrated_report.build_integrated_report(profile)
+        evidence = {row["id"]: row["value"] for row in result["evidence"]}
+        for theme in result["themes"]:
+            anchor = anchors[theme["id"]]
+            claim, = theme["claims"]
+            assert claim["evidence_ids"] == [f"qimen.{anchor}"]
+            symbol = card.facts[anchor]
+            assert evidence[f"qimen.{anchor}"].startswith(symbol + "(")
+            seen[anchor].add(symbol)
+    assert seen["day_door"] == seen["zhi_shi_door"] == set(integrated_report.QIMEN_DOOR_POLES)
+    assert seen["day_deity"] == set(integrated_report.QIMEN_DEITY_POLES)
+    assert seen["zhi_fu_star"] == set(integrated_report.QIMEN_STAR_POLES)
 
 
 def test_unknown_time_excluded_before_calculation(monkeypatch):

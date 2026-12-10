@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 import re
 
-from hermes_ext.fortune_oracle.bazi_bridge import BaziInput, SHICHEN_HOURS, calculate_bazi_from_profile
+from hermes_ext.fortune_oracle.bazi_bridge import BaziInput, SHICHEN_HOURS, calculate_bazi_from_profile, shichen_boundary_notice
 from hermes_ext.fortune_oracle.daily_reading import prepare_daily_reading, prepare_kline_reading
 from hermes_ext.fortune_oracle.daily_fortune_engine import (
     build_personalized_daily, daily_display_lines, daily_display_sections,
@@ -215,12 +215,10 @@ def chart(profile, now=None):
                                birth_time=profile.get("birth_time"), gender=profile.get("gender"),
                                reference_date=today.isoformat())
     free = {"dayun": free_dayun(dayun), "seun": free_seun(seun), "ziwei": free_ziwei(ziwei)}
-    boundary = result.time_basis.get("shichen_boundary")
     notice = {}
     warnings = result.warnings
-    if boundary in ("month", "year_month"):
-        pillars = "년·월주" if boundary == "year_month" else "월주"
-        text = f"선택한 시진 범위 안에 절입 시각이 걸려 있어 실제 출생 시각에 따라 {pillars}가 달라질 수 있어요."
+    text = shichen_boundary_notice(result.time_basis)
+    if text:
         notice["shichen_boundary_notice"] = text
         warnings = [*warnings, text]
     natal_profile = build_natal_profile(result.eight_char)

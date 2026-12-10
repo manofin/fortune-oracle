@@ -208,7 +208,8 @@ def test_agreement_and_difference_are_connected_to_reflection_and_practice(monke
     assert chapter["practice"] in result["text"]
     common = build(monkeypatch, four_cards())
     common_chapter = next(c for c in common["chapters"] if c["id"] == "temperament")
-    assert len(common_chapter["paragraphs"]) == 1
+    assert [b["system"] for b in common_chapter["paragraph_blocks"]] == [
+        "cross", "saju", "ziwei", "western", "vedic"]
     assert "어느 관점이" not in common_chapter["practice"]
 
 
@@ -345,7 +346,7 @@ def test_each_differing_pole_is_kept_including_two_poles_from_one_system(monkeyp
     # paragraph says why one system read two directions (two stars in the 명궁).
     assert "자미두수는 명궁에 놓인 별이 여럿이라 이 주제를 ‘학습과 유연한 전환’과 함께 ‘교류와 조율’ 쪽에서도 봐요." in body
     singles = [b["system"] for b in chapter["paragraph_blocks"] if b["system"] != "cross"]
-    assert singles == ["saju", "ziwei"]
+    assert singles == ["saju", "ziwei", "western"]
 
 
 def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
@@ -580,11 +581,12 @@ def test_non_leading_systems_each_speak_in_their_own_voice_with_one_caveat():
     blocks = chapter["paragraph_blocks"]
     assert blocks[0]["system"] == "cross" and blocks[0]["systems"] == ["saju", "ziwei", "western", "qimen"]
     assert story.POLE_READING["relationships"]["structure"] in blocks[0]["text"]
-    assert _single_systems(chapter) == ["western", "vedic", "qimen"]
-    assert sum(story.CAVEAT in block["text"] for block in blocks) == 1
-    assert story.CAVEAT in blocks[1]["text"]
-    for block in blocks[1:]:
-        method = next(m for m, s in story.SYSTEM_IDS.items() if s == block["system"])
-        assert story.METHOD_POLE_READING[method]["relationships"]["connection"] in block["text"]
-    assert "에서도 봐요." in blocks[1]["text"] and "에서도 봐요." in blocks[3]["text"]
-    assert "에서도" not in blocks[2]["text"]
+    assert _single_systems(chapter) == ["saju", "ziwei", "western", "vedic", "qimen"]
+    cards = {block["system"]: block["text"] for block in blocks[1:]}
+    assert sum(story.CAVEAT in text for text in cards.values()) == 1
+    assert story.CAVEAT in cards["western"]
+    for method, system in story.SYSTEM_IDS.items():
+        pole = "structure" if method in {"bazi", "ziwei"} else "connection"
+        assert story.METHOD_POLE_READING[method]["relationships"][pole] in cards[system]
+    assert "에서도 봐요." in cards["western"] and "에서도 봐요." in cards["qimen"]
+    assert "에서도" not in cards["vedic"]

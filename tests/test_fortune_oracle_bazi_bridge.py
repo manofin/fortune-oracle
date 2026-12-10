@@ -56,6 +56,16 @@ def test_bazi_input_valid():
     assert _valid_input().validate() is None
 
 
+def test_provider_cannot_emit_impossible_sexagenary_pair():
+    data = {"ok": True, "eight_char": {"year": "甲子", "month": "甲寅", "day": "乙卯", "time": "己巳"},
+            "elements": {"목(木)": 5, "화(火)": 1, "토(土)": 1, "수(水)": 1}}
+    assert BaziResult.from_dict(data).ok
+    # The element totals and individual characters still match, but 甲卯 is
+    # absent from the 60-day cycle (yang stem, yin branch).
+    data["eight_char"]["day"] = "甲卯"
+    assert BaziResult.from_dict(data).error_code == "ENGINE_ERROR"
+
+
 def test_bazi_input_missing_date():
     b = BaziInput(birth_date="")
     assert b.validate() is not None

@@ -27,7 +27,7 @@ Python 의존성과 Node 의존성은 별개다. Python 설치만으로 `lunar-j
 .venv/bin/python -B scripts/run_fortune_tests.py --profile guard
 ```
 
-`core`는 웹 HTTP·세션·삭제·공유·보안 경계와 실제 Node 계산, 엔진·렌더링 계약을 검사한다. Skyfield와 DE440s가 필요한 테스트만 별도 `astronomy` 프로필로 분리한다. 해당 모듈의 의존성 누락·개인정보·부분 계산 검사들은 계속 core에서 실행된다. 분리 목록의 테스트가 삭제되거나 이름이 바뀌면 collection을 실패시켜 목록 수정을 요구한다. 요구 패키지나 잠금 파일과 일치하는 Node 브리지가 없으면 설치 명령과 함께 중단한다. 테스트용 Python 의존성은 전이 의존성까지 고정하며, Node 설치에서는 패키지 lifecycle script를 실행하지 않는다.
+`core`는 웹 HTTP·세션·삭제·공유·보안 경계와 실제 Node 계산, 엔진·렌더링 계약을 검사한다. Skyfield와 DE440s가 필요한 테스트는 `astronomy`와 `sweep`에서 실행한다. 해당 모듈의 의존성 누락·개인정보·부분 계산 검사들은 계속 core에서 실행된다. 분리 목록의 테스트가 삭제되거나 이름이 바뀌면 collection을 실패시켜 목록 수정을 요구한다. 요구 패키지나 잠금 파일과 일치하는 Node 브리지가 없으면 설치 명령과 함께 중단한다. 테스트용 Python 의존성은 전이 의존성까지 고정하며, Node 설치에서는 패키지 lifecycle script를 실행하지 않는다.
 
 `guard`는 공개 파일·비밀값 검사기의 가상 저장소 회귀를 따로 실행한다. 어떤 프로필도 skip을 허용하지 않으며 skip이 하나라도 있으면 프로필 명령이 실패한다. 각 프로필은 선택·제외 수와 skip 사유를 출력한다. CI의 [Core and guard tests](../.github/workflows/core-tests.yml)는 push/PR마다 Python 3.14 core·guard와 별도 Python 3.14 astronomy job을 실행한다.
 
@@ -77,9 +77,13 @@ PYTHONPATH=plugins .venv-astronomy/bin/python -m hermes_ext.fortune_oracle.ephem
   --output "$FORTUNE_TEST_EPHEMERIS_DIR/de440s.bsp"
 .venv-astronomy/bin/python -B scripts/run_fortune_tests.py --profile astronomy \
   --ephemeris "$FORTUNE_TEST_EPHEMERIS_DIR/de440s.bsp"
+.venv-astronomy/bin/python -B scripts/run_fortune_tests.py --profile sweep \
+  --ephemeris "$FORTUNE_TEST_EPHEMERIS_DIR/de440s.bsp"
 ```
 
 `astronomy`는 목록에 든 모듈만 수집해 NASA 기준 경도·하우스·시간대, 베딕 항성황도, 실제 통합 풀이의 계산 출처를 검증한다. 24절기는 2024–2027년의 96개 경계 시각에서 겉보기 태양 황경을 확인하고 UTC+8 기준 `lunar-javascript`의 절입 시각과 초 단위로 비교한다. 의존성 부족을 skip이나 성공 결과로 바꾸지 않는다. 공개 NASA fixture의 두 시점·다섯 천체 비교는 최대 경도 잔차 약 `0.0000151°`로 기존 허용치 `0.001°` 안에 들었다. 이는 계산 구현의 회귀 근거이며 운세 해석의 예측 정확도를 검증하지 않는다. 테스트가 끝나면 위 명령이 만든 임시 천체력 디렉터리만 삭제할 수 있다.
+
+통합 리포트의 빠른 경계 사례(명궁 공궁, 오행 동률, 미상 시각, 야자시, 절입일)는 `core`와 `astronomy`에서 모두 실행한다. `sweep`은 12개 시진과 10개 연간을 포함하는 가상 출생 자료로 실제 다섯 엔진을 실행한다. 각 리포트의 네 주제에서 체계별 근거 연결, 카드·문장 중복, 문체를 검사한다. CI는 계산 엔진·어댑터·풀이·검사 코드가 바뀌었을 때 기존 astronomy 환경에서 이 검사를 추가로 실행한다. 문서나 CSS만 수정하면 건너뛴다.
 
 기문둔갑은 저장소에 포함된 순수 Python 엔진 `qimen-chaibu-v1`으로 질문 시각(Asia/Seoul)의 `拆補` 판을 계산한다. 절기는 위에서 준비한 Skyfield와 DE440s 천체력을 사용하므로 별도의 기문 패키지를 설치할 필요가 없다. 천체력을 사용할 수 없으면 계산 실패를 반환한다. `置閏`을 요청하면 미지원으로 응답한다. `astronomy` 테스트는 실제 DE440s로 질문 시각의 판과 한국어 풀이를 함께 검증한다.
 

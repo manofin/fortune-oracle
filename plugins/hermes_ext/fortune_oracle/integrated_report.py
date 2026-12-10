@@ -15,14 +15,19 @@ import re
 import unicodedata
 from zoneinfo import ZoneInfo
 
+from .astro_method_card import format_sign_degree
+from .bazi_bridge import shichen_boundary_notice
 from .ephemeris import exclusion_reason
+from .natal_pillars import is_valid_pillar
 from .oracle_input import from_profile
 from .oracle_method_adapters import adapt_all
 from .oracle_method_card import OracleMethodCard
-from .oracle_renderer import is_calculated_card
+from .oracle_renderer import astrology_sign_positions, is_calculated_card
+from .vedic_schema import SIDEREAL_SIGNS
+from .western_schema import KOREAN_SIGN_MAP, TROPICAL_SIGNS
 from .qimen_chaibu import _TRIGRAMS
 from .reading_narrative import (build_cross_summary, build_chapters, cross_summary_block, build_lead, glossary_for, render_story, scopes_for,
-                                method_takeaway, _topic_particle, _join_with_and)
+                                method_takeaway, reason_haeyo, _topic_particle, _join_with_and)
 
 METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
 THEMES = {"temperament": "기질", "relationships": "관계", "work": "일·학습", "resources": "자원 관리"}
@@ -33,7 +38,7 @@ BASIS = {
     "bazi": "절기 기준 년·월주와 현지 민간시 일·시주로 계산해요. 모르는 시주는 빼고, 진태양시 보정은 하지 않았어요.",
     "ziwei": "iztro 양력→음력 변환과 현지 민간 날짜·시각으로 계산해요. 진태양시 보정은 하지 않았어요.",
     "western": "DE440s 천체력의 지구 중심 겉보기 열대황도로 계산해요. 출생시각은 IANA 시간대로 UTC에 맞춰요.",
-    "vedic": "Skyfield/JPL DE440s의 항성황도·Lahiri 기준으로 계산해요. 출생시각은 IANA 시간대로 UTC에 맞춰요.",
+    "vedic": "출생지 시간대(IANA)를 적용해 UTC로 바꾼 뒤, Skyfield/JPL DE440s의 항성황도·Lahiri 기준으로 라시를 구해요.",
     "qimen": "출생 시각의 절기(DE440s)와 현지 민간시로 본명 기문국(拆補·轉盤·寄坤)을 계산해요. 질문 시각 판이 아닌 출생 시각 기준이에요.",
 }
 POLES = {
@@ -59,8 +64,8 @@ BAZI_RELATIONSHIP_PRACTICE = {
     "금": "서로 원하는 것이 다르다면, 꼭 필요한 것과 양보할 수 있는 것을 하나씩 나눠 보세요.",
     "수": "바로 답하기 어렵다면, 잠시 생각할 시간을 요청한 뒤 내 뜻을 한 문장으로 전해 보세요.",
 }
-WESTERN_SIGNS = ("양자리", "황소자리", "쌍둥이자리", "게자리", "사자자리", "처녀자리", "천칭자리", "전갈자리", "사수자리", "염소자리", "물병자리", "물고기자리")
-RASHIS = ("Mesha", "Vrishabha", "Mithuna", "Karka", "Simha", "Kanya", "Tula", "Vrishchika", "Dhanu", "Makara", "Kumbha", "Meena")
+WESTERN_SIGNS = tuple(KOREAN_SIGN_MAP[sign] for sign in TROPICAL_SIGNS)
+RASHIS = tuple(SIDEREAL_SIGNS)
 SIGN_POLES = ("initiative", "structure", "adaptation", "connection", "initiative", "structure", "connection", "reflection", "adaptation", "structure", "adaptation", "reflection")
 PLANET_LABELS = {"Sun": "태양", "Moon": "달", "Venus": "금성", "Mercury": "수성", "Saturn": "토성"}
 STAR_POLES = {
@@ -99,10 +104,6 @@ LIMITATIONS = [
 ]
 
 
-def _number(value, low, high):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and low <= value < high
-
-
 def _input(profile):
     """Validate without echoing raw input or consulting a saved profile store."""
     if not isinstance(profile, dict):
@@ -127,11 +128,11 @@ def _input(profile):
     gender = profile.get("gender", "unknown")
     if gender not in {"male", "female", "unknown", ""}:
         raise ValueError("gender")
-    clean = {"birth_date": birth_date, "birth_time": birth_time, "timezone": zone, "gender": gender}
+    clean = {"birth_date": birth_date, "birth_time": birth_time, "timezone": zone, "gender": gender,
+             "birth_time_precision": profile.get("birth_time_precision", "exact")}
     if profile.get("use_true_solar_time") is True:
         clean["use_true_solar_time"] = True
         clean["solar_longitude"] = profile.get("solar_longitude")
-        clean["birth_time_precision"] = profile.get("birth_time_precision", "exact")
     lat, lon = profile.get("latitude"), profile.get("longitude")
     if lat is not None or lon is not None:
         if any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v)
@@ -154,12 +155,8 @@ class _Findings:
             "rule_id": f"{RULE_VERSION}/{method}/{anchor}/{pole}/{theme}",
             "evidence_ids": [evidence_id], "axis": "approach", "pole": pole,
             "text": text if text is not None else
-                    f"{METHODS[method]}의 {label} 계산값에 연결된 {THEMES[theme]}의 성찰 주제는 ‘{POLES[pole]}’입니다.",
+                    f"{METHODS[method]}의 {label} 계산값을 {THEMES[theme]}에서 ‘{POLES[pole]}’ 주제로 풀었어요.",
         })
-
-
-def _valid_pillar(value):
-    return isinstance(value, str) and len(value) == 2 and value[0] in STEMS and value[1] in BRANCHES
 
 
 def _resource_counts(pillars, elements):
@@ -169,7 +166,7 @@ def _resource_counts(pillars, elements):
     expected = {element: 0 for element in ELEMENT_POLES}
     for key in ("year", "month", "day", "time"):
         pillar = pillars.get(key)
-        if not _valid_pillar(pillar):
+        if not is_valid_pillar(pillar):
             return None
         expected[STEMS[pillar[0]]] += 1
         expected[BRANCHES[pillar[1]]] += 1
@@ -196,14 +193,14 @@ def _bazi(facts, out, *, time_known):
         ("work", "month", "월지 오행", 1, BRANCHES),
     ):
         pillar = pillars.get(key)
-        if _valid_pillar(pillar):
+        if is_valid_pillar(pillar):
             element = mapping[pillar[part]]
             text = None
             if theme == "relationships":
                 text = (
                     f"{BAZI_RELATIONSHIP_PRACTICE[element]} "
-                    f"계산된 일지 {pillar[part]}({element})에서 ‘{POLES[ELEMENT_POLES[element]]}’ 주제를 읽은 제안입니다. "
-                    "실제 관계나 성격을 확인한 결과는 아닙니다.")
+                    f"계산된 일지 {pillar[part]}({element})에서 ‘{POLES[ELEMENT_POLES[element]]}’ 주제를 읽은 제안이에요. "
+                    "실제 관계나 성격을 확인한 결과는 아니에요.")
             out.add("bazi", theme, f"{key}_{part}", label, f"{pillar[part]} · {element}", ELEMENT_POLES[element], text=text)
     counts = _resource_counts(pillars, facts.get("elements")) if time_known else None
     if counts is not None:
@@ -215,30 +212,43 @@ def _bazi(facts, out, *, time_known):
                         " · ".join(f"{e} {n}개" for e, n in counts.items()), ELEMENT_POLES[element])
 
 
-def _ziwei(facts, out):
-    ming = facts.get("ming_gong", {})
-    stars = facts.get("stars_full", facts.get("stars", {}))
+def _ming_placements(facts):
+    """Use the bridge's Ming selection, retaining palace lookup for older cards."""
+    ming = facts.get("ming_gong")
     index = ming.get("index") if isinstance(ming, dict) else None
-    if isinstance(stars, dict) and type(index) is int and 0 <= index < 12:
+    if type(index) is not int or not 0 <= index < 12:
+        return False, []
+    borrowed = ming.get("is_empty")
+    placements = ming.get("borrowed_stars" if borrowed else "main_stars")
+    if type(borrowed) is not bool or not isinstance(placements, list):
+        stars = facts.get("stars_full") or facts.get("stars", {})
+        if not isinstance(stars, dict):
+            return False, []
         entries = stars.get(str(index), [])
-        if isinstance(entries, list):
-            borrowed = not any(star in STAR_POLES for star in entries)
-            if borrowed:
-                opposite = str((index + 6) % 12)
-                entries = stars.get(opposite, [])
-                if opposite not in stars:
-                    fallback = ming.get("borrowed_stars", [])
-                    if isinstance(fallback, list):
-                        entries = [item["star"] for item in fallback
-                                   if isinstance(item, dict) and isinstance(item.get("star"), str)]
-            if isinstance(entries, list):
-                for star in entries:
-                    if star in STAR_POLES:
-                        anchor = f"borrowed_ming_{star}" if borrowed else f"ming_{star}"
-                        label = "명궁 공궁 · 천이궁 차성" if borrowed else "명궁에 배치된 별"
-                        value = f"{star} (대궁 차성)" if borrowed else star
-                        for theme in ("temperament", "relationships"):
-                            out.add("ziwei", theme, anchor, label, value, STAR_POLES[star])
+        if not isinstance(entries, list):
+            return False, []
+        if any(star in STAR_POLES for star in entries):
+            return False, entries
+        opposite = str((index + 6) % 12)
+        if opposite in stars:
+            entries = stars[opposite]
+            return True, entries if isinstance(entries, list) else []
+        borrowed, placements = True, ming.get("borrowed_stars", [])
+    if not isinstance(placements, list):
+        return borrowed, []
+    return borrowed, [item["star"] for item in placements
+                      if isinstance(item, dict) and isinstance(item.get("star"), str)]
+
+
+def _ziwei(facts, out):
+    borrowed, entries = _ming_placements(facts)
+    for star in entries:
+        if star in STAR_POLES:
+            anchor = f"borrowed_ming_{star}" if borrowed else f"ming_{star}"
+            label = "명궁 공궁 · 천이궁 차성" if borrowed else "명궁에 배치된 별"
+            value = f"{star} (대궁 차성)" if borrowed else star
+            for theme in ("temperament", "relationships"):
+                out.add("ziwei", theme, anchor, label, value, STAR_POLES[star])
     sihua = facts.get("sihua", {})
     if isinstance(sihua, dict):
         for key, theme, label in (("權", "work", "화권의 별"), ("科", "work", "화과의 별"), ("祿", "resources", "화록의 별")):
@@ -249,25 +259,17 @@ def _ziwei(facts, out):
 
 
 def _astrology(method, facts, out):
-    rows = facts.get("planet_positions" if method == "western" else "graha_positions", [])
-    if not isinstance(rows, list):
-        return
-    planets = {row.get("name"): row for row in rows if isinstance(row, dict) and isinstance(row.get("name"), str)}
+    positions = astrology_sign_positions(method, facts)
     for theme, planet in (("temperament", "Sun" if method == "western" else "Moon"),
                           ("relationships", "Venus"), ("work", "Mercury"), ("resources", "Saturn")):
-        row = planets.get(planet, {})
+        if planet not in positions:
+            continue
+        index, degree = positions[planet]
         if method == "western":
-            longitude = row.get("longitude")
-            if not _number(longitude, 0, 360):
-                continue
-            index, degree = int(longitude // 30), longitude % 30
-            value = f"열대황도 {WESTERN_SIGNS[index]} {degree:.2f}°"
+            sign = f"열대황도 {WESTERN_SIGNS[index]}"
         else:
-            rashi, degree = row.get("rashi"), row.get("degree")
-            if rashi not in RASHIS or not _number(degree, 0, 30):
-                continue
-            index = RASHIS.index(rashi)
-            value = f"항성황도 {rashi} {degree:.2f}°"
+            sign = f"항성황도 {RASHIS[index]}"
+        value = f"{sign} {format_sign_degree(degree, 2)}"
         out.add(method, theme, planet.lower(), f"{PLANET_LABELS[planet]}의 별자리", value, SIGN_POLES[index])
 
 
@@ -300,7 +302,7 @@ def _compare(claims):
     for pole, group in groups.items():
         methods = [m for m in METHODS if pole in method_poles.get(m, ())]
         if len(methods) >= 2:
-            agreements.append({"text": f"{'·'.join(METHODS[m] for m in methods)}에서 ‘{POLES[pole]}’ 주제가 반복됩니다.",
+            agreements.append({"text": f"{'·'.join(METHODS[m] for m in methods)}에서 ‘{POLES[pole]}’ 주제가 반복돼요.",
                                "methods": methods, "claim_ids": [c["id"] for c in group]})
     differences = []
     if len({frozenset(poles) for poles in method_poles.values()}) >= 2:
@@ -313,7 +315,7 @@ def _compare(claims):
                 label = METHODS[method]
                 by_method.append(f"{label}{_topic_particle(label)} "
                                  + _join_with_and([f"‘{POLES[pole]}’" for pole in poles]))
-        differences.append({"text": "강조점이 다릅니다: " + ", ".join(by_method) + ". 어느 한쪽만 맞는 것은 아닙니다.",
+        differences.append({"text": "강조점이 달라요. " + ", ".join(by_method) + ". 어느 한쪽만 맞는 건 아니에요.",
                             "methods": [m for m in METHODS if m in method_poles],
                             "claim_ids": [c["id"] for c in claims]})
     return agreements, differences
@@ -329,12 +331,13 @@ def _input_exclusion(method, inp):
     return None
 
 
-def _bazi_pillar_count(facts):
-    """How many pillars the adapter actually computed (three when the hour is unknown)."""
+def _bazi_pillar_count(facts, *, time_known):
+    """Count only confirmed pillars available to this reading."""
     pillars = facts.get("eight_char") if isinstance(facts, dict) else None
     if not isinstance(pillars, dict):
         return None
-    return sum(1 for key in ("year", "month", "day", "time") if _valid_pillar(pillars.get(key)))
+    keys = ("year", "month", "day", "time") if time_known else ("year", "month", "day")
+    return sum(is_valid_pillar(pillars.get(key)) for key in keys)
 
 
 DISPLAY_NAME_MAX = 30
@@ -394,7 +397,7 @@ def build_integrated_report(profile=None):
         if calculated:
             try:
                 if method == "bazi":
-                    bazi_pillars = _bazi_pillar_count(card.facts)
+                    bazi_pillars = _bazi_pillar_count(card.facts, time_known=time_known)
                     _bazi(card.facts, staged, time_known=time_known)
                 elif method == "ziwei":
                     _ziwei(card.facts, staged)
@@ -409,9 +412,9 @@ def build_integrated_report(profile=None):
         findings.evidence.update(staged.evidence)
         for theme in THEMES:
             findings.claims[theme].extend(staged.claims[theme])
-        status = ("ready" if used and card.status == "runnable" and (method != "bazi" or time_known)
+        status = ("ready" if all(staged.claims.values()) and card.status == "runnable"
                   else "partial" if used else "unavailable")
-        reason = "계산된 출생 자료를 해석에 사용했습니다."
+        reason = "계산된 출생 자료를 해석에 사용했어요."
         if exclusions[method]:
             reason = exclusions[method]
         elif card and card.calculation_mode == "approximate":
@@ -421,43 +424,50 @@ def build_integrated_report(profile=None):
             if method in {"western", "vedic", "qimen"} and card:
                 reason = exclusion_reason(card.blockers) or reason
         elif status == "partial":
-            reason = "계산 가능한 출생 자료만 사용했습니다. 시각·위치 또는 일부 계산 항목이 제한됩니다."
+            reason = "계산할 수 있는 출생 자료만 사용했어요. 시각·위치 또는 일부 계산 항목에 제한이 있어요."
         engine_status = card.status if card and isinstance(card.status, str) and card.status in {"runnable", "partial", "blocked"} else "blocked"
         mode = card.calculation_mode if card and isinstance(card.calculation_mode, str) and card.calculation_mode in {"computed", "approximate"} else "unknown"
         backend = card.backend if card and isinstance(card.backend, str) and card.backend == METHOD_BACKENDS[method] else "unavailable"
-        calculation_basis = BASIS[method] if used else "해석에 사용하지 않았습니다."
+        calculation_basis = BASIS[method] if used else "해석에 사용하지 않았어요."
         if used and method == "bazi":
             clock = card.facts.get("time_basis")
             if isinstance(clock, dict) and clock.get("true_solar_time") is True:
                 calculation_basis = "년·월주는 출생 순간의 절기 기준이고, 일·시주는 경도와 균시차로 보정한 진태양시 기준이에요."
+            boundary = shichen_boundary_notice(clock)
+            if boundary:
+                calculation_basis += " " + boundary
+            if not time_known:
+                calculation_basis = "출생지 하루 전체에서 확인된 기둥만 써요. 시주는 제외했어요."
         methods.append({"method": method, "label": label, "status": status, "used_in_reading": used,
                         "engine_status": engine_status, "calculation_mode": mode, "backend": backend,
                         "calculation_basis": calculation_basis,
-                        "reason": reason, "takeaway": method_takeaway(staged.claims, method=method) if used else ""})
+                        "reason": reason_haeyo(reason), "takeaway": method_takeaway(staged.claims, method=method) if used else ""})
     themes = []
     for theme_id, title in THEMES.items():
         claims = findings.claims[theme_id]
         agreements, differences = _compare(claims)
         summary = (agreements[0]["text"] if agreements else
                    "체계별 관점을 함께 살펴보세요." if len({c["method"] for c in claims}) > 1 else
-                   "현재 한 체계의 근거만 있어 체계 간 공통점은 판단하지 않습니다." if claims else
-                   "현재 계산 자료로 이 주제를 해석하지 않습니다.")
+                   "현재 한 체계의 근거만 있어 체계 간 공통점은 판단하지 않아요." if claims else
+                   "현재 계산 자료로 이 주제를 해석하지 않아요.")
         themes.append({"id": theme_id, "title": title, "summary": summary, "agreements": agreements,
                        "differences": differences, "claims": claims, "reflection": REFLECTIONS[theme_id] if claims else ""})
     used_count = sum(m["used_in_reading"] for m in methods)
     limitations = list(LIMITATIONS)
     limitation_methods = [()] * len(limitations)
     if any(m["used_in_reading"] and m["method"] == "ziwei" for m in methods):
+        note = ("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 그대로 써요. "
+                "진태양시 보정이나 다른 시간대로의 날짜 이동은 하지 않았어요.")
+        if any(evidence_id.startswith("ziwei.borrowed_ming_") for evidence_id in findings.evidence):
+            note += (" 자미두수 명궁에 주성이 없는 공궁이라, 기질·관계 풀이에서는 "
+                     "맞은편 대궁(천이궁)의 주성을 빌려(대궁 차성) 참고했어요.")
+        limitations.append(note)
         limitation_methods.append(("ziwei",))
-        limitations.append("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 그대로 써요. 진태양시 보정이나 다른 시간대로의 날짜 이동은 하지 않았어요.")
-    if any(evidence_id.startswith("ziwei.borrowed_ming_") for evidence_id in findings.evidence):
-        limitation_methods.append(("ziwei",))
-        limitations.append("자미두수 명궁에 주성이 없는 공궁이라, 기질·관계 풀이에서는 맞은편 대궁(천이궁)의 주성을 빌려(대궁 차성) 참고했어요.")
     if any(m["used_in_reading"] and m["method"] == "qimen" for m in methods):
         limitation_methods.append(("qimen",))
         limitations.append("기문둔갑은 본래 질문 시각으로 보는 경우가 많지만, 이 성향 리포트에서는 출생 시각 기준 본명국(拆補·轉盤·寄坤)을 성찰 참고로 함께 읽어요.")
     all_claims = [claim for theme in themes for claim in theme["claims"]]
-    scopes = scopes_for(bazi_pillars)
+    scopes = scopes_for(bazi_pillars, time_known=time_known)
 
     def story_parts(name):
         return (build_lead(all_claims, name),
@@ -482,7 +492,8 @@ def build_integrated_report(profile=None):
               "rule_version": RULE_VERSION, "scope": "natal", "title": "다섯 관점으로 읽는 나의 성향", "used_count": used_count,
               "cross_summary": cross_summary,
               "cross_summary_block": cross_summary_block(cross_summary, methods),
-              "summary": summary, "lead": lead, "chapters": chapters, "glossary": glossary_for(bazi_pillars),
+              "summary": summary, "lead": lead, "chapters": chapters,
+              "glossary": glossary_for(bazi_pillars, time_known=time_known),
               "methods": methods, "themes": themes,
               "evidence": list(findings.evidence.values()), "limitations": limitations}
     report["text"] = render_story({**report, "lead": plain_lead, "chapters": plain_chapters})

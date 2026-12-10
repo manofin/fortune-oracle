@@ -150,7 +150,7 @@ def test_unknown_time_does_not_become_midnight_in_new_report(app):
     methods = {m["method"]: m for m in report["methods"]}
     assert methods["bazi"]["used_in_reading"]
     assert all(not methods[m]["used_in_reading"] for m in ("ziwei", "western", "vedic", "qimen"))
-    assert "출생시각 미상" in methods["qimen"]["reason"]
+    assert "출생시각을 몰라서" in methods["qimen"]["reason"]
     assert all(c["method"] == "bazi" for t in report["themes"] for c in t["claims"])
 
 

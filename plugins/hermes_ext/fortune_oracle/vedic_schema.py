@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from .astro_method_card import format_sign_degree
+
 # ---------------------------------------------------------------------------
 # 상수
 # ---------------------------------------------------------------------------
@@ -124,7 +126,7 @@ class VedicGraha:
 
     def format_kr(self) -> str:
         """한국어 포맷."""
-        return f"{self.korean_name} {self.korean_rashi} {self.degree:.1f}°"
+        return f"{self.korean_name} {self.korean_rashi} {format_sign_degree(self.degree, 1)}"
 
 @dataclass
 class VedicNakshatra:

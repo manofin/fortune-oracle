@@ -32,6 +32,14 @@ ERR_DEPENDENCY_MISSING = "DEPENDENCY_MISSING"
 ERR_CALCULATION_FAILED = "CALCULATION_FAILED"
 ERR_INSUFFICIENT_BIRTH_DATA = "INSUFFICIENT_BIRTH_DATA"
 
+
+def format_sign_degree(degree: float, places: int) -> str:
+    """Keep a rounded position visibly inside its computed zodiac sign."""
+    rounded = f"{degree:.{places}f}"
+    if degree < 30 and rounded == f"{30:.{places}f}":
+        return "29." + "9" * places + "…°"
+    return rounded + "°"
+
 # ---------------------------------------------------------------------------
 # Dataclasses
 # ---------------------------------------------------------------------------

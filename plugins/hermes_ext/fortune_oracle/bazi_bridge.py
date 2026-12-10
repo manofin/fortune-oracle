@@ -24,6 +24,8 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .natal_pillars import is_valid_pillar
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -47,7 +49,14 @@ _MAX_STDOUT_BYTES = 8 * 1024
 # Inclusive local clock hours. The wizard asks which side of midnight for 子.
 SHICHEN_HOURS = {f"{hour:02d}:00": (hour - 1, hour) for hour in range(2, 24, 2)}
 SHICHEN_HOURS.update({"23:30": (23, 23), "00:30": (0, 0)})
-_PILLAR = re.compile("[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]")
+
+
+def shichen_boundary_notice(time_basis):
+    boundary = time_basis.get("shichen_boundary") if isinstance(time_basis, dict) else None
+    if boundary in ("month", "year_month"):
+        pillars = "년·월주" if boundary == "year_month" else "월주"
+        return f"선택한 시진 범위 안에 절입 시각이 걸려 있어 실제 출생 시각에 따라 {pillars}가 달라질 수 있어요."
+    return ""
 
 
 @dataclass
@@ -132,7 +141,7 @@ def _valid_result_schema(data):
     for key, value in pillars.items():
         if value == "" and (key == "time" or key in uncertain):
             continue
-        if not isinstance(value, str) or not _PILLAR.fullmatch(value):
+        if not is_valid_pillar(value):
             return False
     if (not isinstance(counts, dict) or not counts
             or any(k not in {"목(木)", "화(火)", "토(土)", "금(金)", "수(水)"} or type(v) is not int or v < 0 for k, v in counts.items())
@@ -407,8 +416,7 @@ def calculate_bazi(bazi_input: BaziInput, reference_date: Optional[str] = None) 
         if correction["applied"]:
             civil = data.get("civil_day_hour")
             if (result.time_basis.get("true_solar_time") is not True or not isinstance(civil, dict)
-                    or any(not isinstance(value, str) or not _PILLAR.fullmatch(value)
-                           for value in (civil.get("day"), civil.get("time")))):
+                    or not all(is_valid_pillar(civil.get(key)) for key in ("day", "time"))):
                 return BaziResult.error("ENGINE_ERROR", "진태양시 보정 결과 형식 오류")
             changes = {
                 label: {"before": civil[key], "after": result.eight_char[key]}

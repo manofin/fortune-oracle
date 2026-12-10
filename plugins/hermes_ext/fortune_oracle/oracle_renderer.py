@@ -25,7 +25,6 @@ Qimen은 question-time oracle이므로 birth-based /oracle에는 기본 포함�
 from __future__ import annotations
 
 import logging
-import math
 import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Optional
@@ -37,6 +36,8 @@ from .oracle_method_card import (
     STATUS_PARTIAL,
     STATUS_RUNNABLE,
 )
+from .vedic_schema import GRAHA_NAMES, SIDEREAL_SIGNS
+from .western_schema import PLANET_NAMES
 
 logger = logging.getLogger(__name__)
 
@@ -133,31 +134,42 @@ def is_calculated_card(card) -> bool:
             and _has_calculated_facts(card))
 
 
+def astrology_sign_positions(method, facts):
+    """Read full-precision sign indices and degrees from bridge position rows."""
+    western = method == 'western'
+    rows = facts.get('planet_positions' if western else 'graha_positions')
+    positions = {}
+    if not isinstance(rows, list):
+        return positions
+    names = PLANET_NAMES if western else (*GRAHA_NAMES, 'Rahu', 'Ketu')
+    for row in rows:
+        if not isinstance(row, dict) or row.get('name') not in names:
+            continue
+        value = row.get('longitude' if western else 'degree')
+        if type(value) not in (int, float) or not 0 <= value < (360 if western else 30):
+            continue
+        if western:
+            index, degree = divmod(value, 30)
+            positions[row['name']] = (int(index), degree)
+        elif row.get('rashi') in SIDEREAL_SIGNS:
+            positions[row['name']] = (SIDEREAL_SIGNS.index(row['rashi']), value)
+    return positions
+
+
 def _has_calculated_facts(card) -> bool:
     """Provenance, backend names and success flags are not chart values."""
     facts = card.facts
     if not isinstance(facts, dict):
         return False
     if card.method == 'bazi':
-        from .daily_fortune_engine import _stem_element, _branch_element
+        from .natal_pillars import is_valid_pillar
         pillars = facts.get('eight_char', {})
         day = pillars.get('day', '') if isinstance(pillars, dict) else ''
-        return isinstance(day, str) and len(day) == 2 and bool(_stem_element(day[0]) and _branch_element(day[1]))
+        return is_valid_pillar(day)
     if card.method in {'western', 'vedic'}:
-        rows = facts.get('planet_positions' if card.method == 'western' else 'graha_positions', [])
-        if not isinstance(rows, list):
-            return False
-        for row in rows:
-            if not isinstance(row, dict) or not isinstance(row.get('name'), str) or row.get('name') not in {
-                    'Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Pluto','Rahu','Ketu'}:
-                continue
-            value = row.get('longitude' if card.method == 'western' else 'degree')
-            if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
-                if 0 <= value < (360 if card.method == 'western' else 30):
-                    return True
-        return False
+        return bool(astrology_sign_positions(card.method, facts))
     if card.method == 'ziwei':
-        stars = facts.get('stars', {})
+        stars = facts.get('stars_full') or facts.get('stars', {})
         return isinstance(stars, dict) and any(isinstance(value, list) and any(isinstance(star, str) and star for star in value)
                                               for value in stars.values())
     if card.method == 'qimen':
