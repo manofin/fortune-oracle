@@ -174,7 +174,7 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
         original = next(p for p in full["ziwei"]["palaces"] if p["id"] == "ming")
         assert original["opposite_palace_name"] == "천이궁" and original["borrowed_stars"]
         assert ming["main_stars"] == []
-        assert ming["reading"] == "명궁은 주성이 없는 공궁입니다. 기본 배치와 간지 정보만 표시합니다."
+        assert ming["reading"] == "명궁은 주성이 없는 공궁이에요. 기본 배치와 간지 정보를 함께 보여 드려요."
         private_text.extend((original["reading"], original["borrowing_note"]))
         for star in original["borrowed_stars"]:
             private_text.extend((star["korean"], star["hanja"]))

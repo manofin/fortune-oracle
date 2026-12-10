@@ -28,6 +28,7 @@ SLOP = (
     "여기에 가깝습니다",
     "모습이 여기에",
     "이번 계산에서는",
+    "맞는 설명이 없으면 그렇게 남겨도 돼요",
 )
 # 합쇼체 report endings that must not come back into the reading story.
 STIFF_ENDINGS = ("봅니다", "나옵니다", "가깝습니다", "쪽입니다", "됩니다", "않습니다", "있습니다", "습니다.")
@@ -71,6 +72,16 @@ SYSTEM_PREFIX = re.compile(r"^(?:%s)(?:에서는|은|는) " % "|".join(map(re.es
 
 def sentences_of(text):
     return [s for s in SENTENCE.split(text.strip()) if s]
+
+
+def assert_unique_practice_sentences(chapter):
+    sentences = sentences_of(chapter["practice"])
+    assert len(sentences) == len(set(sentences)), (chapter["id"], sentences)
+
+
+def assert_no_consecutive_gyeolira(blocks):
+    for first, second in zip(blocks, blocks[1:]):
+        assert not ("결이라" in first["text"] and "결이라" in second["text"]), (first, second)
 
 
 def opening_clause(text):
@@ -223,6 +234,8 @@ def assert_report_grid(report, *, unknown_time=False):
 
     for chapter in report["chapters"]:
         blocks = chapter["paragraph_blocks"]
+        assert_unique_practice_sentences(chapter)
+        assert_no_consecutive_gyeolira(blocks)
         assert [b["text"] for b in blocks] == chapter["paragraphs"]
         systems, sentences = set(), set()
         for block in blocks:
