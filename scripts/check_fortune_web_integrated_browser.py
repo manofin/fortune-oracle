@@ -220,7 +220,9 @@ def check_body_system_colors(page, output, actual, passed):
               }};
               return {{
                 blocks: [...document.querySelectorAll('#reading-lead .system-block, #integrated-chapters .system-block')].map(b => {{
-                  const c = css(b), text = b.querySelector(':scope > p'), behind = solid(b.parentElement);
+                  // The cross anchor sits flat inside the hero card, so the card carries its bar and surface.
+                  const frame = b.classList.contains('cross-anchor') ? b.closest('#reading-lead') : b;
+                  const c = css(frame), text = b.querySelector(':scope > p'), behind = solid(frame.parentElement);
                   const badges = [...b.querySelectorAll(':scope > .system-badges > .system-badge')].map(n => {{
                     const s = css(n);
                     return {{text: n.textContent, method: n.dataset.method, ink: contrast(s.color, s.backgroundColor),
@@ -252,7 +254,7 @@ def check_body_system_colors(page, output, actual, passed):
                 assert b["method"] == (None if block["system"] == "cross" else SYSTEM_PALETTE[block["system"]]), (label, b)
                 assert b["bar"] >= 4 and b["body"] >= 4.5 and b["barTint"] >= 3 and b["barPage"] >= 3, (label, b)
                 assert all(x["ink"] >= 4.5 and x["edge"] >= 3 for x in b["badges"]), (label, b)
-                # The lead cross summary is the framed anchor card, so it gets its own surface.
+                # The lead cross summary is measured on the single hero card that frames it.
                 tints.setdefault("anchor" if b["chapter"] == "lead" else b["system"], set()).add(b["tint"])
                 rows.append((scheme, width, b["system"], round(b["body"], 2), round(b["barTint"], 2), round(b["barPage"], 2),
                              round(min(x["ink"] for x in b["badges"]), 2)))
@@ -358,7 +360,11 @@ def check_cross_anchor(page, output, actual, passed):
                 return {text: n.textContent, name: n.getAttribute('aria-label'), title: n.title,
                         top: r.top, left: r.left, right: r.right};
               });
-              const a = css(anchor), text = css(anchor.querySelector('.cross-summary'));
+              const a = css(lead), own = css(anchor), text = css(anchor.querySelector('.cross-summary'));
+              // One card, one bar: nothing inside the hero draws its own left bar, frame or shadow.
+              // (Badges keep their 1px outline on every side; a bar is any left edge thicker than that.)
+              const innerBars = [...lead.querySelectorAll('*')].filter(n => parseFloat(css(n).borderLeftWidth) > 1)
+                .map(n => n.className || n.tagName);
               const lenses = [...document.querySelectorAll('#integrated-chapters .system-block')];
               const kicker = anchor.querySelector(':scope > .cross-kicker');
               return {
@@ -368,6 +374,8 @@ def check_cross_anchor(page, output, actual, passed):
                 badges, rowLeft: rowBox.left, rowRight: rowBox.right, rowOverflow: row.scrollWidth - row.clientWidth,
                 shadow: a.boxShadow, radius: parseFloat(a.borderTopLeftRadius),
                 frame: parseFloat(a.borderTopWidth), bar: parseFloat(a.borderLeftWidth), surface: a.backgroundColor,
+                innerBars, ownShadow: own.boxShadow, ownFrame: parseFloat(own.borderTopWidth),
+                ownSurface: own.backgroundColor, divider: parseFloat(own.borderBottomWidth),
                 size: parseFloat(text.fontSize), weight: Number(text.fontWeight),
                 lensSize: Math.max(...lenses.map(b => parseFloat(css(b.querySelector(':scope > p')).fontSize))),
                 lensWeight: Math.max(...lenses.map(b => Number(css(b.querySelector(':scope > p')).fontWeight))),
@@ -390,13 +398,16 @@ def check_cross_anchor(page, output, actual, passed):
             assert facts["radius"] >= 8 and facts["frame"] >= 1 and facts["bar"] >= 4, (label, facts)
             assert facts["size"] > facts["lensSize"] and facts["weight"] > facts["lensWeight"], (label, facts)
             assert facts["surface"] not in facts["lensTints"], (label, facts)
+            assert facts["innerBars"] == [] and facts["ownShadow"] == "none" and facts["ownFrame"] == 0, (label, facts)
+            assert facts["ownSurface"] == "rgba(0, 0, 0, 0)" and facts["divider"] == 1, (label, facts)
             if width == 320:
                 page.locator("#reading-lead").screenshot(path=str(output / f"{width}-{scheme}-cross-anchor.png"),
                                                          animations="disabled")
     page.emulate_media(color_scheme="light")
     page.set_viewport_size({"width": 390, "height": 844})
     page.unroute("**/api/readings/integrated")
-    passed.append("4-system cross summary leads as an elevated '교차 요약' card with badges 사주→자미→점성술→베딕 "
+    passed.append("4-system cross summary leads one elevated hero card (single frame, single 4px bar, no nested card) "
+                  "as '교차 요약' with badges 사주→자미→점성술→베딕 "
                   "(full names in aria-label/title) on one line without overflow at 320/390px in light and dark")
 
 

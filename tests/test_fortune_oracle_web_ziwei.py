@@ -94,7 +94,7 @@ def test_integrated_reading_contract_remains_untouched(app):  # noqa: F811
     report = client.get("/api/readings/integrated").json
     assert report["computed"] is True
     chapters = report["chapters"]
-    assert all(chapter["why"]["period"] == "대운·세운은 이 성향 풀이에 쓰지 않았습니다."
+    assert all(chapter["why"]["period"] == "대운·세운은 이 성향 풀이에 쓰지 않았어요."
                for chapter in chapters)
 
 

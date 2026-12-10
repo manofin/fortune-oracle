@@ -782,7 +782,10 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .reading-progress { position: sticky; top: 0; z-index: 3; height: 4px; margin: -28px -28px 20px; background: var(--soft); border-radius: 12px 12px 0 0; overflow: hidden; }
 .reading-progress-fill { display: block; block-size: 100%; inline-size: 0; background: var(--green); transition: inline-size .12s linear; }
 
-.integrated-result .reading-lead { margin: 22px 0 8px; padding: 20px 18px; border-left: 3px solid var(--accent); background: var(--soft); }
+/* The integrated hero is one card (DESIGN.md: no card inside a card): a single
+   frame, a single forest-green bar and one shadow. The cross summary leads inside
+   it and is set apart from the conclusion by a 1px rule, not by a second frame. */
+.integrated-result .reading-lead { display: block; margin: 22px 0 8px; padding: 18px 18px 20px; border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 10px; background: var(--white); box-shadow: 0 6px 18px rgb(25 47 41 / 12%); }
 .lead-conclusion { font-size: 22px; font-weight: 720; letter-spacing: -.03em; text-wrap: balance; }
 .lead-analogy { margin-top: 10px; font-size: 16px; color: var(--muted); }
 .lead-boundary { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 16px 0 0; font-size: 14px; }
@@ -832,15 +835,15 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .system-block > .chapter-basis { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .system-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
 .system-badge { display: inline-block; flex: none; padding: 1px 8px; white-space: nowrap; border: 1px solid var(--sys-border); border-radius: 4px; font-size: 13px; font-weight: 700; line-height: 1.5; color: var(--sys-ink); background: var(--white); }
-/* The cross summary is the card's anchor: an elevated white card with a green bar,
-   a "교차 요약" kicker and larger text, so the four lenses' shared conclusion reads
-   first and the tinted single-system paragraphs below read as supporting lenses. */
-.integrated-result .reading-lead > .cross-anchor { flex: 1 1 100%; margin: 0 0 6px; padding: 14px 16px 16px; border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 10px; background: var(--white); box-shadow: 0 6px 18px rgb(25 47 41 / 12%); }
+/* The cross summary is the hero card's anchor: a "교차 요약" kicker, badges and
+   larger text on the card's own surface (no second frame, bar or shadow), so the
+   shared conclusion reads first and the tinted lens paragraphs below support it. */
+.integrated-result .reading-lead > .cross-anchor { margin: 0 0 16px; padding: 0 0 16px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; }
 .cross-kicker { margin: 0 0 6px; font-size: 13px; font-weight: 800; letter-spacing: .02em; color: var(--green); }
 .cross-anchor .system-badges { margin-bottom: 8px; }
 .integrated-result .reading-lead .cross-summary { margin: 0; font-size: 18px; font-weight: 620; line-height: 1.6; color: var(--ink); text-wrap: pretty; }
 @media (prefers-color-scheme: dark) {
-  .integrated-result .reading-lead > .cross-anchor { box-shadow: 0 6px 18px rgb(0 0 0 / 38%); }
+  .integrated-result .reading-lead { box-shadow: 0 6px 18px rgb(0 0 0 / 38%); }
 }
 .chapter-basis, .chapter-scene, .chapter-practice { padding: 12px 14px; border-radius: 8px; font-size: 16px !important; }
 .chapter-basis { background: var(--paper); color: var(--muted); border: 1px solid var(--line); }
