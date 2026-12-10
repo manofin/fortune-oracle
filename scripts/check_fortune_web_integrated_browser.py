@@ -191,8 +191,7 @@ def expected_body_blocks(actual):
     if actual.get("cross_summary") and lead and lead["systems"]:
         rows.append(("lead", lead))
     for chapter in actual["chapters"]:
-        if chapter["basis"] and chapter["basis_block"]["systems"]:
-            rows.append((chapter["id"], chapter["basis_block"]))
+        # 원국 근거 is a quiet footnote at the chapter's end, checked in check_basis_footnotes.
         rows.extend((chapter["id"], block) for block in chapter["paragraph_blocks"] if block["systems"])
     return rows
 
@@ -219,7 +218,7 @@ def check_body_system_colors(page, output, actual, passed):
                 return page;
               }};
               return {{
-                blocks: [...document.querySelectorAll('#reading-lead .system-block, #integrated-chapters .system-block')].map(b => {{
+                blocks: [...document.querySelectorAll('#reading-lead .system-block, #integrated-chapters .system-block:not(.chapter-basis-foot)')].map(b => {{
                   // The cross anchor sits flat inside the hero card, so the card carries its bar and surface.
                   const frame = b.classList.contains('cross-anchor') ? b.closest('#reading-lead') : b;
                   const c = css(frame), text = b.querySelector(':scope > p'), behind = solid(frame.parentElement);
@@ -250,7 +249,7 @@ def check_body_system_colors(page, output, actual, passed):
                 assert [(x["name"], x["title"]) for x in b["badges"]] == [(SYSTEM_NAMES[s],) * 2 for s in order], (label, b)
                 assert [x["method"] for x in b["badges"]] == [SYSTEM_PALETTE[s] for s in order], (label, b)
                 assert all(t >= 4.5 for t in b["terms"]), (label, b)
-                assert b["text"].strip() == block["text"].strip() or b["text"].startswith("원국 근거"), (label, b)
+                assert b["text"].strip() == block["text"].strip(), (label, b)
                 assert b["method"] == (None if block["system"] == "cross" else SYSTEM_PALETTE[block["system"]]), (label, b)
                 assert b["bar"] >= 4 and b["body"] >= 4.5 and b["barTint"] >= 3 and b["barPage"] >= 3, (label, b)
                 assert all(x["ink"] >= 4.5 and x["edge"] >= 3 for x in b["badges"]), (label, b)
@@ -282,6 +281,80 @@ def check_body_system_colors(page, output, actual, passed):
     page.set_viewport_size({"width": 390, "height": 844})
     passed.append(f"{len(expected)} server-tagged body paragraphs show badge + 4px bar + tint matching their system "
                   "(cross stays neutral); text/badges >= 4.5, bars >= 3 in light and dark at 320/390px")
+
+
+def check_basis_footnotes(page, output, actual, passed):
+    """원국 근거 closes chapters 02-05 as a quiet footnote: after the reading, scene,
+    practice and closing, smaller than body text, AA contrast, no overflow, one badge line."""
+    assert actual["chapters"][-1]["title"] == "성향 분석의 한계", actual["chapters"][-1]
+    expect(page.locator('#reading-toc a[data-chapter="limits"]')).to_contain_text("성향 분석의 한계")
+    with_basis = [c for c in actual["chapters"] if c["basis"]]
+    assert [c["number"] for c in with_basis] == [2, 3, 4, 5], [c["id"] for c in with_basis]
+    rows = []
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            for chapter in with_basis:
+                page.locator(f'#reading-toc a[data-chapter="{chapter["id"]}"]').click()
+                expect(page.locator(f'#chapter-{chapter["id"]}')).to_be_visible()
+                page.wait_for_timeout(100)
+                f = page.evaluate(f"""(id) => {{
+                  const contrast = {CONTRAST};
+                  const css = getComputedStyle;
+                  const solid = (node) => {{
+                    for (let n = node; n; n = n.parentElement) {{
+                      const bg = css(n).backgroundColor;
+                      if (bg !== 'rgba(0, 0, 0, 0)') return bg;
+                    }}
+                    return css(document.body).backgroundColor;
+                  }};
+                  const body = document.querySelector(`#chapter-${{id}} .chapter-body`);
+                  const kids = [...body.children];
+                  const kind = n => n.classList.contains('chapter-basis-foot') ? 'basis'
+                    : n.classList.contains('chapter-scene') ? 'scene' : n.classList.contains('chapter-practice') ? 'practice'
+                    : n.classList.contains('chapter-closing') ? 'closing' : 'paragraph';
+                  const foot = body.querySelector(':scope > .chapter-basis-foot');
+                  const text = foot.matches('p') ? foot : foot.querySelector('.chapter-basis');
+                  const t = css(text), f = css(foot);
+                  const para = body.querySelector(':scope > .system-block:not(.chapter-basis-foot) > p, :scope > p:not(.chapter-basis-foot)');
+                  const badges = [...foot.querySelectorAll('.system-badge')];
+                  return {{order: kids.map(kind), size: parseFloat(t.fontSize), lineHeight: parseFloat(t.lineHeight) / parseFloat(t.fontSize),
+                    paraSize: parseFloat(css(para).fontSize), text: text.textContent, color: t.color,
+                    ink: contrast(t.color, solid(foot)), bar: parseFloat(f.borderLeftWidth), tint: f.backgroundColor,
+                    label: contrast(css(text.querySelector('.label-tag')).color, solid(foot)),
+                    badges: badges.map(n => {{ const s = css(n); return {{top: Math.round(n.getBoundingClientRect().top),
+                      size: parseFloat(s.fontSize), ink: contrast(s.color, s.backgroundColor)}}; }}),
+                    nextIsWhy: !body.nextElementSibling || body.nextElementSibling.classList.contains('chapter-why'),
+                    overflow: document.documentElement.scrollWidth > innerWidth
+                      || foot.getBoundingClientRect().right > innerWidth + .5}};
+                }}""", chapter["id"])
+                label = (scheme, width, chapter["id"])
+                order = f["order"]
+                assert order[-1] == "basis" and order.count("basis") == 1, (label, order)
+                expected_tail = [k for k in ("scene", "practice", "closing") if chapter[k]]
+                assert [k for k in order if k != "paragraph"] == expected_tail + ["basis"], (label, order)
+                assert order.index("basis") > max(i for i, k in enumerate(order) if k == "paragraph"), (label, order)
+                assert f["text"].startswith("원국 근거") and f["nextIsWhy"], (label, f)
+                assert f["size"] <= 14 and f["size"] < f["paraSize"] and f["lineHeight"] <= 1.6, (label, f)
+                assert f["bar"] <= 2 and f["tint"] == "rgba(0, 0, 0, 0)", (label, f)
+                assert f["ink"] >= 4.5 and f["label"] >= 4.5, (label, f)
+                assert all(b["ink"] >= 4.5 and b["size"] <= 12 for b in f["badges"]), (label, f)
+                assert len({b["top"] for b in f["badges"]}) <= 1, (label, f)   # badges stay on one line
+                assert not f["overflow"], (label, f)
+                rows.append({"scheme": scheme, "width": width, "chapter": chapter["id"], "font_px": f["size"],
+                             "body_px": f["paraSize"], "text_contrast": round(f["ink"], 2),
+                             "badge_contrast": round(min([b["ink"] for b in f["badges"]] or [99]), 2)})
+                if width == 390 and chapter["id"] == "temperament":
+                    page.locator(f'#chapter-{chapter["id"]} .chapter-body').screenshot(
+                        path=str(output / f"{width}-{scheme}-basis-foot.png"), animations="disabled")
+    (output / "basis-footnote.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    page.emulate_media(color_scheme="light")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator('#reading-toc a[data-chapter="temperament"]').click()
+    expect(page.locator("#chapter-temperament")).to_be_visible()
+    passed.append("원국 근거 sits last in chapters 02-05 (after paragraphs/scene/practice/closing) at <=14px, "
+                  "smaller than body text, text/badges >= 4.5, no overflow, one badge line at 320/390 light/dark")
 
 
 def check_system_palettes_in_body(page, output, passed):
@@ -504,6 +577,7 @@ def main():
         expect(page.locator("#integrated-methods")).to_be_visible()
         check_perspective_colors(page, args.output, actual, passed)
         check_body_system_colors(page, args.output, actual, passed)
+        check_basis_footnotes(page, args.output, actual, passed)
         check_system_palettes_in_body(page, args.output, passed)
         panels = page.locator("#integrated-methods")
         facts = {fact["id"]: fact for fact in actual["evidence"]}

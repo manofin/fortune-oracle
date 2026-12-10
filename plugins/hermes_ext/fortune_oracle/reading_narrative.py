@@ -773,8 +773,8 @@ def build_basis_chapter(methods, number) -> dict:
 def build_limit_chapter(limitations, number, reader_name=None) -> dict:
     whose = f"{reader_name}님 " if reader_name else ""
     return {
-        "id": "limits", "group": "close", "number": number, "title": "읽기 전에 알아둘 점",
-        "question": "어디까지 믿고, 어디부터 내 판단일까요",
+        "id": "limits", "group": "close", "number": number, "title": "성향 분석의 한계",
+        "question": "어디까지 참고하고, 어디부터 내 판단일까요",
         "basis": "", "paragraphs": list(limitations), "scene": "", "practice": "",
         "closing": LIMIT_CLOSING.format(whose=whose),
         "claim_ids": [], "why": {"positions": [], "rules": [], "period": PERIOD_NOTE,
@@ -863,8 +863,7 @@ def render_story(report) -> str:
         lines.append(f"{item['label']}: {item['text']}")
     for chapter in report.get("chapters", []):
         lines.extend(["", f"{chapter['number']}. {chapter['question']}"])
-        if chapter.get("basis"):
-            lines.append(f"원국 근거 — {chapter['basis']}")
+        # Same order as the screen: the reading first, the natal basis last.
         lines.extend(chapter.get("paragraphs", []))
         if chapter.get("scene"):
             lines.append(f"생활 장면 예시 — {chapter['scene']}")
@@ -872,6 +871,8 @@ def render_story(report) -> str:
             lines.append(f"실천 제안 — {chapter['practice']}")
         if chapter.get("closing"):
             lines.append(chapter["closing"])
+        if chapter.get("basis"):
+            lines.append(f"원국 근거 — {chapter['basis']}")
     lines.extend(["", "해석의 계산 근거"])
     written = set()
     for theme in report.get("themes", []):
@@ -886,7 +887,7 @@ def render_story(report) -> str:
         lines.append(f"[{evidence['id']}] {label} · {evidence['label']}: {evidence['value']}")
     if not any(chapter["id"] == "limits" for chapter in report.get("chapters", [])):
         # The limits chapter already carries these sentences; never print them twice.
-        lines.extend(["", "읽기 전에 알아둘 점", *report.get("limitations", [])])
+        lines.extend(["", "성향 분석의 한계", *report.get("limitations", [])])
     return "\n".join(lines)
 
 

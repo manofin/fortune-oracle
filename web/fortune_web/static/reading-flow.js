@@ -116,10 +116,6 @@ window.FortuneReadingFlow = (() => {
     section.append(heading);
     const body = document.createElement("div");
     body.className = "chapter-body";
-    if (chapter.basis) {
-      const basis = labeled("원국 근거", chapter.basis, "chapter-basis", glossary);
-      body.append(validBlock(chapter.basis_block, chapter.basis) ? systemBlock(basis, chapter.basis_block) : basis);
-    }
     const blocks = paragraphBlocks(chapter);
     chapter.paragraphs.forEach((text, i) => body.append(systemBlock(paragraph(text, glossary), blocks && blocks[i])));
     if (chapter.scene) body.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", glossary));
@@ -129,6 +125,13 @@ window.FortuneReadingFlow = (() => {
       closing.className = "chapter-closing";
       closing.append(...decorate(chapter.closing, glossary));
       body.append(closing);
+    }
+    // The reading comes first; the natal basis is a quiet footnote at the bottom.
+    if (chapter.basis) {
+      const basis = labeled("원국 근거", chapter.basis, "chapter-basis", glossary);
+      const foot = validBlock(chapter.basis_block, chapter.basis) ? systemBlock(basis, chapter.basis_block) : basis;
+      foot.classList.add("chapter-basis-foot");
+      body.append(foot);
     }
     section.append(body);
     // Only a chapter with real positions or rules gets the folded evidence block.

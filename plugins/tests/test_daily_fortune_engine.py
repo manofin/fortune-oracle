@@ -150,7 +150,7 @@ def test_safety_cautions_and_wording_survive_the_variety_patch():
     copy = [*engine._RELATION_CHECK.values(), *engine._NATAL_BRANCH_CHECK.values(),
             *(text for triple in engine._STEM_PRACTICE.values() for text in triple)]
     for text in copy:
-        assert text.endswith(("세요.", "니다.")), text
+        assert text.endswith(("세요.", "니다.", "에요.")), text
         for banned in ("반드시", "틀림없", "보장됩니다", "확실히", "불운", "재앙", "사고", "질병", "치료", "위험"):
             assert banned not in text, (banned, text)
 
@@ -563,3 +563,17 @@ cycles:yun.getDaYun(13).slice(1).map(c=>[c.getGanZhi(),c.getStartYear(),c.getEnd
             reading = build_personalized_daily(profile, target_date=datetime.date(2026,10,1))
             self.assertEqual(reading['dayun_pillar'], '')
             self.assertEqual(reading['dayun_adjustment'], 0)
+
+
+def test_daily_theme_and_relation_copy_is_plain_haeyo_without_readings_verb():
+    """Real-device QA: "~로 읽습니다." read as stiff. Themes and relation lines
+    speak in 해요체, stay distinct per ten god and never promise outcomes."""
+    themes = [triple[0] for triple in engine._STEM_PRACTICE.values()]
+    relation = list(engine.RELATION_LINE.values())
+    assert len(set(themes)) == len(themes) == 10
+    assert len(set(relation)) == len(relation) == 6
+    for text in [*themes, *relation]:
+        assert "읽습니다" not in text and "읽어요" not in text, text
+        assert text.endswith("요."), text
+        for banned in ("반드시", "확실", "무조건", "성공", "보장", "틀림없"):
+            assert banned not in text, (banned, text)
