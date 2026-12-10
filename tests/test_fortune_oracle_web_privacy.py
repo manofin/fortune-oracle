@@ -71,13 +71,22 @@ def test_public_origin_rejects_invalid_effective_date(tmp_path):
         make_app(tmp_path, PUBLIC_ORIGIN="https://fortune.example.test", **config)
 
 
-def test_public_origin_accepts_all_operator_fields(tmp_path):
-    app = make_app(tmp_path, PUBLIC_ORIGIN="https://fortune.example.test", **PUBLIC_PRIVACY_CONFIG)
+@pytest.mark.parametrize("retention_days", [90, 45])
+def test_public_origin_accepts_all_operator_fields(tmp_path, retention_days):
+    app = make_app(tmp_path, PUBLIC_ORIGIN="https://fortune.example.test",
+                   SESSION_LIFETIME=retention_days * 86400, **PUBLIC_PRIVACY_CONFIG)
     response = app.test_client().get("/privacy", base_url="https://fortune.example.test")
     assert response.status_code == 200
     text = response.get_data(as_text=True)
     assert all(value in text for value in PUBLIC_PRIVACY_CONFIG.values())
-    assert "미기재" not in text
+    for phrase in ("초안입니다", "이번 초안은", "운영자는 실제 호스팅", "운영자가 확정해야",
+                   "운영자가 확인하여", "다시 확인해야 합니다", "미기재"):
+        assert phrase not in text
+    assert ("회원가입과 계정이 없는 구조이므로, 브라우저 쿠키를 삭제하거나 분실하면 서버에서 "
+            "이용자를 특정할 수 없어 별도 열람·정정·삭제 처리가 어렵습니다. "
+            f"해당 세션과 저장 정보는 생성일로부터 {retention_days}일이 지나면 자동 파기됩니다.") in text
+    for number in ("1833-6972", "118", "1301", "182"):
+        assert f": {number} ·" in text
 
 
 @pytest.mark.parametrize("value", ["2026-2-01", "2026-02-30", "20261203", "<script>", "invalid"])
