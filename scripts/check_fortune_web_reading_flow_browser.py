@@ -183,6 +183,43 @@ def main():
             for chapter in practices:
                 expect(page.locator(f"#chapter-{chapter['id']} .chapter-practice .label-tag")).to_have_text("실천 제안")
                 assert f"실천 제안 — {chapter['practice']}" in data["text"]
+            limits = data["chapters"][-1]
+            assert limits["id"] == "limits" and limits["title"] == "성향 분석의 한계", limits
+            expect(page.locator('#reading-toc a[data-chapter="limits"]')).to_contain_text("성향 분석의 한계")
+            assert "읽기 전에 알아둘 점" not in page.locator("#integrated-result").text_content()
+            # 원국 근거 is the quiet last block of chapters 02-05, after the reading itself.
+            with_basis = [chapter for chapter in data["chapters"] if chapter["basis"]]
+            assert [chapter["number"] for chapter in with_basis] == [2, 3, 4, 5], with_basis
+            for scheme in ("light", "dark"):
+                page.emulate_media(color_scheme=scheme)
+                for width in (320, 390):
+                    page.set_viewport_size({"width": width, "height": 844})
+                    for chapter in with_basis:
+                        foot = page.evaluate("""(id) => {
+                          const body = document.querySelector(`#chapter-${id} .chapter-body`);
+                          const kids = [...body.children];
+                          const foot = body.querySelector(':scope > .chapter-basis-foot');
+                          const text = foot.matches('p') ? foot : foot.querySelector('.chapter-basis');
+                          const later = ['.chapter-scene', '.chapter-practice', '.chapter-closing']
+                            .map(sel => body.querySelector(':scope > ' + sel)).filter(Boolean);
+                          const para = body.querySelector(':scope > .system-block:not(.chapter-basis-foot) > p, :scope > p:not([class])');
+                          return {last: kids[kids.length - 1] === foot, count: body.querySelectorAll('.chapter-basis').length,
+                            afterAll: later.every(n => kids.indexOf(n) < kids.indexOf(foot)),
+                            afterParagraph: kids.indexOf(para.closest('.system-block') || para) < kids.indexOf(foot),
+                            size: parseFloat(getComputedStyle(text).fontSize), body: parseFloat(getComputedStyle(para).fontSize),
+                            text: text.textContent};
+                        }""", chapter["id"])
+                        label = (scheme, width, chapter["id"], foot)
+                        assert foot["last"] and foot["count"] == 1 and foot["afterAll"] and foot["afterParagraph"], label
+                        assert foot["text"].startswith("원국 근거") and foot["size"] <= 14 < foot["body"], label
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (scheme, width)
+            page.emulate_media(color_scheme="light")
+            page.set_viewport_size({"width": 390, "height": 844})
+            story = data["text"]
+            for chapter in with_basis:
+                head = story.index(f"{chapter['number']}. {chapter['question']}")
+                assert story.index(chapter["closing"], head) < story.index(f"원국 근거 — {chapter['basis']}", head)
+            passed.append("chapter 07 is '성향 분석의 한계'; 원국 근거 closes chapters 02-05 on screen and in the story text")
 
             # --- one chapter at a time (default) ---------------------------------
             assert page.locator(".reading-chapter:visible").count() == 1

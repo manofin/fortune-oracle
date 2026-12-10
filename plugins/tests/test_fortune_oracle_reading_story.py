@@ -113,6 +113,31 @@ def test_chapters_are_question_headings_with_scope_scene_and_closing(full_report
             assert chapter["why"]["period"] == story.PERIOD_NOTE
 
 
+def test_closing_limits_chapter_is_named_as_the_limits_of_the_reading(full_report):
+    # Chapter 07 sits at the end of the table of contents, after the reading:
+    # "읽기 전에 알아둘 점" read as out of place there.
+    limits = full_report["chapters"][-1]
+    assert limits["id"] == "limits" and limits["number"] == 7
+    assert limits["title"] == "성향 분석의 한계"
+    assert limits["question"] == "어디까지 참고하고, 어디부터 내 판단일까요"
+    assert "읽기 전에 알아둘 점" not in full_report["text"]
+    fallback = dict(full_report, chapters=full_report["chapters"][:-1])
+    assert "\n성향 분석의 한계\n" in story.render_story(fallback)
+    assert "읽기 전에 알아둘 점" not in story.render_story(fallback)
+
+
+def test_story_text_puts_natal_basis_after_the_reading_like_the_screen(full_report):
+    text = full_report["text"]
+    for chapter in full_report["chapters"]:
+        if not chapter["basis"]:
+            continue
+        basis_at = text.index(f"원국 근거 — {chapter['basis']}")
+        for later in (*chapter["paragraphs"], chapter["scene"] and f"생활 장면 예시 — {chapter['scene']}",
+                      chapter["practice"] and f"실천 제안 — {chapter['practice']}", chapter["closing"]):
+            if later:
+                assert text.index(later, text.index(f"{chapter['number']}. {chapter['question']}")) < basis_at
+
+
 def test_input_and_computed_boundaries_are_labelled(full_report):
     boundary = full_report["lead"]["boundary"]
     assert [item["label"] for item in boundary] == ["입력", "계산", "해석"]

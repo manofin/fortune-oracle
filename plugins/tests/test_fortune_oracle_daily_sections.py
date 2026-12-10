@@ -41,14 +41,17 @@ LEGACY_DISCLAIMER = (
 # Retain the original fixture so the calculation/evidence fallback stays audited.
 REVIEWED_LINES = [*LEGACY_LINES]
 REVIEWED_LINES[1:5] = [
-    "이날의 해석: 급한 요청에 대응할 순서를 정하는 날로 읽습니다.",
+    "이날의 해석: 급한 요청부터 천천히 할 일까지 순서를 정리하기 좋은 날이에요.",
     "실천 제안: 급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요. 들일 시간·비용의 한도도 정해 두세요.",
     # The 편관 caution stays; the money safety line is appended, never substituted.
     "주의할 점: 급해 보여도 마감 시각을 짐작해서 움직이지 마세요. "
     "좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요.",
-    # Issue #20: the legacy calculation evidence is kept verbatim as a prefix;
-    # the ten-god and branch-relation basis for the action is appended.
-    LEGACY_LINES[4] + " 일진 천간 경의 십신(편관)으로 할 일을 골랐습니다. "
+    # Issue #20: the legacy calculation facts are kept verbatim as a prefix;
+    # the relation sentence is rewritten in plain 해요체 (no "~로 읽습니다"),
+    # and the ten-god and branch-relation basis for the action is appended.
+    LEGACY_LINES[4].split(". ")[0] + ". "
+    "내 오행이 날짜의 오행을 제어하는 관계라, 가진 자원과 맡은 책임을 견줘 보면 좋아요. "
+    "일진 천간 경의 십신(편관)으로 할 일을 골랐습니다. "
     "일진 지지(술)의 오행 관계(내가 제어하는 오행)로 마무리 제안을 골랐습니다.",
 ]
 
@@ -65,7 +68,8 @@ def test_reviewed_copy_preserves_legacy_calculation_evidence_and_web_contract():
     reading = engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
     assert reading["lines"] == REVIEWED_LINES
     assert reading["lines"][:1] + reading["lines"][5:] == LEGACY_LINES[:1] + LEGACY_LINES[5:]
-    assert reading["lines"][4].startswith(LEGACY_LINES[4] + " ")
+    assert reading["lines"][4].startswith(LEGACY_LINES[4].split(". ")[0] + ". ")
+    assert not any("읽습니다" in line for line in reading["lines"])
     assert reading["disclaimer"] == LEGACY_DISCLAIMER
     assert reading["score"] == 66.2
     with patch("hermes_ext.fortune_oracle.bazi_bridge.calculate_bazi_from_profile", return_value=chart()):
