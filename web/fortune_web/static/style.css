@@ -818,6 +818,18 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .chapter-number { white-space: nowrap; flex-shrink: 0; font-size: 13px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .chapter-body > p { font-size: 17px; margin: 0 0 14px; }
 .chapter-body > p:last-child { margin-bottom: 0; }
+/* COLOR-02: a body paragraph written by one system carries that system's badge,
+   4px bar and tint (palette from #88); a paragraph mixing systems stays neutral
+   and only lists the badges. Never colour alone (#25). qimen's palette stays
+   reserved: no server block names it. */
+.system-block { margin: 0 0 14px; padding: 10px 12px 12px; border-left: 4px solid var(--muted); border-radius: 0 8px 8px 0; background: var(--paper); color: var(--ink); }
+.system-block[data-method] { border-left-color: var(--sys-accent); background: var(--sys-bg); }
+.chapter-body > .system-block:last-child { margin-bottom: 0; }
+.system-block > p { margin: 0; color: var(--ink); }
+.chapter-body > .system-block > p { font-size: 17px; }
+.system-block > .chapter-basis { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.system-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.system-badge { display: inline-block; padding: 1px 8px; border: 1px solid var(--sys-border); border-radius: 4px; font-size: 13px; font-weight: 700; line-height: 1.5; color: var(--sys-ink); background: var(--white); }
 .chapter-basis, .chapter-scene, .chapter-practice { padding: 12px 14px; border-radius: 8px; font-size: 16px !important; }
 .chapter-basis { background: var(--paper); color: var(--muted); border: 1px solid var(--line); }
 .chapter-scene { background: var(--soft); }
@@ -869,7 +881,7 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
   .integrated-result .reading-lead { padding: 16px 14px; }
   .lead-conclusion { font-size: 20px; }
   .chapter-question { font-size: 20px; }
-  .chapter-body > p { font-size: 16px; }
+  .chapter-body > p, .chapter-body > .system-block > p { font-size: 16px; }
   .read-cta-inner { padding: 8px 14px 8px; gap: 8px; }
   .read-cta-copy span { display: none; }
   .read-cta-actions { inline-size: 100%; display: grid; grid-template-columns: 1fr 1fr; }

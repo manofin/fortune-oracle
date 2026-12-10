@@ -174,6 +174,104 @@ def check_perspective_colors(page, output, actual, passed):
                   "cards, claim labels and evidence rows carry their own system colours")
 
 
+SYSTEM_LABELS = {"saju": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
+SYSTEM_PALETTE = {"saju": "bazi", "ziwei": "ziwei", "western": "western", "vedic": "vedic"}
+
+
+def expected_body_blocks(actual):
+    """Server-tagged body paragraphs that must render tinted, in document order."""
+    rows = []
+    lead = actual.get("cross_summary_block")
+    if actual.get("cross_summary") and lead and lead["systems"]:
+        rows.append(("lead", lead))
+    for chapter in actual["chapters"]:
+        if chapter["basis"] and chapter["basis_block"]["systems"]:
+            rows.append((chapter["id"], chapter["basis_block"]))
+        rows.extend((chapter["id"], block) for block in chapter["paragraph_blocks"] if block["systems"])
+    return rows
+
+
+def check_body_system_colors(page, output, actual, passed):
+    """COLOR-02: unfolded body paragraphs show their system by badge + bar + tint, never colour alone."""
+    expected = expected_body_blocks(actual)
+    assert expected, "the synthetic report should tag at least one body paragraph"
+    rows = []
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.wait_for_timeout(150)
+            facts = page.evaluate(f"""() => {{
+              const contrast = {CONTRAST};
+              const css = getComputedStyle;
+              const page = css(document.body).backgroundColor;
+              const solid = (node) => {{
+                for (let n = node; n; n = n.parentElement) {{
+                  const bg = css(n).backgroundColor;
+                  if (bg !== 'rgba(0, 0, 0, 0)') return bg;
+                }}
+                return page;
+              }};
+              return {{
+                blocks: [...document.querySelectorAll('#reading-lead .system-block, #integrated-chapters .system-block')].map(b => {{
+                  const c = css(b), text = b.querySelector(':scope > p'), behind = solid(b.parentElement);
+                  const badges = [...b.querySelectorAll(':scope > .system-badges > .system-badge')].map(n => {{
+                    const s = css(n);
+                    return {{text: n.textContent, method: n.dataset.method, ink: contrast(s.color, s.backgroundColor),
+                      edge: contrast(s.borderTopColor, s.backgroundColor)}};
+                  }});
+                  return {{chapter: b.closest('[data-chapter]')?.dataset.chapter || 'lead', system: b.dataset.system,
+                    method: b.dataset.method || null, text: text.textContent, bar: parseFloat(c.borderLeftWidth),
+                    tint: c.backgroundColor, bg: behind,
+                    body: contrast(css(text).color, c.backgroundColor),
+                    barTint: contrast(c.borderLeftColor, c.backgroundColor), barPage: contrast(c.borderLeftColor, behind),
+                    badges, listLabel: b.querySelector(':scope > .system-badges').getAttribute('aria-label')}};
+                }}),
+                overflow: document.documentElement.scrollWidth > innerWidth,
+              }};
+            }}""")
+            label = (scheme, width)
+            assert not facts["overflow"], label
+            got = facts["blocks"]
+            assert [(b["chapter"], b["system"]) for b in got] == [(c, x["system"]) for c, x in expected], (label, got)
+            tints = {}
+            for b, (_, block) in zip(got, expected):
+                names = [SYSTEM_LABELS[s] for s in block["systems"]]
+                assert [x["text"] for x in b["badges"]] == names and b["listLabel"], (label, b)
+                assert [x["method"] for x in b["badges"]] == [SYSTEM_PALETTE[s] for s in block["systems"]], (label, b)
+                assert b["text"].strip() == block["text"].strip() or b["text"].startswith("원국 근거"), (label, b)
+                assert b["method"] == (None if block["system"] == "cross" else SYSTEM_PALETTE[block["system"]]), (label, b)
+                assert b["bar"] >= 4 and b["body"] >= 4.5 and b["barTint"] >= 3 and b["barPage"] >= 3, (label, b)
+                assert all(x["ink"] >= 4.5 and x["edge"] >= 3 for x in b["badges"]), (label, b)
+                tints.setdefault(b["system"], set()).add(b["tint"])
+                rows.append((scheme, width, b["system"], round(b["body"], 2), round(b["barTint"], 2), round(b["barPage"], 2),
+                             round(min(x["ink"] for x in b["badges"]), 2)))
+            # One tint per system, and single-system tints differ from the neutral cross block.
+            assert all(len(v) == 1 for v in tints.values()), (label, tints)
+            assert len({next(iter(v)) for v in tints.values()}) == len(tints), (label, tints)
+            if width == 390:
+                page.locator("#reading-lead").screenshot(path=str(output / f"{width}-{scheme}-body-lead.png"), animations="disabled")
+                for chapter in ("temperament", "relationships", "basis"):
+                    page.locator(f'#reading-toc a[data-chapter="{chapter}"]').click()
+                    page.wait_for_timeout(150)
+                    page.locator(f"#chapter-{chapter} .chapter-body").screenshot(
+                        path=str(output / f"{width}-{scheme}-body-{chapter}.png"), animations="disabled")
+                page.locator('#reading-toc a[data-chapter="temperament"]').click()
+                expect(page.locator("#chapter-temperament")).to_be_visible()
+    worst = {}
+    for scheme, width, system, body, bar_tint, bar_page, badge in rows:
+        key = (scheme, system)
+        cur = worst.get(key, (99, 99, 99, 99))
+        worst[key] = tuple(min(a, b) for a, b in zip(cur, (body, bar_tint, bar_page, badge)))
+    (output / "body-contrast.json").write_text(json.dumps(
+        [{"scheme": s, "system": y, "body_text": v[0], "bar_vs_tint": v[1], "bar_vs_page": v[2], "badge_text": v[3]}
+         for (s, y), v in sorted(worst.items())], ensure_ascii=False, indent=1), encoding="utf-8")
+    page.emulate_media(color_scheme="light")
+    page.set_viewport_size({"width": 390, "height": 844})
+    passed.append(f"{len(expected)} server-tagged body paragraphs show badge + 4px bar + tint matching their system "
+                  "(cross stays neutral); text/badges >= 4.5, bars >= 3 in light and dark at 320/390px")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8884")
@@ -232,7 +330,9 @@ def main():
         actual = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
         assert actual["computed"] and actual["scope"] == "natal"
         assert page.locator("#integrated-text").text_content() == actual["text"]
-        expect(page.locator("#reading-lead > p:first-child")).to_have_text(actual["cross_summary"])
+        expect(page.locator("#reading-lead .cross-summary")).to_have_text(actual["cross_summary"])
+        assert page.locator("#reading-lead > *").first.evaluate(
+            "el => el.matches('.cross-summary, .system-block[data-system=cross]')")
         assert page.locator("#reading-lead").evaluate("""el =>
             ['#integrated-methods', '#integrated-chapters'].every(selector =>
               el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING)""")
@@ -258,6 +358,7 @@ def main():
         page.locator("#integrated-methods-section > summary").press("Enter")
         expect(page.locator("#integrated-methods")).to_be_visible()
         check_perspective_colors(page, args.output, actual, passed)
+        check_body_system_colors(page, args.output, actual, passed)
         panels = page.locator("#integrated-methods")
         facts = {fact["id"]: fact for fact in actual["evidence"]}
         assert panels.locator("details[open]").count() == 0
@@ -362,6 +463,9 @@ def main():
         page.route("**/api/readings/integrated", lambda route: route.fulfill(json=fixture))
         page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible()
         expect(page.locator("#chapter-temperament")).to_contain_text("<img src=x")
+        # Paragraphs that no longer match their server tags fall back to plain, untinted text.
+        assert page.locator("#chapter-temperament .chapter-body > p").filter(has_text="<img src=x").count() == 1
+        assert page.locator("#chapter-temperament .chapter-body > .system-block > p").filter(has_text="<img src=x").count() == 0
         assert page.locator("#integrated-result img").count() == 0
         expect(page.locator(".integrated-method").nth(3)).to_contain_text("풀이에서 제외")
         method = page.locator('details.integrated-method[data-method="bazi"]')

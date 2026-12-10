@@ -19,7 +19,7 @@ from .oracle_input import from_profile
 from .oracle_method_adapters import adapt_all
 from .oracle_method_card import OracleMethodCard
 from .oracle_renderer import is_calculated_card
-from .reading_narrative import (build_cross_summary, build_chapters, build_lead, glossary_for, render_story, scopes_for,
+from .reading_narrative import (build_cross_summary, build_chapters, cross_summary_block, build_lead, glossary_for, render_story, scopes_for,
                                 method_takeaway, _topic_particle, _join_with_and)
 
 METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
@@ -367,11 +367,14 @@ def build_integrated_report(profile=None):
                        "differences": differences, "claims": claims, "reflection": REFLECTIONS[theme_id] if claims else ""})
     used_count = sum(m["used_in_reading"] for m in methods)
     limitations = list(LIMITATIONS)
+    limitation_methods = [()] * len(limitations)
     if any(m["used_in_reading"] and m["method"] == "ziwei" for m in methods):
+        limitation_methods.append(("ziwei",))
         limitations.append("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 사용합니다. 진태양시 보정이나 다른 시간대로의 날짜 이동을 적용하지 않습니다.")
     lead = build_lead([claim for theme in themes for claim in theme["claims"]])
     scopes = scopes_for(bazi_pillars)
-    chapters = build_chapters(themes, methods, list(findings.evidence.values()), limitations, METHODS, scopes)
+    chapters = build_chapters(themes, methods, list(findings.evidence.values()), limitations, METHODS, scopes,
+                              limitation_methods)
     summary = [lead["conclusion"]]
     for theme in themes:
         if theme["agreements"]:
@@ -380,9 +383,11 @@ def build_integrated_report(profile=None):
             break
     if len(summary) == 1:
         summary.append("공통 해석을 억지로 만들지 않고, 확인된 관점과 제한사항을 함께 보여드립니다.")
+    cross_summary = build_cross_summary(themes, methods, findings.evidence)
     report = {"ok": used_count > 0, "computed": used_count > 0, "kind": "integrated", "schema_version": 1,
               "rule_version": RULE_VERSION, "scope": "natal", "title": "네 관점으로 읽는 나의 성향",
-              "cross_summary": build_cross_summary(themes, methods, findings.evidence),
+              "cross_summary": cross_summary,
+              "cross_summary_block": cross_summary_block(cross_summary, methods),
               "summary": summary, "lead": lead, "chapters": chapters, "glossary": glossary_for(bazi_pillars),
               "methods": methods, "themes": themes,
               "evidence": list(findings.evidence.values()), "limitations": limitations}
