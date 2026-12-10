@@ -317,8 +317,16 @@ function busy(value) {
 async function api(path, options = {}) {
   const {signal = pending.signal, ...requestOptions} = options;
   return withRequestTimeout(async requestSignal => {
-    const response = await fetch(path, {credentials:"same-origin", ...requestOptions, signal:requestSignal,
-      headers:{"Content-Type":"application/json", "X-CSRF-Token":csrf, ...(requestOptions.headers || {})}});
+    let response;
+    try {
+      response = await fetch(path, {credentials:"same-origin", ...requestOptions, signal:requestSignal,
+        headers:{"Content-Type":"application/json", "X-CSRF-Token":csrf, ...(requestOptions.headers || {})}});
+    } catch (err) {
+      if (err.name === "AbortError") throw err;
+      const network = new Error("서버와 연결이 잠시 끊겼어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
+      network.name = "NetworkError";
+      throw network;
+    }
     let data;
     try { data = await response.json(); }
     catch (err) {

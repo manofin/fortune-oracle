@@ -3,6 +3,7 @@ import argparse
 from datetime import date, timedelta
 import json
 from pathlib import Path
+import re
 from urllib.parse import urlparse
 
 from fortune_web_browser_forms import open_birth_form
@@ -69,6 +70,17 @@ with sync_playwright() as p:
             page.locator("#birth-time").fill(clock)
         page.locator("#gender").select_option("male")
         page.locator("#save-button").press("Enter")
+
+    a.route("**/api/profile", lambda route: route.abort("failed"))
+    register(a, "가상가", "1990-05-17")
+    form_error = a.locator("#form-error")
+    expect(form_error).to_be_visible()
+    expect(form_error).to_contain_text("연결이 잠시 끊겼")
+    expect(a.locator("body")).not_to_contain_text(
+        re.compile(r"Failed to fetch|Load failed|NetworkError"), use_inner_text=True
+    )
+    a.unroute("**/api/profile")
+    passed.append("profile save shows Korean guidance after a browser network failure")
 
     register(a, "가상가", "1990-05-17")
     expect(a.locator("#daily-result")).to_be_visible(timeout=15000)
