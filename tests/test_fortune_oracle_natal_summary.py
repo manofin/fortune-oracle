@@ -1,4 +1,5 @@
 """Synthetic natal summaries must be traceable to the observed pillars."""
+import itertools
 import json
 import re
 
@@ -6,6 +7,7 @@ import pytest
 
 from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 from hermes_ext.fortune_oracle.natal_profile import build_natal_profile
+from hermes_ext.fortune_oracle import natal_summary as ns
 from hermes_ext.fortune_oracle.natal_summary import build_natal_summary
 from hermes_ext.fortune_oracle.yongshen import calculate_yongshen, count_elements_from_eight_char
 
@@ -21,6 +23,34 @@ BANNED = re.compile(
 NEW_MARKERS = {"삼기귀인", "괴강살", "백호대살", "월덕귀인", "천덕귀인", "문창귀인",
                "학당귀인", "암록", "금여", "양인살", "홍염살", "귀문관살"}
 MARKERS = {"태극귀인", "천을귀인", "문곡귀인", "천주귀인", "정록", "현침살"} | NEW_MARKERS
+
+
+GROUPS = ("비겁", "식상", "재성", "관성", "인성")
+ELEMENTS = "목화토금수"
+# Endings every line may share; anything else repeated across lines reads as an echo.
+SHARED_ROOTS = {"있어", "읽어", "모습", "어울"}
+
+
+def words(text):
+    return [w for w in (raw.strip(".,‘’") for raw in text.split()) if w]
+
+
+def trigrams(text):
+    w = words(text)
+    return {tuple(w[i:i + 3]) for i in range(len(w) - 2)}
+
+
+def roots(text):
+    """First two syllables of each word, so 설명하기/설명이 count as the same word."""
+    return {w[:2] for w in words(text) if len(w) >= 2} - SHARED_ROOTS
+
+
+def assert_no_echo(strength, tension, balance):
+    assert words(strength)[:2] != words(tension)[:2], (strength, tension)
+    assert not trigrams(strength) & trigrams(tension), (strength, tension)
+    assert not roots(strength) & roots(tension), (roots(strength) & roots(tension), strength, tension)
+    assert not trigrams(balance) & (trigrams(strength) | trigrams(tension)), balance
+    assert not roots(balance) & (roots(strength) | roots(tension)), balance
 
 
 def summary(pillars):
@@ -58,6 +88,7 @@ def check_day_stem_summaries(day_index, known_time):
         assert {g for g in groups if g in result["headline"]} == top
         assert ("공동 최다" in result["headline"]) == (len(top) > 1)
         assert all(g in strength["basis"] and g in tension["basis"] for g in top)
+        assert_no_echo(strength["text"], tension["text"], balance["text"])
         tensions.add(tension["text"])
         detected = {r.get("label") for r in markers["rules"] if r["status"] == "detected"} & MARKERS
         cited = {label for label in MARKERS if label in strength["text"]}
@@ -102,3 +133,40 @@ def test_master_changes_the_scene_at_fixed_dominant_group():
 
 def test_unconfirmed_day_has_no_reading():
     assert summary({"year": "甲子"}) is None
+
+
+def test_reported_echo_is_gone():
+    # Fictional 丁 + 식상 + 귀문관살 combination from device feedback: both
+    # lines used to open with 한 사람에게 초점을 맞춰 and both described 예시/설명.
+    strength = ns._strength_text("丁", ["식상"], "귀문관살")
+    tension = ns._tension_text("丁", ["식상"])
+    assert strength.startswith("한 사람에게 초점을 맞춰")
+    assert not re.search("초점|한 사람|예시|예를|설명", tension)
+    assert_no_echo(strength, tension, "")
+
+
+def test_no_echo_for_every_master_group_tie_and_marker():
+    tops = [list(c) for r in range(1, 6) for c in itertools.combinations(GROUPS, r)]
+    subsets = [list(c) for r in range(6) for c in itertools.combinations(ELEMENTS, r)]
+    # Every reachable line 3: some elements absent, or none absent with a lowest set,
+    # each paired with every favorable set. Their union must stay clear of lines 1–2.
+    balances = [ns._balance_text(absent, None, fav) for absent in subsets[1:-1] for fav in subsets]
+    balances += [ns._balance_text([], "·".join(low), fav) for low in subsets[1:] for fav in subsets]
+    balance_trigrams = set().union(*map(trigrams, balances))
+    balance_roots = set().union(*map(roots, balances))
+    assert not BANNED.search(" ".join(balances))
+    singles = set()
+    for stem in STEMS:
+        for top in tops:
+            tension = ns._tension_text(stem, top)
+            assert not BANNED.search(tension)
+            if len(top) == 1:
+                singles.add(tension)
+            for marker in (None, *ns._MARKER_SCENES):
+                strength = ns._strength_text(stem, top, marker)
+                assert not BANNED.search(strength)
+                assert_no_echo(strength, tension, "")
+                assert not balance_trigrams & (trigrams(strength) | trigrams(tension))
+                assert not balance_roots & (roots(strength) | roots(tension)), (
+                    balance_roots & (roots(strength) | roots(tension)), strength, tension)
+    assert len(singles) == 50
