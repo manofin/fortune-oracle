@@ -246,3 +246,13 @@ def test_experiment_cli_gates_each_product_at_100_views(experiment_db, to_day, p
     assert list(products)[:2] == ["precise_topic_v1", "single_question_v1"]
     assert products["precise_topic_v1"] == precise
     assert products["single_question_v1"] == single_question
+
+
+def test_the_fifth_topic_is_accepted_without_dropping_the_earlier_labels_or_samples():
+    from fortune_web import metrics
+    for theme in ("relationships", "resources", "career", "study", "question"):
+        assert metrics.parse_event({"event": "premium_interest", "view": theme}) == ("premium_interest", theme)
+    # The #22 click test still compares the same two price labels.
+    assert metrics.PRODUCT_SAMPLES == {"precise_topic_v1", "single_question_v1"}
+    with pytest.raises(ValueError):
+        metrics.parse_event({"event": "product_sample_interest", "view": "question"})

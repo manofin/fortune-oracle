@@ -82,15 +82,44 @@ def main():
         assert page.locator('input[type="date"], input[type="email"], input[type="tel"]').count() == 0
         assert page.locator("[data-sample-open]").count() == len(PRODUCTS)
         body = page.locator("body").inner_text()
-        for text in ("정밀 풀이 · 한 주제", "9,900원", "질문 하나 풀이", "3,900원", EXPERIMENT_NOTICE):
+        for text in ("종합 정밀 풀이", "9,900원", "한 주제 정밀 풀이", "3,900원", "질문 하나 (맞춤 고민)", EXPERIMENT_NOTICE):
             assert text in body
         for text in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점"):
             assert text not in body, text
-        expect(page.locator("#sample-question .sample-tagline")).to_contain_text("지금 실천할 방향을 2장으로")
+        expect(page.locator("#sample-question .topic-list li")).to_have_count(5)
+        expect(page.locator('#sample-question [aria-label="한 주제 풀이 목차"] li')).to_have_count(5)
         expect(page.locator(".cmp-pair [data-block=refl] h4").filter(has_text="먼저 실천할 점")).to_have_count(2)
-        expect(page.locator('.cmp-chapter[data-chapter="04"] [data-block=refl] h4').filter(
+        expect(page.locator('.cmp-chapter[data-chapter="05"] [data-block=refl] h4').filter(
             has_text="실천할 점")).to_have_count(2)
         passed.append("Both samples and their hypothesis prices load without birth inputs, cookies, or API calls")
+
+        # Value first, then price, then the calculation proof: document order and
+        # painted order, on a phone and a desktop.
+        for width, height in ((390, 844), (1280, 960)):
+            page.set_viewport_size({"width": width, "height": height})
+            order = page.evaluate("""() => {
+                const nodes = ['#sample-compare .cmp-pair', '#sample-question .price-line',
+                    '#sample-precise .price-line', '#sample-proof table[data-compare=calculated]',
+                    '#cmp-chapters-A', '#cmp-chapters-B'].map(selector => document.querySelector(selector));
+                return {
+                    document: nodes.every((node, i) => !i ||
+                        !!(nodes[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)),
+                    tops: nodes.map(node => node.getBoundingClientRect().top + scrollY),
+                };
+            }""")
+            assert order["document"], order
+            assert order["tops"] == sorted(order["tops"]), (width, order)
+            before_price = page.evaluate("""() => {
+                const range = document.createRange();
+                range.setStart(document.querySelector('main'), 0);
+                range.setEndBefore(document.querySelector('#sample-list'));
+                return range.toString();
+            }""")
+            assert "그래서 같은 고민이 이렇게 다르게 읽힙니다" in before_price
+            assert "3,900" not in before_price and "9,900" not in before_price
+            page.screenshot(path=str(args.output / f"first-screen-{width}.png"))
+        page.set_viewport_size({"width": 390, "height": 844})
+        passed.append("The A/B takeaway comes before both price cards; the 16-item table and both 5-chapter proofs come after them")
 
         def opener(product):
             return page.locator(f'[data-sample-open="{product}"]')
@@ -135,7 +164,7 @@ def main():
             assert states == ["free", "locked", "locked", "locked", "locked"], (product, states)
             assert article.locator(".toc-state.is-locked").count() >= 4
             assert article.locator(".toc-state.is-free").first.inner_text() == "무료"
-            chapter_four_title = "04 · 실천 방향과 멈출 지점"
+            chapter_four_title = "04 · 연애·인간관계의 습관"
             expect(article.locator(".toc-preview li").nth(3).locator(".toc-item-title")).to_have_text(chapter_four_title)
             report = page.locator(f"#sp-report-{product}")
             free = report.locator('.sample-chapter[data-chapter-state="free"]')
@@ -179,10 +208,10 @@ def main():
             article.locator(".sample-outline").screenshot(
                 path=str(args.output / f"{product}-outline-390.png"), animations="disabled")
             report.screenshot(path=str(args.output / f"{product}-free-boundary-390.png"), animations="disabled")
-            # 「질문 하나 풀이」 is offered after the boundary while reading, once.
+            # The single-topic product is offered after the boundary while reading, once.
             offer = report.locator(".sample-question-offer")
             expect(offer).to_be_visible()
-            assert f"3,900원 · {EXPERIMENT_NOTICE}" in offer.inner_text()
+            assert f"주제당 3,900원 · {EXPERIMENT_NOTICE}" in offer.inner_text()
             assert offer.get_by_role("link").get_attribute("href") == "#sample-question"
             passed.append("The precise outline marks 1장 무료 and 2-5장 잠김 with titles kept, reads chapter one as "
                           "real text, ends it with 여기까지 무료, prices its own interest button and links the four notices")
@@ -232,7 +261,7 @@ def main():
         page.keyboard.press("Space")
         expect(opener(first)).to_have_attribute("aria-expanded", "true")
         assert len(matching(VIEWED, first)) == view_count
-        expect(opener(first)).to_have_accessible_name("정밀 풀이 · 한 주제 · 샘플 닫기")
+        expect(opener(first)).to_have_accessible_name("종합 정밀 풀이 · 샘플 닫기")
         passed.append("View failure preserves the readable free chapter; keyboard open/close keeps focus and reopening adds no duplicate view")
         expect(button(first)).to_be_disabled()
         adult(first).check()

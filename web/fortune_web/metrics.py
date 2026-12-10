@@ -6,9 +6,9 @@ from zoneinfo import ZoneInfo
 READING_VIEWS = {"today", "tomorrow", "month", "dday", "compat", "integrated"}
 ENTRY_CHANNELS = {"naver", "kakao", "insta", "friend", "x", "threads"}
 SHARE_VIEWS = {"today", "tomorrow", "dday"}
-# Issue #20: 자미두수 12궁 해설 is part of 「정밀 풀이 · 한 주제」 and 서양 점성술 is
-# outside the representative product, so neither is a separate interest topic.
-PREMIUM_THEMES = {"relationships", "resources", "career", "study"}
+# The five single-topic products (3,900원 each); "question" is the free-choice one.
+# 자미두수 12궁 and 서양 점성술 are not separate interest topics (issue #20).
+PREMIUM_THEMES = {"relationships", "resources", "career", "study", "question"}
 # Each label identifies a sample and its price hypothesis for the click test (#22).
 PRODUCT_SAMPLES = {"precise_topic_v1", "single_question_v1"}
 RETIRED_PRODUCT_SAMPLES = {"self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"}
