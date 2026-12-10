@@ -218,15 +218,27 @@ def _bazi(facts, out, *, time_known):
 def _ziwei(facts, out):
     ming = facts.get("ming_gong", {})
     stars = facts.get("stars_full", facts.get("stars", {}))
-    if isinstance(ming, dict) and isinstance(stars, dict):
-        index = ming.get("index")
-        entries = stars.get(str(index), []) if type(index) is int and 0 <= index < 12 else []
+    index = ming.get("index") if isinstance(ming, dict) else None
+    if isinstance(stars, dict) and type(index) is int and 0 <= index < 12:
+        entries = stars.get(str(index), [])
         if isinstance(entries, list):
-            for star in entries:
-                if star in STAR_POLES:
-                    for theme in ("temperament", "relationships"):
-                        out.add("ziwei", theme, f"ming_{star}", "명궁에 배치된 별",
-                                star, STAR_POLES[star])
+            borrowed = not any(star in STAR_POLES for star in entries)
+            if borrowed:
+                opposite = str((index + 6) % 12)
+                entries = stars.get(opposite, [])
+                if opposite not in stars:
+                    fallback = ming.get("borrowed_stars", [])
+                    if isinstance(fallback, list):
+                        entries = [item["star"] for item in fallback
+                                   if isinstance(item, dict) and isinstance(item.get("star"), str)]
+            if isinstance(entries, list):
+                for star in entries:
+                    if star in STAR_POLES:
+                        anchor = f"borrowed_ming_{star}" if borrowed else f"ming_{star}"
+                        label = "명궁 공궁 · 천이궁 차성" if borrowed else "명궁에 배치된 별"
+                        value = f"{star} (대궁 차성)" if borrowed else star
+                        for theme in ("temperament", "relationships"):
+                            out.add("ziwei", theme, anchor, label, value, STAR_POLES[star])
     sihua = facts.get("sihua", {})
     if isinstance(sihua, dict):
         for key, theme, label in (("權", "work", "화권의 별"), ("科", "work", "화과의 별"), ("祿", "resources", "화록의 별")):
@@ -438,6 +450,9 @@ def build_integrated_report(profile=None):
     if any(m["used_in_reading"] and m["method"] == "ziwei" for m in methods):
         limitation_methods.append(("ziwei",))
         limitations.append("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 그대로 써요. 진태양시 보정이나 다른 시간대로의 날짜 이동은 하지 않았어요.")
+    if any(evidence_id.startswith("ziwei.borrowed_ming_") for evidence_id in findings.evidence):
+        limitation_methods.append(("ziwei",))
+        limitations.append("자미두수 명궁에 주성이 없는 공궁이라, 기질·관계 풀이에서는 맞은편 대궁(천이궁)의 주성을 빌려(대궁 차성) 참고했어요.")
     if any(m["used_in_reading"] and m["method"] == "qimen" for m in methods):
         limitation_methods.append(("qimen",))
         limitations.append("기문둔갑은 본래 질문 시각으로 보는 경우가 많지만, 이 성향 리포트에서는 출생 시각 기준 본명국(拆補·轉盤·寄坤)을 성찰 참고로 함께 읽어요.")

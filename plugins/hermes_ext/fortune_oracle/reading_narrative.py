@@ -686,21 +686,26 @@ def build_lead(claims, reader_name=None) -> dict:
             "boundary": [dict(item) for item in BOUNDARY]}
 
 
-def method_reading(method, theme_id, pole) -> str:
+def method_reading(method, theme_id, pole, *, borrowed_ming=False) -> str:
     """One system's own sentence for a pole; the shared reading when the system is unknown."""
     own = METHOD_POLE_READING.get(method, {}).get(theme_id, {}).get(pole)
+    if borrowed_ming and own:
+        return own.replace("명궁의 별이", "빌려 본 별이", 1)
     return own or POLE_READING.get(theme_id, {}).get(pole, "")
 
 
-def multi_pole_reason(method, theme_id) -> str:
+def multi_pole_reason(method, theme_id, *, borrowed_ming_poles=()) -> str:
     """Why one system read several directions, in plain words from its own anchor."""
+    if method == "ziwei" and len(borrowed_ming_poles) > 1:
+        return "명궁에 주성이 없어 맞은편 천이궁에서 빌려 본 별이 여럿이라"
     return MULTI_POLE_REASON.get((method, theme_id), MULTI_POLE_REASON_FALLBACK)
 
 
-def method_multi_pole_reading(method, theme_id, poles) -> str:
+def method_multi_pole_reading(method, theme_id, poles, *, borrowed_ming_poles=()) -> str:
     """Body of one system's paragraph covering several poles: each reading in that
     system's voice, then one closing line of the same system."""
-    readings = [method_reading(method, theme_id, pole) for pole in poles]
+    readings = [method_reading(method, theme_id, pole, borrowed_ming=pole in borrowed_ming_poles)
+                for pole in poles]
     synthesis = METHOD_MULTI_SYNTHESIS.get(method, "")
     return " ".join(text for text in (*readings, synthesis) if text)
 
@@ -719,8 +724,8 @@ def method_takeaway(claims_by_theme, method=None) -> str:
             continue
         prefix = f"이번 {copy['title']} 풀이에서는 "
         if len(poles) == 1:
-            reading = (method_reading(method, theme_id, poles[0]) if method in METHOD_POLE_READING
-                       else POLE_READING[theme_id][poles[0]])
+            borrowed_ming = method == "ziwei" and bool(_borrowed_ming_poles(theme_id, claims))
+            reading = method_reading(method, theme_id, poles[0], borrowed_ming=borrowed_ming)
             return prefix + reading
         joined = _join_poles(poles)
         return prefix + joined + _particle(joined, "을", "를") + " 함께 보고, 한 가지 성향으로 좁히지 않아요."
@@ -832,6 +837,41 @@ def _method_poles(claims, method) -> list:
                               if c.get("method") == method and c.get("pole") in POLE_LABELS))
 
 
+def _borrowed_ming_poles(theme_id, claims) -> list:
+    if theme_id not in ("temperament", "relationships"):
+        return []
+    prefix = "ziwei.borrowed_ming_"
+    borrowed = []
+    for claim in claims:
+        if claim.get("method") != "ziwei":
+            continue
+        ids = [claim.get("id")]
+        evidence_ids = claim.get("evidence_ids")
+        if isinstance(evidence_ids, (list, tuple)):
+            ids.extend(evidence_ids)
+        if any(isinstance(identifier, str) and identifier.startswith(prefix) for identifier in ids):
+            borrowed.append(claim)
+    return _method_poles(borrowed, "ziwei")
+
+
+def _borrowed_ming_card(theme_id, claims, poles, labels) -> str:
+    borrowed_poles = _borrowed_ming_poles(theme_id, claims)
+    if not borrowed_poles:
+        return ""
+    name = _with_topic_particle(method_label("ziwei", labels))
+    title = CHAPTERS[theme_id]["title"]
+    listed = _list_poles(poles)
+    if len(borrowed_poles) > 1:
+        reason = multi_pole_reason("ziwei", theme_id, borrowed_ming_poles=borrowed_poles)
+        head = f"{name} {reason}, 대궁 차성으로 {title}의 {listed} 쪽을 함께 봐요."
+    else:
+        focus = title + _particle(title, "을", "를")
+        head = f"{name} 명궁에 주성이 없어 맞은편 천이궁의 별을 빌려(대궁 차성) {focus} {listed} 쪽으로 봐요."
+    body = (method_multi_pole_reading("ziwei", theme_id, poles, borrowed_ming_poles=borrowed_poles)
+            if len(poles) > 1 else method_reading("ziwei", theme_id, poles[0], borrowed_ming=True))
+    return f"{head} {body}".rstrip()
+
+
 def _system_card(theme_id, method, poles, labels, *, also=None) -> str:
     """One paragraph for one system, however many poles it read.
 
@@ -870,6 +910,7 @@ def _theme_blocks(theme, claims, labels) -> list:
     leaders = [pole for pole in order if weights[pole] == max(weights.values())]
     methods = _system_keys(claims)
     poles_of = {method: _method_poles(claims, method) for method in methods}
+    borrowed_card = _borrowed_ming_card(theme_id, claims, poles_of.get("ziwei", []), labels)
     paragraphs = []
     if len(leaders) > 1:
         opening = system_block(
@@ -882,7 +923,9 @@ def _theme_blocks(theme, claims, labels) -> list:
         paragraphs.append(opening)
         for method in methods:
             poles = poles_of[method]
-            if len(poles) == 1:
+            if method == "ziwei" and borrowed_card:
+                text = borrowed_card
+            elif len(poles) == 1:
                 line = SYSTEM_READ.format(methods=_with_topic_particle(method_label(method, labels)),
                                           pole=POLE_LABELS[poles[0]])
                 text = f"{line} {method_reading(method, theme_id, poles[0])}".rstrip()
@@ -901,11 +944,14 @@ def _theme_blocks(theme, claims, labels) -> list:
         # One system leads: its own voice, and any other pole it read stays in the
         # same paragraph instead of a second card for the same system.
         method = leading[0]
-        text = f"{head} {method_reading(method, theme_id, primary)}"
-        extra = [pole for pole in poles_of[method] if pole != primary]
-        if extra:
-            text += (f" {multi_pole_reason(method, theme_id)} {_list_poles(extra)} 쪽도 함께 봐요. "
-                     f"{method_multi_pole_reading(method, theme_id, extra)}")
+        if method == "ziwei" and borrowed_card:
+            text = borrowed_card
+        else:
+            text = f"{head} {method_reading(method, theme_id, primary)}"
+            extra = [pole for pole in poles_of[method] if pole != primary]
+            if extra:
+                text += (f" {multi_pole_reason(method, theme_id)} {_list_poles(extra)} 쪽도 함께 봐요. "
+                         f"{method_multi_pole_reading(method, theme_id, extra)}")
         paragraphs.append(system_block(text.rstrip(), leading))
     else:
         paragraphs.append(system_block(f"{head} {POLE_READING.get(theme_id, {}).get(primary, '')}".rstrip(), leading))
@@ -915,10 +961,14 @@ def _theme_blocks(theme, claims, labels) -> list:
             continue
         also = primary if method in leading else None
         poles = [pole for pole in poles_of[method] if pole != primary]
-        if not poles:
+        if method == "ziwei" and borrowed_card:
+            # Shared openings leave room to explain how Ziwei borrowed the stars.
+            text = borrowed_card
+        elif poles:
+            text = _system_card(theme_id, method, poles, labels, also=also)
+        else:
             continue
-        text = _system_card(theme_id, method, poles, labels, also=also)
-        if first_caveat:
+        if first_caveat and poles:
             text += f" {CAVEAT}"
             first_caveat = False
         paragraphs.append(system_block(text, [method]))

@@ -110,6 +110,75 @@ def test_real_iztro_minor_star_mutagen_survives_bridge():
     assert result["sihua"]["ji"]["palace_index"] == 10
 
 
+@pytest.mark.parametrize("ming_stars, opposite_stars, borrowed", [
+    ([], ["太陽", "巨門"], [("太陽", "connection"), ("巨門", "reflection")]),
+    ([], ["紫微"], [("紫微", "initiative")]),
+    (["火星"], ["紫微", "鈴星"], [("紫微", "initiative")]),
+])
+def test_empty_ming_claims_link_to_opposite_palace_evidence(monkeypatch, ming_stars, opposite_stars, borrowed):
+    facts = {"ming_gong": {"index": 0, "borrowed_stars": [{"star": "天機"}]},
+             "stars": {"0": ming_stars, "6": opposite_stars}}
+    ziwei = card("ziwei", facts)
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: [ziwei])
+    result = report.build_integrated_report(PROFILE)
+
+    assert result["used_count"] == 1
+    assert result["evidence"] == [
+        {"id": f"ziwei.borrowed_ming_{star}", "method": "ziwei", "label": "명궁 공궁 · 천이궁 차성",
+         "value": f"{star} (대궁 차성)"}
+        for star, _ in borrowed
+    ]
+    for theme in result["themes"]:
+        if theme["id"] not in {"temperament", "relationships"}:
+            assert not theme["claims"]
+            continue
+        assert [(claim["id"], claim["pole"], claim["evidence_ids"]) for claim in theme["claims"]] == [
+            (f"ziwei.borrowed_ming_{star}.{theme['id']}", pole, [f"ziwei.borrowed_ming_{star}"])
+            for star, pole in borrowed
+        ]
+
+
+@pytest.mark.parametrize("opposite_present", [False, True])
+def test_ming_borrowed_star_fallback_requires_absent_opposite_key(monkeypatch, opposite_present):
+    stars = {"0": [], "1": ["天機"]}
+    if opposite_present:
+        stars["6"] = []
+    ming = {"index": 0, "borrowed_stars": [None, "天機", {}, {"star": 1}, {"star": "火星"}, {"star": "紫微"}]}
+    ziwei = card("ziwei", {"ming_gong": ming, "stars": stars})
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: [ziwei])
+    result = report.build_integrated_report(PROFILE)
+
+    assert [evidence["id"] for evidence in result["evidence"]] == ([] if opposite_present else ["ziwei.borrowed_ming_紫微"])
+    assert any("대궁 차성" in line for line in result["limitations"]) == (not opposite_present)
+
+
+def test_populated_ming_keeps_its_own_evidence(monkeypatch):
+    ming = {"index": 0, "borrowed_stars": [{"star": "紫微"}]}
+    ziwei = card("ziwei", {"ming_gong": ming, "stars": {"0": ["天機"], "6": ["太陽", "巨門"]}})
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: [ziwei])
+    result = report.build_integrated_report(PROFILE)
+
+    assert result["evidence"] == [
+        {"id": "ziwei.ming_天機", "method": "ziwei", "label": "명궁에 배치된 별", "value": "天機"}
+    ]
+    assert [claim["id"] for theme in result["themes"] for claim in theme["claims"]] == [
+        "ziwei.ming_天機.temperament", "ziwei.ming_天機.relationships"
+    ]
+    assert all("대궁 차성" not in line for line in result["limitations"])
+
+
+@pytest.mark.parametrize("index", [-1, 12, True, 0.0, "0", None])
+def test_invalid_ming_index_cannot_borrow_from_the_opposite_palace(monkeypatch, index):
+    facts = {"ming_gong": {"index": index, "borrowed_stars": [{"star": "紫微"}]},
+             "stars": {"5": ["太陽"], "6": ["巨門"], "7": ["天機"]}}
+    ziwei = card("ziwei", facts)
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: [ziwei])
+    result = report.build_integrated_report(PROFILE)
+
+    assert not result["evidence"]
+    assert all("대궁 차성" not in line for line in result["limitations"])
+
+
 def test_roundtrip_evidence_contract_and_no_private_input(monkeypatch):
     seen = []
     def engine(inp, profile, *, include_qimen_natal):
@@ -211,6 +280,34 @@ def test_real_de440s_five_perspectives():
             bodies = [sentence for block in singles
                       for sentence in re.split(r"(?<=[.?!])\s+", re.sub(r"^\S.*?봐요\. ", "", block["text"], count=1))]
             assert len(bodies) == len(set(bodies)), chapter["id"]
+
+
+@pytest.mark.astronomy
+def test_real_iztro_empty_ming_keeps_five_perspectives_in_both_chapters():
+    # A synthetic birth date with empty Ming at index 6 and Tianyi at index 0.
+    profile = {**PROFILE, "birth_date": "1991-11-01", "birth_time": "08:30", "gender": "male",
+               "latitude": 37.5665, "longitude": 126.978}
+    ziwei = adapt_ziwei(from_profile(profile))
+    assert ziwei.backend == "ziwei-iztro-adapter"
+    ming = ziwei.facts["ming_gong"]
+    assert ming["is_empty"] and ming["index"] == 6 and ming["main_stars"] == []
+    assert ziwei.facts["stars_full"]["0"] == ["天同", "太陰"]
+
+    result = report.build_integrated_report(profile)
+    assert result["used_count"] == 5
+    chapters = {chapter["id"]: chapter for chapter in result["chapters"]}
+    for number, theme in [(2, "temperament"), (3, "relationships")]:
+        chapter = chapters[theme]
+        assert chapter["number"] == number
+        assert {system for block in chapter["paragraph_blocks"] for system in block["systems"]} == {
+            "saju", "ziwei", "western", "vedic", "qimen"
+        }
+        ziwei_block, = [block for block in chapter["paragraph_blocks"] if block["system"] == "ziwei"]
+        assert "천이궁" in ziwei_block["text"]
+        assert {claim_id for claim_id in chapter["claim_ids"] if claim_id.startswith("ziwei.")} == {
+            f"ziwei.borrowed_ming_{star}.{theme}" for star in ("天同", "太陰")
+        }
+    assert any("대궁 차성" in line for line in result["limitations"])
 
 
 def test_mixed_version_approximate_and_missing_provenance_are_excluded(monkeypatch):

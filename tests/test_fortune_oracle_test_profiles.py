@@ -41,7 +41,7 @@ def run(checkout, *args, env=None):
 
 
 def test_inventory_names_real_tests_and_leaves_offline_checks_in_core():
-    assert len(runner.ASTRONOMY_TESTS) == 28
+    assert len(runner.ASTRONOMY_TESTS) == 29
     for nodeid in runner.ASTRONOMY_TESTS:
         filename, *names = nodeid.split("::")
         body = ast.parse((REPO / filename).read_text()).body
