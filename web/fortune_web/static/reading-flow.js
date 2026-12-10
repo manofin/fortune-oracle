@@ -117,7 +117,30 @@ window.FortuneReadingFlow = (() => {
     const body = document.createElement("div");
     body.className = "chapter-body";
     const blocks = paragraphBlocks(chapter);
-    chapter.paragraphs.forEach((text, i) => body.append(systemBlock(paragraph(text, glossary), blocks && blocks[i])));
+    chapter.paragraphs.forEach((text, i) => {
+      const block = blocks?.[i];
+      let card = systemBlock(paragraph(text, glossary), block);
+      if (block?.role === "summary") {
+        if (!block.systems.length) {
+          const frame = document.createElement("div");
+          frame.append(card);
+          card = frame;
+        }
+        card.classList.add("chapter-summary");
+        const label = document.createElement("span");
+        label.className = "chapter-summary-label";
+        label.textContent = [block.label, block.meta].filter(Boolean).join(" · ");
+        const headline = document.createElement("h4");
+        headline.textContent = block.headline;
+        card.prepend(label, headline);
+      } else if (["majority", "minority"].includes(block?.role) && block.role !== blocks[i - 1]?.role) {
+        const title = document.createElement("h4");
+        title.className = `chapter-evidence-heading ${block.role}`;
+        title.textContent = block.role === "majority" ? "큰 줄기에서 본 근거" : "다른 시각 · 소수 의견";
+        body.append(title);
+      }
+      body.append(card);
+    });
     if (chapter.scene) body.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", glossary));
     if (chapter.practice) body.append(labeled("실천 제안", chapter.practice, "chapter-practice", glossary));
     if (chapter.closing) {

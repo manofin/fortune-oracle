@@ -255,22 +255,14 @@ def main():
             birth_time = page.locator("#birth-time")
             solar = page.locator("#use-solar-time")
             solar_note = page.locator("#solar-time-note")
-            confirm_exact = page.locator("#confirm-exact-time-btn")
-            expect(birth_time).to_have_value("12:00")
-            expect(solar).to_be_disabled()
-            expect(solar_note).to_contain_text("시진 범위의 대표 시각(12:00)")
-            expect(confirm_exact).to_be_visible()
-            expect(confirm_exact).to_have_text("12:00을 정확한 시각으로 쓰기")
-            assert confirm_exact.bounding_box()["height"] >= 44
-            confirm_exact.click()
-            expect(card).to_be_visible()
             expect(birth_time).to_have_value("12:00")
             expect(solar).to_be_enabled()
-            expect(solar).to_be_focused()
             expect(solar).not_to_be_checked()
-            expect(solar_note).not_to_contain_text("시진 범위")
-            expect(confirm_exact).to_be_hidden()
-            checks.append(f"confirm-shichen-as-exact-time-{width}-{scheme}")
+            expect(solar_note).to_contain_text("시진 대표 시각(12:00)")
+            solar.click()
+            expect(solar).to_be_checked()
+            expect(solar_note).to_contain_text("12:00을 정확한 시각으로 보고")
+            checks.append(f"one-tap-shichen-solar-{width}-{scheme}")
             page.locator("#display-name").fill("취소할 변경")
             page.locator("#cancel-profile").click()
             expect(card).to_be_hidden()
@@ -279,10 +271,9 @@ def main():
             assert page.evaluate("wizardOpen()") is False
             page.get_by_role("link", name="정보 수정").click()
             expect(card).to_be_visible()
-            expect(solar).to_be_disabled()
-            expect(confirm_exact).to_be_visible()
+            expect(solar).not_to_be_checked()
+            expect(solar_note).to_contain_text("시진 대표 시각(12:00)")
             if (width, scheme) == (320, "light"):
-                confirm_exact.click()
                 solar.check()
                 confirmed = saved_profile(page, lambda: page.locator("#save-button").click())
                 assert confirmed["birth_time"] == "12:00" and "birth_time_precision" not in confirmed, confirmed
@@ -290,9 +281,16 @@ def main():
                 expect(card).to_be_hidden()
                 expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
                 page.get_by_role("link", name="정보 수정").click()
-                expect(confirm_exact).to_be_hidden()
                 expect(solar).to_be_checked()
                 checks.append("confirmed-exact-time-saved-with-solar-correction")
+            else:
+                birth_time.evaluate("el => { el.value = '12:03'; el.dispatchEvent(new Event('change', {bubbles:true})); }")
+                expect(solar_note).not_to_contain_text("시진 대표 시각")
+                changed = saved_profile(page, lambda: page.locator("#save-button").click())
+                assert changed["birth_time"] == "12:03" and "birth_time_precision" not in changed
+                assert SOLAR_KEYS.isdisjoint(changed)
+                page.get_by_role("link", name="정보 수정").click()
+                checks.append(f"change-only-exact-time-{width}-{scheme}")
             page.locator("#delete-button").click()
             page.locator("#confirm-delete").click()
             expect(page.locator("#empty-state")).to_be_visible()
@@ -389,7 +387,6 @@ def main():
             assert SOLAR_KEYS.isdisjoint(sent)
             page.get_by_role("link", name="정보 수정").click()
             solar = page.locator("#use-solar-time")
-            expect(page.locator("#confirm-exact-time-btn")).to_be_hidden()
             if direct:
                 assert sent["timezone"] == "America/New_York"
                 if location_enabled:
@@ -415,7 +412,6 @@ def main():
                     expect(page.locator("#birth-time")).to_have_value("")
                     expect(solar).to_be_disabled()
                     expect(page.locator("#solar-time-note")).to_have_text("정확한 출생시각을 입력하면 보정할 수 있어요.")
-                    expect(page.locator("#confirm-exact-time-btn")).to_be_hidden()
             checks.append("bucket-to-direct-time-overseas-city" if direct else "bucket-to-unknown-time-skip-city")
             context.close()
 
@@ -435,7 +431,7 @@ def main():
         expect(page.locator("#birth-date")).to_have_value("2000-02-04")
         expect(page.locator("#birth-time")).to_have_value("22:00")
         expect(page.locator("#gender")).to_have_value("male")
-        expect(page.locator("#use-solar-time")).to_be_disabled()
+        expect(page.locator("#use-solar-time")).to_be_enabled()
         checks.append("handoff-to-full-form")
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
         assert sent["birth_time_precision"] == "shichen", sent

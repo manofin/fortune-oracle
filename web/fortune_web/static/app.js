@@ -378,7 +378,7 @@ function syncSolarFields(event) {
   const hasTime = !$("unknown-time").checked && Boolean(time);
   const isShichen = hasTime && birthTimePrecision === "shichen";
   const wasChecked = toggle.checked;
-  toggle.disabled = !hasTime || isShichen;
+  toggle.disabled = !hasTime;
   if (toggle.disabled) toggle.checked = false;
   if (!toggle.checked) {
     savedSolarLongitude = undefined;
@@ -386,12 +386,12 @@ function syncSolarFields(event) {
       birthLongitude.value = "";
     }
   }
-  const confirmTime = $("confirm-exact-time-btn");
   const note = $("solar-time-note");
-  confirmTime.hidden = !isShichen;
-  if (isShichen) {
-    confirmTime.textContent = `${time}을 정확한 시각으로 쓰기`;
-    note.textContent = `지금은 시진 범위의 대표 시각(${time})이라 진태양시 보정이 꺼져 있어요. 시각을 직접 고치거나 아래 버튼으로 확정하면 켤 수 있어요.`;
+  if (isShichen && toggle.checked && event?.target === toggle) {
+    birthTimePrecision = "exact";
+    note.textContent = `${time}을 정확한 시각으로 보고 진태양시를 계산해요. 실제 분 단위 시각이 다르면 위 출생시각을 고쳐 주세요.`;
+  } else if (isShichen) {
+    note.textContent = `지금은 시진 대표 시각(${time})이에요. 진태양시를 켜면 이 시각을 정확한 출생시각으로 계산해요. 실제 시각이 다르면 위 출생시각을 고쳐 주세요.`;
   } else {
     note.textContent = hasTime
       ? "기본값은 현지 시계 시각입니다. 보정을 켜면 경도와 균시차를 반영합니다."
@@ -740,7 +740,7 @@ function integratedMethodCard(method, themes, evidence) {
   header.append(reportElement("span", "method-label", method.label), reportElement("span", "method-state", state));
   if (used && method.takeaway?.trim()) header.append(reportElement("span", "method-takeaway", method.takeaway));
   if (!used || method.status === "partial" || (method.reason && method.reason !== "계산된 출생 자료를 해석에 사용했어요.")) {
-    header.append(reportElement("span", "method-reason", method.reason || (used ? "계산한 범위의 근거만 사용합니다." : "이번 풀이에 사용할 계산 근거가 없습니다.")));
+    header.append(reportElement("span", "method-reason", method.reason || (used ? "계산한 범위의 근거만 사용합니다." : "풀이에 쓸 계산 근거가 없어요.")));
   }
   if (used) {
     box.setAttribute("name", "integrated-method");
@@ -1534,12 +1534,13 @@ function clearBirthTimeError() {
 $("birth-form").addEventListener("reset", () => {
   birthTimePrecision = "exact"; savedSolarLongitude = undefined; queueMicrotask(syncSolarFields);
 });
-$("birth-time").addEventListener("input", () => { birthTimePrecision = "exact"; clearBirthTimeError(); syncSolarFields(); });
-$("confirm-exact-time-btn").addEventListener("click", () => {
-  birthTimePrecision = "exact";
-  syncSolarFields();
-  $("use-solar-time").focus();
-});
+for (const event of ["input", "change"]) {
+  $("birth-time").addEventListener(event, () => {
+    birthTimePrecision = "exact";
+    clearBirthTimeError();
+    syncSolarFields();
+  });
+}
 $("unknown-time").addEventListener("change", () => {
   birthTimePrecision = "exact";
   clearBirthTimeError();

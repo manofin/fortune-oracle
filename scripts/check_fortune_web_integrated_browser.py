@@ -258,12 +258,48 @@ def check_body_system_colors(page, output, actual, passed):
                 assert b["bar"] >= 4 and b["body"] >= 4.5 and b["barTint"] >= 3 and b["barPage"] >= 3, (label, b)
                 assert all(x["ink"] >= 4.5 and x["edge"] >= 3 for x in b["badges"]), (label, b)
                 # The lead cross summary is measured on the single hero card that frames it.
-                tints.setdefault("anchor" if b["chapter"] == "lead" else b["system"], set()).add(b["tint"])
+                if block.get("role") == "summary":
+                    assert b["tint"] == next(iter(tints["anchor"])), (label, b)
+                else:
+                    tints.setdefault("anchor" if b["chapter"] == "lead" else b["system"], set()).add(b["tint"])
                 rows.append((scheme, width, b["system"], round(b["body"], 2), round(b["barTint"], 2), round(b["barPage"], 2),
                              round(min(x["ink"] for x in b["badges"]), 2)))
             # One tint per system, and single-system tints differ from the neutral cross block and the anchor.
             assert all(len(v) == 1 for v in tints.values()), (label, tints)
             assert len({next(iter(v)) for v in tints.values()}) == len(tints), (label, tints)
+            for chapter in actual["chapters"]:
+                if chapter["group"] != "themes":
+                    continue
+                page.locator(f'#reading-toc a[data-chapter="{chapter["id"]}"]').click()
+                body = page.locator(f'#chapter-{chapter["id"]} .chapter-body')
+                blocks = chapter["paragraph_blocks"]
+                summary = body.locator(":scope > .chapter-summary:first-child")
+                expect(summary.locator("h4")).to_have_text(blocks[0]["headline"])
+                expect(summary.locator(".chapter-summary-label")).to_have_text(
+                    " · ".join(filter(None, (blocks[0]["label"], blocks[0].get("meta")))))
+                roles = [b["role"] for b in blocks if b["role"] in ("majority", "minority")]
+                headings = {"majority": "큰 줄기에서 본 근거", "minority": "다른 시각 · 소수 의견"}
+                assert body.locator(".chapter-evidence-heading").all_text_contents() == [
+                    headings[role] for role in dict.fromkeys(roles)]
+                layout = body.evaluate(f"""body => {{
+                  const card = body.firstElementChild, css = getComputedStyle, contrast = {CONTRAST};
+                  const c = css(card), h = css(card.querySelector('h4')), label = css(card.firstElementChild);
+                  const badges = [...card.querySelectorAll('.system-badge')];
+                  const titles = [...body.querySelectorAll('.chapter-evidence-heading')];
+                  let surface = body;
+                  while (css(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+                  const bg = css(surface).backgroundColor;
+                  return document.documentElement.scrollWidth === innerWidth && card.scrollWidth <= card.clientWidth
+                    && titles.every(t => contrast(css(t).color, bg) >= 4.5)
+                    && titles.filter(t => t.classList.contains('minority')).every(t => contrast(css(t).borderTopColor, bg) >= 3)
+                    && badges.every(b => b.offsetTop === badges[0].offsetTop && b.scrollWidth <= b.clientWidth)
+                    && c.boxShadow !== 'none' && c.borderLeftColor === css(body.querySelector('.majority')).color
+                    && parseFloat(h.fontSize) > parseFloat(css(card.querySelector('p')).fontSize)
+                    && Number(h.fontWeight) >= 600 && contrast(h.color, c.backgroundColor) >= 4.5
+                    && contrast(label.color, label.backgroundColor) >= 4.5
+                    && contrast(c.borderTopColor, c.backgroundColor) >= 3;
+                }}""")
+                assert layout, (label, chapter["id"])
             if width == 390:
                 page.locator("#reading-lead").screenshot(path=str(output / f"{width}-{scheme}-body-lead.png"), animations="disabled")
                 for chapter in ("temperament", "relationships", "basis"):
@@ -283,8 +319,8 @@ def check_body_system_colors(page, output, actual, passed):
          for (s, y), v in sorted(worst.items())], ensure_ascii=False, indent=1), encoding="utf-8")
     page.emulate_media(color_scheme="light")
     page.set_viewport_size({"width": 390, "height": 844})
-    passed.append(f"{len(expected)} server-tagged body paragraphs show badge + 4px bar + tint matching their system "
-                  "(cross stays neutral); text/badges >= 4.5, bars >= 3 in light and dark at 320/390px")
+    passed.append(f"{len(expected)} tagged paragraphs and four chapter leads meet contrast at 320/390px in light "
+                  "and dark, with one-line summary badges and headings for each populated evidence group")
 
 
 def check_basis_footnotes(page, output, actual, passed):
@@ -442,7 +478,7 @@ def check_cross_anchor(page, output, passed):
               // (Badges keep their 1px outline on every side; a bar is any left edge thicker than that.)
               const innerBars = [...lead.querySelectorAll('*')].filter(n => parseFloat(css(n).borderLeftWidth) > 1)
                 .map(n => n.className || n.tagName);
-              const lenses = [...document.querySelectorAll('#integrated-chapters .system-block')];
+              const lenses = [...document.querySelectorAll('#integrated-chapters .system-block:not(.chapter-summary)')];
               const kicker = anchor.querySelector(':scope > .cross-kicker');
               return {
                 first: anchor.matches('.cross-anchor.system-block[data-system=cross]'),
@@ -559,7 +595,7 @@ def main():
               el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING)""")
         assert page.locator("#integrated-result p").first.text_content() == actual["cross_summary"]
         # The reading comes first: TOC, chapters, pager and glossary all precede the
-        # folded "이번 풀이에 사용한 체계" block, which stays closed until asked for.
+        # folded "풀이에 사용한 체계" block, which stays closed until asked for.
         assert page.locator("#integrated-methods-section").evaluate("""el =>
             ['#reading-toc', '#integrated-chapters', '#chapter-pager', '#reading-glossary'].every(selector =>
               el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_PRECEDING)

@@ -34,33 +34,33 @@ METHOD_LABELS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 �
 
 # One-line conclusion and one everyday example for the dominant theme of the chart,
 # written to the reader in warm 해요체.
-# ``trait`` keeps the hedge "~분으로 보여요" (an impression, not a measurement) and
+# ``trait`` keeps the hedge "~분인 것 같아요" (an impression, not a measurement) and
 # ``scene`` is an adnominal clause that ends either "~사람이 바로 OO님 같은 분이에요"
 # when the reader gave a display name, or "~편에 가까워요" when they did not.
 POLE_LEAD = {
     "initiative": {
         "keywords": "‘새 시도’와 ‘추진력’",
-        "trait": "계획을 오래 다듬기보다 먼저 해 보면서 방향을 잡아 가는 분으로 보여요.",
+        "trait": "계획을 오래 다듬기보다 먼저 해 보면서 방향을 잡아 가는 분인 것 같아요.",
         "scene": "새 운동을 고를 때 후기를 끝까지 읽기보다 체험 수업부터 가 보는",
     },
     "structure": {
         "keywords": "‘꾸준함’과 ‘안정감’",
-        "trait": "한 번 정한 순서와 기준을 지키며 같은 일을 차곡차곡 쌓아 가는 분으로 보여요.",
+        "trait": "한 번 정한 순서와 기준을 지키며 같은 일을 차곡차곡 쌓아 가는 분인 것 같아요.",
         "scene": "매일 비슷한 시간에 일어나 같은 순서로 하루를 시작해야 마음이 놓이는",
     },
     "connection": {
         "keywords": "‘소통’과 ‘조율’",
-        "trait": "혼자 결론을 내기보다 사람과 이야기하며 맞춰 갈 때 힘이 나는 분으로 보여요.",
+        "trait": "혼자 결론을 내기보다 사람과 이야기하며 맞춰 갈 때 힘이 나는 분인 것 같아요.",
         "scene": "고민이 생기면 혼자 붙잡고 있기보다 친구에게 이야기하다가 생각이 정리되는",
     },
     "reflection": {
         "keywords": "‘탐구’와 ‘성찰’",
-        "trait": "바로 답하기보다 혼자 생각을 정리한 뒤에 움직이는 분으로 보여요.",
+        "trait": "바로 답하기보다 혼자 생각을 정리한 뒤에 움직이는 분인 것 같아요.",
         "scene": "단체 대화방에 바로 답하기보다 생각을 정리해 두었다가 한 번에 답하는",
     },
     "adaptation": {
         "keywords": "‘학습’과 ‘유연함’",
-        "trait": "상황에 따라 새로 배우고 적용하는 데 큰 어려움이 없는 분으로 보여요.",
+        "trait": "상황에 따라 새로 배우고 적용하는 데 큰 어려움이 없는 분인 것 같아요.",
         "scene": "회사에서 쓰던 업무 도구가 바뀌어도 며칠 만에 금세 익숙해지는",
     },
 }
@@ -72,10 +72,7 @@ TIE_LEAD = {
                   "하나만 대표로 고르지 않고 {count} 흐름을 함께 볼게요.",
     "analogy": "{count} 흐름 중 어느 쪽이 {whom} 더 맞는지는 최근 일주일의 장면 몇 개를 떠올려 보면 직접 고를 수 있어요.",
 }
-# Adnominal counts for 2-5 tied directions, and the bare number nouns used when a
-# tie is split between systems ("사주에서 셋, 자미두수에서 하나예요").
 COUNT_ADNOMINAL = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯"}
-COUNT_NOUN = {1: "하나", 2: "둘", 3: "셋", 4: "넷", 5: "다섯"}
 
 NEUTRAL_LEAD = {
     "conclusion": "{opening}생년월일로는 아직 한 줄로 정리할 만큼 계산된 근거가 모이지 않았어요. "
@@ -834,7 +831,7 @@ def method_takeaway(claims_by_theme, method=None) -> str:
                                   if c.get("pole") in POLE_LABELS))
         if not poles:
             continue
-        prefix = f"이번 {copy['title']} 풀이에서는 "
+        prefix = f"{copy['title']}에서는 "
         if len(poles) == 1:
             borrowed_ming = method == "ziwei" and bool(_borrowed_ming_poles(theme_id, claims))
             reading = method_reading(method, theme_id, poles[0], borrowed_ming=borrowed_ming)
@@ -915,22 +912,11 @@ def _system_names(claims, labels, pole=None) -> list:
 
 
 def _tie_makeup(claims, leaders, labels) -> str:
-    """Say whether a tie came from one system or from several, using the claims only.
-
-    One system reading several tied poles (e.g. 사주 with three equally frequent
-    elements) is a different situation from two systems disagreeing, so the
-    sentence counts the tied directions each system actually read.
-    """
-    per_system = [(method_label(m, labels), len([p for p in leaders if any(
-        c.get("method") == m and c.get("pole") == p for c in claims)])) for m in _system_keys(claims)]
-    per_system = [(name, n) for name, n in per_system if n]
-    if len(per_system) == 1:
-        name = per_system[0][0]
-        return f"{count_word(len(leaders))} 방향 모두 {name} 안에서 나와요."
-    if all(n == 1 for _, n in per_system) and len(per_system) == len(leaders):
-        return f"{count_word(len(per_system))} 체계가 서로 다른 쪽을 봐요."
-    listed = ", ".join(f"{name}에서 {COUNT_NOUN.get(n, str(n))}" for name, n in per_system)
-    return listed + ("예요." if _particle(listed, "이", "") == "" else "이에요.")
+    readings = [
+        f"‘{POLE_LABELS[pole]}’({'·'.join(_system_names(claims, labels, pole))})"
+        for pole in leaders
+    ]
+    return ", ".join(readings) + " 쪽 근거가 같은 비중으로 나왔어요."
 
 
 def _theme_paragraphs(theme, claims, labels) -> list:
@@ -1084,73 +1070,49 @@ def _theme_blocks(theme, claims, labels, *, caveat_shown=False) -> list:
     """
     theme_id = theme.get("id", "")
     title = CHAPTERS.get(theme_id, {}).get("title", theme.get("title", ""))
-    if not claims:
-        return [system_block("이 주제는 지금 계산된 근거가 없어서 풀이하지 않았어요. 결론을 지어내지 않고 비워 둘게요.")]
-    weights, order = _pole_weights(claims)
-    leaders = [pole for pole in order if weights[pole] == max(weights.values())]
+    leaders = dominant_poles(claims)
+    if not leaders:
+        empty = system_block("이 주제는 지금 계산된 근거가 없어서 풀이하지 않았어요. 결론을 지어내지 않고 비워 둘게요.")
+        return [dict(empty, role="summary", label="큰 줄기", headline="아직 계산된 근거가 없어요")]
     methods = _system_keys(claims)
     poles_of = {method: _method_poles(claims, method) for method in methods}
-    has_borrowed = bool(_borrowed_ming_poles(theme_id, claims))
-    state = _new_landing_state()
-
-    def borrowed_card():
-        return _borrowed_ming_card(theme_id, claims, poles_of.get("ziwei", []), labels, state)
-
-    paragraphs = []
-    if len(leaders) > 1:
-        opening = system_block(
-            f"이 주제에서는 {count_word(len(leaders))} 방향이 같은 횟수로 나와서 하나만 대표로 고르지 않았어요. "
-            f"{_tie_makeup(claims, leaders, labels)}",
-            [m for pole in leaders for m in _system_keys(claims, pole)])
-        # A tie compares directions, so the opening stays neutral even when one
-        # system produced every tied pole; that system keeps its own paragraph below.
-        opening["system"] = CROSS
-        paragraphs.append(opening)
-        for method in methods:
-            if method == "ziwei" and has_borrowed:
-                text = borrowed_card()
-            else:
-                text = _system_card(theme_id, method, poles_of[method], labels, state=state)
-            paragraphs.append(system_block(text, [method]))
-        # Borrowed from the limits chapter: the reader, not the calculation, decides.
-        paragraphs.append(system_block(f"{count_word(len(leaders))} 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. "
-                          "아래 기록으로 직접 확인해 보세요."))
-        return paragraphs
-    primary = leaders[0]
-    leading = _system_keys(claims, primary)
-    if len(leading) == 1:
-        # One system leads: its own voice, and any other pole it read stays in the
-        # same paragraph instead of a second card for the same system.
-        method = leading[0]
-        if method == "ziwei" and has_borrowed:
-            text = borrowed_card()
-        else:
-            extra = [pole for pole in poles_of[method] if pole != primary]
-            text = _leading_card(theme_id, method, primary, extra, labels, state)
-        paragraphs.append(system_block(text.rstrip(), leading))
+    leading = [method for method in methods if set(leaders).intersection(poles_of[method])]
+    minority = [method for method in methods if method not in leading]
+    primary = leaders[0] if len(leaders) == 1 else None
+    if primary:
+        names = "·".join(method_label(m, labels) for m in leading)
+        reading = POLE_READING.get(theme_id, {}).get(primary)
+        text = (f"{names}의 해석을 따르면 {reading}" if reading else
+                f"{names}{_topic_particle(names)} ‘{POLE_LABELS[primary]}’ 쪽으로 봐요.")
+        summary = dict(system_block(text, leading), role="summary", system=CROSS, label="큰 줄기",
+                       headline=f"{title}의 큰 줄기는 ‘{POLE_LABELS[primary]}’ 쪽이에요")
+        if len(leading) > 1:
+            summary["meta"] = f"{len(leading)}개 체계 일치"
     else:
-        # Several systems agree: one shared consensus line names them all first.
-        head = "·".join(method_label(m, labels) for m in leading)
-        head = f"{head}{_topic_particle(head)} {title}의 중심을 ‘{POLE_LABELS[primary]}’ 쪽으로 봐요."
-        paragraphs.append(system_block(f"{head} {POLE_READING.get(theme_id, {}).get(primary, '')}".rstrip(), leading))
-    for method in methods:
-        if len(leading) == 1 and method == leading[0]:
-            continue
-        also = primary if method in leading else None
-        poles = [pole for pole in poles_of[method] if pole != primary]
-        if method == "ziwei" and has_borrowed:
-            # Shared openings leave room to explain how Ziwei borrowed the stars.
-            text = borrowed_card()
-        elif poles:
-            text = _system_card(theme_id, method, poles, labels, also=also, state=state)
+        count = count_word(len(leaders))
+        summary = dict(system_block(_tie_makeup(claims, leaders, labels), leading), role="summary",
+                       system=CROSS, label=f"{count} 갈래 큰 줄기",
+                       headline=f"{_list_poles(leaders)} {count} 갈래가 팽팽해요")
+    paragraphs = [summary]
+    state = _new_landing_state()
+    for method in [*leading, *minority]:
+        poles = poles_of[method]
+        extra = [pole for pole in poles if pole != primary]
+        if method == "ziwei" and _borrowed_ming_poles(theme_id, claims):
+            text = _borrowed_ming_card(theme_id, claims, poles, labels, state)
+        elif primary and leading == [method]:
+            text = _leading_card(theme_id, method, primary, extra, labels, state)
         else:
-            # A shared opening gives the consensus. Each contributing system
-            # still has its own reading, even when it agrees on every pole.
-            text = _system_card(theme_id, method, [primary], labels, state=state)
-        if not caveat_shown and poles and not _has_multi_synthesis(text):
+            text = _system_card(theme_id, method, extra, labels,
+                                also=primary if primary in poles else None, state=state)
+        if primary and not caveat_shown and extra and not _has_multi_synthesis(text):
             text += f" {CAVEAT}"
             caveat_shown = True
-        paragraphs.append(system_block(text, [method]))
+        paragraphs.append(dict(system_block(text, [method]), role="majority" if method in leading else "minority"))
+    if not primary:
+        note = system_block(f"{count} 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. "
+                            "아래 기록으로 직접 확인해 보세요.")
+        paragraphs.append(dict(note, role="note"))
     return paragraphs
 
 
@@ -1221,7 +1183,7 @@ def build_intro_chapter(used_methods, excluded_methods, reader_name=None) -> dic
                       else "이 리포트는 계산된 체계가 없어서 성향을 단정하지 않아요.")
     if excluded_methods:
         names = _list_names(excluded_methods)
-        paragraph_text += (f" {names}{_topic_particle(names)} 이번 계산에서 빠져서 "
+        paragraph_text += (f" {names}{_topic_particle(names)} 계산에서 빠져서 "
                            "결론에 넣지 않았어요.")
     paragraph_text += " 직접 입력한 정보, 그것으로 계산한 결과, 그 결과를 풀어 쓴 안내는 입력·계산·해석 세 줄로 나눠 두었어요."
     whose = f"{reader_name}님의" if reader_name else "내"
@@ -1348,6 +1310,9 @@ def render_story(report) -> str:
     for chapter in report.get("chapters", []):
         lines.extend(["", f"{chapter['number']}. {chapter['question']}"])
         # Same order as the screen: the reading first, the natal basis last.
+        blocks = chapter.get("paragraph_blocks", [])
+        if blocks and blocks[0].get("role") == "summary":
+            lines.append(blocks[0]["headline"])
         lines.extend(chapter.get("paragraphs", []))
         if chapter.get("scene"):
             lines.append(f"생활 장면 예시 — {chapter['scene']}")

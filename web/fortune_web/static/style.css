@@ -149,7 +149,6 @@ input[type=checkbox] { accent-color: var(--green); width: 1.125rem; height: 1.12
 .check { display: inline-flex; gap: .45rem; align-items: center; min-height: 44px; margin-bottom: 0; margin-top: .35rem; color: var(--muted); font-weight: 500; }
 .field-note, .privacy-note { margin-top: .45rem; line-height: 1.6; }
 form .primary, form .secondary { margin-top: 1.25rem; }
-#confirm-exact-time-btn { margin-top: .5rem; }
 .privacy-note { line-height: 1.55; }
 #form-card { scroll-margin-top: 20px; }
 .coordinate-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); column-gap: .8rem; }
@@ -813,6 +812,11 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
    bar and tint. Cross-system paragraphs use a neutral surface and named badges. */
 .system-block { margin: 0 0 14px; padding: 10px 12px 12px; border-left: 4px solid var(--muted); border-radius: 0 8px 8px 0; background: var(--paper); color: var(--ink); }
 .system-block[data-method] { border-left-color: var(--sys-accent); background: var(--sys-bg); }
+.chapter-body .chapter-summary { padding: 14px 12px; border: 1px solid var(--control); border-left: 4px solid var(--green); border-radius: 10px; background: var(--white); box-shadow: 0 6px 18px rgb(25 47 41 / 12%); }
+.chapter-summary-label { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--green); font-size: .875rem; font-weight: 650; }
+.chapter-summary h4 { margin: 8px 0; font-size: 1.25rem; line-height: 1.4; color: var(--ink); }
+.chapter-body .chapter-evidence-heading { margin: 22px 0 8px; font-size: 1rem; color: var(--green); }
+.chapter-evidence-heading.minority { padding-top: 16px; border-top: 1px solid var(--control); color: var(--muted); }
 .chapter-body > .system-block:last-child { margin-bottom: 0; }
 .system-block > p { margin: 0; color: var(--ink); }
 .chapter-body > .system-block > p { font-size: 17px; }
@@ -826,7 +830,7 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .cross-anchor .system-badges { margin-bottom: 8px; }
 .integrated-result .reading-lead .cross-summary { margin: 0; font-size: 18px; font-weight: 620; line-height: 1.6; color: var(--ink); text-wrap: pretty; }
 @media (prefers-color-scheme: dark) {
-  .integrated-result .reading-lead { box-shadow: 0 6px 18px rgb(0 0 0 / 38%); }
+  .chapter-body .chapter-summary, .integrated-result .reading-lead { box-shadow: 0 6px 18px rgb(0 0 0 / 38%); }
 }
 .chapter-scene, .chapter-practice { padding: 12px 14px; border-radius: 8px; font-size: 16px !important; }
 /* 원국 근거 closes each chapter as a quiet footnote: the reading comes first. */
