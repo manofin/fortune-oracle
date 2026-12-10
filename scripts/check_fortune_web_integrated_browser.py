@@ -174,8 +174,14 @@ def check_perspective_colors(page, output, actual, passed):
                   "cards, claim labels and evidence rows carry their own system colours")
 
 
-SYSTEM_LABELS = {"saju": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
+SYSTEM_LABELS = {"saju": "사주", "ziwei": "자미", "western": "서양", "vedic": "베딕"}
+SYSTEM_NAMES = {"saju": "사주팔자", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술"}
 SYSTEM_PALETTE = {"saju": "bazi", "ziwei": "ziwei", "western": "western", "vedic": "vedic"}
+SYSTEM_ORDER = ("saju", "ziwei", "western", "vedic")
+
+
+def canonical(systems):
+    return [s for s in SYSTEM_ORDER if s in systems]
 
 
 def expected_body_blocks(actual):
@@ -218,13 +224,14 @@ def check_body_system_colors(page, output, actual, passed):
                   const badges = [...b.querySelectorAll(':scope > .system-badges > .system-badge')].map(n => {{
                     const s = css(n);
                     return {{text: n.textContent, method: n.dataset.method, ink: contrast(s.color, s.backgroundColor),
-                      edge: contrast(s.borderTopColor, s.backgroundColor)}};
+                      edge: contrast(s.borderTopColor, s.backgroundColor), name: n.getAttribute('aria-label'), title: n.title}};
                   }});
                   return {{chapter: b.closest('[data-chapter]')?.dataset.chapter || 'lead', system: b.dataset.system,
                     method: b.dataset.method || null, text: text.textContent, bar: parseFloat(c.borderLeftWidth),
                     tint: c.backgroundColor, bg: behind,
                     body: contrast(css(text).color, c.backgroundColor),
                     barTint: contrast(c.borderLeftColor, c.backgroundColor), barPage: contrast(c.borderLeftColor, behind),
+                    terms: [...text.querySelectorAll('.term')].map(t => contrast(css(t).color, c.backgroundColor)),
                     badges, listLabel: b.querySelector(':scope > .system-badges').getAttribute('aria-label')}};
                 }}),
                 overflow: document.documentElement.scrollWidth > innerWidth,
@@ -236,17 +243,20 @@ def check_body_system_colors(page, output, actual, passed):
             assert [(b["chapter"], b["system"]) for b in got] == [(c, x["system"]) for c, x in expected], (label, got)
             tints = {}
             for b, (_, block) in zip(got, expected):
-                names = [SYSTEM_LABELS[s] for s in block["systems"]]
-                assert [x["text"] for x in b["badges"]] == names and b["listLabel"], (label, b)
-                assert [x["method"] for x in b["badges"]] == [SYSTEM_PALETTE[s] for s in block["systems"]], (label, b)
+                order = canonical(block["systems"])
+                assert [x["text"] for x in b["badges"]] == [SYSTEM_LABELS[s] for s in order] and b["listLabel"], (label, b)
+                assert [(x["name"], x["title"]) for x in b["badges"]] == [(SYSTEM_NAMES[s],) * 2 for s in order], (label, b)
+                assert [x["method"] for x in b["badges"]] == [SYSTEM_PALETTE[s] for s in order], (label, b)
+                assert all(t >= 4.5 for t in b["terms"]), (label, b)
                 assert b["text"].strip() == block["text"].strip() or b["text"].startswith("원국 근거"), (label, b)
                 assert b["method"] == (None if block["system"] == "cross" else SYSTEM_PALETTE[block["system"]]), (label, b)
                 assert b["bar"] >= 4 and b["body"] >= 4.5 and b["barTint"] >= 3 and b["barPage"] >= 3, (label, b)
                 assert all(x["ink"] >= 4.5 and x["edge"] >= 3 for x in b["badges"]), (label, b)
-                tints.setdefault(b["system"], set()).add(b["tint"])
+                # The lead cross summary is the framed anchor card, so it gets its own surface.
+                tints.setdefault("anchor" if b["chapter"] == "lead" else b["system"], set()).add(b["tint"])
                 rows.append((scheme, width, b["system"], round(b["body"], 2), round(b["barTint"], 2), round(b["barPage"], 2),
                              round(min(x["ink"] for x in b["badges"]), 2)))
-            # One tint per system, and single-system tints differ from the neutral cross block.
+            # One tint per system, and single-system tints differ from the neutral cross block and the anchor.
             assert all(len(v) == 1 for v in tints.values()), (label, tints)
             assert len({next(iter(v)) for v in tints.values()}) == len(tints), (label, tints)
             if width == 390:
@@ -270,6 +280,121 @@ def check_body_system_colors(page, output, actual, passed):
     page.set_viewport_size({"width": 390, "height": 844})
     passed.append(f"{len(expected)} server-tagged body paragraphs show badge + 4px bar + tint matching their system "
                   "(cross stays neutral); text/badges >= 4.5, bars >= 3 in light and dark at 320/390px")
+
+
+def check_system_palettes_in_body(page, output, passed):
+    """All 5 palettes (qimen reserved, probed only) keep AA for body, badge, term link and bar in a chapter body."""
+    rows = []
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.wait_for_timeout(100)
+            facts = page.evaluate(f"""(ids) => {{
+              const contrast = {CONTRAST};
+              const css = getComputedStyle;
+              const host = document.querySelector('#integrated-chapters .chapter-body');
+              const solid = (node) => {{
+                for (let n = node; n; n = n.parentElement) {{
+                  const bg = css(n).backgroundColor;
+                  if (bg !== 'rgba(0, 0, 0, 0)') return bg;
+                }}
+                return css(document.body).backgroundColor;
+              }};
+              const behind = solid(host);
+              return ids.map(id => {{
+                const wrap = document.createElement('div');
+                wrap.className = 'system-block'; wrap.dataset.method = id;
+                wrap.innerHTML = `<ul class="system-badges"><li class="system-badge" data-method="${{id}}">가나</li></ul>`
+                  + '<p>가상 문장 <span class="term-wrap"><button type="button" class="term">가상 용어</button></span></p>';
+                host.append(wrap);
+                const c = css(wrap), badge = css(wrap.querySelector('.system-badge'));
+                const r = {{id, tint: c.backgroundColor,
+                  body: contrast(css(wrap.querySelector('p')).color, c.backgroundColor),
+                  term: contrast(css(wrap.querySelector('.term')).color, c.backgroundColor),
+                  badge: contrast(badge.color, badge.backgroundColor), badgeEdge: contrast(badge.borderTopColor, badge.backgroundColor),
+                  barTint: contrast(c.borderLeftColor, c.backgroundColor), barPage: contrast(c.borderLeftColor, behind)}};
+                wrap.remove();
+                return r;
+              }});
+            }}""", list(PERSPECTIVES))
+            for f in facts:
+                assert min(f["body"], f["term"], f["badge"]) >= 4.5, (scheme, width, f)
+                assert min(f["badgeEdge"], f["barTint"], f["barPage"]) >= 3, (scheme, width, f)
+                rows.append({"scheme": scheme, "width": width, **{k: (round(v, 2) if isinstance(v, float) else v)
+                                                                   for k, v in f.items()}})
+            assert len({f["tint"] for f in facts}) == len(facts), (scheme, width, facts)
+    (output / "palette-contrast.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    page.emulate_media(color_scheme="light")
+    page.set_viewport_size({"width": 390, "height": 844})
+    passed.append("all 5 system palettes keep body/badge/term link >= 4.5 and bar/badge edge >= 3 on their tint "
+                  "in light and dark at 320/390px")
+
+
+def check_cross_anchor(page, output, actual, passed):
+    """A 4-system cross summary leads the card: canonical 2-char badges on one line, framed above the lenses."""
+    fixture = copy.deepcopy(actual)
+    assert fixture.get("cross_summary") and fixture.get("cross_summary_block"), "the synthetic report needs a cross summary"
+    # Scrambled on purpose: the client must restore 사주 → 자미 → 서양 → 베딕.
+    fixture["cross_summary_block"]["systems"] = ["vedic", "western", "saju", "ziwei"]
+    page.route("**/api/readings/integrated", lambda route: route.fulfill(json=fixture))
+    page.locator('[data-view="integrated"]').click()
+    expect(page.locator("#reading-lead .cross-anchor .system-badge")).to_have_count(4)
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.locator("#reading-lead").scroll_into_view_if_needed()
+            page.wait_for_timeout(150)
+            facts = page.evaluate("""() => {
+              const css = getComputedStyle;
+              const lead = document.getElementById('reading-lead');
+              const anchor = lead.firstElementChild;
+              const badges = [...anchor.querySelectorAll('.system-badge')].map(n => {
+                const r = n.getBoundingClientRect();
+                return {text: n.textContent, name: n.getAttribute('aria-label'), title: n.title,
+                        top: r.top, right: r.right};
+              });
+              const a = css(anchor), text = css(anchor.querySelector('.cross-summary'));
+              const lenses = [...document.querySelectorAll('#integrated-chapters .system-block')];
+              const kicker = anchor.querySelector(':scope > .cross-kicker');
+              return {
+                first: anchor.matches('.cross-anchor.system-block[data-system=cross]'),
+                kicker: kicker ? kicker.textContent : null,
+                kickerFirst: anchor.firstElementChild === kicker,
+                badges, anchorRight: anchor.getBoundingClientRect().right - parseFloat(a.paddingRight),
+                shadow: a.boxShadow, radius: parseFloat(a.borderTopLeftRadius),
+                frame: parseFloat(a.borderTopWidth), bar: parseFloat(a.borderLeftWidth), surface: a.backgroundColor,
+                size: parseFloat(text.fontSize), weight: Number(text.fontWeight),
+                lensSize: Math.max(...lenses.map(b => parseFloat(css(b.querySelector(':scope > p')).fontSize))),
+                lensWeight: Math.max(...lenses.map(b => Number(css(b.querySelector(':scope > p')).fontWeight))),
+                lensShadow: lenses.map(b => css(b).boxShadow).filter(v => v !== 'none'),
+                lensTints: lenses.map(b => css(b).backgroundColor),
+                overflow: document.documentElement.scrollWidth > innerWidth,
+              };
+            }""")
+            label = (scheme, width)
+            assert not facts["overflow"] and facts["first"], (label, facts)
+            assert facts["kicker"] == "교차 요약" and facts["kickerFirst"], (label, facts)
+            badges = facts["badges"]
+            assert [b["text"] for b in badges] == ["사주", "자미", "서양", "베딕"], (label, badges)
+            assert [(b["name"], b["title"]) for b in badges] == [(SYSTEM_NAMES[s],) * 2 for s in SYSTEM_ORDER], (label, badges)
+            # One line: every badge top within 2px, and the row ends inside the card.
+            assert max(b["top"] for b in badges) - min(b["top"] for b in badges) <= 2, (label, badges)
+            assert max(b["right"] for b in badges) <= facts["anchorRight"] + .5, (label, facts)
+            # Stronger than any lens paragraph: elevated, framed, larger and heavier text, its own surface.
+            assert facts["shadow"] != "none" and not facts["lensShadow"], (label, facts)
+            assert facts["radius"] >= 8 and facts["frame"] >= 1 and facts["bar"] >= 4, (label, facts)
+            assert facts["size"] > facts["lensSize"] and facts["weight"] > facts["lensWeight"], (label, facts)
+            assert facts["surface"] not in facts["lensTints"], (label, facts)
+            if width == 320:
+                page.locator("#reading-lead").screenshot(path=str(output / f"{width}-{scheme}-cross-anchor.png"),
+                                                         animations="disabled")
+    page.emulate_media(color_scheme="light")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.unroute("**/api/readings/integrated")
+    passed.append("4-system cross summary leads as an elevated '교차 요약' card; 2-char badges read 사주→자미→서양→베딕 "
+                  "(full names in aria-label/title) on one line at 320/390px in light and dark")
 
 
 def main():
@@ -359,6 +484,7 @@ def main():
         expect(page.locator("#integrated-methods")).to_be_visible()
         check_perspective_colors(page, args.output, actual, passed)
         check_body_system_colors(page, args.output, actual, passed)
+        check_system_palettes_in_body(page, args.output, passed)
         panels = page.locator("#integrated-methods")
         facts = {fact["id"]: fact for fact in actual["evidence"]}
         assert panels.locator("details[open]").count() == 0
@@ -451,6 +577,8 @@ def main():
         expect(page.locator("#city-preset")).to_have_value("custom")
         expect(page.locator("#birth-latitude")).to_have_value("37.5665")
         passed.append("optional coordinates require both values, serialize as numbers and round-trip with city/timezone")
+
+        check_cross_anchor(page, args.output, actual, passed)
 
         # Partial data and text containing markup must render as text, never HTML.
         fixture = copy.deepcopy(actual)
