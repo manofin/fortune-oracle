@@ -19,6 +19,7 @@ credit for the reading it actually made.
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 POLE_LABELS = {
     "initiative": "표현과 새로운 시도",
@@ -278,7 +279,7 @@ METHOD_POLE_READING = {
             "adaptation": "일간에 뻗어 자라는 기운이 있어서, 낯선 환경에서도 처음의 어색함이 지나면 그 자리의 방식을 금세 익혀 가요.",
         },
         "relationships": {
-            "initiative": "일지의 기운이 가까운 자리에서 먼저 움직이는 쪽이라, 보고 싶은 사람이 있으면 약속을 먼저 잡아야 마음이 편한 편이에요.",
+            "initiative": "일지의 기운이 가까운 사람에게 먼저 다가가는 쪽이라, 보고 싶은 사람이 있으면 약속을 먼저 잡아야 마음이 편한 편이에요.",
             "structure": "일지의 기운이 곁을 단단히 지키는 쪽이라, 자주 바뀌는 만남보다 오래 알고 지낸 몇 사람과의 꾸준한 연락에서 힘을 얻는 편이에요.",
             "connection": "일지의 기운이 서로 주고받는 쪽이라, 대화를 시작하면 내 이야기보다 상대의 하루가 어땠는지 먼저 묻게 되는 편이에요.",
             "reflection": "일지의 기운이 고요하게 머무는 쪽이라, 아무리 가까운 사이여도 혼자 있는 저녁이 있어야 다음 만남이 반가운 편이에요.",
@@ -292,11 +293,11 @@ METHOD_POLE_READING = {
             "adaptation": "월지의 계절 기운이 새로 돋아나는 쪽이라, 업무 도구나 담당이 바뀌어도 하나씩 시험해 보다 보면 금세 손에 익는 편이에요.",
         },
         "resources": {
-            "initiative": "팔자 오행에서 뜨겁게 움직이는 기운이 많아, 배우고 싶은 것이 생기면 수강료나 장비에 먼저 돈을 쓰는 편이에요.",
-            "structure": "팔자 오행에서 단단히 쌓는 기운이 많아, 월급날 저축부터 떼어 두는 식의 정해진 순서가 있을 때 마음이 편한 편이에요.",
-            "connection": "팔자 오행에서 서로 어울리는 기운이 많아, 혼자 쓰는 돈보다 함께 밥을 사거나 선물을 고를 때 쓰는 돈이 덜 아까운 편이에요.",
-            "reflection": "팔자 오행에서 차분히 가라앉는 기운이 많아, 사고 싶은 물건도 장바구니에 담아 두고 며칠 생각한 뒤 고르는 편이에요.",
-            "adaptation": "팔자 오행에서 뻗어 자라는 기운이 많아, 수입이나 일정이 바뀌면 계획을 새로 짜는 데 큰 부담이 없는 편이에요.",
+            "initiative": "팔자 오행에 뜨겁게 움직이는 기운이 많아, 배우고 싶은 것이 생기면 수강료나 장비에 먼저 돈을 쓰는 편이에요.",
+            "structure": "팔자 오행에 단단히 쌓는 기운이 많아, 월급날 저축부터 떼어 두는 식의 정해진 순서가 있을 때 마음이 편한 편이에요.",
+            "connection": "팔자 오행에 서로 어울리는 기운이 많아, 혼자 쓰는 돈보다 함께 밥을 사거나 선물을 고를 때 쓰는 돈이 덜 아까운 편이에요.",
+            "reflection": "팔자 오행에 차분히 가라앉는 기운이 많아, 사고 싶은 물건도 장바구니에 담아 두고 며칠 생각한 뒤 고르는 편이에요.",
+            "adaptation": "팔자 오행에 뻗어 자라는 기운이 많아, 수입이나 일정이 바뀌면 계획을 새로 짜는 데 큰 부담이 없는 편이에요.",
         },
     },
     "ziwei": {
@@ -308,7 +309,7 @@ METHOD_POLE_READING = {
             "adaptation": "명궁의 별이 판을 새로 짜는 태도를 보여 줘서, 계획이 흔들려도 다른 방법을 찾아내는 쪽에 마음이 가요.",
         },
         "relationships": {
-            "initiative": "명궁의 별이 관계에서도 앞장서는 태도라, 친구들 사이에서 여행이나 모임 계획을 먼저 꺼내는 일이 많아요.",
+            "initiative": "명궁의 별이 관계를 앞장서 이끄는 태도라, 친구들 사이에서 여행이나 모임 계획을 먼저 꺼내는 일이 많아요.",
             "structure": "명궁의 별이 신의를 중시하는 태도라, 한 번 한 약속을 지키는 사람에게 마음을 여는 편이에요.",
             "connection": "명궁의 별이 사람 사이를 잇는 태도라, 서로 모르는 친구들을 소개해 주거나 다툼을 중재하는 일을 자주 맡아요.",
             "reflection": "명궁의 별이 말을 아끼는 태도라, 친해지기까지 시간이 걸려도 한번 마음을 열면 깊은 이야기를 나누는 사이로 남아요.",
@@ -361,8 +362,8 @@ METHOD_POLE_READING = {
     },
     "vedic": {
         "temperament": {
-            "initiative": "달의 라시로 보면 마음이 지루함에 예민해서, 새 계획을 세울 때 기분이 눈에 띄게 살아나요.",
-            "structure": "달의 라시가 익숙함에서 안정을 찾는 결이라, 자주 가는 카페나 늘 앉는 자리가 있으면 마음이 금방 편안해지는 편이에요.",
+            "initiative": "달의 라시가 지루함에 예민한 결이라, 새 계획을 세울 때 기분이 눈에 띄게 살아나요.",
+            "structure": "달의 라시가 익숙함을 반기는 결이라, 자주 가는 카페나 늘 앉는 자리가 있으면 마음이 금방 편안해지는 편이에요.",
             "connection": "달의 라시가 정을 나누는 결이라, 하루 끝에 가까운 사람과 짧게라도 안부를 주고받으면 마음의 짐이 줄어드는 편이에요.",
             "reflection": "달의 라시가 감정을 오래 품는 결이라, 서운한 일이 있으면 바로 말하기보다 혼자 곱씹으며 마음을 정리할 시간을 찾아요.",
             "adaptation": "달의 라시가 변화를 받아들이는 결이라, 이사나 이직처럼 큰 변화가 와도 며칠 지나면 마음이 금방 제자리를 잡아요.",
@@ -424,13 +425,22 @@ METHOD_POLE_READING = {
 # One system reading two or more poles in a chapter is not a contradiction. It
 # comes from the calculation itself, so the paragraph says which anchor produced it:
 # tied element counts, several stars in the 명궁, or 화권 and 화과 on different stars.
+# Each reason follows "{system}에서는 ", so none of them opens with a second 에서.
 MULTI_POLE_REASON = {
-    ("bazi", "resources"): "팔자에서 여러 오행이 나란히 가장 많아",
+    ("bazi", "resources"): "팔자 오행 가운데 여러 기운이 나란히 가장 많아",
     ("ziwei", "temperament"): "명궁에 놓인 별이 여럿이라",
     ("ziwei", "relationships"): "명궁에 놓인 별이 여럿이라",
-    ("ziwei", "work"): "화권과 화과 두 별의 결이 달라",
+    ("ziwei", "work"): "화권과 화과가 서로 다른 별에 붙어",
 }
-MULTI_POLE_REASON_FALLBACK = "근거가 여럿이라"
+# Per system, so two systems with several readings in one chapter never open
+# their cards with the same clause.
+MULTI_POLE_REASON_FALLBACK = {
+    "bazi": "여러 기운이 나란히 잡혀",
+    "ziwei": "근거가 된 별이 여럿이라",
+    "western": "행성마다 놓인 별자리가 달라",
+    "vedic": "행성마다 놓인 라시가 달라",
+    "qimen": "판 위의 근거가 여럿이라",
+}
 # Closing line of a system's multi-pole paragraph, in that system's own terms and
 # for that chapter, so two chapters never end a multi-pole card the same way.
 METHOD_MULTI_SYNTHESIS = {
@@ -473,13 +483,12 @@ MULTI_POLE_ANCHORS = {
     "bazi": (
         (r"^일간에 (.+?) 기운이 있어서, ", r"{o} 기운은 \1 쪽이라, "),
         (r"^일간이 (.+?) 기운이라, ", r"{o} 기운은 \1 쪽이라, "),
-        (r"^팔자 오행에서 (.+?) 기운이 많아, ", r"{o} 기운은 \1 쪽이라, "),
+        (r"^팔자 오행에 (.+?) 기운이 많아, ", r"{o} 기운은 \1 쪽이라, "),
         (r"^(?:일간의|일지의|월지의 계절) 기운이 ", "{o} 기운은 "),
     ),
     "ziwei": ((r"^(?:명궁의|빌려 본|화권이나 화과가 붙은|화록이 붙은) 별이 ", "{o} 별은 "),),
     "western": ((r"^(?:태양|금성|수성|토성) 별자리가 ", "{o} 별자리는 "),),
     "vedic": (
-        (r"^달의 라시로 보면 ", "{o} 라시로 보면 "),
         (r"^(?:달|금성|수성|토성)의 라시가 ", "{o} 라시는 "),
     ),
     "qimen": ((r"^출생국 (팔문|팔신|직부성|직사문)이 ", r"{o} \1은 "),),
@@ -489,8 +498,13 @@ MULTI_POLE_ANCHORS = {
 # a theme another way than the leading side. A multi-pole card already closes with
 # its own synthesis line, so the caveat never rides on one.
 CAVEAT = "둘 중 하나만 맞는 건 아니에요. 상황마다 어느 쪽이 더 편한지 살펴보세요."
-# Inside a tie no pole leads, so each system's own reading is stated on its own line.
-SYSTEM_READ = "{methods} ‘{pole}’ 쪽으로 봐요."
+# A single-system card opens with what that system saw ("{system}에서는 …") and
+# closes with the pole it lands on. The first card to land on a pole in a chapter
+# says so plainly; the lead word rotates so consecutive contrasting cards do not
+# close alike. A later card landing on a pole an earlier card already named says
+# "{system}도 그래서 …" (second) or "{system} 역시 …" (third and later): each
+# system has its own reason, so the wording never claims "같은 이유".
+FRESH_LANDINGS = ("그래서", "그런 만큼", "이 때문에", "그런 점을 보면")
 
 # Counting scope as short labels, stated next to the values that use it.
 SCOPE = {
@@ -748,7 +762,7 @@ def multi_pole_reason(method, theme_id, *, borrowed_ming_poles=()) -> str:
     """Why one system read several directions, in plain words from its own anchor."""
     if method == "ziwei" and len(borrowed_ming_poles) > 1:
         return "명궁에 주성이 없어 맞은편 천이궁의 별 여럿을 빌려(대궁 차성)"
-    return MULTI_POLE_REASON.get((method, theme_id), MULTI_POLE_REASON_FALLBACK)
+    return MULTI_POLE_REASON.get((method, theme_id), MULTI_POLE_REASON_FALLBACK.get(method, "근거가 여럿이라"))
 
 
 def multi_pole_synthesis(method, theme_id) -> str:
@@ -770,6 +784,19 @@ def _vary_anchor(method, text, index, total) -> str:
     return text
 
 
+def _multi_readings(method, theme_id, poles, *, borrowed_ming_poles=(), start=0) -> list:
+    """Each pole's reading in this system's voice; with two or more, each opens with
+    an ordinal (한쪽 별은 / 다른 별은 …) instead of repeating the same anchor."""
+    total = start + len(poles)
+    readings = []
+    for offset, pole in enumerate(poles):
+        text = method_reading(method, theme_id, pole, borrowed_ming=pole in borrowed_ming_poles)
+        if total > 1:
+            text = _vary_anchor(method, text, start + offset, total)
+        readings.append(text)
+    return [text for text in readings if text]
+
+
 def method_multi_pole_reading(method, theme_id, poles, *, borrowed_ming_poles=(), start=0) -> str:
     """Body of one system's paragraph covering several poles: each reading in that
     system's voice, then one closing line of the same system.
@@ -779,13 +806,7 @@ def method_multi_pole_reading(method, theme_id, poles, *, borrowed_ming_poles=()
     system already printed earlier in the card (the leading pole), so the extra
     poles continue the sequence with 다른 / 또 다른. A lone reading stays as is.
     """
-    total = start + len(poles)
-    readings = []
-    for offset, pole in enumerate(poles):
-        text = method_reading(method, theme_id, pole, borrowed_ming=pole in borrowed_ming_poles)
-        if total > 1:
-            text = _vary_anchor(method, text, start + offset, total)
-        readings.append(text)
+    readings = _multi_readings(method, theme_id, poles, borrowed_ming_poles=borrowed_ming_poles, start=start)
     synthesis = multi_pole_synthesis(method, theme_id)
     return " ".join(text for text in (*readings, synthesis) if text)
 
@@ -934,45 +955,107 @@ def _borrowed_ming_poles(theme_id, claims) -> list:
     return _method_poles(borrowed, "ziwei")
 
 
-def _borrowed_ming_card(theme_id, claims, poles, labels) -> str:
+def _new_landing_state() -> dict:
+    """Which poles earlier single-system cards in this chapter already landed on."""
+    return {"seen": Counter(), "fresh": 0}
+
+
+def _landing(label, poles, state, phrase, carry=None) -> str:
+    """Closing sentence of a single-system card: the pole(s) it lands on.
+
+    ``phrase`` is the plain conclusion ("‘A’ 쪽으로 봐요."). When every pole in
+    the card was already named by one earlier card, the system adds itself with
+    도; by two or more, with 역시 (``carry`` is the 역시 form when it differs).
+    """
+    level = min(state["seen"][pole] for pole in poles) if poles else 0
+    for pole in poles:
+        state["seen"][pole] += 1
+    if level >= 2:
+        return f"{label} 역시 {carry or phrase}"
+    if level == 1:
+        return f"{label}도 그래서 {phrase}"
+    lead = FRESH_LANDINGS[state["fresh"] % len(FRESH_LANDINGS)]
+    state["fresh"] += 1
+    return f"{lead} {phrase}"
+
+
+def _single_pole_landing(label, pole, state) -> str:
+    target = f"‘{POLE_LABELS[pole]}’"
+    return _landing(label, [pole], state, f"{target} 쪽으로 봐요.", f"{target} 쪽으로 이어져요.")
+
+
+def _multi_head(method, theme_id, count, labels) -> str:
+    """"{system}에서는 {reason} 두 방향이 함께 보여요." — why, before which."""
+    return (f"{method_label(method, labels)}에서는 {multi_pole_reason(method, theme_id)} "
+            f"{count_word(count)} 방향이 함께 보여요.")
+
+
+def _borrowed_ming_card(theme_id, claims, poles, labels, state=None) -> str:
     borrowed_poles = _borrowed_ming_poles(theme_id, claims)
     if not borrowed_poles:
         return ""
-    name = _with_topic_particle(method_label("ziwei", labels))
+    state = state if state is not None else _new_landing_state()
+    label = method_label("ziwei", labels)
+    name = _with_topic_particle(label)
     title = CHAPTERS[theme_id]["title"]
-    listed = _list_poles(poles)
+    # The chapter title sits in the head so the borrowing note never repeats word
+    # for word between 기질 and 관계; the pole itself waits for the last sentence.
+    focus = title + _particle(title, "을", "를")
     if len(borrowed_poles) > 1:
         reason = multi_pole_reason("ziwei", theme_id, borrowed_ming_poles=borrowed_poles)
-        focus = title + _particle(title, "을", "를")
-        head = f"{name} {reason} {focus} {listed} 쪽으로 함께 봐요."
+        head = f"{name} {reason} {focus} 봐요."
     else:
-        focus = title + _particle(title, "을", "를")
-        head = f"{name} 명궁에 주성이 없어 맞은편 천이궁의 별을 빌려(대궁 차성) {focus} {listed} 쪽으로 봐요."
-    body = (method_multi_pole_reading("ziwei", theme_id, poles, borrowed_ming_poles=borrowed_poles)
-            if len(poles) > 1 else method_reading("ziwei", theme_id, poles[0], borrowed_ming=True))
-    return f"{head} {body}".rstrip()
+        head = f"{name} 명궁에 주성이 없어 맞은편 천이궁의 별을 빌려(대궁 차성) {focus} 봐요."
+    if len(poles) == 1:
+        body = method_reading("ziwei", theme_id, poles[0], borrowed_ming=True)
+        return f"{head} {body} {_single_pole_landing(label, poles[0], state)}"
+    readings = _multi_readings("ziwei", theme_id, poles, borrowed_ming_poles=borrowed_poles)
+    ending = _landing(label, poles, state, f"{_list_poles(poles)} 쪽이 함께 보여요.")
+    return " ".join([head, *readings, ending, multi_pole_synthesis("ziwei", theme_id)])
 
 
-def _system_card(theme_id, method, poles, labels, *, also=None) -> str:
-    """One paragraph for one system, however many poles it read.
+def _system_card(theme_id, method, poles, labels, *, also=None, state=None) -> str:
+    """One paragraph for one system, however many poles it read: what the system
+    saw first, the pole it lands on last.
 
-    ``also`` is the leading pole when this system read it too: the paragraph then
-    names it once more (‘A’과 함께) and adds the other poles with 에서도, so every
+    ``also`` is the leading pole when this system read it too: the card then reads
+    both in this system's voice and closes with ‘A’과 함께 ‘B’ 쪽에서도, so every
     pole the system read sits in this one paragraph. A system holding two or more
-    poles in the chapter says why (its own anchor) and closes in its own voice.
+    poles opens by saying why (its own anchor) and closes in its own voice.
+    ``state`` carries the poles earlier cards in the same chapter landed on.
     """
-    name = _with_topic_particle(method_label(method, labels))
-    listed = _list_poles(poles)
-    several = len(poles) > 1 or also is not None
-    reason = f"{multi_pole_reason(method, theme_id)} " if several else ""
+    state = state if state is not None else _new_landing_state()
+    label = method_label(method, labels)
+    extra = [pole for pole in poles if pole != also]
+    every = ([also] if also is not None else []) + extra
+    if len(every) == 1:
+        reading = method_reading(method, theme_id, every[0])
+        return f"{label}에서는 {reading} {_single_pole_landing(label, every[0], state)}"
     if also is not None:
         lead = f"‘{POLE_LABELS[also]}’"
-        head = f"{name} {reason}이 주제를 {lead}{_and_particle(lead)} 함께 {listed} 쪽에서도 봐요."
+        phrase = f"{lead}{_and_particle(lead)} 함께 {_list_poles(extra)} 쪽에서도 봐요."
     else:
-        head = f"{name} {reason}이 주제를 {listed} 쪽으로{' 함께' if len(poles) > 1 else ''} 봐요."
-    body = (method_multi_pole_reading(method, theme_id, poles) if several
-            else method_reading(method, theme_id, poles[0]))
-    return f"{head} {body}".rstrip()
+        phrase = f"{_list_poles(every)} 쪽을 함께 봐요."
+    return " ".join([_multi_head(method, theme_id, len(every), labels),
+                     *_multi_readings(method, theme_id, every),
+                     _landing(label, every, state, phrase),
+                     multi_pole_synthesis(method, theme_id)])
+
+
+def _leading_card(theme_id, method, primary, extra, labels, state) -> str:
+    """The chapter's opening card when a single system holds the leading pole."""
+    label = method_label(method, labels)
+    title = CHAPTERS.get(theme_id, {}).get("title", theme_id)
+    target = f"{title}의 중심을 ‘{POLE_LABELS[primary]}’"
+    if not extra:
+        reading = method_reading(method, theme_id, primary)
+        return f"{label}에서는 {reading} {_landing(label, [primary], state, f'{target} 쪽으로 봐요.')}"
+    every = [primary, *extra]
+    phrase = f"{target} 쪽에 두고, {_list_poles(extra)} 쪽도 함께 봐요."
+    return " ".join([_multi_head(method, theme_id, len(every), labels),
+                     *_multi_readings(method, theme_id, every),
+                     _landing(label, every, state, phrase),
+                     multi_pole_synthesis(method, theme_id)])
 
 
 def _has_multi_synthesis(text) -> bool:
@@ -996,7 +1079,12 @@ def _theme_blocks(theme, claims, labels, *, caveat_shown=False) -> list:
     leaders = [pole for pole in order if weights[pole] == max(weights.values())]
     methods = _system_keys(claims)
     poles_of = {method: _method_poles(claims, method) for method in methods}
-    borrowed_card = _borrowed_ming_card(theme_id, claims, poles_of.get("ziwei", []), labels)
+    has_borrowed = bool(_borrowed_ming_poles(theme_id, claims))
+    state = _new_landing_state()
+
+    def borrowed_card():
+        return _borrowed_ming_card(theme_id, claims, poles_of.get("ziwei", []), labels, state)
+
     paragraphs = []
     if len(leaders) > 1:
         opening = system_block(
@@ -1008,15 +1096,10 @@ def _theme_blocks(theme, claims, labels, *, caveat_shown=False) -> list:
         opening["system"] = CROSS
         paragraphs.append(opening)
         for method in methods:
-            poles = poles_of[method]
-            if method == "ziwei" and borrowed_card:
-                text = borrowed_card
-            elif len(poles) == 1:
-                line = SYSTEM_READ.format(methods=_with_topic_particle(method_label(method, labels)),
-                                          pole=POLE_LABELS[poles[0]])
-                text = f"{line} {method_reading(method, theme_id, poles[0])}".rstrip()
+            if method == "ziwei" and has_borrowed:
+                text = borrowed_card()
             else:
-                text = _system_card(theme_id, method, poles, labels)
+                text = _system_card(theme_id, method, poles_of[method], labels, state=state)
             paragraphs.append(system_block(text, [method]))
         # Borrowed from the limits chapter: the reader, not the calculation, decides.
         paragraphs.append(system_block(f"{count_word(len(leaders))} 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. "
@@ -1024,37 +1107,35 @@ def _theme_blocks(theme, claims, labels, *, caveat_shown=False) -> list:
         return paragraphs
     primary = leaders[0]
     leading = _system_keys(claims, primary)
-    head = f"{'·'.join(method_label(m, labels) for m in leading)}"
-    head = f"{head}{_topic_particle(head)} {title}의 중심을 ‘{POLE_LABELS[primary]}’ 쪽으로 봐요."
     if len(leading) == 1:
         # One system leads: its own voice, and any other pole it read stays in the
         # same paragraph instead of a second card for the same system.
         method = leading[0]
-        if method == "ziwei" and borrowed_card:
-            text = borrowed_card
+        if method == "ziwei" and has_borrowed:
+            text = borrowed_card()
         else:
-            text = f"{head} {method_reading(method, theme_id, primary)}"
             extra = [pole for pole in poles_of[method] if pole != primary]
-            if extra:
-                text += (f" {multi_pole_reason(method, theme_id)} {_list_poles(extra)} 쪽도 함께 봐요. "
-                         f"{method_multi_pole_reading(method, theme_id, extra, start=1)}")
+            text = _leading_card(theme_id, method, primary, extra, labels, state)
         paragraphs.append(system_block(text.rstrip(), leading))
     else:
+        # Several systems agree: one shared consensus line names them all first.
+        head = "·".join(method_label(m, labels) for m in leading)
+        head = f"{head}{_topic_particle(head)} {title}의 중심을 ‘{POLE_LABELS[primary]}’ 쪽으로 봐요."
         paragraphs.append(system_block(f"{head} {POLE_READING.get(theme_id, {}).get(primary, '')}".rstrip(), leading))
     for method in methods:
         if len(leading) == 1 and method == leading[0]:
             continue
         also = primary if method in leading else None
         poles = [pole for pole in poles_of[method] if pole != primary]
-        if method == "ziwei" and borrowed_card:
+        if method == "ziwei" and has_borrowed:
             # Shared openings leave room to explain how Ziwei borrowed the stars.
-            text = borrowed_card
+            text = borrowed_card()
         elif poles:
-            text = _system_card(theme_id, method, poles, labels, also=also)
+            text = _system_card(theme_id, method, poles, labels, also=also, state=state)
         else:
             # A shared opening gives the consensus. Each contributing system
             # still has its own reading, even when it agrees on every pole.
-            text = _system_card(theme_id, method, [primary], labels)
+            text = _system_card(theme_id, method, [primary], labels, state=state)
         if not caveat_shown and poles and not _has_multi_synthesis(text):
             text += f" {CAVEAT}"
             caveat_shown = True
