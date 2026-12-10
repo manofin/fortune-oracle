@@ -367,9 +367,9 @@ def test_cross_summary_compares_evidence_for_three_calculated_systems(monkeypatc
     cards[2].facts["planet_positions"][0]["longitude"] = 35.0
     result = build(monkeypatch, cards)
     summary = first_body_paragraph(result)
-    assert summary == ("같은 기질을 두고도 체계마다 보는 자리가 달라요. 사주는 일간 오행에서 ‘학습과 유연한 전환’ 흐름을, "
-                       "자미두수는 명궁에 배치된 별에서 ‘학습과 유연한 전환’ 흐름을, "
-                       "서양 점성술은 태양의 별자리에서 ‘일관성과 안정’ 흐름을 봐요. "
+    assert summary == ("같은 기질을 두고도 체계마다 보는 자리가 달라요. 사주는 일간 오행에서 ‘유연함’ 흐름을, "
+                       "자미두수는 명궁에 배치된 별에서 ‘유연함’ 흐름을, "
+                       "서양 점성술은 태양의 별자리에서 ‘꾸준함’ 흐름을 봐요. "
                        "베딕 점성술·기문둔갑은 계산 엔진이나 자료를 쓸 수 없거나, 지금 해석 규칙에 필요한 계산값이 부족해요.")
     assert_links_and_usage(result)
 
@@ -377,7 +377,7 @@ def test_cross_summary_compares_evidence_for_three_calculated_systems(monkeypatc
 def test_unknown_time_summary_names_only_bazi_as_used(monkeypatch):
     result = build(monkeypatch, complete_cards(), {**PROFILE, "birth_time": ""})
     summary = first_body_paragraph(result)
-    assert summary.startswith("기질 풀이에서 사주는 일간 오행에서 ‘학습과 유연한 전환’ 흐름을 봐요.")
+    assert summary.startswith("기질 풀이에서 사주는 일간 오행에서 ‘유연함’ 흐름을 봐요.")
     assert "자미두수·서양 점성술·베딕 점성술·기문둔갑은 출생시각을 몰라서" in summary
     assert {row["method"] for row in result["evidence"]} == {"bazi"}
     assert_links_and_usage(result)

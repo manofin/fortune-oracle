@@ -9,22 +9,28 @@ keep the note contrasting what is free here with what the paid reading adds.
 
 Fixtures are synthetic charts only; no real birth information.
 """
+from itertools import combinations
 import json
 from pathlib import Path
 import re
 
 import pytest
 
-from hermes_ext.fortune_oracle import reading_narrative as story
-from integrated_invariants import CERTAINTY, CERTAINTY_EXTRA, SLOP, STIFF_ENDINGS
+from hermes_ext.fortune_oracle import integrated_report, reading_narrative as story
+from integrated_invariants import (
+    CERTAINTY, CERTAINTY_EXTRA, SLOP, STIFF_ENDINGS,
+    assert_no_consecutive_gyeolira, assert_unique_practice_sentences,
+)
 from test_fortune_oracle_integrated_boundary import build, complete_cards
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = (
     ROOT / "plugins/hermes_ext/fortune_oracle/reading_narrative.py",
     ROOT / "plugins/hermes_ext/fortune_oracle/integrated_report.py",
+    ROOT / "plugins/hermes_ext/fortune_oracle/ziwei_report.py",
     ROOT / "web/fortune_web/static/index.html",
     ROOT / "web/fortune_web/static/reading-flow.js",
+    ROOT / "web/fortune_web/static/samples.html",
 )
 
 
@@ -32,6 +38,10 @@ SOURCES = (
 def test_shipped_sources_carry_no_flagged_phrase(path):
     text = path.read_text(encoding="utf-8")
     assert [phrase for phrase in SLOP if phrase in text] == []
+
+
+def test_evasive_practice_closing_is_flagged():
+    assert "맞는 설명이 없으면 그렇게 남겨도 돼요" in SLOP
 
 
 def _reader_prose(result):
@@ -66,6 +76,7 @@ def test_every_lead_and_scene_is_present_tense_and_concrete():
     for pole in story.POLE_LEAD:
         copy = story.lead_copy(pole)
         assert copy["conclusion"].startswith("생년월일로 풀어 보니 ‘"), pole
+        assert f"‘{story.POLE_LABELS[pole]}’" in copy["conclusion"], pole
         assert "가장 먼저 보여요." in copy["conclusion"], pole
         assert copy["conclusion"].endswith("분으로 보여요."), pole
         assert copy["analogy"].endswith("편에 가까워요."), pole
@@ -239,7 +250,11 @@ def test_new_copy_spells_geumse_correctly():
 
 METHODS = ("bazi", "ziwei", "western", "vedic", "qimen")
 THEMES = ("temperament", "relationships", "work", "resources")
-POLES = ("initiative", "structure", "connection", "reflection", "adaptation")
+EXPECTED_POLE_LABELS = {
+    "initiative": "새 시도", "structure": "꾸준함", "connection": "소통",
+    "reflection": "탐구", "adaptation": "유연함",
+}
+POLES = tuple(EXPECTED_POLE_LABELS)
 # Any warm 해요체 ending; "~편이에요." is one choice among many, not the default.
 HAEYO_ENDING = re.compile(r"[가-힣]요\.$")
 # The card's own landing ("‘A’ 쪽으로 봐요.") and each system's multi-pole head verb.
@@ -258,6 +273,12 @@ def _all_method_readings():
 def _guard_hits(text):
     return ([p for p in SLOP if p in text] + [w for w in CERTAINTY + CERTAINTY_EXTRA if w in text]
             + [e for e in STIFF_ENDINGS if e in text] + [g for g in EXTRA_GUARDS if g in text])
+
+
+def test_report_and_narrative_use_the_five_approved_pole_labels():
+    assert integrated_report.POLES == EXPECTED_POLE_LABELS
+    assert story.POLE_LABELS == EXPECTED_POLE_LABELS
+    assert story.POLE_WORDS == EXPECTED_POLE_LABELS
 
 
 def test_method_pole_reading_covers_five_systems_four_themes_five_poles():
@@ -280,6 +301,15 @@ def test_all_hundred_method_readings_are_globally_unique():
     assert shared == set()
 
 
+def test_gyeolira_is_rare_and_cannot_land_on_neighboring_systems():
+    readings = _all_method_readings()
+    assert sum(text.count("결이라") for _, _, _, text in readings) <= 2
+    # When other systems are unavailable, any two can become neighbors in this theme.
+    for theme in THEMES:
+        systems = {m for m, t, _, text in readings if t == theme and "결이라" in text}
+        assert len(systems) <= 1, (theme, systems)
+
+
 def _trigrams(text):
     compact = re.sub(r"\s+", "", text)
     return {compact[i:i + 3] for i in range(len(compact) - 2)}
@@ -288,6 +318,12 @@ def _trigrams(text):
 def _word_bigrams(text):
     words = re.findall(r"[가-힣A-Za-z0-9]+", text)
     return {(a, b) for a, b in zip(words, words[1:])}
+
+
+def test_trigram_overlap_stays_at_most_one_quarter_across_all_readings():
+    trigrams = {(m, t, p): _trigrams(text) for m, t, p, text in _all_method_readings()}
+    for (left, a), (right, b) in combinations(trigrams.items(), 2):
+        assert len(a & b) / len(a | b) <= 0.25, (left, right)
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -331,8 +367,19 @@ def _combined_outputs():
                 yield block["text"]
 
 
-WRONG_PARTICLES = ("사주은", "두수은", "점성술는", "둔갑는", "시도’과", "안정’와", "조율’와", "숙고’과", "전환’와",
-                   "시도’을", "안정’를", "조율’를", "숙고’을", "전환’를")
+WRONG_PARTICLES = ("사주은", "두수은", "점성술는", "둔갑는", "시도’과", "꾸준함’와", "소통’와", "탐구’과", "유연함’와",
+                   "시도’을", "꾸준함’를", "소통’를", "탐구’을", "유연함’를")
+
+
+@pytest.mark.parametrize("poles,joined", [
+    (("initiative", "structure"), "‘새 시도’와 ‘꾸준함’"),
+    (("structure", "connection"), "‘꾸준함’과 ‘소통’"),
+    (("connection", "reflection"), "‘소통’과 ‘탐구’"),
+    (("reflection", "adaptation"), "‘탐구’와 ‘유연함’"),
+    (("adaptation", "initiative"), "‘유연함’과 ‘새 시도’"),
+])
+def test_quoted_pole_labels_take_their_spoken_and_particle(poles, joined):
+    assert story._list_poles(poles) == story._join_poles(poles) == joined
 
 
 def test_combined_multi_pole_paragraphs_pass_every_guard():
@@ -345,6 +392,42 @@ def test_combined_multi_pole_paragraphs_pass_every_guard():
 
 def _claims(pairs):
     return [{"id": f"c{i}", "method": method, "pole": pole} for i, (method, pole) in enumerate(pairs)]
+
+
+def _practice_for(theme_id, pairs):
+    claims = _claims(pairs)
+    _, differences = integrated_report._compare(claims)
+    theme = {"id": theme_id, "title": theme_id, "claims": claims, "differences": differences}
+    chapter, = story.build_theme_chapters([theme], [], story.METHOD_LABELS)
+    assert_unique_practice_sentences(chapter)
+    return chapter["practice"]
+
+
+@pytest.mark.parametrize("theme_id", THEMES)
+def test_tie_practice_compares_its_leaders_once_even_when_systems_differ(theme_id):
+    same_system = _practice_for(theme_id, [("ziwei", "initiative"), ("ziwei", "structure")])
+    different_systems = _practice_for(theme_id, [
+        ("bazi", "initiative"), ("ziwei", "structure"), ("western", "structure"),
+        ("vedic", "initiative"), ("qimen", "reflection"),
+    ])
+    assert same_system == different_systems
+    assert same_system.count("‘새 시도’") == same_system.count("‘꾸준함’") == 1
+    assert "‘탐구’" not in different_systems
+
+
+@pytest.mark.parametrize("theme_id", THEMES)
+@pytest.mark.parametrize("leader", POLES)
+def test_only_differing_views_add_the_check_back_to_a_single_leader_practice(theme_id, leader):
+    agreed = [("western", leader), ("vedic", leader)]
+    other = next(pole for pole in POLES if pole != leader)
+    practice = _practice_for(theme_id, agreed)
+    assert practice
+    with_differences = _practice_for(theme_id, [*agreed, ("qimen", other)])
+    poles = story._list_poles([leader, other])
+    assert with_differences == (
+        f"{practice} 해 본 뒤에는 그날의 내가 {poles} 중 어느 쪽과 더 닮았는지 한 줄 남겨 보세요. "
+        "표에 없는 나만의 방식이 보이면 그대로 적어 두세요."
+    )
 
 
 SYNTHETIC_CHAPTERS = {
@@ -402,7 +485,7 @@ def test_two_two_tie_keeps_the_tie_frame_and_four_distinct_cards():
     assert blocks[-1]["text"] == "두 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. 아래 기록으로 직접 확인해 보세요."
     texts = [b["text"] for b in blocks[1:-1]]
     assert len(set(texts)) == 4
-    adaptation, structure = "‘학습과 유연한 전환’", "‘일관성과 안정’"
+    adaptation, structure = "‘유연함’", "‘꾸준함’"
     # Insight first, the pole last; the second card on a pole says so with 도.
     assert texts == [
         f"사주에서는 {story.METHOD_POLE_READING['bazi']['temperament']['adaptation']} 그래서 {adaptation} 쪽으로 봐요.",
@@ -499,7 +582,7 @@ def test_nonempty_ming_keeps_its_existing_card_copy(monkeypatch):
                         .replace("명궁의 별이 ", "한쪽 별은 ", 1) + " "
                         + story.METHOD_POLE_READING['ziwei'][chapter['id']]['reflection']
                         .replace("명궁의 별이 ", "다른 별은 ", 1) + " "
-                        + "그래서 ‘교류와 조율’과 ‘내면 탐색과 숙고’ 쪽을 함께 봐요. "
+                        + "그래서 ‘소통’과 ‘탐구’ 쪽을 함께 봐요. "
                         + story.METHOD_MULTI_SYNTHESIS[("ziwei", chapter["id"])])
     assert "대궁 차성" not in result["text"]
 
@@ -590,6 +673,7 @@ def test_synthetic_chapter_cards_differ_and_mark_a_repeated_pole(case):
     chapter = story.build_theme_chapters([{"id": theme_id, "title": theme_id, "claims": claims}],
                                          [], story.METHOD_LABELS)[0]
     assert_chapter_cards_distinct(chapter["paragraph_blocks"])
+    assert_no_consecutive_gyeolira(chapter["paragraph_blocks"])
 
 
 def test_third_card_on_one_pole_says_yeoksi():
@@ -598,19 +682,19 @@ def test_third_card_on_one_pole_says_yeoksi():
     blocks = story.build_theme_chapters([{"id": "work", "title": "일·학습", "claims": claims}],
                                         [], story.METHOD_LABELS)[0]["paragraph_blocks"]
     cards = {block["system"]: block["text"] for block in blocks if block["system"] != "cross"}
-    assert cards["saju"].endswith("그래서 ‘교류와 조율’ 쪽으로 봐요.")
-    assert cards["western"].endswith("서양 점성술도 그래서 ‘교류와 조율’ 쪽으로 봐요.")
-    assert cards["vedic"].endswith("베딕 점성술 역시 ‘교류와 조율’ 쪽으로 이어져요.")
+    assert cards["saju"].endswith("그래서 ‘소통’ 쪽으로 봐요.")
+    assert cards["western"].endswith("서양 점성술도 그래서 ‘소통’ 쪽으로 봐요.")
+    assert cards["vedic"].endswith("베딕 점성술 역시 ‘소통’ 쪽으로 이어져요.")
     assert "같은 이유" not in " ".join(cards.values())
 
 
 @pytest.mark.parametrize("blocks", [
-    [{"system": "ziwei", "text": "자미두수는 이 주제를 ‘학습과 유연한 전환’ 쪽으로 봐요. 화록이 붙은 별이 흐름을 바꾸는 성격이라, 쓰이는 편이에요."}],
-    [{"system": "saju", "text": "사주에서는 팔자에서 뜨겁게 움직이는 기운이 많아, 쓰는 편이에요. 그래서 ‘표현과 새로운 시도’ 쪽으로 봐요."}],
-    [{"system": "ziwei", "text": "자미두수에서는 화록이 붙은 별이 흐름을 바꾸는 성격이라, 쓰이는 편이에요. 그래서 ‘학습과 유연한 전환’ 쪽으로 봐요."},
-     {"system": "western", "text": "서양 점성술에서는 토성 별자리가 틀을 고쳐 쓰는 결이라, 바꿔 보는 편이에요. 그래서 ‘학습과 유연한 전환’ 쪽으로 봐요."}],
-    [{"system": "western", "text": "서양 점성술에서는 근거가 여럿이라 두 방향이 함께 보여요. 그래서 ‘교류와 조율’과 ‘숙고’ 쪽을 함께 봐요."},
-     {"system": "vedic", "text": "베딕 점성술에서는 근거가 여럿이라 두 방향이 함께 보여요. 그래서 ‘일관성과 안정’ 쪽으로 봐요."}],
+    [{"system": "ziwei", "text": "자미두수는 이 주제를 ‘유연함’ 쪽으로 봐요. 화록이 붙은 별이 흐름을 바꾸는 성격이라, 쓰이는 편이에요."}],
+    [{"system": "saju", "text": "사주에서는 팔자에서 뜨겁게 움직이는 기운이 많아, 쓰는 편이에요. 그래서 ‘새 시도’ 쪽으로 봐요."}],
+    [{"system": "ziwei", "text": "자미두수에서는 화록이 붙은 별이 흐름을 바꾸는 성격이라, 쓰이는 편이에요. 그래서 ‘유연함’ 쪽으로 봐요."},
+     {"system": "western", "text": "서양 점성술에서는 토성 별자리가 틀을 고쳐 쓰는 결이라, 바꿔 보는 편이에요. 그래서 ‘유연함’ 쪽으로 봐요."}],
+    [{"system": "western", "text": "서양 점성술에서는 근거가 여럿이라 두 방향이 함께 보여요. 그래서 ‘소통’과 ‘탐구’ 쪽을 함께 봐요."},
+     {"system": "vedic", "text": "베딕 점성술에서는 근거가 여럿이라 두 방향이 함께 보여요. 그래서 ‘꾸준함’ 쪽으로 봐요."}],
 ], ids=["conclusion-first", "double-locative", "repeated-pole-without-do", "shared-opening-clause"])
 def test_chapter_card_guard_rejects_the_reported_patterns(blocks):
     from integrated_invariants import assert_chapter_cards_distinct
@@ -666,9 +750,9 @@ def test_every_combined_card_keeps_prose_rhythm():
 
 
 @pytest.mark.parametrize("blocks", [
-    [{"system": "saju", "text": "사주에서는 일간에 앞으로 나아가는 기운이 있어서, 손을 대 보는 편이에요. 그래서 ‘표현과 새로운 시도’ 쪽으로 봐요."},
-     {"system": "ziwei", "text": "자미두수에서는 명궁의 별이 앞에 서는 태도를 보여 줘서, 자주 맡는 편이에요. 자미두수도 그래서 ‘표현과 새로운 시도’ 쪽으로 봐요."},
-     {"system": "western", "text": "서양 점성술에서는 태양 별자리가 적극적인 표현 결이라, 먼저 보여 주는 편이에요. 서양 점성술 역시 ‘표현과 새로운 시도’ 쪽으로 이어져요."}],
+    [{"system": "saju", "text": "사주에서는 일간에 앞으로 나아가는 기운이 있어서, 손을 대 보는 편이에요. 그래서 ‘새 시도’ 쪽으로 봐요."},
+     {"system": "ziwei", "text": "자미두수에서는 명궁의 별이 앞에 서는 태도를 보여 줘서, 자주 맡는 편이에요. 자미두수도 그래서 ‘새 시도’ 쪽으로 봐요."},
+     {"system": "western", "text": "서양 점성술에서는 태양 별자리가 적극적인 표현 결이라, 먼저 보여 주는 편이에요. 서양 점성술 역시 ‘새 시도’ 쪽으로 이어져요."}],
 ], ids=["three-pyeonieyo-cards"])
 def test_rhythm_guard_rejects_three_cards_on_one_ending(blocks):
     from integrated_invariants import assert_chapter_cards_distinct
@@ -694,7 +778,6 @@ def test_free_chart_and_readings_never_say_ilgseumnida(monkeypatch, tmp_path, bi
     import secrets
     from datetime import datetime, timezone
     from fortune_web import create_app
-    from hermes_ext.fortune_oracle import integrated_report
     monkeypatch.setattr(integrated_report, "adapt_all", lambda *_args, **_kwargs: complete_cards())
     app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                       "WEB_STORE": str(tmp_path / "web.sqlite3"), "COOKIE_SECURE": False,
@@ -707,6 +790,7 @@ def test_free_chart_and_readings_never_say_ilgseumnida(monkeypatch, tmp_path, bi
     chart = client.get("/api/chart", headers=headers).get_json()
     ming, = chart["ziwei"]["palaces"]
     assert ming["is_empty"] is empty_ming and ming["reading"]
+    assert "니다." not in ming["reading"]
     if not empty_ming:
         assert ming["reading"].endswith("경향을 봐요.") and "이 체계에서는" in ming["reading"]
     for key in ("dayun", "seun", "ziwei", "natal_summary"):

@@ -26,8 +26,9 @@ from .oracle_renderer import astrology_sign_positions, is_calculated_card
 from .vedic_schema import SIDEREAL_SIGNS
 from .western_schema import KOREAN_SIGN_MAP, TROPICAL_SIGNS
 from .qimen_chaibu import _TRIGRAMS
-from .reading_narrative import (build_cross_summary, build_chapters, cross_summary_block, build_lead, glossary_for, render_story, scopes_for,
-                                method_takeaway, reason_haeyo, _topic_particle, _join_with_and)
+from .reading_narrative import (POLE_LABELS, build_cross_summary, build_chapters, cross_summary_block,
+                                build_lead, glossary_for, render_story, scopes_for, method_takeaway,
+                                reason_haeyo, _topic_particle, _join_with_and)
 
 METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
 THEMES = {"temperament": "기질", "relationships": "관계", "work": "일·학습", "resources": "자원 관리"}
@@ -41,11 +42,7 @@ BASIS = {
     "vedic": "출생지 시간대(IANA)를 적용해 UTC로 바꾼 뒤, Skyfield/JPL DE440s의 항성황도·Lahiri 기준으로 라시를 구해요.",
     "qimen": "출생 시각의 절기(DE440s)와 현지 민간시로 본명 기문국(拆補·轉盤·寄坤)을 계산해요. 질문 시각 판이 아닌 출생 시각 기준이에요.",
 }
-POLES = {
-    "initiative": "표현과 새로운 시도", "structure": "일관성과 안정",
-    "connection": "교류와 조율", "reflection": "내면 탐색과 숙고",
-    "adaptation": "학습과 유연한 전환",
-}
+POLES = POLE_LABELS
 REFLECTIONS = {
     "temperament": "어떤 환경에서 내 방식이 편안하게 드러나는지 돌아보세요.",
     "relationships": "내가 원하는 소통 방식과 상대가 원하는 방식을 구체적으로 나눠 보세요.",
@@ -307,7 +304,7 @@ def _compare(claims):
     differences = []
     if len({frozenset(poles) for poles in method_poles.values()}) >= 2:
         # Name each system once, even when it reads two poles for one theme.
-        # Particles follow the final syllable: "서양 점성술은", "‘조율’과 …".
+        # Particles follow the final syllable: "서양 점성술은", "‘소통’과 …".
         by_method = []
         for method in METHODS:
             poles = [pole for pole in groups if pole in method_poles.get(method, ())]
