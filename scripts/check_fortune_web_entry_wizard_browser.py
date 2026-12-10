@@ -252,7 +252,25 @@ def main():
             expect(page.locator("#birth-date")).to_be_focused()
             if location_enabled:
                 expect(page.locator("#city-preset")).to_have_value("대구")
-            expect(page.locator("#use-solar-time")).to_be_disabled()
+            birth_time = page.locator("#birth-time")
+            solar = page.locator("#use-solar-time")
+            solar_note = page.locator("#solar-time-note")
+            confirm_exact = page.locator("#confirm-exact-time-btn")
+            expect(birth_time).to_have_value("12:00")
+            expect(solar).to_be_disabled()
+            expect(solar_note).to_contain_text("시진 범위의 대표 시각(12:00)")
+            expect(confirm_exact).to_be_visible()
+            expect(confirm_exact).to_have_text("12:00을 정확한 시각으로 쓰기")
+            assert confirm_exact.bounding_box()["height"] >= 44
+            confirm_exact.click()
+            expect(card).to_be_visible()
+            expect(birth_time).to_have_value("12:00")
+            expect(solar).to_be_enabled()
+            expect(solar).to_be_focused()
+            expect(solar).not_to_be_checked()
+            expect(solar_note).not_to_contain_text("시진 범위")
+            expect(confirm_exact).to_be_hidden()
+            checks.append(f"confirm-shichen-as-exact-time-{width}-{scheme}")
             page.locator("#display-name").fill("취소할 변경")
             page.locator("#cancel-profile").click()
             expect(card).to_be_hidden()
@@ -261,6 +279,20 @@ def main():
             assert page.evaluate("wizardOpen()") is False
             page.get_by_role("link", name="정보 수정").click()
             expect(card).to_be_visible()
+            expect(solar).to_be_disabled()
+            expect(confirm_exact).to_be_visible()
+            if (width, scheme) == (320, "light"):
+                confirm_exact.click()
+                solar.check()
+                confirmed = saved_profile(page, lambda: page.locator("#save-button").click())
+                assert confirmed["birth_time"] == "12:00" and "birth_time_precision" not in confirmed, confirmed
+                assert confirmed["use_true_solar_time"] is True, confirmed
+                expect(card).to_be_hidden()
+                expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+                page.get_by_role("link", name="정보 수정").click()
+                expect(confirm_exact).to_be_hidden()
+                expect(solar).to_be_checked()
+                checks.append("confirmed-exact-time-saved-with-solar-correction")
             page.locator("#delete-button").click()
             page.locator("#confirm-delete").click()
             expect(page.locator("#empty-state")).to_be_visible()
@@ -355,14 +387,16 @@ def main():
             expect(page.locator("#chart-warning")).to_be_visible(timeout=20000)
             expect(page.locator("#chart-warning button")).to_have_count(0)
             assert SOLAR_KEYS.isdisjoint(sent)
+            page.get_by_role("link", name="정보 수정").click()
+            solar = page.locator("#use-solar-time")
+            expect(page.locator("#confirm-exact-time-btn")).to_be_hidden()
             if direct:
                 assert sent["timezone"] == "America/New_York"
                 if location_enabled:
                     assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("뉴욕", 40.71, -74.01)
                 else:
                     assert LOCATION_KEYS.isdisjoint(sent) and "뉴욕" not in sent.values()
-                page.get_by_role("link", name="정보 수정").click()
-                solar = page.locator("#use-solar-time")
+                expect(solar).to_be_enabled()
                 expect(solar).not_to_be_checked()
                 solar.check()
                 expect(page.locator("#city-preset")).to_have_value("뉴욕")
@@ -374,6 +408,14 @@ def main():
                 assert sent["timezone"] == "Asia/Seoul" and LOCATION_KEYS.isdisjoint(sent)
                 profile = context.request.get(base + "/api/session").json()["profile"]
                 assert profile["timezone"] == "Asia/Seoul" and LOCATION_KEYS.isdisjoint(profile)
+                unknown_time = page.locator("#unknown-time")
+                expect(unknown_time).to_be_checked()
+                for unknown in (True, False):
+                    unknown_time.set_checked(unknown)
+                    expect(page.locator("#birth-time")).to_have_value("")
+                    expect(solar).to_be_disabled()
+                    expect(page.locator("#solar-time-note")).to_have_text("정확한 출생시각을 입력하면 보정할 수 있어요.")
+                    expect(page.locator("#confirm-exact-time-btn")).to_be_hidden()
             checks.append("bucket-to-direct-time-overseas-city" if direct else "bucket-to-unknown-time-skip-city")
             context.close()
 
