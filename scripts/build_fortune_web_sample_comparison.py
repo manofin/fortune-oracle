@@ -92,6 +92,36 @@ CAUTION_LENS = {  # group whose element the rule marks as 평균보다 강해 �
     "인성": ("준비·자료 수집에 머물 수 있다고 봐요.", "조사 기간의 상한을 정하고 그 뒤에는 한 가지를 실행해 보세요."),
 }
 
+# Short forms of the same rules for the lead. Keep the connective endings
+# here so the generator can join Korean clauses without rewriting sentences.
+FAVORABLE_TAKEAWAY = {
+    "비겁": ("내가 맡고 싶은 몫", "먼저 정하고"),
+    "식상": ("보여 줄 결과물 한 건", "먼저 정하고"),
+    "재성": ("보수·기간·조건", "한 표에 적고"),
+    "관성": ("넓힐 역할의 범위와 평가 기준", "문서로 먼저 확인하고"),
+    "인성": ("결정에 필요한 조언", "구하고"),
+}
+CAUTION_CLAUSE = {
+    "비겁": "동료와 비교하며 서두르",
+    "식상": "불만만 앞세워 결론 내리",
+    "재성": "금액만 보고 결정하",
+    "관성": "기준 확인 없이 새 역할을 전부 떠안",
+    "인성": "자료 조사만 끝없이 늘리",
+}
+PERIOD_TAKEAWAY = {
+    # Interpretation topic, then the action that closes the sentence.
+    "비견": ("내가 맡고 싶은 몫", "내 기준을 한 줄로 적어 보세요."),
+    "겁재": ("동료와 나눌 몫", "동료와 나눌 일과 자원을 확인해 보세요."),
+    "식신": ("지금 자리에서 쌓을 성과", "지금 자리에서 만든 결과물을 모아 보세요."),
+    "상관": ("현재 일터에서 바꿔 볼 방식", "지금 자리에서 새 방식 하나를 작게 시험해 보세요."),
+    "편재": ("바깥에서 들어오는 기회", "바깥 기회는 금액·기간·조건을 한 표에 적어 비교해 보세요."),
+    "정재": ("선택에 따라 달라질 생활 여건", "달라질 지출과 시간표를 적어 보세요."),
+    "편관": ("늘어날 책임", "늘어날 일 중 먼저 끝낼 하나를 골라 보세요."),
+    "정관": ("새 역할의 범위와 평가 기준", "새 역할에서 지킬 약속과 마감을 적어 보세요."),
+    "편인": ("더 알아볼 주제", "조사 주제를 하나로 좁히고 끝낼 날짜를 정해 보세요."),
+    "정인": ("결정에 도움이 될 배움", "지금 배울 한 가지를 골라 보세요."),
+}
+
 CHAPTERS = (  # same titles as the 종합 정밀 풀이 outline on /samples and the home page
     ("01", "지금 내 위치와 시기 한눈에"),
     ("02", "돈의 흐름과 재물 습관"),
@@ -329,20 +359,14 @@ def comparison_rows(a, b):
     return rows
 
 
-def period_links(d):
-    """대운·세운 ten gods → rule-table sentence, deduplicated when both share one."""
-    cyc, year = current_cycle(d), d["seun"]["seun"]
-    links = [(f"대운 {cyc['ten_god']}", cyc["ten_god"])]
-    if year["ten_god"] != cyc["ten_god"]:
-        links.append((f"세운 {year['ten_god']}", year["ten_god"]))
-    return [(label, PERIOD_LENS[god]) for label, god in links]
+def period_gods(d):
+    return {"대운": current_cycle(d)["ten_god"], "세운": d["seun"]["seun"]["ten_god"]}
 
 
 def tries(d):
-    y, cyc, mon = d["yongshen"], current_cycle(d), current_month(d)
+    y, cyc = d["yongshen"], current_cycle(d)
     rows = [(f"보완 {g}·{e}", FAVORABLE_LENS[g][1], "rule") for e, g in y["favorable"]]
     rows.append((f"대운 {cyc['ten_god']}", cyc["practice"], "engine"))
-    rows.append((f"월운 {mon['ten_god']}", mon["practice"], "engine"))
     return rows
 
 
@@ -386,12 +410,52 @@ def who_line(d):
             f'한국 시간 · 기준일 {REFERENCE_DATE}</p>')
 
 
+def takeaway_section(heading, sentence, labels):
+    return (f'<h4>{E(heading)}</h4><p>{E(sentence)}</p>'
+            f'<p class="cmp-src" data-source="rule">근거 · {E(" / ".join(labels))}</p>')
+
+
+def joined_objects(items):
+    coordinated = [josa(item, "과", "와") for item in items[:-1]]
+    return " ".join([*coordinated, josa(items[-1], "을", "를")])
+
+
+def takeaway_action(favorable, periods):
+    year_god = periods["세운"]
+    action = PERIOD_TAKEAWAY[year_god][1]
+    # End with the nearer-term action. Credit both periods if they share it.
+    labels = [f"{period} {god}" for period, god in periods.items() if god == year_god]
+    if not favorable:
+        return action, labels
+
+    # Lead with the highest-ranked favorable group. Combine another group
+    # only when both fit the same action. The proof lists every group.
+    _, first_group = favorable[0]
+    verb = FAVORABLE_TAKEAWAY[first_group][1]
+    objects, favorable_labels = [], []
+    for element, group in favorable:
+        item, group_verb = FAVORABLE_TAKEAWAY[group]
+        if group_verb == verb:
+            objects.append(item)
+            favorable_labels.append(f"보완 {group}·{element}")
+    return f"{joined_objects(objects)} {verb}, {action}", favorable_labels + labels
+
+
 def takeaway_column(d):
     """The readable half: what the same dilemma turns into for this person."""
-    links = ul([f'<span class="cmp-basis" data-source="rule">({E(label)})</span> {E(text)}' for label, text in period_links(d)])
-    refl = ("<h4>해석</h4>" + links
-            + "<h4>먼저 실천할 점</h4>" + tagged(tries(d))
-            + "<h4>멈출 지점</h4>" + tagged(stops(d)))
+    periods = period_gods(d)
+    period_labels = [f"{period} {god}" for period, god in periods.items()]
+    topics = [PERIOD_TAKEAWAY[god][0] for god in dict.fromkeys(periods.values())]
+    reading = f"지금은 {joined_objects(topics)} 살펴볼 때로 봐요."
+    action, action_labels = takeaway_action(d["yongshen"]["favorable"], periods)
+
+    caution = stops(d)
+    risks = [CAUTION_CLAUSE[group] for _, group in d["yongshen"]["caution"]]
+    stop = "거나 ".join(risks) + "지 마세요." if risks else "결정을 서두르지 마세요."
+    stop_labels = [label for label, _, _ in caution] or ["주의 오행 없음"]
+    refl = (takeaway_section("해석", reading, period_labels)
+            + takeaway_section("먼저 실천할 점", action, action_labels)
+            + takeaway_section("멈출 지점", stop, stop_labels))
     return (f'<div class="cmp-col" data-character="{d["character"]["key"]}">{who_line(d)}'
             + block("refl", refl) + "</div>")
 
@@ -508,8 +572,13 @@ def chapter_five(d):
     if nxt:
         trad.append(f"<strong>다음 대운 {E(nxt['pillar'])}({E(nxt['ten_god'])}):</strong> {E(nxt['reading'])}")
     trad.append(f"<strong>{year['year']} 세운 {E(year['pillar'])}에서 살펴볼 점:</strong> {E(strip_prefix(d['seun']['caution']))}")
-    month_rows = [(f"{m['label']} {m['ten_god']}", m["practice"], "engine") for m in remaining_months(d)]
-    refl = ("<h4>실천할 점</h4>" + tagged(tries(d)[:-1] + [(f"세운 {year['ten_god']}", strip_prefix(d["seun"]["reflection"]), "engine")])
+    mon = current_month(d)
+    month_rows = [(f"월운 {mon['ten_god']}", mon["practice"], "engine")]
+    month_rows += [(f"{m['label']} {m['ten_god']}", m["practice"], "engine") for m in remaining_months(d)[1:]]
+    links = [f'<span class="cmp-basis" data-source="rule">({E(period)} {E(god)})</span> {E(PERIOD_LENS[god])}'
+             for period, god in period_gods(d).items()]
+    refl = ("<h4>해석</h4>" + ul(links)
+            + "<h4>실천할 점</h4>" + tagged(tries(d) + [(f"세운 {year['ten_god']}", strip_prefix(d["seun"]["reflection"]), "engine")])
             + "<h4>멈출 지점</h4>" + tagged(stops(d))
             + "<h4>남은 월운에 맞춘 실천</h4>" + tagged(month_rows))
     scope = ["계산 모듈 · 사주: bazi_bridge · natal_profile · natal_markers · yongshen · dayun_report · seun_report",
@@ -525,7 +594,7 @@ def chapter_five(d):
     scope += d["warnings"] + [d["dayun"]["limits"][-1], d["seun"]["limits"][-2], d["ziwei"]["limits"][-2]]
     return (block("calc", ul([E(t) for t in lines]), "dayun_report(dayun-display-v1) · seun_report(seun-display-v1)")
             + block("trad", ul(trad), "dayun_report · seun_report 문장")
-            + block("refl", refl, f"[보완]·[주의]는 {RULE_VERSION} 규칙표, 나머지는 엔진의 실천 문장")
+            + block("refl", refl, f"해석과 [보완]·[주의]는 {RULE_VERSION} 규칙표. [대운]·[세운]·월운은 엔진의 실천 문장")
             + block("scope", ul([E(t) for t in scope]), "bazi_bridge · dayun_report · seun_report · ziwei_report 안내 문장"))
 
 
@@ -557,8 +626,8 @@ def render_lead(a, b) -> str:
         '    <h2 id="cmp-title">그래서 같은 고민이 이렇게 다르게 읽힙니다</h2>',
         '  </div>',
         f'  <div class="cmp-pair">{takeaway_column(a)}{takeaway_column(b)}</div>',
-        f'  <p class="cmp-source lh-multi">‘해석’과 [보완]·[주의] 문장은 {RULE_VERSION} 규칙표(이 예시의 생성 스크립트가 작성, 엔진 출력 아님)에서 골랐고, '
-        '[대운]·[월운] 문장은 엔진의 실천 문장이에요. 사건이나 결과를 예측하지 않고, 퇴사나 잔류를 권하지 않아요. '
+        '  <p class="cmp-source lh-multi">위 문장은 계산값을 바탕으로 이 예시의 규칙표에서 골라 정리했어요. '
+        '사건이나 결과를 예측하지 않고, 퇴사나 잔류를 권하지 않아요. '
         '<a href="#sample-proof">어떻게 풀었는지 계산값 보기</a></p>',
         "</section>",
     ])
