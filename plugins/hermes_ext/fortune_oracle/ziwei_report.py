@@ -25,6 +25,7 @@ from .dayun_report import (
     MALE_VALUES,
     STEM_KOREAN,
 )
+from .natal_pillars import is_valid_pillar
 from .ziwei_formations import AUX_STAR_NAMES, STAR_KOREAN, evaluate_ziwei_formations
 
 SCHEMA_VERSION = 1
@@ -33,7 +34,7 @@ BASIS = "iztro_12palaces_civil_clock"
 
 BRANCHES = ("子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥")
 STEMS = ("甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸")
-GANZHI_RE = re.compile(r"^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$")
+_PALACE_INDICES = {str(index): index for index in range(len(BRANCHES))}
 
 STAR_THEME = {
     "紫微": "중심을 잡고 전체 흐름을 조율하려는 경향",
@@ -352,10 +353,8 @@ def _validate_chart(ziwei_chart: Any) -> Optional[Dict[str, Any]]:
         return None
     stars_by_idx: Dict[int, List[str]] = {i: [] for i in range(12)}
     for key, star_list in raw_stars.items():
-        if not isinstance(key, str) or not key.isdigit():
-            return None
-        idx = int(key)
-        if not 0 <= idx <= 11 or str(idx) != key:
+        idx = _PALACE_INDICES.get(key)
+        if idx is None:
             return None
         if not isinstance(star_list, list) or not all(
             isinstance(s, str) and s in STAR_KOREAN for s in star_list
@@ -378,11 +377,9 @@ def _validate_chart(ziwei_chart: Any) -> Optional[Dict[str, Any]]:
 
     # 궁 천간은 대한 천간으로 대체하지 않는다: 12궁 모두 있어야 한다.
     palace_stems = ziwei_chart.get("palace_stems")
-    if not isinstance(palace_stems, dict) or set(palace_stems) != {str(i) for i in range(12)}:
+    if not isinstance(palace_stems, dict) or palace_stems.keys() != _PALACE_INDICES.keys():
         return None
-    for key, stem in palace_stems.items():
-        if not isinstance(key, str) or not key.isdigit() or not 0 <= int(key) <= 11:
-            return None
+    for stem in palace_stems.values():
         if not isinstance(stem, str) or stem not in STEMS:
             return None
 
@@ -410,9 +407,7 @@ def _validate_chart(ziwei_chart: Any) -> Optional[Dict[str, Any]]:
         ):
             return None
         ganzhi = entry.get("ganzhi", "")
-        if not isinstance(ganzhi, str) or not GANZHI_RE.match(ganzhi):
-            return None
-        if ganzhi[1] != branch:
+        if not is_valid_pillar(ganzhi) or ganzhi[1] != branch:
             return None
         order = (ming_idx - idx) % 12
         accepted_names = PALACE_SPECS[order][3]

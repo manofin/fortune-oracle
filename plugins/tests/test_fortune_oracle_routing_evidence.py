@@ -15,6 +15,32 @@ INPUT = UnifiedOracleInput(birth_datetime="1990-05-15T07:30", gender="male",
                            latitude=37.5665, longitude=126.978, timezone="Asia/Seoul")
 
 
+def test_unknown_time_and_explicit_midnight_survive_input_conversion():
+    for padding in ("", " ", "\t", " \n"):
+        for suffix in ("", "T0:00", " 00:00"):
+            known = bool(suffix)
+            inp = UnifiedOracleInput(birth_datetime=f"{padding}2000-02-29{suffix}{padding}",
+                                     timezone="UTC", latitude=0, longitude=0)
+            astro = inp.to_astro_birth_input()
+            assert inp.has_birth_time == astro.has_birth_time == known
+            assert inp.sufficient_for_houses == astro.sufficient_for_houses == known
+            assert inp.to_bazi_input().birth_time_known == known
+            assert inp.parse_birth_datetime() == astro.parse_birth_datetime() == {
+                "year": 2000, "month": 2, "day": 29, "hour": 0, "minute": 0,
+            }
+
+
+def test_all_local_minutes_survive_supported_clock_formats():
+    for hour in range(24):
+        for minute in range(60):
+            for raw in (f"2000-02-29T{hour:02}:{minute:02}", f"2000-02-29 {hour}:{minute:02}"):
+                inp = UnifiedOracleInput(birth_datetime=raw)
+                assert inp.has_birth_time and inp.to_astro_birth_input().has_birth_time
+                fields = inp.parse_birth_datetime()
+                assert (fields["hour"], fields["minute"]) == (hour, minute)
+                assert inp.to_bazi_input().birth_time == f"{hour:02}:{minute:02}"
+
+
 def test_qimen_dependency_failure_is_blocked_not_reading(tmp_path, monkeypatch):
     monkeypatch.setenv("FORTUNE_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
     card = adapters.adapt_qimen(INPUT, question="진로")

@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timezone
 import json
+import random
 
 import pytest
 
@@ -31,6 +32,75 @@ def markers_with_private_fields(markers):
             evidence["secret_note"] = {"detail": "private-marker-note"}
             evidence["target_kind"] = "private-marker-kind"
     return markers
+
+
+def add_generated_private_fields(report, rng):
+    for obj in list(objects(report)):
+        obj[f"future_private_{rng.getrandbits(64):016x}"] = {
+            "reading": f"PRIVATE_GENERATED_{rng.getrandbits(64):016x}",
+            "children": [rng.randrange(1000), {"private_note": "PRIVATE_GENERATED_CHILD"}],
+        }
+
+
+@pytest.mark.parametrize("kind", ["dayun", "seun"])
+def test_generated_free_period_projection_ignores_private_fields_and_row_order(kind):
+    # e2aa838: removing fields in the browser cannot protect the HTTP JSON.
+    # All 12 selected indices plus no selection, with 8 generated permutations
+    # and unknown fields on every object. No engine or projection allowlist is
+    # used to decide which period is allowed: it must be the selected index.
+    rng = random.Random(0xE2AA838)
+    project = getattr(chart_boundary, "free_" + kind)
+    rows_key, index_key = ("cycles", "current_index") if kind == "dayun" else ("months", "current_month_index")
+    for selected in (None, *range(12)):
+        rows = [{"index": i, "is_current": i == selected, "start_year": 2000 + 10 * i,
+                 "pillar": "甲子", "pillar_korean": "갑자", "label": f"월 {i + 1}"}
+                for i in range(12)]
+        clean = {"status": "ready", rows_key: rows, index_key: selected,
+                 "start_date": "2000-01-01", "direction_label": "순행", "start_age": 6,
+                 "seun": {"year": 2026, "pillar": "丙午", "pillar_korean": "병오"}}
+        expected = project(clean)
+        assert [row["index"] for row in expected[rows_key]] == ([] if selected is None else [selected])
+        for _ in range(8):
+            changed = deepcopy(clean)
+            rng.shuffle(changed[rows_key])
+            add_generated_private_fields(changed, rng)
+            before = deepcopy(changed)
+            actual = project(changed)
+            assert actual == expected
+            assert changed == before
+            assert "PRIVATE_GENERATED" not in json.dumps(actual)
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_generated_ming_projection_cannot_leak_borrowed_or_other_palace_readings(empty):
+    # 5ad9ad9: empty Ming prose used to quote stars borrowed from a paid palace.
+    # Put Ming in every possible row position and vary every private reading;
+    # the free result must depend only on its own main stars and public fields.
+    rng = random.Random(0x5AD9AD9)
+    own_stars = [] if empty else [{"korean": "자미", "hanja": "紫微", "brightness": "",
+                                  "brightness_label": "", "sihua": ""}]
+    ming = {"id": "ming", "is_empty": empty, "main_stars": own_stars,
+            "borrowed_stars": [], "reading": "합성 명궁 원문"}
+    expected = chart_boundary.free_ziwei({"status": "ready", "palaces": [ming]})
+    for position in range(12):
+        for _ in range(8):
+            others = [{"id": f"palace-{i}", "main_stars": [{"korean": "PRIVATE_GENERATED_STAR"}],
+                       "reading": "PRIVATE_GENERATED_OTHER"} for i in range(11)]
+            rng.shuffle(others)
+            source = deepcopy(ming)
+            source.update(reading=f"PRIVATE_GENERATED_READING_{rng.getrandbits(64)}",
+                          borrowed_stars=[{"korean": "PRIVATE_GENERATED_BORROWED"}],
+                          borrowing_note="PRIVATE_GENERATED_NOTE", opposite_palace_name="PRIVATE_GENERATED_PALACE")
+            others.insert(position, source)
+            report = {"status": "ready", "palaces": others, "limits": ["PRIVATE_GENERATED_LIMIT"]}
+            add_generated_private_fields(report, rng)
+            before = deepcopy(report)
+            actual = chart_boundary.free_ziwei(report)
+            assert actual == expected
+            assert report == before
+            assert "PRIVATE_GENERATED" not in json.dumps(actual)
+            assert len(actual["palaces"]) == 1
+            assert actual["palaces"][0]["main_stars"] == own_stars
 
 
 def test_free_natal_markers_projects_all_v4_rule_and_evidence_fields():

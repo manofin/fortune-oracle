@@ -1,6 +1,7 @@
 """Verified browser isolation, bounded unauthenticated work, and HTTP contracts."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from random import Random
 import secrets
 import sys
 
@@ -120,6 +121,32 @@ def test_parallel_calls_cannot_exceed_one_budget():
         decisions = list(pool.map(lambda _: limiter.consume("same"), range(64)))
     assert sum(decision.error is None for decision in decisions) == 7
     assert sum(decision.error == "rate_limited" for decision in decisions) == 57
+
+
+def test_generated_arrivals_match_independent_per_identity_windows():
+    # Use the list of admitted arrival times as an oracle, including at exact rollover.
+    # A declined call cannot extend the window or consume an admission in the next one.
+    rng = Random(5783)
+    identities = ("A", "B", "C", "D")
+    now = 0
+    for budget in (1, 3, 7):
+        accepted = {identity: [] for identity in identities}
+        window = 8
+        limiter = FixedWindowLimiter(requests=budget, window=window,
+                                     capacity=len(identities), clock=lambda: now)
+        for _ in range(600):
+            now += rng.choice((0, 0, 0, .25, 1, window, 2 * window))
+            identity = rng.choice(identities)
+            arrivals = accepted[identity]
+            if arrivals and now >= arrivals[0] + window:
+                arrivals.clear()
+            decision = limiter.consume(identity)
+            if len(arrivals) == budget:
+                assert decision.error == "rate_limited"
+                assert decision.retry_after - 1 < arrivals[0] + window - now <= decision.retry_after
+            else:
+                assert decision.error is None and decision.retry_after == 0
+                arrivals.append(now)
 
 
 @pytest.mark.parametrize("field", ["requests", "window", "capacity"])

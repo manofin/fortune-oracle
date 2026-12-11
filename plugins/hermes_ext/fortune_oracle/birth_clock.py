@@ -76,11 +76,24 @@ def civil_day_utc_bounds(day, zone_name, *, first_hour=0, last_hour=23):
             if utc.astimezone(zone).replace(tzinfo=None) == wall:
                 values.append(utc)
         return values
+    def boundary(minutes, reverse=False):
+        endpoint, other = (59, 0) if reverse else (0, 59)
+        for minute in minutes:
+            if values := candidates(minute, endpoint):
+                return values
+            # A historical gap can end inside a minute (Abidjan starts at
+            # 00:16:08). Keep the coarse search for wholly missing minutes,
+            # then refine only the partial boundary minute to exact seconds.
+            if candidates(minute, other):
+                seconds = range(58, -1, -1) if reverse else range(1, 60)
+                return next(values for second in seconds if (values := candidates(minute, second)))
+        return None
+
     minutes = range(first_hour * 60, (last_hour + 1) * 60)
-    first = next((values for minute in minutes if (values := candidates(minute, 0))), None)
-    last = next((values for minute in reversed(minutes) if (values := candidates(minute, 59))), None)
-    if first is None or last is None:
+    first = boundary(minutes)
+    if first is None:
         raise ValueError('This local date does not exist in the selected time zone')
+    last = boundary(reversed(minutes), reverse=True)
     return min(first), max(last)
 
 

@@ -10,7 +10,7 @@ from pathlib import Path
 import threading
 from urllib.parse import urlsplit
 
-from flask import Flask, g, jsonify, request, render_template_string, send_file, send_from_directory
+from flask import Flask, g, jsonify, request, render_template, render_template_string, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from . import metrics, service
@@ -20,7 +20,7 @@ from .rate_limit import FixedWindowLimiter
 
 def create_app(config=None):
     static = Path(__file__).parent / "static"
-    app = Flask(__name__, static_folder=None)
+    app = Flask(__name__, static_folder=None, template_folder="static")
     app.config.update(
         SECRET_KEY=os.environ.get("FORTUNE_WEB_SECRET", ""),
         WEB_STORE=os.environ.get("FORTUNE_WEB_STORE", ""),
@@ -50,7 +50,6 @@ def create_app(config=None):
     # A non-empty string such as "false" must never publish a reserved feature.
     for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED"):
         app.config[flag] = app.config[flag] is True
-    index_template = (static / "index.html").read_text(encoding="utf-8")
     if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
         raise RuntimeError("Set FORTUNE_WEB_SECRET (at least 32 characters) and a separate FORTUNE_WEB_STORE path")
     public_origin = app.config["PUBLIC_ORIGIN"].rstrip("/")
@@ -279,8 +278,8 @@ def create_app(config=None):
     @app.get("/")
     def index():
         # Common metadata only: never load a session/profile for preview crawlers.
-        return render_template_string(
-            index_template, public_origin=public_origin or request.host_url.rstrip("/"),
+        return render_template(
+            "index.html", public_origin=public_origin or request.host_url.rstrip("/"),
             integrated_enabled=app.config["INTEGRATED_ENABLED"],
             birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
         )

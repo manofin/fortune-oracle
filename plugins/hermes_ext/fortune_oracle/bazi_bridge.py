@@ -369,15 +369,22 @@ def calculate_bazi(bazi_input: BaziInput, reference_date: Optional[str] = None) 
         safe_env["FORTUNE_BAZI_SOLAR_TERM_MONTH"] = "1"
 
     try:
-        proc = subprocess.run(
-            cmd,
-            input=input_json,
-            capture_output=True,
-            text=True,
-            timeout=_TIMEOUT_SEC,
-            cwd=str(_SCRIPTS_DIR),
-            env=safe_env,
-        )
+        from . import bazi_runtime
+        if bazi_runtime.enabled():
+            proc = bazi_runtime.run(
+                cmd, input=input_json, timeout=_TIMEOUT_SEC, cwd=str(_SCRIPTS_DIR),
+                env=safe_env, limit=_MAX_STDOUT_BYTES,
+            )
+        else:
+            proc = subprocess.run(
+                cmd,
+                input=input_json,
+                capture_output=True,
+                text=True,
+                timeout=_TIMEOUT_SEC,
+                cwd=str(_SCRIPTS_DIR),
+                env=safe_env,
+            )
     except subprocess.TimeoutExpired:
         logger.warning("bazi bridge timeout (%ds)", _TIMEOUT_SEC)
         return BaziResult.error("TIMEOUT", f"팔자 계산 타임아웃 ({_TIMEOUT_SEC}초)")

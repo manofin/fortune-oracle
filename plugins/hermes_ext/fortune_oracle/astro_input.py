@@ -29,6 +29,22 @@ LAT_LON_REQUIRED = True  # ASC/MC/house에 필요
 TIMEZONE_REQUIRED = True  # 행성 계산에 필요
 
 
+_BIRTH_DATETIME = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2}))?")
+
+
+def parse_birth_datetime(value: str) -> Optional[Dict[str, int]]:
+    match = _BIRTH_DATETIME.fullmatch(value.strip())
+    if match is None:
+        return None
+    fields = ("year", "month", "day", "hour", "minute")
+    return dict(zip(fields, map(int, match.groups(default="0"))))
+
+
+def has_explicit_birth_time(value: str) -> bool:
+    match = _BIRTH_DATETIME.fullmatch(value.strip())
+    return match is not None and match.group(4) is not None
+
+
 # ---------------------------------------------------------------------------
 # Dataclasses
 # ---------------------------------------------------------------------------
@@ -68,10 +84,8 @@ class AstroBirthInput:
 
     @property
     def has_birth_time(self) -> bool:
-        """具体时间이 있는지 (HH:MM)."""
-        if not self.birth_datetime:
-            return False
-        return "T" in self.birth_datetime or " " in self.birth_datetime
+        """출생시각을 명시했는지 확인한다. 자정도 명시한 시각이다."""
+        return bool(self.birth_datetime) and has_explicit_birth_time(self.birth_datetime)
 
     @property
     def sufficient_for_planets(self) -> bool:
@@ -99,36 +113,7 @@ class AstroBirthInput:
 
     def parse_birth_datetime(self) -> Optional[Dict[str, int]]:
         """birth_datetime 파싱. 성공 시 {year, month, day, hour, minute} 반환."""
-        dt_str = self.birth_datetime.strip()
-        if not dt_str:
-            return None
-
-        # YYYY-MM-DDTHH:MM 또는 YYYY-MM-DD HH:MM
-        m = re.match(
-            r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})$",
-            dt_str,
-        )
-        if m:
-            return {
-                "year": int(m.group(1)),
-                "month": int(m.group(2)),
-                "day": int(m.group(3)),
-                "hour": int(m.group(4)),
-                "minute": int(m.group(5)),
-            }
-
-        # YYYY-MM-DD only
-        m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", dt_str)
-        if m:
-            return {
-                "year": int(m.group(1)),
-                "month": int(m.group(2)),
-                "day": int(m.group(3)),
-                "hour": 0,
-                "minute": 0,
-            }
-
-        return None
+        return parse_birth_datetime(self.birth_datetime)
 
     def validate(self) -> Optional[str]:
         """검증 실패 시 오류 메시지 반환, 성공 시 None."""

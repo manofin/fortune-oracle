@@ -3,6 +3,8 @@
 import sys
 from pathlib import Path
 import os
+import math
+import random
 import pytest
 
 _plugins_dir = str(Path(__file__).resolve().parents[1])
@@ -18,7 +20,32 @@ from hermes_ext.fortune_oracle.astro_method_card import (
     ERR_DEPENDENCY_MISSING,
     ERR_CALCULATION_FAILED,
     ERR_INSUFFICIENT_BIRTH_DATA,
+    format_sign_degree,
 )
+
+
+@pytest.mark.parametrize("places", [1, 2])
+def test_generated_and_finite_grid_positions_never_round_into_the_next_sign(places):
+    # Public 4aaca8a fixed 29.999... -> 30.0°, which falsely suggests the
+    # next sign. Keep the concrete regression, then test every millidegree
+    # plus random binary floats and the largest representable value below 30.
+    assert format_sign_degree(29.99999, places).startswith("29.")
+    rng = random.Random(0x4AACA8A + places)
+    degrees = [i / 1000 for i in range(30000)]
+    degrees += [rng.uniform(0, 30) for _ in range(2000)]
+    degrees += [math.nextafter(30.0, 0.0)]
+    previous = -1.0
+    for degree in sorted(degrees):
+        rendered = format_sign_degree(degree, places)
+        assert rendered.endswith("°")
+        displayed = float(rendered.removesuffix("°").removesuffix("…"))
+        assert 0 <= displayed < 30
+        assert displayed >= previous
+        # Ordinary rounding is within half a display unit. At the upper
+        # boundary the ellipsis marks a truncated value within one unit.
+        tolerance = (1 if "…" in rendered else .5) * 10 ** -places
+        assert abs(displayed - degree) <= tolerance + 1e-12
+        previous = displayed
 
 # ---------------------------------------------------------------------------
 # Construction

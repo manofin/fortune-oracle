@@ -19,9 +19,10 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
+
+from .astro_input import has_explicit_birth_time, parse_birth_datetime
 
 # ---------------------------------------------------------------------------
 # 상수
@@ -79,11 +80,8 @@ class UnifiedOracleInput:
 
     @property
     def has_birth_time(self) -> bool:
-        """具体时间이 있는지 (HH:MM)."""
-        if not self.has_birth_date:
-            return False
-        dt = self.birth_datetime.strip()
-        return "T" in dt or " " in dt
+        """출생시각을 명시했는지 확인한다."""
+        return has_explicit_birth_time(self.birth_datetime)
 
     @property
     def has_timezone(self) -> bool:
@@ -130,36 +128,7 @@ class UnifiedOracleInput:
 
     def parse_birth_datetime(self) -> Optional[Dict[str, int]]:
         """birth_datetime 파싱. 성공 시 {year, month, day, hour, minute} 반환."""
-        dt_str = self.birth_datetime.strip()
-        if not dt_str:
-            return None
-
-        # YYYY-MM-DDTHH:MM 또는 YYYY-MM-DD HH:MM
-        m = re.match(
-            r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})$",
-            dt_str,
-        )
-        if m:
-            return {
-                "year": int(m.group(1)),
-                "month": int(m.group(2)),
-                "day": int(m.group(3)),
-                "hour": int(m.group(4)),
-                "minute": int(m.group(5)),
-            }
-
-        # YYYY-MM-DD only
-        m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", dt_str)
-        if m:
-            return {
-                "year": int(m.group(1)),
-                "month": int(m.group(2)),
-                "day": int(m.group(3)),
-                "hour": 0,
-                "minute": 0,
-            }
-
-        return None
+        return parse_birth_datetime(self.birth_datetime)
 
     # ------------------------------------------------------------------
     # Validation — 부족함을 crash가 아닌 precision_notes로 기록

@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+from random import Random
 import sqlite3
 import subprocess
 import sys
@@ -174,29 +175,31 @@ def test_restore_accepts_only_fixed_anonymous_aggregate_labels(row, state, tmp_p
     assert not destination.exists()
 
 
-@pytest.mark.parametrize("view", ["western", "ziwei"])
-def test_restore_keeps_totals_for_retired_interest_topics(view, state, tmp_path):
-    # Issue #20 removed these topics from the page and from /api/events, but a
-    # backup taken earlier still holds their daily totals.
+def test_historical_counts_survive_repeated_aggregate_only_restores(state, tmp_path):
+    # Pin the historical labels independently of the current collection and restore policies.
     store, _, _ = state
+    labels = [("premium_interest", view) for view in ("western", "ziwei")]
+    labels.extend((event, view)
+                  for event in ("product_sample_viewed", "product_sample_interest")
+                  for view in ("self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"))
+    rng = Random(20)
+    rows = []
+    for event, view in labels:
+        totals = [0, 1, 2**63 - 1, rng.randrange(2, 2**63 - 1)]
+        rows.extend((f"2026-11-{day:02d}", event, view, total)
+                    for day, total in enumerate(totals, start=1))
+    rng.shuffle(rows)
     with store.connect() as db:
-        db.execute("INSERT INTO metric_counts VALUES (?, ?, ?, ?)", ("2026-11-07", "premium_interest", view, 3))
-    restored = tmp_path / "restored.sqlite3"
-    assert restore_aggregates(store.path, restored)["aggregate_rows"] == 2
-    assert ("2026-11-07", "premium_interest", view, 3) in read(restored, "SELECT * FROM metric_counts")
-
-
-@pytest.mark.parametrize("event,view", [("product_sample_viewed", "self_manual_v1"),
-                                        ("product_sample_interest", "conversation_guide_v1"),
-                                        ("product_sample_interest", "four_perspectives_v1")])
-def test_restore_keeps_totals_for_retired_sample_products(event, view, state, tmp_path):
-    # Issue #20 keeps one representative sample; older sample totals stay restorable.
-    store, _, _ = state
-    with store.connect() as db:
-        db.execute("INSERT INTO metric_counts VALUES (?, ?, ?, ?)", ("2026-11-07", event, view, 2))
-    restored = tmp_path / "restored.sqlite3"
-    assert restore_aggregates(store.path, restored)["aggregate_rows"] == 2
-    assert ("2026-11-07", event, view, 2) in read(restored, "SELECT * FROM metric_counts")
+        db.executemany("INSERT INTO metric_counts VALUES (?, ?, ?, ?)", rows)
+    expected = sorted([("2026-01-02", "visit", "entry", 1), *rows])
+    source = store.path
+    for generation in range(2):
+        restored = tmp_path / f"restored-{generation}.sqlite3"
+        assert restore_aggregates(source, restored)["aggregate_rows"] == len(expected)
+        assert sorted(read(restored, "SELECT * FROM metric_counts")) == expected
+        assert read(restored, "SELECT * FROM metric_receipts") == []
+        assert read(restored, "SELECT * FROM web_sessions") == []
+        source = restored
 
 
 def test_busy_source_has_bounded_backup_and_no_published_partial_file(state, tmp_path):
