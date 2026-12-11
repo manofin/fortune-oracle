@@ -1,0 +1,14 @@
+# Fortune Oracle public HTTPS front for the loopback Gunicorn backend.
+# Replace fortune.example.com with the exact host in FORTUNE_WEB_PUBLIC_ORIGIN.
+# Caddy obtains and renews the TLS certificate automatically once DNS points here
+# and ports 80/443 are open.
+#
+# No `log` directive: Caddy writes no access log by default, which matches the
+# privacy policy (no client IP, cookie, URL or body in logs). Do not add one
+# without updating the policy and the 30-day deletion rule.
+#
+# No `encode` directive: the app already gzips its first-screen and text assets.
+
+fortune.example.com {
+	reverse_proxy 127.0.0.1:8766
+}
