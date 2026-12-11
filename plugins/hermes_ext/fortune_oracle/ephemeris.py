@@ -6,6 +6,8 @@ Skyfield's true equatorial/ecliptic frames and local apparent sidereal time.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone, timedelta
 from functools import lru_cache
 import hashlib
@@ -19,6 +21,23 @@ KERNEL_SHA256 = 'c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f
 KERNEL_URL = 'https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp'
 TARGETS = {'Sun':10,'Moon':301,'Mercury':1,'Venus':2,'Mars':4,
            'Jupiter':5,'Saturn':6,'Uranus':7,'Neptune':8,'Pluto':9}
+
+# Western and Vedic readings use the same tropical positions. Keep at most one
+# successful result inside an explicitly bounded calculation, never between
+# requests: even the UTC cache key is derived from private birth information.
+_position_reuse = ContextVar('fortune_ephemeris_position_reuse', default=None)
+
+
+@contextmanager
+def reuse_positions():
+    """Share one ephemeris sample within a synchronous multi-method reading."""
+    cache = {}
+    token = _position_reuse.set(cache)
+    try:
+        yield
+    finally:
+        cache.clear()
+        _position_reuse.reset(token)
 
 
 class EphemerisUnavailable(Exception):
@@ -104,6 +123,26 @@ def birth_utc(birth_input):
 
 def positions(utc):
     kernel,ts = resources()
+    # Birth-chart callers resolve to this canonical UTC zone. A local datetime
+    # retains the legacy wall-clock +/-1h sampling; folds can compare equal
+    # while naming different instants, so neither local inputs nor normalized
+    # keys may share those samples with a UTC calculation.
+    cache = (_position_reuse.get()
+             if isinstance(utc, datetime) and utc.tzinfo is timezone.utc else None)
+    key = (utc, kernel, ts)
+    if cache is not None and key in cache:
+        rows, instant = cache[key]
+        return [dict(row) for row in rows], instant
+    result, instant = _calculate_positions(utc, kernel, ts)
+    if cache is not None:
+        cache.clear()
+        # A consumer may mutate its rows. Store detached, immutable values and
+        # return fresh dictionaries on reuse. Failed calculations are not kept.
+        cache[key] = (tuple(tuple(row.items()) for row in result), instant)
+    return result, instant
+
+
+def _calculate_positions(utc, kernel, ts):
     from skyfield.framelib import ecliptic_frame
     times = ts.from_datetimes([utc-timedelta(hours=1),utc,utc+timedelta(hours=1)])
     earth = kernel['earth'].at(times)

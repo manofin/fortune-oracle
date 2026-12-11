@@ -195,6 +195,48 @@ def test_missing_palace_stem_is_not_filled_from_daxian_stem():
     assert _report(ziwei_chart=no_stems)["status"] == "unavailable"
 
 
+def test_palace_indices_require_canonical_decimal_keys():
+    for index in range(12):
+        for replacement in (f"0{index}", f"+{index}", chr(0xFF10 + index % 10), "²", ""):
+            chart = _chart()
+            chart["stars"][replacement] = chart["stars"].pop(str(index), [])
+            assert _report(ziwei_chart=chart)["status"] == "unavailable", replacement
+        chart = _chart()
+        del chart["palace_stems"][str(index)]
+        assert _report(ziwei_chart=chart)["status"] == "unavailable", index
+
+
+def test_decadal_pillars_follow_the_sixty_day_cycle_in_every_palace():
+    # Both wheels advance by one step, so their indices must have equal parity.
+    for branch_index, branch in enumerate("子丑寅卯辰巳午未申酉戌亥"):
+        for stem_index, stem in enumerate("甲乙丙丁戊己庚辛壬癸"):
+            chart = _chart(horoscope=None)
+            chart["daxian"][branch_index]["ganzhi"] = stem + branch
+            expected = "ready" if stem_index % 2 == branch_index % 2 else "unavailable"
+            assert _report(ziwei_chart=chart)["status"] == expected, (stem, branch)
+
+
+def test_current_decade_tracks_nominal_age_independently_of_row_order():
+    # This fixture begins at age six. Ages on both sides of all twelve intervals
+    # are included, along with early childhood and the first age after the chart.
+    chart = _chart()
+    rows = chart["daxian"]
+    chart["daxian"] = list(reversed(rows))
+    for age in range(1, 127):
+        index = (age - 6) // 10
+        row = rows[index] if 0 <= index < len(rows) else None
+        chart["horoscope"] = _horoscope("2026-12-07", age, index if row else None,
+                                        row["ganzhi"] if row else None)
+        report = _report(ziwei_chart=chart)
+        assert report["status"] == "ready", age
+        marked = [p["branch_index"] for p in report["palaces"] if p["is_current_daxian"]]
+        assert marked == ([index] if row else []), age
+        if row:
+            assert report["current_daxian"]["ganzhi"] == row["ganzhi"]
+        else:
+            assert report["current_daxian"] is None
+
+
 def test_empty_palaces_explicitly_apply_opposite_palace_borrowing():
     report = _report()
     by_id = {p["id"]: p for p in report["palaces"]}

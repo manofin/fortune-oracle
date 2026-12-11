@@ -642,10 +642,12 @@ def adapt_all(
         routes.append(("qimen", lambda: adapt_qimen_natal(inp, four_pillars=_civil_bazi_pillars(cards["bazi"]))))
     elif include_qimen:
         routes.append(("qimen", lambda: adapt_qimen(inp, question=question)))
-    for method, route in routes:
-        try:
-            cards[method] = route()
-        except Exception:
-            cards[method] = OracleMethodCard.blocked(method, ERR_CALCULATION_FAILED,
-                                                     "계산 결과를 처리할 수 없습니다.")
+    from .ephemeris import reuse_positions
+    with reuse_positions():
+        for method, route in routes:
+            try:
+                cards[method] = route()
+            except Exception:
+                cards[method] = OracleMethodCard.blocked(method, ERR_CALCULATION_FAILED,
+                                                         "계산 결과를 처리할 수 없습니다.")
     return list(cards.values())

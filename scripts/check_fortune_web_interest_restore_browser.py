@@ -6,11 +6,13 @@ from the server's existing same-day receipts in `GET /api/session`; the check
 asserts that a reload keeps the labels without re-sending `/api/events`, that a
 second browser session sees nothing, that the KST day boundary and profile
 deletion reset the labels, and that no browser storage or URL state is written.
+All ordered subsets of the four themes also exercise the same UI round trip.
 
     python3 scripts/check_fortune_web_interest_restore_browser.py --output qa-out/issue29
 """
 import argparse
 from datetime import datetime, timezone
+from itertools import permutations
 import json
 from pathlib import Path
 import secrets
@@ -241,6 +243,49 @@ def main():
         no_browser_state(page)
         passed.append("Profile deletion resets the labels, also after a reload and a new registration")
 
+        # Regression 2cbce6c: restoration must depend only on today's receipts,
+        # regardless of which themes were chosen or the order of their clicks.
+        # Enumerate every ordered subset (65 traces), including no selection.
+        generated_traces = 0
+        for size in range(len(THEMES) + 1):
+            for order in permutations(THEMES, size):
+                generated_traces += 1
+                case_context, case_page = open_context()
+                before = len(interest_events())
+                expected_events = [{"event": "premium_interest", "view": theme} for theme in order]
+                expected_receipt = {"day": "2026-11-07", "premium_interest": sorted(order),
+                                    "product_sample_interest": []}
+                try:
+                    register(case_page, f"가상<조합{generated_traces}>")
+                    assert done(case_page) == set(), order
+                    selected = set()
+                    for theme in order:
+                        button(case_page, theme).click()
+                        expect(case_page.locator(f"#premium-status-{theme}")).to_have_text(CONFIRMED)
+                        selected.add(theme)
+                        assert done(case_page) == selected, order
+                    no_browser_state(case_page)
+                    for duplicate_clicks in (True, False):
+                        case_page.reload()
+                        expect(case_page.locator("#premium-interest")).to_be_visible(timeout=20000)
+                        for theme in THEMES:
+                            expect(button(case_page, theme)).to_have_attribute(
+                                "data-confirmed", str(theme in selected).lower())
+                        assert sessions[-1]["cache"] == "no-store", order
+                        assert sessions[-1]["interest"] == expected_receipt, order
+                        assert interest_events()[before:] == expected_events, order
+                        if duplicate_clicks:
+                            for theme in reversed(order):
+                                button(case_page, theme).click()
+                                expect(case_page.locator(f"#premium-status-{theme}")).to_contain_text("하루 한 번")
+                        assert interest_events()[before:] == expected_events, order
+                        no_browser_state(case_page)
+                except AssertionError as error:
+                    raise AssertionError(f"Interest restoration trace {order!r} failed") from error
+                finally:
+                    case_context.close()
+        passed.append(f"All {generated_traces} ordered theme subsets preserve only server receipts across two reloads and duplicate clicks")
+
         serialized = json.dumps(events, ensure_ascii=False)
         assert all(private not in serialized for private in ("1990-05-17", "12:30", "가상<"))
         assert not errors and not external, (errors, external)
@@ -249,6 +294,7 @@ def main():
         browser.close()
 
     result = {"passed": passed, "page_errors": errors, "external_requests": external,
+              "generated_interest_traces": generated_traces,
               "event_count": len(events), "session_responses": len(sessions),
               "scope": "Local Chromium with synthetic profiles and a temporary DB. No production data."}
     (args.output / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")

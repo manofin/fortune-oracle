@@ -6,6 +6,7 @@ a folded "why" block, one non-repeating closing per chapter and no certainty
 words. Fixtures are a synthetic chart only — no real birth information.
 """
 from copy import deepcopy
+from itertools import product
 import json
 
 import pytest
@@ -389,6 +390,21 @@ _COUNT_WORDS = {2: "두", 3: "세", 4: "네", 5: "다섯"}
 def _tie_chapter(theme_id, claims):
     return story.build_theme_chapters([{"id": theme_id, "title": theme_id, "claims": claims}],
                                       [], report.METHODS)[0]
+
+
+def test_lead_matches_the_vote_counts_for_every_sequence_up_to_five_claims():
+    poles = ("structure", "initiative", "reflection", "adaptation", "connection")
+    for length in range(6):
+        for votes in product(poles, repeat=length):
+            lead = story.build_lead([{"pole": pole} for pole in votes])
+            peak = max(map(votes.count, poles))
+            winners = [pole for pole in poles if peak and votes.count(pole) == peak]
+            assert lead["poles"] == sorted(winners, key=votes.index), votes
+            assert lead["pole"] == (winners[0] if len(winners) == 1 else None), votes
+            if len(winners) > 1:
+                count = _COUNT_WORDS[len(winners)]
+                assert f"{count} 흐름을 함께 볼게요" in lead["conclusion"], votes
+                assert f"{count} 흐름 중" in lead["analogy"], votes
 
 
 @pytest.mark.parametrize("poles", [

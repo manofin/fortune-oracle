@@ -151,6 +151,41 @@ def test_injected_precise_payload_without_birth_year_does_not_guess_ages():
     assert result.cycles[0].start_year == 2004
 
 
+def test_precise_age_axis_tracks_bridge_years_across_starts_and_directions():
+    for birth_year in (1900, 1995, 2000, 2050):
+        for start_age in range(13):
+            first = birth_year + start_age
+            for direction in ("forward", "reverse"):
+                pillars = ["甲子", "乙丑", "丙寅", "丁卯"]
+                if direction == "reverse":
+                    pillars.reverse()
+                cycles = [
+                    {"pillar": pillar, "start_year": first + 10 * i, "end_year": first + 10 * i + 9}
+                    for i, pillar in enumerate(pillars)
+                ]
+                payload = {"start_date": f"{first}-03-15", "direction": direction, "cycles": cycles}
+                result = calculate_dayun_skeleton(_EC_1995, birth_year=birth_year, precise_dayun=payload)
+                assert result.start_age_precision == "term" and result.start_age == start_age
+                for offset in range(-1, 41):
+                    cycle = result.current_cycle(start_age + offset)
+                    if 0 <= offset < 40:
+                        assert cycle is not None and cycle.pillar == pillars[offset // 10]
+                    else:
+                        assert cycle is None
+
+
+@pytest.mark.parametrize("change", [{"pillar": "乙子"}, {"start_year": 1995, "end_year": 2090}])
+def test_ambiguous_years_or_invalid_pillar_cannot_be_a_precise_cycle(change):
+    for index in range(len(_PRECISE_1995["cycles"])):
+        cycles = [row.copy() for row in _PRECISE_1995["cycles"]]
+        cycles[index].update(change)
+        result = calculate_dayun_skeleton(
+            _EC_1995, gender="male", birth_year=1995,
+            precise_dayun={**_PRECISE_1995, "cycles": cycles},
+        )
+        assert result.start_age_precision == "approx", (index, change)
+
+
 # ---------------------------------------------------------------------------
 # 3. 근사 경로: 고정 7세를 '정밀 계산'으로 표기하지 않는다
 # ---------------------------------------------------------------------------

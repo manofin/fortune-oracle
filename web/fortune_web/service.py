@@ -184,7 +184,9 @@ def qimen_now(now=None, *, pan_style="拆補"):
 
 
 def daily(profile, day, now=None):
-    result = prepare_daily_reading(profile, day=day, now=now)
+    from hermes_ext.fortune_oracle.bazi_runtime import reuse_runtime
+    with reuse_runtime():
+        result = prepare_daily_reading(profile, day=day, now=now)
     if result.get("kind") == "daily" and "sections" in result.get("reading", {}):
         result["sections"] = daily_display_sections(result["reading"])
     # The library's missing-profile hint mentions a Telegram command.

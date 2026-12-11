@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
+from .natal_pillars import is_valid_pillar
 
 # ---------------------------------------------------------------------------
 # 천간/지지 테이블
@@ -33,12 +34,6 @@ _STEM_ELEMENT: Dict[str, str] = {
     "戊": "토", "己": "토",
     "庚": "금", "辛": "금",
     "壬": "수", "癸": "수",
-}
-
-_BRANCH_ELEMENT: Dict[str, str] = {
-    "子": "수", "丑": "토", "寅": "목", "卯": "목",
-    "辰": "토", "巳": "화", "午": "화", "未": "토",
-    "申": "금", "酉": "금", "戌": "토", "亥": "수",
 }
 
 # 대운 주제 매핑 (간지 기반 간단 해석)
@@ -117,19 +112,7 @@ def _determine_direction(gender: Optional[str], year_yin_yang: Optional[str]) ->
 # 대운 간지 계산 (pillar sequence)
 # ---------------------------------------------------------------------------
 
-def _pillar_index(pillar: str) -> int:
-    """간지 → 순서 인덱스 (0~59)."""
-    if len(pillar) < 2:
-        return 0
-    stem = pillar[0]
-    branch = pillar[1]
-    s_idx = _HEAVENLY_STEMS.index(stem) if stem in _HEAVENLY_STEMS else 0
-    b_idx = _EARTHLY_BRANCHES.index(branch) if branch in _EARTHLY_BRANCHES else 0
-    return s_idx * 6 + b_idx % 10  # simplified — 60갑자 순서
-
-
-def _next_pillar(pillar: str, step: int = 1) -> str:
-    """간지에서 step만큼 앞(forward)으로 이동."""
+def _shift_pillar(pillar: str, step: int) -> str:
     if len(pillar) < 2:
         return pillar
     stem = pillar[0]
@@ -138,19 +121,6 @@ def _next_pillar(pillar: str, step: int = 1) -> str:
     b_idx = _EARTHLY_BRANCHES.index(branch) if branch in _EARTHLY_BRANCHES else 0
     new_s = _HEAVENLY_STEMS[(s_idx + step) % 10]
     new_b = _EARTHLY_BRANCHES[(b_idx + step) % 12]
-    return new_s + new_b
-
-
-def _prev_pillar(pillar: str, step: int = 1) -> str:
-    """간지에서 step만큼 뒤(reverse)로 이동."""
-    if len(pillar) < 2:
-        return pillar
-    stem = pillar[0]
-    branch = pillar[1]
-    s_idx = _HEAVENLY_STEMS.index(stem) if stem in _HEAVENLY_STEMS else 0
-    b_idx = _EARTHLY_BRANCHES.index(branch) if branch in _EARTHLY_BRANCHES else 0
-    new_s = _HEAVENLY_STEMS[(s_idx - step) % 10]
-    new_b = _EARTHLY_BRANCHES[(b_idx - step) % 12]
     return new_s + new_b
 
 
@@ -177,9 +147,9 @@ def _build_cycles(
     current_age = start_age
     for i in range(num_cycles):
         if direction == "forward":
-            pillar = _next_pillar(month_pillar, step=i + 1)
+            pillar = _shift_pillar(month_pillar, i + 1)
         elif direction == "reverse":
-            pillar = _prev_pillar(month_pillar, step=i + 1)
+            pillar = _shift_pillar(month_pillar, -(i + 1))
         else:
             pillar = "미상"
 
@@ -227,20 +197,22 @@ def _valid_precise_dayun(data: Any) -> bool:
     cycles = data.get("cycles")
     if not isinstance(cycles, list) or not cycles:
         return False
+    previous_end = None
     for cycle in cycles:
         if not isinstance(cycle, dict):
             return False
         pillar = cycle.get("pillar")
         start_year = cycle.get("start_year")
         end_year = cycle.get("end_year")
-        if not isinstance(pillar, str) or len(pillar) != 2:
+        if not is_valid_pillar(pillar):
             return False
         if type(start_year) is not int or type(end_year) is not int:
             return False
         if not 1800 <= start_year <= 2200 or not 1800 <= end_year <= 2200:
             return False
-        if end_year < start_year:
+        if end_year < start_year or (previous_end is not None and start_year <= previous_end):
             return False
+        previous_end = end_year
     start_date = data.get("start_date")
     if start_date is not None and not (
         isinstance(start_date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", start_date)

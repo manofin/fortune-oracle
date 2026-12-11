@@ -131,6 +131,44 @@ PYENV
 
 템플릿 설치·서비스 시작·방화벽·외부 노출은 이 문서 작성으로 수행되지 않는다. 개발용 미리보기를 공개 서버로 쓰지 않는다. Python/Node subprocess가 필요한 현재 서버는 Worker 전용 호스팅에 그대로 올릴 수 없다.
 
+### 웹 배포 파일 준비와 용량 확인
+
+다음 명령은 기본 웹 의존성을 설치한 Python으로 실행하며, 새 디렉터리에 `current/`와 `release-manifest.json`을 만든다. 기존 출력 경로는 거부하며 서비스 설치·교체는 수행하지 않는다. Git이 추적하는 웹·엔진 파일의 현재 내용을 복사하고, Node 의존성은 잠금 파일로 새로 설치한다. Python venv와 DE440s는 기존 템플릿처럼 `current/` 밖에서 준비한다. 완성된 배포본의 WSGI 진입점·실제 일일 풀이·차트 계산이 실패하면 새 출력 디렉터리를 지워 불완전한 결과를 남기지 않는다.
+
+```bash
+.venv/bin/python scripts/build_fortune_web_release.py \
+  --output /tmp/fortune-web-release --revision REVIEWED_SOURCE_ID
+```
+
+기본 웹 배포판은 웹에서 사용하지 않는 서버 차트용 OTF 두 개와 Node 진입점에서 사용하지 않는 iztro 브라우저 번들·소스맵을 제외한다. 웹 WOFF2·글꼴 OFL·Node 라이선스와 계산 브리지는 보존한다. 플러그인의 월간·연간 PNG도 함께 사용하는 설치는 `--with-chart-fonts`를 지정해 두 OTF를 포함한다. 원본 저장소 파일은 바꾸지 않는다.
+
+manifest는 같은 런타임 파일과 Node 설치를 기준으로 제외 전·기본 웹·서버 차트 글꼴 포함 배포판의 일반파일 바이트 합을 기록한다. 압축률이나 테스트·개발환경 제외분을 절감으로 세지 않는다. 공용 venv·천체력을 포함한 총량이 필요하면 `--shared-runtime /path/to/venv`와 `--shared-runtime /path/to/de440s.bsp`를 추가한다. 지정 경로는 읽기만 하며 세 비교값에 같은 용량을 더한다. 심볼릭 링크·파일시스템 할당량은 합산하지 않으므로 OS의 공유 Python/Node 실행 파일 용량은 별도다. 이 옵션을 생략한 결과는 `current/`의 크기이며 전체 설치 환경 크기를 뜻하지 않는다.
+
+### Python 환경과 천문력까지 포함하는 Linux 이미지
+
+서비스 호스트가 SquashFS를 읽기 전용으로 마운트할 수 있으면, 웹 배포본 전체와 통합 풀이용 Python 패키지, DE440s를 이미지 한 파일에서 직접 실행할 수 있다. 빌드 머신은 배포 호스트와 같은 OS·아키텍처·Python 설치 경로를 사용한다. 호스트에 필요한 Python·Node 실행 파일은 기존 설치와 같다.
+
+앞 절에서 만든 `/tmp/fortune-web-release`와 검증한 DE440s의 위치를 사용한다. 플러그인 PNG용 한글 글꼴도 필요하면 앞 절의 빌드에 `--with-chart-fonts`를 지정한다. `.venv/bin/python`은 pip가 있는 빌드용 Python이다.
+
+```bash
+build_dir=$(mktemp -d)
+dist_dir=$(mktemp -d)
+release_dir=/tmp/fortune-web-release
+mkdir "$build_dir/ephemeris"
+cp "${FORTUNE_EPHEMERIS_PATH:?검증한 DE440s 파일을 지정하세요}" "$build_dir/ephemeris/de440s.bsp"
+python3.14 -m venv --without-pip "$build_dir/venv"
+.venv/bin/python -m pip --python "$build_dir/venv/bin/python" install \
+  --only-binary=:all: -r web/requirements-integrated.txt
+mksquashfs "$release_dir/current" "$release_dir/release-manifest.json" \
+  "$build_dir/venv" "$build_dir/ephemeris" "$dist_dir/fortune.sqfs" \
+  -comp xz -b 1M -processors 2 -noappend
+stat -c %s "$dist_dir/fortune.sqfs"
+```
+
+호스트에 `fortune.sqfs`를 전송하고 새 빈 디렉터리에 `snapfuse -o ro /path/to/fortune.sqfs /path/to/release`로 연결한다. 서비스 시작 전에 `@RUNTIME@/current`와 `@RUNTIME@/venv`가 각각 이 마운트의 `current`와 `venv`를 가리키게 하고 `FORTUNE_EPHEMERIS_PATH`는 마운트 안의 `ephemeris/de440s.bsp`로 설정한다. 서비스의 `runtime.env`와 쓰기 가능한 DB 경로는 이미지 밖에 둔다. 템플릿은 해당 환경의 Python으로 `-m gunicorn`을 실행하므로 빌드 머신의 스크립트 경로에 의존하지 않는다. 호스트가 재시작될 때는 마운트를 먼저 준비하고, 배포 교체 시에는 이전 이미지를 쓰는 프로세스가 종료될 때까지 기존 마운트를 유지한다.
+
+이미지 방식의 배포 용량은 `fortune.sqfs` 한 파일의 바이트 수다. 서비스 호스트에 원본을 별도로 복사하거나 압축을 풀 필요가 없다. 디렉터리 방식은 `current/`, 함께 배포하는 manifest, 실제 가상환경, DE440s의 일반 파일 바이트를 각각 한 번 더한다.
+
 ## 공개 후보본의 이력
 
 기존 비공개 저장소의 새 브랜치로 공개하지 않는다. 허용 파일만 추린 폴더에서 **부모 커밋이 없는 새 저장소**를 시작하고, 기존 `.git`, 커밋·태그·remote를 옮기지 않는다. 실제 게시 전에는 권리자의 루트 라이선스 선택, 파일 목록·비밀값·개인정보·제3자 고지 검토가 필요하다. 이 후보본에는 운영 확인 보고서와 과거 사고 상세를 포함하지 않는다.

@@ -28,14 +28,20 @@ const require = createRequire(import.meta.url);
 // Helpers
 // ---------------------------------------------------------------------------
 
+class BridgeFailure extends Error {
+  constructor(error_code, message, warnings) {
+    super(message);
+    this.result = { ok: false, error_code, message, warnings };
+  }
+}
+
 function fail(error_code, message, warnings = []) {
-  process.stdout.write(
-    JSON.stringify({ ok: false, error_code, message, warnings }) + "\n"
-  );
-  process.exit(0);
+  throw new BridgeFailure(error_code, message, warnings);
 }
 
 function dbg(...args) {
+  // The reusable runtime never logs a request's calendar or chart fields.
+  if (process.argv.includes("--worker")) return;
   process.stderr.write("[bazi_bridge] " + args.join(" ") + "\n");
 }
 
@@ -249,16 +255,10 @@ function buildSeun(Solar, referenceYmd) {
 // Main
 // ---------------------------------------------------------------------------
 
-async function main() {
-  // 1. stdin 읽기
-  let rawInput = "";
-  for await (const chunk of process.stdin) {
-    rawInput += chunk;
-    if (rawInput.length > 4096) {
-      fail("INVALID_INPUT", "입력 JSON이 너무 큽니다 (4096바이트 초과).");
-    }
+function calculate(rawInput) {
+  if (rawInput.length > 4096) {
+    fail("INVALID_INPUT", "입력 JSON이 너무 큽니다 (4096바이트 초과).");
   }
-
   let parsed;
   try {
     parsed = JSON.parse(rawInput.trim());
@@ -460,10 +460,45 @@ async function main() {
     warnings,
   };
 
-  process.stdout.write(JSON.stringify(result) + "\n");
+  return result;
+}
+
+function respond(rawInput) {
+  try {
+    return calculate(rawInput);
+  } catch (e) {
+    if (e instanceof BridgeFailure) return e.result;
+    dbg("Unhandled:", e.message);
+    return { ok: false, error_code: "ENGINE_ERROR", message: `예상치 못한 오류: ${e.message}`, warnings: [] };
+  }
+}
+
+async function main() {
+  if (process.argv.includes("--worker")) {
+    // One outstanding request per pipe. No input/result registry or chart cache.
+    // LunarYear's library cache contains only public calendar tables for a year.
+    const { createInterface } = await import("node:readline");
+    const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+    for await (let line of lines) {
+      let response = JSON.stringify(respond(line)) + "\n";
+      line = "";
+      process.stdout.write(response);
+      response = "";
+    }
+    return;
+  }
+  let rawInput = "";
+  for await (const chunk of process.stdin) {
+    rawInput += chunk;
+    if (rawInput.length > 4096) {
+      process.stdout.write(JSON.stringify({ ok: false, error_code: "INVALID_INPUT", message: "입력 JSON이 너무 큽니다 (4096바이트 초과).", warnings: [] }) + "\n");
+      return;
+    }
+  }
+  process.stdout.write(JSON.stringify(respond(rawInput)) + "\n");
 }
 
 main().catch((e) => {
   dbg("Unhandled:", e.message);
-  fail("ENGINE_ERROR", `예상치 못한 오류: ${e.message}`);
+  process.stdout.write(JSON.stringify({ ok: false, error_code: "ENGINE_ERROR", message: `예상치 못한 오류: ${e.message}`, warnings: [] }) + "\n");
 });
