@@ -18,6 +18,7 @@ npm ci --prefix plugins/hermes_ext/fortune_oracle/scripts
 `http://127.0.0.1:8765`에서 임시 DB를 사용하는 미리보기를 엽니다. 종료하면 임시 데이터가 삭제됩니다. 공개 호스팅에는 사용하지 마세요. Node 의존성은 `package-lock.json`에서 복원하며 `node_modules`는 소스에 포함하지 않습니다.
 
 - [설치·검증·배포 준비](docs/PUBLIC_SETUP.md)
+- [모바일 웹 공개 출시 절차](docs/WEB_LAUNCH.md)
 - [웹 기능과 개인정보 경계](web/README.md)
 - [시각 디자인 정본](DESIGN.md)
 - [제품·명령 계약](docs/FORTUNE_ORACLE_PRODUCT_SPEC.md)
