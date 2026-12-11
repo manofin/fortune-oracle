@@ -172,7 +172,7 @@ def test_same_day_stem_with_different_day_branch_gets_different_actions_on_some_
 _STEMS_KO = "갑을병정무기경신임계"
 _BRANCHES_KO = "자축인묘진사오미신유술해"
 _KO_TO_HANZI = engine._STEM_HANZI  # 신 is both a stem (辛) and a branch (申); use the stem table.
-_MONEY_SAFETY = "좋은 점수여도 이익을 보장하지 않습니다."
+_MONEY_SAFETY = "점수와 상관없이 이익을 보장하지 않습니다."
 _HEALTH_SAFETY = "건강 상태를 판단"
 _TEN_GOD_GROUP = {"비견": "비겁", "겁재": "비겁", "식신": "식상", "상관": "식상", "편재": "재성",
                   "정재": "재성", "편관": "관성", "정관": "관성", "편인": "인성", "정인": "인성"}

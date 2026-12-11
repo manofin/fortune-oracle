@@ -227,7 +227,7 @@ def _follow_up_check(ten_god: str, key: str) -> str:
 # Safety sentences are attached by the day's domain and never replace the
 # ten-god caution: money days (a 재성 stem or a 재성 branch relation) always carry
 # the no-gain-guarantee line, and pressure (관성 branch) days the health line.
-_MONEY_SAFETY_CAUTION = "좋은 점수여도 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요."
+_MONEY_SAFETY_CAUTION = "점수와 상관없이 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요."
 _HEALTH_SAFETY_CAUTION = "이 점수로 건강 상태를 판단하지 마세요. 쉬어야 할 때는 무리하지 마세요."
 _RELATION_SAFETY_CAUTION = {
     "wealth": _MONEY_SAFETY_CAUTION,
