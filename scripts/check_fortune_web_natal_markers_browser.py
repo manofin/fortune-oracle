@@ -19,12 +19,15 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins"))
+from hermes_ext.fortune_oracle.natal_marker_narrative import build_natal_marker_reading
 from hermes_ext.fortune_oracle.natal_profile import build_natal_profile
 from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 
 
 SOURCES = (
     "plugins/hermes_ext/fortune_oracle/natal_markers.py",
+    "plugins/hermes_ext/fortune_oracle/natal_marker_narrative.py",
+    "web/fortune_web/chart_boundary.py",
     "plugins/hermes_ext/fortune_oracle/natal_profile.py",
     "plugins/hermes_ext/fortune_oracle/natal_summary.py",
     "plugins/hermes_ext/fortune_oracle/natal_pillars.py",
@@ -117,15 +120,10 @@ def inspect_complete_reading(page, panel):
     }))""")
     assert all(item["display"] == "block" and item["belowStatus"]
                and item["fontSize"] >= 12 for item in criterion_layout), criterion_layout
-    reflections = page.locator(".marker-reflection").all_text_contents()
-    assert len(reflections) == 3
-    assert "마음에 걸리는 말이 있다면" in reflections[0]
-    assert "모임을 앞두고 있다면" in reflections[1]
-    assert "십이신살을 성격이나 운의 길흉을 판정하는 값이 아니라" in reflections[2]
     assert all(word not in panel.inner_text() for word in ("강도", "상위", "성공 확률"))
     return {"case": "actual_chart_complete", "passed": True, "rules": len(visible_results),
             "visible_results": visible_results, "criteria": criteria.all_text_contents(),
-            "criterion_layout": criterion_layout, "conditional_reflections": 3}
+            "criterion_layout": criterion_layout}
 
 
 def measure_panel(panel):
@@ -144,13 +142,52 @@ def measure_panel(panel):
             clipped: text.some(node => node.scrollHeight > node.clientHeight + 1 &&
                 ['hidden', 'clip'].includes(getComputedStyle(node).overflowY)),
             color: getComputedStyle(el).color,
-            paper: getComputedStyle(document.documentElement).backgroundColor,
-            reflections: [...el.querySelectorAll('.marker-reflection')].map(node => ({
-                background: getComputedStyle(node).backgroundColor,
-                borderWidth: parseFloat(getComputedStyle(node).borderInlineStartWidth)
-            }))
+            paper: getComputedStyle(document.documentElement).backgroundColor
         };
     }""")
+
+
+def inspect_marker_cards(page, reading):
+    lead = page.locator("#natal-hits .marker-lead")
+    expect(lead).to_be_visible()
+    expect(lead.locator("h4")).to_have_text(reading["summary"]["headline"])
+    expect(lead.locator("p")).to_have_text(reading["summary"]["text"])
+    groups = page.locator("#natal-hits .marker-group")
+    expect(groups.locator("h4")).to_have_text([g["title"] for g in reading["groups"]])
+    for index, group in enumerate(reading["groups"]):
+        cards = groups.nth(index).locator(".marker-card")
+        for selector, key in (("h5", "label"), ("small", "pillar_label"), ("p", "reading")):
+            elements = cards.locator(selector)
+            expect(elements).to_have_text([item[key] for item in group["items"]])
+            assert all(el.is_visible() for el in elements.all())
+
+
+def luminance(rgb):
+    channels = [int(value) / 255 for value in rgb.removeprefix("rgb(").removesuffix(")").split(",")]
+    linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
+    return sum(v * weight for v, weight in zip(linear, (.2126, .7152, .0722)))
+
+
+def marker_contrast(hits):
+    # Resolve inherited/translucent-free backgrounds at the rendered nodes.
+    pairs = hits.evaluate("""root => {
+        const bg = node => {
+            while (node && getComputedStyle(node).backgroundColor === "rgba(0, 0, 0, 0)") node = node.parentElement;
+            return getComputedStyle(node).backgroundColor;
+        };
+        const pairs = [];
+        for (const el of root.querySelectorAll("p, h4, h5, small")) {
+            pairs.push([getComputedStyle(el).color, bg(el), 4.5]);
+        }
+        for (const el of root.querySelectorAll(".marker-lead, .marker-card")) {
+            const border = getComputedStyle(el).borderInlineStartColor;
+            pairs.push([border, bg(el), 3], [border, bg(el.parentElement), 3]);
+        }
+        return pairs;
+    }""")
+    for first, second, minimum in pairs:
+        dark, light = sorted((luminance(first), luminance(second)))
+        assert (light + .05) / (dark + .05) >= minimum, (first, second, minimum)
 
 
 def summary_contrast(card):
@@ -158,11 +195,6 @@ def summary_contrast(card):
         background: getComputedStyle(el).backgroundColor,
         text: [...new Set([...el.querySelectorAll('h4, h5, p, summary')].map(n => getComputedStyle(n).color))]
     })""")
-
-    def luminance(rgb):
-        channels = [int(value) / 255 for value in rgb.removeprefix("rgb(").removesuffix(")").split(",")]
-        linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
-        return sum(v * weight for v, weight in zip(linear, (.2126, .7152, .0722)))
 
     background = luminance(colors["background"])
     ratios = []
@@ -240,6 +272,9 @@ def main():
             assert response.value.status == 200
             result = response.value.json()
             expect(page.locator("#save-button")).to_be_enabled(timeout=20000)
+            open_chart_page(page, "markers")
+            assert not panel.evaluate("el => el.open")
+            inspect_marker_cards(page, result["natal_marker_reading"])
             open_panel()
             return result
 
@@ -262,12 +297,6 @@ def main():
         assert actual["natal_profile"] == build_natal_profile(actual["pillars"])
         expect(page.locator("#pillars .pillar-fact")).to_have_count(12)
         expect(page.locator("#natal-summary")).to_contain_text("일간 물상 · 기토")
-        expect(page.locator("#natal-hits")).to_contain_text("십이신살 · 천살")
-        expect(page.locator("#natal-hits p")).to_have_text([
-            "십이신살 · 천살 · 월살 · 망신살 · 장성살",
-            "귀인 · 천을귀인 · 태극귀인 · 문곡귀인 · 정록(건록) · 월덕귀인 · 천덕귀인",
-            "특수 신살 · 현침살 · 홍염살 · 귀문관살",
-        ])
         checks.append(inspect_complete_reading(page, panel))
 
         for scheme in ("light", "dark"):
@@ -287,15 +316,21 @@ def main():
                 summary_geometry = measure_panel(card)
                 assert summary_geometry["pageWidth"] <= width, summary_geometry
                 assert not summary_geometry["textOutside"] and not summary_geometry["clipped"], summary_geometry
+                panel.evaluate("el => el.open = false")
+                open_chart_page(page, "markers")
+                expect(panel.locator("summary")).to_have_text("판정 기준과 전체 34개 확인표 보기")
+                expect(page.get_by_text("조건에 맞는 자리 없음", exact=True).first).to_be_hidden()
+                assert "조건에 맞는 자리 없음" not in page.locator("#chart-page-markers").inner_text()
+                inspect_marker_cards(page, actual["natal_marker_reading"])
+                marker_contrast(page.locator("#natal-hits"))
                 open_panel()
+                assert panel.locator("dt:visible").count() == 34
                 hits_layout = measure_panel(page.locator("#natal-hits"))
                 assert not hits_layout["textOutside"] and not hits_layout["clipped"], hits_layout
                 panel.scroll_into_view_if_needed()
                 geometry = measure_panel(panel)
                 assert geometry["pageWidth"] <= width, geometry
                 assert not geometry["textOutside"] and not geometry["clipped"], geometry
-                assert all(item["background"] not in {"transparent", "rgba(0, 0, 0, 0)", geometry["paper"]}
-                           and item["borderWidth"] >= 2 for item in geometry["reflections"]), geometry
                 chart = measure_panel(page.locator("#chart-section"))
                 assert not chart["textOutside"] and not chart["clipped"], chart
                 layouts.append({"scheme": scheme, "summary_min_contrast": contrast, **geometry})
@@ -304,7 +339,8 @@ def main():
         assert "합성검토" not in panel.inner_text() and "1990-05-24" not in panel.inner_text()
         assert not panel.locator("input").count()
         screenshot_name = "natal-markers-mobile.png"
-        panel.screenshot(path=str(args.output / screenshot_name))
+        panel.evaluate("el => el.open = false")
+        page.locator("#chart-page-markers").screenshot(path=str(args.output / screenshot_name))
 
         unknown = save("1988-03-02", "")
         assert unknown["natal_markers"]["coverage"]["missing_positions"] == ["time"]
@@ -314,7 +350,6 @@ def main():
         assert all(rule["status"] == "insufficient_input" for rule in unknown_rules[:4])
         assert [rule["id"] for rule in unknown_rules[4:16] if rule["status"] == "detected"] == [
             "spirit_yeokma", "spirit_hwagae"]
-        assert page.locator(".marker-reflection").count() == 1
         unknown_texts = page.locator("#natal-marker-results dd").all_text_contents()
         assert all("입력 부족" in text and "조건에 맞는 자리 없음" not in text
                    for text in unknown_texts[:4])
@@ -329,14 +364,12 @@ def main():
         expect(page.locator("#natal-marker-results dd").nth(1).locator("small")).to_have_text(
             "년주가 정해져야 기준 글자를 고를 수 있습니다.")
         expect(page.locator("#natal-marker-results dd").nth(3)).to_have_text("조건에 맞음 · 일주 자(子)")
-        assert page.locator(".marker-reflection").count() == 1
         checks.append({"case": "actual_ipchun_unknown_year_month_hour", "passed": True,
                        "missing": ["year", "month", "time"]})
 
         month_boundary = save("1990-03-06", "")
         assert month_boundary["natal_markers"]["coverage"]["missing_positions"] == ["month", "time"]
         expect(page.locator("#natal-coverage")).to_contain_text("확인한 자리 년주·일주.")
-        assert page.locator(".marker-reflection").count() == 2
         checks.append({"case": "actual_month_boundary_unknown_month_hour", "passed": True})
 
         # Injected chart fixture: every repeated position must survive rendering.
@@ -345,6 +378,7 @@ def main():
         repeated["elements"] = {"목(木)": 4, "화(火)": 0, "토(土)": 2, "금(金)": 0, "수(水)": 2}
         repeated["natal_markers"] = evaluate_natal_markers(repeated["pillars"])
         repeated["natal_profile"] = build_natal_profile(repeated["pillars"])
+        repeated["natal_marker_reading"] = build_natal_marker_reading(repeated["natal_markers"])
         state["override"] = repeated
         next_view("tomorrow")
         open_panel()
@@ -376,6 +410,7 @@ def main():
             fixture["pillars"] = dict(zip(("year", "month", "day", "time"), pillars))
             fixture["natal_markers"] = evaluate_natal_markers(fixture["pillars"])
             fixture["natal_profile"] = build_natal_profile(fixture["pillars"])
+            fixture["natal_marker_reading"] = build_natal_marker_reading(fixture["natal_markers"])
             state["override"] = fixture
             next_view(view)
             open_panel()

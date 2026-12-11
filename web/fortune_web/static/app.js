@@ -1045,7 +1045,7 @@ function markerBasis(rule) {
   }
   return {matches:matches.join(" / "), criterion};
 }
-function drawNatalMarkers(data) {
+function drawNatalMarkers(data, reading) {
   clearNatalMarkers();
   if (data?.schema_version !== 1 || data.rule_version !== "natal-markers-v4" ||
       !Array.isArray(data.coverage?.available_positions) || !Array.isArray(data.rules) ||
@@ -1055,16 +1055,13 @@ function drawNatalMarkers(data) {
 
   const sections = [
     {title:"원진", ids:["wonjin_all_pairs"],
-      description:"네 기둥에서 두 지지를 짝지어 자·미, 축·오, 인·유, 묘·신, 진·해, 사·술 중 하나인지 봅니다.",
-      reflection:"전통 풀이에서 원진은 관계에서 서운함이 생기는 순간을 돌아보는 소재입니다. 마음에 걸리는 말이 있다면, 상대에게 그 뜻을 물어보세요."},
+      description:"네 기둥에서 두 지지를 짝지어 자·미, 축·오, 인·유, 묘·신, 진·해, 사·술 중 하나인지 봅니다."},
     {title:"도화", ids:["dohwa_year_triad", "dohwa_day_triad", "dohwa_broad_branches"],
-      description:"년지와 일지를 출발점으로 삼는 기준을 각각 살펴봅니다. 자·오·묘·유가 한 자리라도 있는지 보는 간이 기준도 따로 표시합니다.",
-      reflection:"전통 풀이에서 도화는 자신을 표현하고 사람과 어울리는 일을 돌아보는 소재입니다. 모임을 앞두고 있다면 나누고 싶은 이야기 하나를 떠올려 보세요."},
+      description:"년지와 일지를 출발점으로 삼는 기준을 각각 살펴봅니다. 자·오·묘·유가 한 자리라도 있는지 보는 간이 기준도 따로 표시합니다."},
     {title:"십이신살", ids:["spirit_geopsal", "spirit_jaesal", "spirit_cheonsal", "spirit_jisal",
       "spirit_yeonsal", "spirit_wolsal", "spirit_mangsinsal", "spirit_jangseong",
       "spirit_banan", "spirit_yeokma", "spirit_yukhae", "spirit_hwagae"],
-      description:"년지(띠)가 속한 삼합을 기준으로 나머지 지지에 열두 이름을 붙입니다. 같은 글자도 일지 기준으로 보면 이름이 달라지므로, 이 화면은 년지 기준만 표시합니다.",
-      reflection:"전통 풀이에서는 십이신살을 성격이나 운의 길흉을 판정하는 값이 아니라, 주의를 기울일 장면을 떠올리는 소재로 씁니다. 이름 하나로 사람이나 시기를 단정하지 마세요."},
+      description:"년지(띠)가 속한 삼합을 기준으로 나머지 지지에 열두 이름을 붙입니다. 같은 글자도 일지 기준으로 보면 이름이 달라지므로, 이 화면은 년지 기준만 표시합니다."},
     {title:"귀인·특수 신살", ids:Object.keys(PLACEMENT_LABELS),
       description:"천을·태극·문곡·천주는 일간과 년간을 각각 기준으로 보며, 정록은 일간을 봅니다. 현침살은 원국에 있는 甲·辛·卯·午·申의 자리입니다."},
   ];
@@ -1081,24 +1078,29 @@ function drawNatalMarkers(data) {
       if (criterion) value.append(reportElement("small", "marker-criterion", criterion));
       list.append(reportElement("dt", "", MARKER_LABELS[id]), value);
     }
-    if (section.reflection && section.ids.some(id => rules.get(id).status === "detected")) {
-      box.append(reportElement("p", "marker-reflection", section.reflection));
-    }
     return box;
   });
   const available = data.coverage.available_positions.map(key => PILLAR_LABELS[key]).join("·");
   $("natal-coverage").textContent = `판정 규칙 v4 · 확인한 자리 ${available || "없음"}. ` +
     (data.coverage.complete ? "" : "빠진 자리를 알게 되면 추가로 맞는 조합이 생길 수 있습니다.");
-  const hits = data.rules.filter(rule => rule.status === "detected");
-  const appendHits = (label, matches) => {
-    if (matches.length) {
-      const names = matches.map(rule => MARKER_LABELS[rule.id]).join(" · ");
-      $("natal-hits").append(reportElement("p", "", `${label} · ${names}`));
+  if (reading?.schema_version === 1 && reading.rule_version === "natal-marker-reading-v1" &&
+      reading.summary && Array.isArray(reading.groups)) {
+    const lead = reportElement("section", "marker-lead");
+    lead.append(reportElement("h4", "", reading.summary.headline), reportElement("p", "", reading.summary.text));
+    const hits = $("natal-hits");
+    hits.append(lead);
+    for (const group of reading.groups) {
+      const section = reportElement("section", "marker-group");
+      section.append(reportElement("h4", "", group.title));
+      for (const item of group.items) {
+        const card = reportElement("article", "marker-card");
+        card.append(reportElement("h5", "", item.label), reportElement("small", "", item.pillar_label),
+          reportElement("p", "", item.reading));
+        section.append(card);
+      }
+      hits.append(section);
     }
-  };
-  appendHits("십이신살", hits.filter(rule => rule.id.startsWith("spirit_")));
-  appendHits("귀인", hits.filter(rule => rule.id.startsWith("noble_")));
-  appendHits("특수 신살", hits.filter(rule => rule.id.startsWith("special_")));
+  }
   $("natal-marker-results").replaceChildren(...nodes);
   $("natal-markers").hidden = false;
 }
@@ -1421,7 +1423,7 @@ function drawChart(result) {
     warning.append(" ", edit);
   }
   $("chart-section").hidden = false;
-  drawNatalMarkers(result.natal_markers);
+  drawNatalMarkers(result.natal_markers, result.natal_marker_reading);
   drawDayun(result.dayun);
   drawSeun(result.seun);
   drawZiwei(result.ziwei);
