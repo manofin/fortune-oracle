@@ -179,6 +179,22 @@ def test_shared_pillars_get_different_ten_gods_and_the_reason_is_stated(built):
     assert f"같은 {ya['pillar']} 해라도" in lead and ya["ten_god"] in lead and yb["ten_god"] in lead
 
 
+def test_lead_has_one_plain_sentence_and_one_basis_caption_per_heading():
+    for key in "AB":
+        lead = column(committed("lead"), key)
+        sections = re.split(r"<h4>([^<]+)</h4>", lead)
+        assert sections[1::2] == ["해석", "먼저 실천할 점", "멈출 지점"]
+        for body in sections[2::2]:
+            match = re.fullmatch(
+                r'<p>([^<]+)</p><p class="cmp-src" data-source="rule">근거 · [^<]+</p>(?:</div>)*\s*',
+                body,
+            )
+            assert match, (key, body)
+            sentence = unescape(match[1])
+            assert re.fullmatch(r"[^.?!]{1,120}요\.", sentence), (key, sentence)
+            assert not any(tag in sentence for tag in ("[보완", "[주의", "(대운", "(세운")), (key, sentence)
+
+
 def test_calculated_reading_and_prompt_blocks_stay_separate(built):
     block = committed()
     for key in "AB":
@@ -194,11 +210,17 @@ def test_calculated_reading_and_prompt_blocks_stay_separate(built):
             assert f"<strong>{label}" in trad, (key, label)
         # A practice sentence is a prompt, never a traditional reading.
         assert month["practice"] not in text(trad)
-        assert f"[월운 {month['ten_god']}]" in text(refl) and month["practice"] in text(refl)
+        detail = text(chapter(block, key, "05"))
+        assert f"[월운 {month['ten_god']}]" in detail and month["practice"] in detail
+        assert f"[대운 {gen.current_cycle(d)['ten_god']}]" in detail
+        assert gen.current_cycle(d)["practice"] in detail
         assert "<h4>해석</h4>" in refl and "<h4>해석</h4>" not in evidence
-        assert gen.PERIOD_LENS[gen.current_cycle(d)["ten_god"]] in text(refl)
-    note = text(committed("lead")[committed("lead").index('<p class="cmp-source'):])
-    assert "[대운]·[월운] 문장은 엔진의 실천 문장이에요" in note and "엔진 출력 아님" in note
+        for period, god in gen.period_gods(d).items():
+            assert f"({period} {god})" in detail and gen.PERIOD_LENS[god] in detail
+        for kind, label in (("favorable", "보완"), ("caution", "주의")):
+            for element, group in d["yongshen"][kind]:
+                assert f"[{label} {group}·{element}]" in detail
+        assert gen.RULE_VERSION in detail and "엔진의 실천 문장" in detail
     for key in "AB":
         for number in ("02", "03", "04"):
             assert re.findall(r'data-block="(\w+)"', chapter(block, key, number)) == ["calc", "trad", "refl"]

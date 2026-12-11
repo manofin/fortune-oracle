@@ -188,6 +188,8 @@ main{max-width:1120px;margin:auto;padding:0 40px}
 .cmp-basis[data-source="rule"]{color:var(--accent)}
 .cmp-overlap{display:block;font-size:13px;color:var(--muted)}
 .cmp-src{font-size:12px!important;color:var(--muted);margin:8px 0 0!important}
+.cmp-pair .cmp-block h4+p{margin-bottom:0}
+.cmp-pair .cmp-src{margin-top:3px!important}
 .cmp-source,.cmp-intro{font-size:13px!important;color:var(--muted);max-width:76ch;margin-top:16px!important}
 .cmp-source a{display:inline-block;padding:10px 0;color:var(--green);font-weight:650;text-underline-offset:4px}
 .cmp-chapter-list{display:grid;gap:12px}
