@@ -14,13 +14,14 @@ from hermes_ext.fortune_oracle.seun_report import build_seun_report
 from hermes_ext.fortune_oracle.natal_summary import build_natal_summary
 from hermes_ext.fortune_oracle.yongshen import calculate_yongshen
 from hermes_ext.fortune_oracle.natal_profile import build_natal_profile
+from hermes_ext.fortune_oracle.natal_marker_narrative import build_natal_marker_reading
 from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 from hermes_ext.fortune_oracle.qimen_report import build_qimen_now_report
 from hermes_ext.fortune_oracle.ziwei_bridge import calculate_ziwei_chart
 from hermes_ext.fortune_oracle.ziwei_report import build_ziwei_report
 
 from .chart_boundary import (
-    free_dayun, free_natal_markers, free_natal_summary, free_qimen_now, free_seun,
+    free_dayun, free_natal_marker_reading, free_natal_markers, free_natal_summary, free_qimen_now, free_seun,
     free_solar_time_correction, free_ziwei,
 )
 from . import premium_intro
@@ -231,6 +232,7 @@ def chart(profile, now=None):
             "natal_summary": free_natal_summary(summary),
             "natal_profile": natal_profile,
             "natal_markers": free_natal_markers(natal_markers),
+            "natal_marker_reading": free_natal_marker_reading(build_natal_marker_reading(natal_markers)),
             **free,
             # Chapter 01 of the paid reading is built from the projected free
             # reports only, so it cannot widen the free boundary (issue #20).

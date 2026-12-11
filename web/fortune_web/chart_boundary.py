@@ -167,3 +167,16 @@ def free_natal_summary(summary):
     public = _fields(summary, ("schema_version", "rule_version", "headline", "disclaimer"))
     public["lines"] = [_fields(line, ("id", "label", "text", "basis")) for line in summary["lines"]]
     return public
+
+
+def free_natal_marker_reading(reading):
+    public = _fields(reading, ("schema_version", "rule_version"))
+    summary = reading["summary"]
+    public["summary"] = _fields(summary, ("headline", "text"))
+    public["summary"]["parts"] = _fields(summary["parts"], ("bucket_lead", "pillar_focus", "action_closing"))
+    public["groups"] = []
+    for group in reading["groups"]:
+        projected = _fields(group, ("id", "title"))
+        projected["items"] = [_fields(item, ("id", "label", "pillar_label", "reading")) for item in group["items"]]
+        public["groups"].append(projected)
+    return public

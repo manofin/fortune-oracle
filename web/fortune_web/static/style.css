@@ -226,7 +226,12 @@ summary::marker { color: var(--green); }
 .natal-marker dd:last-child { margin-bottom: 0; }
 .marker-hit { color: var(--green); font-weight: 650; }
 .marker-criterion { display: block; font-size: var(--small); color: var(--muted); }
-.natal-marker .marker-reflection { margin-top: .7rem; padding: .55rem .8rem; border-inline-start: 2px solid var(--green); background: var(--soft); }
+#natal-hits { font-size: 1rem; line-height: 1.6; max-width: var(--read-measure); }
+.marker-lead { padding: 1rem; border-inline-start: 4px solid var(--green); border-radius: .6rem; background: var(--soft); }
+.marker-group { margin-block: 1.25rem; }
+.marker-lead h4, .marker-group h4, .marker-card h5 { margin: 0; font-size: 1.1rem; color: var(--green); }
+.marker-card { margin-top: .5rem; padding: .75rem 1rem; background: var(--white); border: 1px solid var(--control); border-radius: .6rem; }
+.marker-card small { display: block; font-size: var(--small); color: var(--muted); }
 .dayun { border-top: 1px solid var(--line); margin-top: 1rem; }
 .dayun > summary span { display: block; font-size: var(--small); font-weight: 400; color: var(--muted); }
 .dayun > p { font-size: .875rem; color: var(--muted); }
@@ -429,6 +434,7 @@ dialog h2 { font-size: 1.4rem; margin-bottom: .75rem; }
   .daily-share .field-note { margin-top: 0; }
   /* Keep readable text while making use of each line. Semantic headings and
      subsequent paragraphs remain separate elements in the document. */
+  .daily-evidence-section { margin-bottom: .1rem; }
   .daily-evidence-section h4 { display: inline; margin-inline-end: .45em; }
   #daily-evidence { word-break: normal; }
   #daily-evidence p { line-height: 1.65; }

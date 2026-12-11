@@ -66,6 +66,20 @@ def test_free_chart_natal_markers_http_boundary(app, monkeypatch, birth_time):
     assert expected["rule_version"] == "natal-markers-v4"
     assert chart["natal_markers"] == expected
 
+    reading = service.build_natal_marker_reading(expected)
+    assert chart["natal_marker_reading"] == chart_boundary.free_natal_marker_reading(reading) == reading
+    detected = {r["id"] for r in expected["rules"] if r["status"] == "detected"}
+    aliases = {"dohwa_year_triad", "dohwa_day_triad", "dohwa_broad_branches", "spirit_yeonsal"}
+    card_ids = [item["id"] for group in reading["groups"] for item in group["items"]]
+    assert set(card_ids) == (detected - aliases) | ({"dohwa"} if detected & aliases else set())
+    if not birth_time:
+        assert "시주" in reading["summary"]["parts"]["pillar_focus"]
+        assert all("시주" not in item["pillar_label"] for group in reading["groups"] for item in group["items"])
+    private = deepcopy(reading)
+    for obj in list(objects(private)):
+        obj["future_detail"] = "private-marker-future"
+    monkeypatch.setattr(service, "build_natal_marker_reading", lambda markers: private)
+
     def evaluate_with_private_fields(pillars):
         return markers_with_private_fields(evaluate_natal_markers(pillars))
 
@@ -120,7 +134,7 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     chart = response.get_json()
     encoded = json.dumps(chart, ensure_ascii=False)
     assert set(chart) == {"ok", "computed", "text", "warnings", "pillars", "elements",
-                          "natal_markers", "natal_profile", "natal_summary", "dayun", "seun", "ziwei",
+                          "natal_marker_reading", "natal_markers", "natal_profile", "natal_summary", "dayun", "seun", "ziwei",
                           "premium_intro", "solar_time_correction"}
     correction = chart["solar_time_correction"]
     assert correction["reason"] == "disabled" and correction["applied"] is False
