@@ -195,6 +195,16 @@ def test_lead_has_one_plain_sentence_and_one_basis_caption_per_heading():
             assert not any(tag in sentence for tag in ("[보완", "[주의", "(대운", "(세운")), (key, sentence)
 
 
+def test_lead_interpretations_have_distinct_endings():
+    lead = committed("lead")
+    endings = []
+    for key in "AB":
+        match = re.search(r"<h4>해석</h4><p>([^<]+)</p>", column(lead, key))
+        assert match, key
+        endings.append(unescape(match[1]).rstrip(".").split()[-2:])
+    assert endings[0] != endings[1]
+
+
 def test_calculated_reading_and_prompt_blocks_stay_separate(built):
     block = committed()
     for key in "AB":

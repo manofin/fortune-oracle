@@ -446,7 +446,8 @@ def takeaway_column(d):
     periods = period_gods(d)
     period_labels = [f"{period} {god}" for period, god in periods.items()]
     topics = [PERIOD_TAKEAWAY[god][0] for god in dict.fromkeys(periods.values())]
-    reading = f"지금은 {joined_objects(topics)} 살펴볼 때로 봐요."
+    ending = "살펴볼 때로 봐요." if len(topics) == 1 else "함께 살피는 흐름이에요."
+    reading = f"지금은 {joined_objects(topics)} {ending}"
     action, action_labels = takeaway_action(d["yongshen"]["favorable"], periods)
 
     caution = stops(d)
