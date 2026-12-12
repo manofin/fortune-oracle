@@ -165,7 +165,12 @@ def free_natal_summary(summary):
     if summary is None:
         return None
     public = _fields(summary, ("schema_version", "rule_version", "headline", "disclaimer"))
-    public["lines"] = [_fields(line, ("id", "label", "text", "basis")) for line in summary["lines"]]
+    public["lines"] = []
+    for line in summary["lines"]:
+        row = _fields(line, ("id", "label", "text", "basis"))
+        if line["id"] == "balance" and isinstance(line.get("detail"), str) and line["detail"].strip():
+            row["detail"] = line["detail"]
+        public["lines"].append(row)
     return public
 
 

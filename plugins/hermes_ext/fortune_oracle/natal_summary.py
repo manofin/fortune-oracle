@@ -5,7 +5,7 @@ line 1 uses _APPROACH + _SCENES (+ one _MARKER_SCENES entry), line 2 uses
 _PRESSURE + _TRADEOFFS (or _TIE_LABELS), and line 3 uses _PRACTICES.
 """
 from .natal_pillars import confirmed_pillars
-from .reading_narrative import _particle, _subject_particle, _topic_particle
+from .reading_narrative import _instrument_particle, _particle, _subject_particle, _topic_particle
 from .yongshen import _KE, _SEASON_ELEMENT, _SEASONAL_BOOST, _SHENG, count_elements_from_eight_char
 
 
@@ -98,16 +98,15 @@ def _priority_reasons(strength, dm):
 def _favorable_reason(favorable, strength, dm, scores, reasons):
     priority_elems = [e for e in favorable if e in reasons]
     lowest_elems = [e for e in favorable if e not in reasons]
-    rule = "용신 규칙은 계절·지장간 가중치가 평균보다 낮은 오행을 후보로 삼아요."
     if not priority_elems:
         elements = "·".join(lowest_elems)
         ranking = ("가중치가 가장 낮은" if len({scores[e] for e in lowest_elems}) == 1
                    else "가중치가 낮은 순으로")
-        return f"{rule} {ranking} {elements}{_particle(elements, '을', '를')} 보완 오행으로 봐요."
+        return f"{ranking} {elements}{_particle(elements, '을', '를')} 보완 오행으로 봐요."
 
     state = {"weak": "약해", "strong": "강해", "balanced": "균형 구간이라"}[strength]
     first = priority_elems[0]
-    text = f"{rule} 일간({dm})이 {state} {reasons[first]} {first}"
+    text = f"일간({dm})이 {state} {reasons[first]} {first}"
     if lowest_elems:
         other = lowest_elems[0]
         return (f"{text}{_particle(first, '을', '를')} 우선하고, 남은 후보 중 가중치가 가장 낮은 "
@@ -142,27 +141,27 @@ def _skipped_reason(element, season, scores, favorable, reasons):
     return f"{topic} {source}에서 점수가 잡혀, 점수가 더 낮은 {winner} 먼저 골라졌어요."
 
 
-def _balance_text(absent, lowest, favorable, strength, day_master_element, scores, season=""):
+def _balance_copy(absent, lowest, favorable, strength, day_master_element, scores, season=""):
     if absent:
         text = f"확인된 글자에는 {'·'.join(absent)} 오행이 없어요."
     else:
-        text = f"오행이 모두 있고, 계절과 지장간을 반영하면 {lowest}의 가중치가 가장 낮아요."
-    if favorable:
-        elements = "·".join(favorable)
-        if set(favorable) == set(absent):
-            text += f" 용신 규칙에서도 {elements}{_particle(elements, '을', '를')} 보완해요."
-        elif not absent:
-            text += (f" 일간 강약 기준(용신 규칙)에 따라 평균보다 가중치가 낮은 "
-                     f"{elements}{_particle(elements, '을', '를')} 보완해요.")
-        else:
-            reasons = _priority_reasons(strength, day_master_element)
-            text += " " + _favorable_reason(favorable, strength, day_master_element, scores, reasons)
-            for element in absent:
-                if element not in favorable:
-                    text += " " + _skipped_reason(element, season, scores, favorable, reasons)
-        practices = "’, ‘".join(_PRACTICES[e] for e in favorable)
-        text += f" ‘{practices}’를 시도해 보세요."
-    return text
+        text = f"오행이 모두 있고, 계절과 지장간까지 따지면 {lowest} 오행이 가장 낮아요."
+    if not favorable:
+        return {"text": text}
+
+    elements = "·".join(favorable)
+    practices = "’, ‘".join(_PRACTICES[e] for e in favorable)
+    text += f" 보완 오행은 {elements}{_instrument_particle(elements)} 보니, ‘{practices}’를 시도해 보세요."
+
+    reasons = _priority_reasons(strength, day_master_element)
+    skipped = [e for e in absent if e not in favorable]
+    # Leave room for both comparisons within three sentences.
+    ending = "삼고," if len(skipped) > 1 else "삼아요."
+    detail = f"용신 규칙은 계절·지장간 가중치가 평균보다 낮은 오행을 후보로 {ending} "
+    detail += _favorable_reason(favorable, strength, day_master_element, scores, reasons)
+    for element in skipped:
+        detail += " " + _skipped_reason(element, season, scores, favorable, reasons)
+    return {"text": text, "detail": detail}
 
 
 def build_natal_summary(eight_char, natal_profile, natal_markers, yongshen_result):
@@ -201,14 +200,14 @@ def build_natal_summary(eight_char, natal_profile, natal_markers, yongshen_resul
     favorable = yongshen_result.favorable_elements
     if favorable:
         balance_basis += f" · 용신 보완 {'·'.join(favorable)}"
-    observation = _balance_text(absent, lowest, favorable, yongshen_result.strength,
-                                yongshen_result.day_master_element, scores, yongshen_result.season)
+    balance = _balance_copy(absent, lowest, favorable, yongshen_result.strength,
+                            yongshen_result.day_master_element, scores, yongshen_result.season)
     return {
         "schema_version": 1, "rule_version": "natal-summary-v1", "headline": headline,
         "lines": [
             {"id": "strength", "label": "강점", "text": strength, "basis": strength_basis},
             {"id": "tension", "label": "반복되는 양면성", "text": tension, "basis": basis},
-            {"id": "balance", "label": "비어 있는 오행 · 보완 방향", "text": observation, "basis": balance_basis},
+            {"id": "balance", "label": "비어 있는 오행 · 보완 방향", **balance, "basis": balance_basis},
         ],
         "disclaimer": "원국 배치에 붙인 전통적 성향 해석이며, 성격·미래를 단정하지 않습니다.",
     }

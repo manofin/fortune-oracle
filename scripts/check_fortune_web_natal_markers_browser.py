@@ -300,6 +300,8 @@ def main():
         expect(page.locator("#pillars .pillar-fact")).to_have_count(12)
         expect(page.locator("#natal-summary")).to_contain_text("일간 물상 · 기토")
         checks.append(inspect_complete_reading(page, panel))
+        rationale = actual["natal_summary"]["lines"][-1]["detail"]
+        assert "일간(토)이 강해 일간을 제어하는 목을 우선하고, 남은 후보 중 가중치가 가장 낮은 수" in rationale
 
         for scheme in ("light", "dark"):
             page.emulate_media(color_scheme=scheme)
@@ -308,16 +310,29 @@ def main():
                 open_chart_page(page, "origin")
                 card = page.locator(".natal-reading")
                 expect(card.locator("h4")).to_have_text(actual["natal_summary"]["headline"])
-                assert card.locator(".natal-reading-line p").all_text_contents() == [
+                assert card.locator(".natal-reading-line > p").all_text_contents() == [
                     line["text"] for line in actual["natal_summary"]["lines"]]
-                card.locator("details").evaluate("el => el.open = true")
-                assert card.locator("details p").all_text_contents() == [
+                detail = card.locator(".natal-reading-line").last.locator("details.natal-reading-detail")
+                toggle = detail.locator("summary")
+                expect(toggle).to_have_text("왜 이 오행을 골랐나요?")
+                assert toggle.bounding_box()["height"] >= 44
+                expect(detail).to_have_js_property("open", False)
+                expect(detail.locator("p")).to_be_hidden()
+                toggle.click()
+                expect(detail.locator("p")).to_be_visible()
+                expect(detail.locator("p")).to_have_text(rationale)
+                evidence = card.locator(":scope > details")
+                expect(evidence.locator("summary")).to_have_text("세 줄의 계산 근거")
+                evidence.locator("summary").click()
+                assert evidence.locator("p").all_text_contents() == [
                     f"{line['label']} · {line['basis']}" for line in actual["natal_summary"]["lines"]]
                 contrast = summary_contrast(card)
                 assert contrast >= 4.5, (scheme, contrast)
                 summary_geometry = measure_panel(card)
                 assert summary_geometry["pageWidth"] <= width, summary_geometry
                 assert not summary_geometry["textOutside"] and not summary_geometry["clipped"], summary_geometry
+                evidence.locator("summary").click()
+                toggle.click()
                 panel.evaluate("el => el.open = false")
                 open_chart_page(page, "markers")
                 expect(panel.locator("summary")).to_have_text("판정 기준과 전체 34개 확인표 보기")

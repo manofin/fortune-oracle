@@ -1413,6 +1413,11 @@ function drawChart(result) {
     for (const line of lines) {
       const row = reportElement("div", "natal-reading-line");
       row.append(reportElement("h5", "", line.label), reportElement("p", "", line.text));
+      if (typeof line.detail === "string" && line.detail.trim()) {
+        const detail = reportElement("details", "natal-reading-detail");
+        detail.append(reportElement("summary", "", "왜 이 오행을 골랐나요?"), reportElement("p", "", line.detail));
+        row.append(detail);
+      }
       card.append(row);
       evidence.append(reportElement("p", "", line.label + " · " + line.basis));
     }
