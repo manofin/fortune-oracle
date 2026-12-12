@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fortune_web_browser_forms import open_birth_form
+from fortune_web_browser_forms import open_birth_form, open_daily_result
 from playwright.sync_api import Error, expect, sync_playwright
 
 
@@ -294,7 +294,7 @@ def main():
         held.pop().continue_()
         page.unroute("**/api/session")
         page.locator("#save-button").click()
-        expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
+        open_daily_result(page)
         expect(page.locator("#reading-title")).to_have_text("새세션대기님의 하루")
         assert len(profile_puts) == 1
         passed.append("fresh cookie: delayed session permits no PUT; one click after ready saves exactly once")
@@ -310,8 +310,9 @@ def main():
         assert len(held) == 1
         held.pop().continue_()
         page.unroute("**/api/session")
+        expect(page.locator("#profile-card")).to_be_hidden()
+        open_daily_result(page)
         expect(page.locator("#reading-title")).to_have_text("기존세션대기님의 하루")
-        expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
         assert len(profile_puts) == 2
         passed.append("existing cookie: a guarded submit waits for bootstrap and saves exactly once")
 
@@ -347,7 +348,7 @@ def main():
         expect(retry_page.locator("#save-button")).to_be_enabled()
         assert len(retry_puts) == 0
         retry_page.locator("#save-button").click()
-        expect(retry_page.locator("#daily-result")).to_be_visible(timeout=15000)
+        open_daily_result(retry_page)
         expect(retry_page.locator("#reading-title")).to_have_text("세션재시도님의 하루")
         assert len(retry_sessions) == 2
         assert len(retry_puts) == 1
@@ -370,7 +371,7 @@ def main():
         held.pop().continue_()
         page.unroute("**/api/session")
         page.locator("#save-button").click()
-        expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
+        open_daily_result(page)
         expect(page.locator("#reading-title")).to_have_text("삭제후재초기화님의 하루")
         assert len(profile_puts) == 3
         passed.append("post-delete session reinitialization blocks early PUT and accepts one fresh registration")
@@ -404,8 +405,8 @@ def main():
             page.locator("#save-button").click()
         assert saved_daily.value.status == 200
         observations["successful_save_statuses"].append(saved_daily.value.status)
+        open_daily_result(page)
         expect(page.locator("#reading-title")).to_have_text("성공재저장님의 하루")
-        expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
         assert page.evaluate("shareSource !== window.failedSaveSource && shareFile === null && !document.getElementById('share-dialog').open")
         passed.append("successful profile replacement invalidates the previous share source and file")
 
@@ -464,7 +465,7 @@ def main():
             page.locator("#save-button").click()
         assert saved_month.value.status == 200
         observations["successful_save_statuses"].append(saved_month.value.status)
-        expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
+        open_daily_result(page)
         expect(page.locator("#month-result")).to_be_hidden()
         assert page.evaluate("monthResizeObserver === null")
         # A second tab's non-sensitive view marker must also disappear on deletion.
@@ -496,7 +497,7 @@ def main():
         discard_routes(stalled_session)
         page.unroute("**/api/session")
         page.locator("#save-button").click()
-        expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
+        open_daily_result(page)
         expect(page.locator("#reading-title")).to_have_text("세션시간복구님의 하루")
         passed.append("stalled session times out, re-enables the form and retries without reload")
 
@@ -530,8 +531,8 @@ def main():
         page.unroute("**/api/profile", hold_profile_put)
         page.locator("#display-name").fill("저장시간복구")
         page.locator("#save-button").click()
+        open_daily_result(page)
         expect(page.locator("#reading-title")).to_have_text("저장시간복구님의 하루")
-        expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
         passed.append("stalled profile PUT times out without destroying old results and a later save succeeds")
 
         failed_share_events = []

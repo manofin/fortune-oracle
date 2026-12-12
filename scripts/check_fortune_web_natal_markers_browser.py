@@ -269,6 +269,8 @@ def main():
             page.locator("#gender").select_option("unknown")
             with page.expect_response(lambda r: urlsplit(r.url).path == "/api/chart") as response:
                 page.locator("#save-button").click()
+                if page.locator('[data-view="integrated"]').count():
+                    page.locator('[data-view="today"]').click()
             assert response.value.status == 200
             result = response.value.json()
             expect(page.locator("#save-button")).to_be_enabled(timeout=20000)

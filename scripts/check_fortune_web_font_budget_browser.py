@@ -68,7 +68,7 @@ def seed_profile(playwright, origin):
         api.dispose()
 
 
-def nickname_chunks(page):
+def visible_chunks(page):
     # Use the delivered CSS descriptors. Chunk boundaries can change on a rebuild.
     rules = page.evaluate("""() => {
       function faces(sheet) {
@@ -81,7 +81,7 @@ def nickname_chunks(page):
       return [...document.styleSheets].flatMap(faces);
     }""")
     expected = set()
-    for char in NICKNAME:
+    for char in set(page.locator("body").inner_text()):
         point = ord(char)
         matches = []
         for rule in rules:
@@ -90,8 +90,10 @@ def nickname_chunks(page):
                 if int(bounds[0], 16) <= point <= int(bounds[-1], 16):
                     matches.append(rule["src"])
                     break
+        if not matches and char not in NICKNAME:
+            continue
         assert len(matches) == 1, (char, matches)
-        filename = re.search(r"/(pretendard-hangul-\d+\.woff2)[\"')]", matches[0])
+        filename = re.search(r"/([\w-]+\.woff2)[\"')]", matches[0])
         assert filename, (char, matches)
         expected.add(filename[1])
     return expected
@@ -149,10 +151,10 @@ def measure(browser, origin, cookies=()):
         cdp.on("Network.loadingFinished", lambda e: lengths.update({e["requestId"]: e["encodedDataLength"]}))
         page.goto(origin + "/")
         if cookies:
-            title = page.locator("#reading-title")
-            expect(title).to_have_text(f"{NICKNAME}님의 하루")
+            title = page.locator(".lead-conclusion")
+            expect(title).to_contain_text(f"{NICKNAME}님의", timeout=40000)
             expect(title).to_be_visible()
-            expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
+            expect(page.locator("#integrated-result")).to_be_visible(timeout=40000)
         else:
             expect(page.locator("body")).to_have_attribute("data-state", "empty")
             expect(page.locator("#empty-state")).to_be_visible()
@@ -172,14 +174,17 @@ def measure(browser, origin, cookies=()):
         expected = {"pretendard-core.woff2"}
         rendered = []
         if cookies:
-            assert {"/api/readings/today", "/api/chart", "/api/events"} <= paths_seen
-            expected.update(nickname_chunks(page))
+            assert {"/api/readings/integrated", "/api/chart", "/api/events"} <= paths_seen
+            expected.update(visible_chunks(page))
             document = cdp.send("DOM.getDocument")["root"]["nodeId"]
-            title_id = cdp.send("DOM.querySelector", {"nodeId": document, "selector": "#reading-title"})["nodeId"]
+            title_id = cdp.send("DOM.querySelector", {"nodeId": document, "selector": ".lead-conclusion"})["nodeId"]
             rendered = cdp.send("CSS.getPlatformFontsForNode", {"nodeId": title_id})["fonts"]
             assert title.evaluate("el => getComputedStyle(el).fontFamily.split(',')[0]") == "Pretendard"
             assert rendered and all(f["isCustomFont"] and f["familyName"] == "Fortune Sans" for f in rendered), rendered
-            assert sum(f["glyphCount"] for f in rendered) == len(title.inner_text()), rendered
+            # Chromium drops spaces at soft line breaks in the wrapped conclusion.
+            text = title.inner_text()
+            glyphs = sum(f["glyphCount"] for f in rendered)
+            assert len("".join(text.split())) <= glyphs <= len(text), (glyphs, text)
         fonts = sorted(row["path"] for row in rows
                        if row["type"] == "Font" or row["path"].endswith(".woff2"))
         assert fonts == sorted("/assets/fonts/" + name for name in expected), (fonts, expected)

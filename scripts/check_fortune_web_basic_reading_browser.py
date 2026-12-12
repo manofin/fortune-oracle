@@ -246,6 +246,8 @@ def main():
             page.locator("#gender").select_option(gender)
             with page.expect_response(lambda response: urlsplit(response.url).path == "/api/readings/today") as captured:
                 page.locator("#save-button").click()
+                if page.locator('[data-view="integrated"]').count():
+                    page.locator('[data-view="today"]').click()
             today_result = captured.value.json()
             inspect_reading(page, today_result, "today", sample, semantic)
             card = page.locator("#daily-result")

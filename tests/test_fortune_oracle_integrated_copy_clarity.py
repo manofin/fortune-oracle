@@ -381,7 +381,8 @@ def _combined_outputs():
                     yield story._system_card(theme, method, [b], labels, also=a)
             claims = [{"id": f"{method}{i}", "method": method, "pole": pole} for i, pole in enumerate(POLES)]
             for block in story._theme_blocks({"id": theme}, claims + claims[:1], labels):
-                yield block["text"]
+                if block["role"] != "summary":
+                    yield block["text"]
 
 
 WRONG_PARTICLES = ("사주은", "두수은", "점성술는", "둔갑는", "시도’과", "꾸준함’와", "소통’와", "탐구’과", "유연함’와",
@@ -434,17 +435,13 @@ def test_tie_practice_compares_its_leaders_once_even_when_systems_differ(theme_i
 
 @pytest.mark.parametrize("theme_id", THEMES)
 @pytest.mark.parametrize("leader", POLES)
-def test_only_differing_views_add_the_check_back_to_a_single_leader_practice(theme_id, leader):
+def test_solo_practice_stays_one_reviewed_action(theme_id, leader):
     agreed = [("western", leader), ("vedic", leader)]
     other = next(pole for pole in POLES if pole != leader)
     practice = _practice_for(theme_id, agreed)
     assert practice
     with_differences = _practice_for(theme_id, [*agreed, ("qimen", other)])
-    poles = story._list_poles([leader, other])
-    assert with_differences == (
-        f"{practice} 해 본 뒤에는 그날의 내가 {poles} 중 어느 쪽과 더 닮았는지 한 줄 남겨 보세요. "
-        "표에 없는 나만의 방식이 보이면 그대로 적어 두세요."
-    )
+    assert with_differences == practice
 
 
 SYNTHETIC_CHAPTERS = {
@@ -489,9 +486,9 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
     supporting = {c["method"] for c in claims if c["pole"] in leaders}
     if len(leaders) == 1:
         assert summary["label"] == "큰 줄기"
-        assert summary.get("meta") == (f"{len(supporting)}개 체계 일치" if len(supporting) > 1 else None)
+        assert f"{len(supporting)}개(" in summary["basis_line"]
     else:
-        assert summary["label"] == f"{story.count_word(len(leaders))} 갈래 큰 줄기"
+        assert summary["label"] == "동률 비교"
     computed = {c["method"] for c in claims}
     expected = [(system, role) for role, methods in (("majority", supporting), ("minority", computed - supporting))
                 for method, system in story.SYSTEM_IDS.items() if method in methods]
@@ -507,10 +504,9 @@ def test_two_two_tie_keeps_the_tie_frame_and_four_distinct_cards():
     blocks = story.build_theme_chapters([{"id": theme_id, "title": "기질", "claims": claims}],
                                         [], story.METHOD_LABELS)[0]["paragraph_blocks"]
     assert blocks[0]["system"] == "cross"
-    assert blocks[0]["text"] == "‘유연함’(사주·서양 점성술), ‘꾸준함’(베딕 점성술·기문둔갑) 쪽 근거가 같은 비중으로 나왔어요."
-    assert [b["system"] for b in blocks[1:-1]] == ["saju", "western", "vedic", "qimen"]
-    assert blocks[-1]["text"] == "두 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. 아래 기록으로 직접 확인해 보세요."
-    texts = [b["text"] for b in blocks[1:-1]]
+    assert blocks[0]["basis_line"].startswith("베딕 점성술·기문둔갑(2개)의 ‘꾸준함’, 사주·서양 점성술(2개)의 ‘유연함’")
+    assert [b["system"] for b in blocks[1:]] == ["saju", "western", "vedic", "qimen"]
+    texts = [b["text"] for b in blocks[1:]]
     assert len(set(texts)) == 4
     adaptation, structure = "‘유연함’", "‘꾸준함’"
     # Insight first, the pole last; the second card on a pole says so with 도.

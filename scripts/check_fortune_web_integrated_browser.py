@@ -230,7 +230,7 @@ def check_body_system_colors(page, output, actual, passed):
                   // A glossary term inside the sentence carries a "?" mark and a folded note;
                   // compare the sentence itself, not the expanded definition.
                   const plain = text.cloneNode(true);
-                  plain.querySelectorAll('.term-mark, .term-note').forEach(n => n.remove());
+                  plain.querySelectorAll('.label-tag, .term-mark, .term-note').forEach(n => n.remove());
                   return {{chapter: b.closest('[data-chapter]')?.dataset.chapter || 'lead', system: b.dataset.system,
                     method: b.dataset.method || null, text: plain.textContent, bar: parseFloat(c.borderLeftWidth),
                     tint: c.backgroundColor, bg: behind,
@@ -253,7 +253,7 @@ def check_body_system_colors(page, output, actual, passed):
                 assert [(x["name"], x["title"]) for x in b["badges"]] == [(SYSTEM_NAMES[s],) * 2 for s in order], (label, b)
                 assert [x["method"] for x in b["badges"]] == [SYSTEM_PALETTE[s] for s in order], (label, b)
                 assert all(t >= 4.5 for t in b["terms"]), (label, b)
-                assert b["text"].strip() == block["text"].strip(), (label, b)
+                assert b["text"].strip() == block.get("basis_line", block["text"]).strip(), (label, b)
                 assert b["method"] == (None if block["system"] == "cross" else SYSTEM_PALETTE[block["system"]]), (label, b)
                 assert b["bar"] >= 4 and b["body"] >= 4.5 and b["barTint"] >= 3 and b["barPage"] >= 3, (label, b)
                 assert all(x["ink"] >= 4.5 and x["edge"] >= 3 for x in b["badges"]), (label, b)
@@ -277,6 +277,21 @@ def check_body_system_colors(page, output, actual, passed):
                 expect(summary.locator("h4")).to_have_text(blocks[0]["headline"])
                 expect(summary.locator(".chapter-summary-label")).to_have_text(
                     " · ".join(filter(None, (blocks[0]["label"], blocks[0].get("meta")))))
+                fold = body.locator(".chapter-evidence-fold")
+                expect(fold).not_to_have_attribute("open", "")
+                expect(summary.locator(".chapter-practice")).to_be_visible()
+                expect(summary.locator(".chapter-practice")).to_contain_text(blocks[0]["practice"])
+                if blocks[0]["mode"] == "tie":
+                    checks = summary.locator(".chapter-tie-check")
+                    expect(checks).to_have_count(len(blocks[0]["tie_options"]))
+                    for check, option in zip(checks.all(), blocks[0]["tie_options"]):
+                        expect(check).to_contain_text(f"‘{option['label']}’에 가까울 때")
+                        expect(check).to_contain_text(option["reading"])
+                else:
+                    expect(summary.locator(".chapter-reading")).to_contain_text(blocks[0]["reading"])
+                expect(fold.locator("summary")).to_have_text("다섯 체계가 각각 본 근거 보기")
+                fold.locator("summary").click()
+                expect(fold.locator(".system-block[data-method]:visible")).to_have_count(5)
                 roles = [b["role"] for b in blocks if b["role"] in ("majority", "minority")]
                 headings = {"majority": "큰 줄기에서 본 근거", "minority": "다른 시각 · 소수 의견"}
                 assert body.locator(".chapter-evidence-heading").all_text_contents() == [
@@ -289,7 +304,13 @@ def check_body_system_colors(page, output, actual, passed):
                   let surface = body;
                   while (css(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
                   const bg = css(surface).backgroundColor;
-                  return document.documentElement.scrollWidth === innerWidth && card.scrollWidth <= card.clientWidth
+                  const backdrop = n => css(n).backgroundColor === 'rgba(0, 0, 0, 0)'
+                    ? backdrop(n.parentElement) : css(n).backgroundColor;
+                  const coreText = card.querySelectorAll('p, .label-tag');
+                  const edges = card.querySelectorAll('.chapter-practice, .chapter-tie-check');
+                  return [...coreText].every(n => contrast(css(n).color, backdrop(n)) >= 4.5)
+                    && [...edges].every(n => contrast(css(n).borderLeftColor, backdrop(n)) >= 3)
+                    && document.documentElement.scrollWidth === innerWidth && card.scrollWidth <= card.clientWidth
                     && titles.every(t => contrast(css(t).color, bg) >= 4.5)
                     && titles.filter(t => t.classList.contains('minority')).every(t => contrast(css(t).borderTopColor, bg) >= 3)
                     && badges.every(b => b.offsetTop === badges[0].offsetTop && b.scrollWidth <= b.clientWidth)
@@ -300,6 +321,7 @@ def check_body_system_colors(page, output, actual, passed):
                     && contrast(c.borderTopColor, c.backgroundColor) >= 3;
                 }}""")
                 assert layout, (label, chapter["id"])
+                fold.locator("summary").click()
             if width == 390:
                 page.locator("#reading-lead").screenshot(path=str(output / f"{width}-{scheme}-body-lead.png"), animations="disabled")
                 for chapter in ("temperament", "relationships", "basis"):
@@ -339,6 +361,8 @@ def check_basis_footnotes(page, output, actual, passed):
                 page.locator(f'#reading-toc a[data-chapter="{chapter["id"]}"]').click()
                 expect(page.locator(f'#chapter-{chapter["id"]}')).to_be_visible()
                 page.wait_for_timeout(100)
+                fold = page.locator(f'#chapter-{chapter["id"]} .chapter-evidence-fold')
+                fold.locator("summary").click()
                 f = page.evaluate(f"""(id) => {{
                   const contrast = {CONTRAST};
                   const css = getComputedStyle;
@@ -349,7 +373,7 @@ def check_basis_footnotes(page, output, actual, passed):
                     }}
                     return css(document.body).backgroundColor;
                   }};
-                  const body = document.querySelector(`#chapter-${{id}} .chapter-body`);
+                  const body = document.querySelector(`#chapter-${{id}} .chapter-evidence-fold`);
                   const kids = [...body.children];
                   const kind = n => n.classList.contains('chapter-basis-foot') ? 'basis'
                     : n.classList.contains('chapter-scene') ? 'scene' : n.classList.contains('chapter-practice') ? 'practice'
@@ -365,14 +389,14 @@ def check_basis_footnotes(page, output, actual, passed):
                     label: contrast(css(text.querySelector('.label-tag')).color, solid(foot)),
                     badges: badges.map(n => {{ const s = css(n); return {{top: Math.round(n.getBoundingClientRect().top),
                       size: parseFloat(s.fontSize), ink: contrast(s.color, s.backgroundColor)}}; }}),
-                    nextIsWhy: !body.nextElementSibling || body.nextElementSibling.classList.contains('chapter-why'),
+                    nextIsWhy: !body.parentElement.nextElementSibling || body.parentElement.nextElementSibling.classList.contains('chapter-why'),
                     overflow: document.documentElement.scrollWidth > innerWidth
                       || foot.getBoundingClientRect().right > innerWidth + .5}};
                 }}""", chapter["id"])
                 label = (scheme, width, chapter["id"])
                 order = f["order"]
                 assert order[-1] == "basis" and order.count("basis") == 1, (label, order)
-                expected_tail = [k for k in ("scene", "practice", "closing") if chapter[k]]
+                expected_tail = [k for k in ("scene", "closing") if chapter[k]]
                 assert [k for k in order if k != "paragraph"] == expected_tail + ["basis"], (label, order)
                 assert order.index("basis") > max(i for i, k in enumerate(order) if k == "paragraph"), (label, order)
                 assert f["text"].startswith("원국 근거") and f["nextIsWhy"], (label, f)
@@ -388,6 +412,7 @@ def check_basis_footnotes(page, output, actual, passed):
                 if width == 390 and chapter["id"] == "temperament":
                     page.locator(f'#chapter-{chapter["id"]} .chapter-body').screenshot(
                         path=str(output / f"{width}-{scheme}-basis-foot.png"), animations="disabled")
+                fold.locator("summary").click()
     (output / "basis-footnote.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     page.emulate_media(color_scheme="light")
     page.set_viewport_size({"width": 390, "height": 844})
@@ -569,7 +594,7 @@ def main():
                 page.locator("#unknown-time").uncheck(); page.locator("#birth-time").fill("09:30")
                 page.locator("#city-preset").select_option("서울")
             page.locator("#save-button").click()
-            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
 
         def remove():
             page.locator("#delete-button").click(); page.locator("#confirm-delete").click()
@@ -577,7 +602,8 @@ def main():
             expect(page.locator("#delete-dialog")).to_be_hidden()
 
         register()
-        page.locator('[data-view="integrated"]').click()
+        expect(page.locator('.tabs > button').first).to_have_attribute("data-view", "integrated")
+        expect(page.locator('.tabs > button').first).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         expect(page.locator("#chart-section")).to_be_hidden()
         assert page.locator(".integrated-method").count() == 5
@@ -704,11 +730,11 @@ def main():
         page.locator("#save-button").click()
         expect(page.locator("#form-error")).to_contain_text("위도와 경도를 함께")
         page.locator("#birth-longitude").fill("126.978")
-        page.locator("#save-button").click(); expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+        page.locator("#save-button").click(); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         saved = page.evaluate("fetch('/api/session').then(r=>r.json()).then(r=>r.profile)")
         assert saved["latitude"] == 37.5665 and saved["longitude"] == 126.978
         assert saved["birthplace_text"] == "가상 도시" and saved["timezone"] == "Asia/Seoul"
-        page.reload(); expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+        page.reload(); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         expect(page.locator("#city-preset")).to_have_value("custom")
         expect(page.locator("#birth-latitude")).to_have_value("37.5665")
         passed.append("optional coordinates require both values, serialize as numbers and round-trip with city/timezone")

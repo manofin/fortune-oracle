@@ -44,6 +44,8 @@ const history = {replaceState: (_, __, url) => {location.href = new URL(url, loc
 for (const view of ['today', 'tomorrow', 'month', 'integrated', 'compat', 'dday']) {
   rememberView(view);
   assert.equal(viewFromAddress(), view);
+  location.hash = '#' + view;
+  assert.equal(viewFromAddress(), view);
   forgetView();
   assert.equal(location.hash, '');
 }
