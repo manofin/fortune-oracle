@@ -65,9 +65,9 @@ def subset_font(source, points, features=()):
     return font
 
 
-def add_core_glyphs(font, noto_path, points):
-    # Pretendard contains no Hanja. Copy the home screen's Noto outlines into
-    # core at its native UPM. These regular outlines stay fixed across weights.
+def add_noto_glyphs(font, noto_path, points):
+    # Pretendard contains no Hanja. Copy the selected Noto outlines at
+    # Pretendard's native UPM. These regular outlines stay fixed across weights.
     with TTFont(noto_path) as noto:
         outlines = noto.getGlyphSet()
         source_cmap = noto.getBestCmap()
@@ -154,7 +154,14 @@ def build(pretendard, noto, output):
     core = (home & HANGUL) | ((required & pret) - HANGUL - JAMO) | set(range(32, 127))
     # Around 270 variable syllables per file yields ~40–55 KiB transfers.
     chunks = [("pretendard-core", core | core_noto, pretendard)]
-    for i, codes in enumerate(batched(sorted(KSX - core), 1000), 1):
+    # The integrated landing has a small vocabulary beyond the anonymous home.
+    # Keep it on demand and leave rare profile names in the normal Hangul tiers.
+    report = characters([STATIC / "reading-flow.js", PLUGIN / "reading_narrative.py",
+                         PLUGIN / "integrated_report.py"]) & (KSX - core)
+    # The always-visible Qimen scope note spells out the calculation method.
+    report_noto = set(map(ord, "拆補轉盤寄坤")) - core_noto
+    chunks.append(("pretendard-report", report | report_noto, pretendard))
+    for i, codes in enumerate(batched(sorted(KSX - core - report), 1000), 1):
         chunks.append((f"pretendard-ksx-{i:02}", set(codes), pretendard))
     for i, codes in enumerate(batched(sorted(HANGUL - core - KSX), 270), 1):
         points = set(codes)
@@ -162,7 +169,7 @@ def build(pretendard, noto, output):
             points |= JAMO & pret
         chunks.append((f"pretendard-hangul-{i:02}", points, pretendard))
     chunks.append(("fortune-jamo", JAMO - pret, noto))
-    chunks.append(("fortune-hanja", required - pret - core_noto - JAMO, noto))
+    chunks.append(("fortune-hanja", required - pret - core_noto - report_noto - JAMO, noto))
 
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output) as scratch:
@@ -172,11 +179,11 @@ def build(pretendard, noto, output):
         total = 0
         print("Font                           cmap  glyphs     bytes", flush=True)
         for name, points, source in chunks:
-            is_core = name == "pretendard-core"
+            extra = points & (core_noto | report_noto)
             features = ("ljmo", "vjmo", "tjmo", "ccmp") if name == "fortune-jamo" else ()
-            font = subset_font(source, points - core_noto if is_core else points, features)
-            if is_core:
-                add_core_glyphs(font, noto, core_noto)
+            font = subset_font(source, points - extra, features)
+            if extra:
+                add_noto_glyphs(font, noto, extra)
             dest = tmp / f"{name}.woff2"
             write_font(font, dest)
             with TTFont(dest) as result:

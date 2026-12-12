@@ -7,6 +7,8 @@ import sys
 import pytest
 from fontTools.ttLib import TTFont
 
+from _fo_copy import ACCIDENT, check_copy
+
 from hermes_ext.fortune_oracle import bazi_runtime
 from hermes_ext.fortune_oracle.daily_fortune_engine import (
     _BRANCH_FOCUS,
@@ -20,7 +22,7 @@ from fortune_web import service
 
 NOW = datetime(2026, 12, 12, 3, tzinfo=timezone.utc)
 TARGET = NOW.date()
-BANNED = ("반드시", "틀림없", "보장됩니다", "확실히", "불운", "재앙", "사고", "질병",
+BANNED = ("반드시", "틀림없", "보장됩니다", "확실히", "불운", "재앙", "질병",
           "치료", "위험", "운명", "대박", "예언", "적중", "읽습니다")
 
 
@@ -39,14 +41,14 @@ def profiles():
 def visible(reading):
     words = tuple(reading["keywords"])
     assert len(set(words)) == len(words) == 3
-    assert not any(word in keyword for word in BANNED for keyword in words)
+    assert all(not ACCIDENT.search(keyword) and not any(word in keyword for word in BANNED) for keyword in words)
     return (words, *section_texts(reading["sections"]))
 
 
 def section_texts(sections):
     parts = tuple(sections[key]["text"] for key in ("theme", "action", "caution"))
     for part in parts:
-        assert part.endswith("요.") and not any(word in part for word in BANNED)
+        assert part.endswith("요.") and not ACCIDENT.search(part) and not any(word in part for word in BANNED)
     return parts
 
 
@@ -57,20 +59,20 @@ def test_pinned_daily_and_scenario_determinism():
     expected = {
         "today": (
             49.8, ["관심", "배움", "마무리"],
-            "익숙한 문제를 다른 각도에서 보면 새로운 답이 보여요. 전에 써 본 방법에서도 실마리를 찾을 수 있어요.",
+            "막힌 문제의 단서를 다른 분야에서 찾아봐요. 전에 배운 방법을 다시 쓰기 전에 지난 결과부터 확인해요.",
             "막힌 질문이 있다면, 다른 분야의 비슷한 사례를 찾아보세요. 다시 써볼 방법 하나를 골라 두세요.",
             "다른 분야의 방법은 조건이 맞는지 먼저 확인해 보세요.",
         ),
         "meeting": (
             49.8, ["관심", "배움", "마무리"],
-            "서로 다르게 본 장면도 만남의 이야깃거리가 돼요.",
-            "뜻밖의 대답을 들었다면 어떤 점이 그렇게 느껴졌는지 물어보세요.",
+            "같은 영화를 보고도 서로 다르게 해석한 장면을 찾아요.",
+            "상대가 고른 장면에서 어떤 대사가 단서였는지 물어보세요.",
             "풀이 점수로 상대의 마음이나 만남의 결과를 단정하지 말고, 상대의 뜻은 대화로 확인하세요.",
         ),
         "exam": (
             49.8, ["관심", "배움", "마무리"],
-            "낯선 질문도 익숙한 예와 연결해 연습할 수 있어요.",
-            "어려운 개념이 있다면 다른 예시에 대입해 설명해 보세요.",
+            "익숙한 문제의 조건을 바꿔 기존 풀이가 통하는지 시험해요.",
+            "조건이 달라져서 더는 쓸 수 없는 단계를 찾아 이유를 설명해 보세요.",
             "풀이 점수로 시험 결과를 예상하거나, 준비 계획을 무리하게 바꾸지 마세요.",
         ),
     }
@@ -85,6 +87,30 @@ def test_pinned_daily_and_scenario_determinism():
         reading = first["reading"]
         actual = (reading["score"], reading["keywords"], *section_texts(first["sections"]))
         assert actual == golden, mode
+
+
+@pytest.mark.parametrize("phrase", ["할수록", "가다 보면", "기운", "흐름", "호흡", "마음", "불안", "부담",
+                                    "사고수", "교통사고", "좋은 날이에요", "15분"])
+def test_copy_guard_rejects_filler_and_predictions(phrase):
+    with pytest.raises(AssertionError):
+        check_copy(phrase)
+
+
+def test_daily_and_dday_copy_inventory():
+    assert len(_STEM_PRACTICE) == 10 and len(_BRANCH_FOCUS) == 8
+    lines = [theme for theme, _, _ in _STEM_PRACTICE.values()]
+    lines.extend(focus for _, focus in _BRANCH_FOCUS.values())
+    assert all("세요" not in theme for theme in lines)
+    for scenario in ("meeting", "exam"):
+        entries = service.SCENARIO_PRACTICES[scenario]
+        assert entries.keys() == _STEM_PRACTICE.keys()
+        for theme, action in entries.values():
+            lines.extend((theme, action))
+    assert len(lines) == len(set(lines)) == 58
+    for line in lines:
+        check_copy(line)
+        assert line.endswith("요.") and line.count(".") == 1, line
+        assert not any(word in line for word in BANNED), line
 
 
 def test_every_daily_theme_has_two_distinct_sentences_in_the_core_font():

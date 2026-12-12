@@ -189,7 +189,7 @@ def create_app(config=None):
     def private_response(response):
         # These first-screen bodies contain public markup or the calculated
         # reading. The session bootstrap has its own response with a CSRF token.
-        if request.endpoint in {"index", "chart", "reading"} and response.status_code == 200 and response.content_length:
+        if request.endpoint in {"index", "chart", "reading", "integrated_reading"} and response.status_code == 200 and response.content_length:
             response.vary.add("Accept-Encoding")
             if accepts_gzip():
                 response.set_data(gzip.compress(response.get_data(), compresslevel=6, mtime=0))

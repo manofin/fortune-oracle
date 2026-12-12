@@ -155,7 +155,8 @@ def test_chips_match_the_labels_the_client_and_server_accept():
 def test_chapter_one_points_to_the_single_topic_sample():
     html = read("index.html")
     premium = index_section(html, "premium-interest")
-    intro = premium[premium.index('id="premium-free-chapter"'):premium.index("</details>")]
+    intro = premium[premium.index('id="premium-free-chapter"'):premium.index("</template>")]
+    assert '</summary></details>' in intro and '<template id="premium-free-chapter-template">' in intro
     offer = re.search(r'<p id="premium-question-offer"([^>]*)>(.*?)</p>', intro, flags=re.S)
     assert offer and "hidden" in offer.group(1) and "data-premium-intro-ready" in offer.group(1)
     assert "한 주제 정밀 풀이" in offer.group(2) and 'href="/samples#sample-question"' in offer.group(2)

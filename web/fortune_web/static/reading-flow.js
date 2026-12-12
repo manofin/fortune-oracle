@@ -7,7 +7,7 @@ window.FortuneReadingFlow = (() => {
   const POSITION_TTL_MS = 90 * 24 * 60 * 60 * 1000;   // same 90-day window as the profile
   const STATUS_MS = 10000;                            // how long a bar answer stays on screen
   const $ = id => document.getElementById(id);
-  let state = null;            // {result, chapters, elements, usedTerms, groups, current, structure}
+  let state = null;            // {result, chapters, elements, groups, current, structure}
   let frame = 0, saveTimer = 0, statusTimer = 0, ro = null;
   let dismissed = false;       // a choice was made for this report: the bar stays away
   let restoring = false;       // no autosave while the saved position is being applied
@@ -124,10 +124,10 @@ window.FortuneReadingFlow = (() => {
       && typeof core.practice === "string" && typeof core.reading === "string"
       && Array.isArray(core.tie_options) && core.tie_options.every(option => option
         && [option.label, option.reading, option.practice].every(value => typeof value === "string"));
-    chapter.paragraphs.forEach((text, i) => {
+    function appendParagraph(text, i, terms) {
       const block = blocks?.[i];
-      const content = structured && i === 0 ? labeled("근거", block.basis_line, "chapter-basis-line", glossary)
-        : paragraph(text, glossary);
+      const content = structured && i === 0 ? labeled("근거", block.basis_line, "chapter-basis-line", terms)
+        : paragraph(text, terms);
       let card = systemBlock(content, block);
       if (block?.role === "summary") {
         if (!block.systems.length) {
@@ -143,15 +143,15 @@ window.FortuneReadingFlow = (() => {
         headline.textContent = block.headline;
         card.prepend(label, headline);
         if (structured) {
-          if (block.reading) card.append(labeled("읽는 법", block.reading, "chapter-reading", glossary));
+          if (block.reading) card.append(labeled("읽는 법", block.reading, "chapter-reading", terms));
           for (const option of block.tie_options) {
             const check = document.createElement("div");
             check.className = "chapter-tie-check";
-            check.append(labeled(`‘${option.label}’에 가까울 때`, option.reading, "chapter-reading", glossary),
-                         paragraph(option.practice, glossary));
+            check.append(labeled(`‘${option.label}’에 가까울 때`, option.reading, "chapter-reading", terms),
+                         paragraph(option.practice, terms));
             card.append(check);
           }
-          card.append(labeled("실천 제안", block.practice, "chapter-practice", glossary));
+          card.append(labeled("실천 제안", block.practice, "chapter-practice", terms));
           body.append(card);
           const count = blocks.filter(b => ["majority", "minority"].includes(b.role)).length;
           evidence = document.createElement("details");
@@ -169,21 +169,38 @@ window.FortuneReadingFlow = (() => {
         evidence.append(title);
       }
       evidence.append(card);
-    });
-    if (chapter.scene) evidence.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", glossary));
-    if (!structured && chapter.practice) evidence.append(labeled("실천 제안", chapter.practice, "chapter-practice", glossary));
-    if (chapter.closing) {
-      const closing = document.createElement("p");
-      closing.className = "chapter-closing";
-      closing.append(...decorate(chapter.closing, glossary));
-      evidence.append(closing);
     }
-    // The reading comes first; the natal basis is a quiet footnote at the bottom.
-    if (chapter.basis) {
-      const basis = labeled("원국 근거", chapter.basis, "chapter-basis", glossary);
-      const foot = validBlock(chapter.basis_block, chapter.basis) ? systemBlock(basis, chapter.basis_block) : basis;
-      foot.classList.add("chapter-basis-foot");
-      evidence.append(foot);
+    function appendRest(terms) {
+      chapter.paragraphs.forEach((text, i) => {
+        if (i > 0) appendParagraph(text, i, terms);
+      });
+      if (chapter.scene) evidence.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", terms));
+      if (!structured && chapter.practice) evidence.append(labeled("실천 제안", chapter.practice, "chapter-practice", terms));
+      if (chapter.closing) {
+        const closing = document.createElement("p");
+        closing.className = "chapter-closing";
+        closing.append(...decorate(chapter.closing, terms));
+        evidence.append(closing);
+      }
+      // The reading comes first; the natal basis is a quiet footnote at the bottom.
+      if (chapter.basis) {
+        const basis = labeled("원국 근거", chapter.basis, "chapter-basis", terms);
+        const foot = validBlock(chapter.basis_block, chapter.basis) ? systemBlock(basis, chapter.basis_block) : basis;
+        foot.classList.add("chapter-basis-foot");
+        evidence.append(foot);
+      }
+    }
+    if (chapter.paragraphs.length) appendParagraph(chapter.paragraphs[0], 0, glossary);
+    if (structured) {
+      // Reserve first mentions in reading order, even if chapter 05 opens
+      // before 02. Only strings and glossary entries are needed for this pass.
+      const available = new Set(glossary);
+      for (const text of [...chapter.paragraphs.slice(1), chapter.scene, chapter.closing, chapter.basis]) {
+        if (text) splitTerms(text, glossary);
+      }
+      deferDisclosure(evidence, () => appendRest(available));
+    } else {
+      appendRest(glossary);
     }
     section.append(body);
     // Only a chapter with real positions or rules gets the folded evidence block.
@@ -193,21 +210,23 @@ window.FortuneReadingFlow = (() => {
       const summary = document.createElement("summary");
       summary.textContent = "왜 이렇게 읽었나요?";
       details.append(summary);
-      if (chapter.why.positions.length) {
-        const list = document.createElement("ul");
-        chapter.why.positions.forEach(item => list.append(itemNode(item)));
-        details.append(list);
-      }
-      if (chapter.why.rules.length) {
-        const list = document.createElement("ul");
-        list.className = "chapter-rules";
-        chapter.why.rules.forEach(item => list.append(itemNode(`적용 규칙 ${item}`)));
-        details.append(list);
-      }
-      const period = document.createElement("p");
-      period.className = "field-note";
-      period.textContent = [chapter.why.period, chapter.why.scope].filter(Boolean).join(" ");
-      details.append(period);
+      deferDisclosure(details, () => {
+        if (chapter.why.positions.length) {
+          const list = document.createElement("ul");
+          chapter.why.positions.forEach(item => list.append(itemNode(item)));
+          details.append(list);
+        }
+        if (chapter.why.rules.length) {
+          const list = document.createElement("ul");
+          list.className = "chapter-rules";
+          chapter.why.rules.forEach(item => list.append(itemNode(`적용 규칙 ${item}`)));
+          details.append(list);
+        }
+        const period = document.createElement("p");
+        period.className = "field-note";
+        period.textContent = [chapter.why.period, chapter.why.scope].filter(Boolean).join(" ");
+        details.append(period);
+      });
       section.append(details);
     }
     return section;
@@ -246,25 +265,29 @@ window.FortuneReadingFlow = (() => {
   // First mention of a glossary term becomes a small expanding button. Later
   // mentions stay plain text so the paragraph does not turn into a link farm.
   function decorate(text, glossary) {
-    const nodes = [];
+    return splitTerms(text, glossary).map(part =>
+      typeof part === "string" ? document.createTextNode(part) : termButton(part));
+  }
+
+  function splitTerms(text, glossary) {
+    const parts = [];
     let rest = String(text);
     while (rest) {
       let match = null;
       for (const entry of glossary) {
-        if (state.usedTerms.has(entry.term)) continue;
         const index = rest.indexOf(entry.term);
         if (index >= 0 && (match === null || index < match.index ||
             (index === match.index && entry.term.length > match.entry.term.length))) {
           match = {index, entry};
         }
       }
-      if (!match) { nodes.push(document.createTextNode(rest)); break; }
-      if (match.index > 0) nodes.push(document.createTextNode(rest.slice(0, match.index)));
-      nodes.push(termButton(match.entry));
-      state.usedTerms.add(match.entry.term);
+      if (!match) { parts.push(rest); break; }
+      if (match.index > 0) parts.push(rest.slice(0, match.index));
+      parts.push(match.entry);
+      glossary.delete(match.entry);
       rest = rest.slice(match.index + match.entry.term.length);
     }
-    return nodes;
+    return parts;
   }
 
   function termButton(entry) {
@@ -396,20 +419,23 @@ window.FortuneReadingFlow = (() => {
   function glossaryMarkup(glossary) {
     const box = $("reading-glossary");
     box.querySelector("summary").textContent = `자주 나오는 말 ${glossary.length}가지`;
-    const list = $("glossary-list");
-    list.replaceChildren();
-    glossary.forEach(entry => {
-      const dt = document.createElement("dt");
-      dt.textContent = entry.term;
-      const dd = document.createElement("dd");
-      const one = document.createElement("span");
-      one.className = "glossary-one-line";
-      one.textContent = entry.one_line;
-      const detail = document.createElement("span");
-      detail.className = "glossary-detail";
-      detail.textContent = entry.detail;
-      dd.append(one, detail);
-      list.append(dt, dd);
+    deferDisclosure(box, () => {
+      const list = document.createElement("dl");
+      list.id = "glossary-list";
+      glossary.forEach(entry => {
+        const dt = document.createElement("dt");
+        dt.textContent = entry.term;
+        const dd = document.createElement("dd");
+        const one = document.createElement("span");
+        one.className = "glossary-one-line";
+        one.textContent = entry.one_line;
+        const detail = document.createElement("span");
+        detail.className = "glossary-detail";
+        detail.textContent = entry.detail;
+        dd.append(one, detail);
+        list.append(dt, dd);
+      });
+      box.append(list);
     });
     box.hidden = false;
   }
@@ -707,7 +733,7 @@ window.FortuneReadingFlow = (() => {
     const glossary = Array.isArray(result.glossary) ? result.glossary.filter(item =>
       item && typeof item.term === "string" && typeof item.one_line === "string" && typeof item.detail === "string") : [];
     const structure = result.chapters.map(chapter => chapter.id).join(",");
-    state = {result, chapters: result.chapters, elements: new Map(), usedTerms: new Set(),
+    state = {result, chapters: result.chapters, elements: new Map(),
              groups: {}, current: result.chapters[0].id, structure};
     dismissed = false;
     const stored = readStored(structure);
@@ -715,8 +741,9 @@ window.FortuneReadingFlow = (() => {
     leadMarkup(result);
     const host = $("integrated-chapters");
     host.replaceChildren();
+    const remainingTerms = new Set(glossary);
     result.chapters.forEach(chapter => {
-      const section = chapterMarkup(chapter, glossary);
+      const section = chapterMarkup(chapter, remainingTerms);
       host.append(section);
       state.elements.set(chapter.id, section);
     });
@@ -758,7 +785,8 @@ window.FortuneReadingFlow = (() => {
       const node = $(id);
       if (node) node.hidden = true;
     });
-    ["reading-lead", "reading-toc", "integrated-chapters", "glossary-list"].forEach(id => $(id)?.replaceChildren());
+    resetDisclosure($("reading-glossary"));
+    ["reading-lead", "reading-toc", "integrated-chapters"].forEach(id => $(id)?.replaceChildren());
     $("integrated-chapters")?.classList.remove("is-paged");
     const count = $("chapter-count");
     if (count) count.textContent = "";

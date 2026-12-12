@@ -136,14 +136,40 @@ function showPremiumInterest() {
   if (!profile || deleting) return;
   refreshPremiumDay(); updatePremiumButtons(); $("premium-interest").hidden = false;
 }
+// Keep the native summary and its keyboard focus. Reusing a panel discards
+// both the last report's nodes and its pending renderer, even before first open.
+function resetDisclosure(details) {
+  details.ontoggle = null;
+  details.open = false;
+  delete details.dataset.hydrated;
+  details.replaceChildren(details.querySelector("summary"));
+}
+function deferDisclosure(details, render) {
+  details.ontoggle = () => {
+    if (!details.isConnected || !details.open || details.dataset.hydrated) return;
+    render();
+    details.dataset.hydrated = "1";
+    details.ontoggle = null;
+  };
+}
+
 // Issue #20: chapter 01 of the paid outline is its own text, built by the server
 // from the projected free chart (current 대운, this year's 세운 and month, 명궁).
 // Anything malformed falls back to the waiting note instead of a partial chapter.
 const PREMIUM_INTRO_WAITING = "오늘·내일·이번 달 풀이를 열면 내 계산값으로 서장을 만듭니다.";
 function drawPremiumIntro(chart) {
+  const details = $("premium-free-chapter");
+  if (!chart) resetDisclosure(details);
+  const intro = chart?.premium_intro;
+  // The chart can arrive while the waiting note is already open.
+  if (details.dataset.hydrated) return renderPremiumIntro(intro);
+  deferDisclosure(details, () => {
+    details.append($("premium-free-chapter-template").content.cloneNode(true));
+    renderPremiumIntro(intro);
+  });
+}
+function renderPremiumIntro(intro) {
   const body = $("premium-intro-body"), basis = $("premium-intro-basis");
-  if (!body || !basis) return;
-  const intro = chart && typeof chart === "object" ? chart.premium_intro : null;
   const ready = !!intro && intro.schema_version === 1 && intro.rule_version === "premium-intro-v1" &&
     intro.status === "ready" && Array.isArray(intro.paragraphs) && intro.paragraphs.length > 1 &&
     intro.paragraphs.every(text => typeof text === "string" && text.trim()) && typeof intro.basis === "string";
@@ -209,7 +235,8 @@ function clearIntegrated(resetReport = true) {
   if (resetReport) {
     integratedReport = null; $("integrated-result").hidden = true;
     window.FortuneReadingFlow?.detach();
-    ["integrated-methods", "integrated-summary", "integrated-themes", "integrated-evidence", "integrated-limitations", "integrated-text"].forEach(id => $(id).replaceChildren());
+    ["integrated-methods-section", "integrated-facts", "integrated-original"].forEach(id => resetDisclosure($(id)));
+    ["integrated-summary", "integrated-themes", "integrated-limitations"].forEach(id => $(id).replaceChildren());
     $("integrated-title").textContent = "여러 관점으로 읽는 나";
     $("open-integrated-share").disabled = true;
   }
@@ -347,7 +374,7 @@ function empty() {
   $("profile-card").hidden = true;
   if ($("entry-wizard").open) $("entry-wizard").close();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
-  clearShare(); clearIntegrated(); hidePremiumInterest(true);
+  clearShare(); clearIntegrated(); hidePremiumInterest(true); drawPremiumIntro(null);
   clearDailySections();
   drawSolarBasis(null);
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
@@ -750,28 +777,30 @@ function integratedMethodCard(method, themes, evidence) {
     const mark = reportElement("span", "method-toggle-mark"); mark.setAttribute("aria-hidden", "true");
     header.insertBefore(mark, header.children[2] || null);
     box.append(header);
-    const body = reportElement("div", "method-reading");
-    themes.forEach(theme => {
-      const claims = theme.claims.filter(claim => claim.method === method.method);
-      if (!claims.length) return;
-      const section = reportElement("section", "method-theme");
-      section.append(reportElement("h5", "", theme.title));
-      claims.forEach(claim => {
-        const pair = reportElement("dl", "method-claim");
-        const facts = reportElement("ul", "claim-facts");
-        claim.evidence_ids.forEach(id => {
-          const fact = evidence.get(id);
-          facts.append(reportElement("li", "", `${fact.label}: ${fact.value}`));
+    deferDisclosure(box, () => {
+      const body = reportElement("div", "method-reading");
+      themes.forEach(theme => {
+        const claims = theme.claims.filter(claim => claim.method === method.method);
+        if (!claims.length) return;
+        const section = reportElement("section", "method-theme");
+        section.append(reportElement("h5", "", theme.title));
+        claims.forEach(claim => {
+          const pair = reportElement("dl", "method-claim");
+          const facts = reportElement("ul", "claim-facts");
+          claim.evidence_ids.forEach(id => {
+            const fact = evidence.get(id);
+            facts.append(reportElement("li", "", `${fact.label}: ${fact.value}`));
+          });
+          const values = reportElement("dd"); values.append(facts);
+          pair.append(reportElement("dt", "", "계산값"), values,
+            reportElement("dt", "", "해석"), reportElement("dd", "method-interpretation", claim.text));
+          section.append(pair);
         });
-        const values = reportElement("dd"); values.append(facts);
-        pair.append(reportElement("dt", "", "계산값"), values,
-          reportElement("dt", "", "해석"), reportElement("dd", "method-interpretation", claim.text));
-        section.append(pair);
+        body.append(section);
       });
-      body.append(section);
+      if (!body.childElementCount) body.append(reportElement("p", "field-note", "이번에 계산한 범위에서는 이 체계로 연결한 성향 해석이 없습니다."));
+      box.append(body);
     });
-    if (!body.childElementCount) body.append(reportElement("p", "field-note", "이번에 계산한 범위에서는 이 체계로 연결한 성향 해석이 없습니다."));
-    box.append(body);
     // The name attribute groups native details in current browsers; the toggle
     // handler also keeps one card open where that grouping is not supported.
     box.addEventListener("toggle", () => {
@@ -820,8 +849,11 @@ function drawIntegrated(result) {
   }
   $("integrated-title").textContent = result.title;
   const methodLabels = new Map(result.methods.map(method => [method.method, method.label]));
-  $("integrated-methods").replaceChildren(...result.methods.map(method => integratedMethodCard(method, result.themes, evidence)));
-  $("integrated-methods-section").open = false;   // the reading comes first; method detail waits below it
+  const methodsSection = $("integrated-methods-section");
+  deferDisclosure(methodsSection, () => {
+    methodsSection.append($("integrated-methods-section-template").content.cloneNode(true));
+    $("integrated-methods").append(...result.methods.map(method => integratedMethodCard(method, result.themes, evidence)));
+  });
   $("integrated-summary").replaceChildren(...result.summary.map(text => reportElement("li", "", text)));
   $("integrated-themes").replaceChildren(...result.themes.map(theme => {
     const section = reportElement("section", "integrated-theme");
@@ -836,26 +868,41 @@ function drawIntegrated(result) {
       group.append(list); section.append(group);
     });
     const details = reportElement("details", "theme-evidence"); details.append(reportElement("summary", "", "체계별 해석과 근거 보기"));
-    const list = reportElement("ul", "theme-claims");
-    (theme.claims || []).forEach(claim => {
-      const item = perspective(reportElement("li"), claim.method);
-      item.append(perspective(reportElement("span", "claim-method", methodLabels.get(claim.method) || claim.method), claim.method),
-        reportElement("p", "", claim.text));
-      const refs = reportElement("ul", "claim-facts");
-      (claim.evidence_ids || []).forEach(id => {
-        const fact = evidence.get(id);
-        if (fact) refs.append(reportElement("li", "", `${fact.label}: ${fact.value}`));
+    deferDisclosure(details, () => {
+      const list = reportElement("ul", "theme-claims");
+      (theme.claims || []).forEach(claim => {
+        const item = perspective(reportElement("li"), claim.method);
+        item.append(perspective(reportElement("span", "claim-method", methodLabels.get(claim.method) || claim.method), claim.method),
+          reportElement("p", "", claim.text));
+        const refs = reportElement("ul", "claim-facts");
+        (claim.evidence_ids || []).forEach(id => {
+          const fact = evidence.get(id);
+          if (fact) refs.append(reportElement("li", "", `${fact.label}: ${fact.value}`));
+        });
+        item.append(refs); list.append(item);
       });
-      item.append(refs); list.append(item);
+      details.append(list);
     });
-    details.append(list); section.append(details); return section;
+    section.append(details); return section;
   }));
-  $("integrated-evidence").replaceChildren(...result.evidence.flatMap(fact => [
-    perspective(reportElement("dt", "", `${methodLabels.get(fact.method) || fact.method} · ${fact.label}`), fact.method),
-    perspective(reportElement("dd", "", fact.value), fact.method),
-  ]));
+  const facts = $("integrated-facts");
+  deferDisclosure(facts, () => {
+    const list = reportElement("dl");
+    list.id = "integrated-evidence";
+    list.append(...result.evidence.flatMap(fact => [
+      perspective(reportElement("dt", "", `${methodLabels.get(fact.method) || fact.method} · ${fact.label}`), fact.method),
+      perspective(reportElement("dd", "", fact.value), fact.method),
+    ]));
+    facts.append(list);
+  });
   $("integrated-limitations").replaceChildren(...result.limitations.map(text => reportElement("li", "", text)));
-  $("integrated-text").textContent = result.text; integratedReport = result.text;
+  integratedReport = result.text;
+  const original = $("integrated-original");
+  deferDisclosure(original, () => {
+    const text = reportElement("p", "preserve-lines", result.text);
+    text.id = "integrated-text";
+    original.append(text);
+  });
   const story = validStory(result);
   // Show the report before the reading flow measures it: a hidden element reports
   // every position as 0, which would restore to the wrong chapter.
