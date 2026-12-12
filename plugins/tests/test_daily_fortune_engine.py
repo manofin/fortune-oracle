@@ -627,5 +627,5 @@ def test_daily_theme_and_relation_copy_is_plain_haeyo_without_readings_verb():
     for text in [*themes, *relation]:
         assert "읽습니다" not in text and "읽어요" not in text, text
         assert text.endswith("요."), text
-        for banned in ("반드시", "확실", "무조건", "성공", "보장", "틀림없"):
+        for banned in ("반드시", "확실", "무조건", "성공", "보장", "틀림없", "좋은 날", "좋아요"):
             assert banned not in text, (banned, text)

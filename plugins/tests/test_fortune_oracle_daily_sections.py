@@ -50,7 +50,7 @@ REVIEWED_LINES[1:5] = [
     # the relation sentence is rewritten in plain 해요체 (no "~로 읽습니다"),
     # and the ten-god and branch-relation basis for the action is appended.
     LEGACY_LINES[4].split(". ")[0] + ". "
-    "내 오행이 날짜의 오행을 제어해요. 쓸 수 있는 자원을 살펴봐요. "
+    "내 오행이 날짜의 오행을 제어하는 상극 관계예요. "
     "일진 천간 경의 십신(편관)을 반영했어요. "
     "일진 지지(술)의 관계는 ‘내가 제어하는 오행’이에요. 셋째 키워드는 일지 자 기준이에요.",
 ]

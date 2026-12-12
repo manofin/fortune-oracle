@@ -113,7 +113,7 @@ def test_consistent_counts_accept_supported_aliases_and_omitted_zeroes(monkeypat
     result = build(monkeypatch, [card("bazi", facts)])
     assert [claim["id"] for claim in claims(result, "bazi", "resources")] == ["bazi.elements_목.resources"]
     evidence = next(item for item in result["evidence"] if item["id"] == "bazi.elements_목")
-    assert evidence["value"] == "목 5개 · 화 1개 · 토 1개 · 금 0개 · 수 1개"
+    assert evidence["value"] == "목 5개"
     assert_links_and_usage(result)
 
 
@@ -155,6 +155,10 @@ def test_consistent_peak_ties_retain_all_original_resource_perspectives(monkeypa
     result = build(monkeypatch, [card("bazi", facts)])
     assert {claim["id"] for claim in claims(result, "bazi", "resources")} == {
         "bazi.elements_목.resources", "bazi.elements_화.resources", "bazi.elements_금.resources"}
+    values = {item["value"] for item in result["evidence"] if item["id"].startswith("bazi.elements_")}
+    assert values == {"목·화·금 각 2개"}
+    chapter = next(c for c in result["chapters"] if c["id"] == "resources")
+    assert chapter["basis"].count("목·화·금 각 2개") == 1
     assert_links_and_usage(result)
 
 

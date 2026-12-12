@@ -136,4 +136,4 @@ def test_split_ziwei_leaves_a_two_two_work_tie(monkeypatch):
     assert "사주·서양 점성술(2개)의 ‘꾸준함’, 베딕 점성술·기문둔갑(2개)의 ‘유연함’" in work["basis_line"]
     assert "자미두수는 ‘꾸준함’과 ‘유연함’ 두 방향에 걸쳐 어느 쪽에도 표를 더하지 않았어요." in work["basis_line"]
     vedic = next(b for b in result["chapters"][5]["paragraph_blocks"] if b["system"] == "vedic")
-    assert "낯선 곳에 갔을 때 주변 사람들이 어떻게 하는지 먼저 살핀 뒤 평소 순서를 바꿔요." in vedic["text"]
+    assert "기질에서는 달의 라시를 해석할 때 산책로가 공사 중이면 평소 걷던 길 대신 강변을 택하는지 확인해요." in vedic["text"]

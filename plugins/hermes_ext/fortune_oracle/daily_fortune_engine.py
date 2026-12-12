@@ -178,12 +178,12 @@ def _element_day_relation(day_master_element: str, day_element: str) -> str:
 
 
 RELATION_LINE = {
-    "same": "같은 오행이 만나는 날이라, 내가 지키는 기준을 한 번 돌아보기 좋아요.",
-    "output": "내 오행이 날짜의 오행을 돕는 관계라, 생각을 말이나 글로 꺼내 보기 좋은 날이에요.",
-    "input": "날짜의 오행이 내 오행을 돕는 관계라, 새로 배운 것을 차분히 정리해 보기 좋은 날이에요.",
-    "pressure": "날짜의 오행이 내 오행을 제어하는 관계라, 해야 할 일과 쉬어 갈 여유를 함께 살펴보면 좋아요.",
-    "wealth": "내 오행이 날짜의 오행을 제어해요. 쓸 수 있는 자원을 살펴봐요.",
-    "unknown": "오행 관계를 확인하지 못해서, 일반적인 점검 주제로만 참고해 주세요.",
+    "same": "일간과 일진의 지지는 같은 오행에 속해요.",
+    "output": "내 오행이 날짜의 오행을 돕는 상생 관계예요.",
+    "input": "날짜의 오행이 내 오행을 돕는 상생 관계예요.",
+    "pressure": "날짜의 오행이 내 오행을 제어하는 상극 관계예요.",
+    "wealth": "내 오행이 날짜의 오행을 제어하는 상극 관계예요.",
+    "unknown": "두 오행의 관계를 확인하지 못했어요.",
 }
 
 # Second sentence of the daily action: a follow-up check chosen by the element

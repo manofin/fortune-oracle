@@ -202,11 +202,12 @@ def _bazi(facts, out, *, time_known):
     counts = _resource_counts(pillars, facts.get("elements")) if time_known else None
     if counts is not None:
         peak = max(counts.values())
-        # Ties remain multiple perspectives; dict order must not select a false winner.
-        for element, count in counts.items():
-            if count == peak:
-                out.add("bazi", "resources", f"elements_{element}", "팔자 오행 개수의 최다 항목",
-                        " · ".join(f"{e} {n}개" for e, n in counts.items()), ELEMENT_POLES[element])
+        leaders = [element for element, count in counts.items() if count == peak]
+        value = f"{'·'.join(leaders)} {'각 ' if len(leaders) > 1 else ''}{peak}개"
+        # Share one display value while retaining a claim for each tied element.
+        for element in leaders:
+            out.add("bazi", "resources", f"elements_{element}", "팔자 오행 개수의 최다 항목",
+                    value, ELEMENT_POLES[element])
 
 
 def _ming_placements(facts):

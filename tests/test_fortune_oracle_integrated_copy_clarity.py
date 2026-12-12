@@ -110,6 +110,23 @@ def test_narrative_linter_rejects_reported_copy(phrase):
         check_narrative(phrase)
 
 
+@pytest.mark.parametrize("sentence", [
+    "달의 라시로 첫 선택을 짚으면, 새 메뉴를 바로 주문해요.",
+    "출생국 팔신으로 첫 만남을 풀면, 먼저 이름을 밝혀요.",
+    "토성 별자리를 지출 관리에 적용하면, 외식을 멈춰요.",
+    "수성 별자리를 업무 정리와 연결하면, 같은 양식에 할 일을 옮겨요.",
+    "금성의 라시로 만남의 주기를 짚을 때, 기념일을 챙겨요.",
+    "일지의 오행으로 연락 습관을 풀 때, 친구에게 전화를 걸어요.",
+    "토성 별자리로 공동 비용을 볼 때, 관리비를 어떻게 나눌지 정해요.",
+    "출생국 팔문으로 장소 선택을 예로 들면, 바로 다른 곳을 골라요.",
+    "출생국 직부성으로 일정 관리의 예를 들면, 매일 진행 상황을 기록해요.",
+    "수성의 라시에 따르면, 배운 내용을 다시 적어요.",
+])
+def test_narrative_linter_rejects_split_subject_in_a_later_sentence(sentence):
+    with pytest.raises(AssertionError):
+        check_narrative("계산 근거를 확인해요. " + sentence)
+
+
 def test_leads_only_quote_calculated_poles_and_scenes_use_their_own_domain():
     for key, lead in _lead_variants(None):
         quoted = re.findall("‘([^’]+)’", lead["conclusion"])
@@ -360,6 +377,28 @@ def test_all_hundred_method_readings_are_globally_unique():
     assert shared == set()
 
 
+def test_examples_describe_their_pole_behavior():
+    # Require concrete cues in the example itself, before the card adds a label.
+    for method, theme, pole, text in _all_method_readings():
+        context = method, theme, pole, text
+        if pole == "initiative":
+            assert re.search(r"새|처음|첫", text), context
+            assert re.search(r"바로|먼저|기다리지 않고|부터|자청|나자마자", text), context
+            assert not re.search(r"\b안부|정기 연락", text), context
+        elif pole == "structure":
+            assert re.search(r"매[일주달]|마다|같은|늘 |정한 .*지키|정해 둔 순서", text), context
+            assert not re.search(r"돌아가며|번갈아|바꿔|바꾸|옮기", text), context
+        elif pole == "connection":
+            assert re.search(r"의견|묻|물어|의논|공통점|추천|서로|상의|조율|일정을 맞춰|공유|함께 짜", text), context
+        elif pole == "reflection":
+            assert re.search(r"전에|한 뒤", text), context
+            assert re.search(r"대조|다시 읽|확인|비교|검토|세어|찾아|따져|펼쳐", text), context
+        elif pole == "adaptation":
+            condition = r"(?:면 | 날| 달에|힘들 때|어려운)"
+            adjustment = r"(?:대신|옮|나눠|다시 나누|줄이|고치|바꾸|바꿔|돌리|문자로)"
+            assert re.search(condition + ".*" + adjustment, text), context
+
+
 def test_gyeolira_is_rare_and_cannot_land_on_neighboring_systems():
     readings = _all_method_readings()
     assert sum(text.count("결이라") for _, _, _, text in readings) <= 2
@@ -402,6 +441,7 @@ def test_same_theme_and_pole_reads_differently_in_every_system(theme, pole):
 @pytest.mark.parametrize("method,theme,pole,text", _all_method_readings(),
                          ids=lambda v: v if isinstance(v, str) and len(v) < 15 else "")
 def test_every_method_reading_is_warm_haeyo_and_free_of_flagged_words(method, theme, pole, text):
+    check_narrative(text)
     assert HAEYO_ENDING.search(text), text
     assert text.split()[-1] not in LANDING_ENDINGS, text
     assert _guard_hits(text) == [], text
@@ -619,14 +659,14 @@ def test_borrowed_ming_has_one_clear_ziwei_card_in_each_chapter(monkeypatch, sta
         opening = SENTENCE_SPLIT.split(ziwei, maxsplit=1)[0]
         assert opening.startswith("자미두수는 ") and reason in opening and "대궁 차성" in opening, opening
         openings.append(opening)
-        assert "명궁에 놓인 별" not in ziwei and "명궁의 별이" not in ziwei
+        assert "명궁에 놓인 별" not in ziwei and "명궁의 별" not in ziwei
         # The borrowing note comes first; the poles wait for the closing sentence.
         landing = [s for s in _body_sentences({"text": ziwei}) if "‘" in s][-1]
         for pole in poles:
             assert f"‘{story.POLE_LABELS[pole]}’" not in opening
             assert f"‘{story.POLE_LABELS[pole]}’" in landing
             reading = story.METHOD_POLE_READING["ziwei"][theme][pole]
-            assert reading.removeprefix("명궁의 별이 ") in ziwei
+            assert reading.removeprefix("명궁의 별") in ziwei
         positions = [position for position in chapter["why"]["positions"] if position.startswith("자미두수 ·")]
         assert len(positions) == len(stars)
         assert all("명궁 공궁 · 천이궁 차성" in position and "(대궁 차성)" in position for position in positions)
@@ -654,9 +694,9 @@ def test_nonempty_ming_keeps_its_existing_card_copy(monkeypatch):
         [text] = [block["text"] for block in chapter["paragraph_blocks"] if block["system"] == "ziwei"]
         assert text == ("자미두수에서는 명궁에 놓인 별이 여럿이라 두 방향이 함께 보여요. "
                         + story.METHOD_POLE_READING['ziwei'][chapter['id']]['connection']
-                        .replace("명궁의 별이 ", "한쪽 별은 ", 1) + " "
+                        .replace("명궁의 별", "한쪽 별", 1) + " "
                         + story.METHOD_POLE_READING['ziwei'][chapter['id']]['reflection']
-                        .replace("명궁의 별이 ", "다른 별은 ", 1) + " "
+                        .replace("명궁의 별", "다른 별", 1) + " "
                         + "그래서 ‘소통’과 ‘탐구’ 쪽을 함께 봐요. "
                         + story.METHOD_MULTI_SYNTHESIS[("ziwei", chapter["id"])])
     assert "대궁 차성" not in result["text"]
@@ -723,6 +763,10 @@ def test_all_hundred_readings_read_naturally_after_the_system_prefix():
         takeaway = story.method_takeaway({theme: [{"pole": pole}]}, method)
         assert takeaway == f"{story.CHAPTERS[theme]['title']}에서는 {text}"
         assert_no_double_locative(takeaway)
+        # Even themes that seldom supply a method's first takeaway can appear in 06.
+        basis = story.build_basis_chapter([dict(used_in_reading=True, label=LABELS[method],
+                                                takeaway=takeaway, calculation_basis="")], 6)
+        check_narrative(basis["paragraphs"][0])
         assert story._system_card(theme, method, [pole], story.METHOD_LABELS).startswith(
             f"{LABELS[method]}에서는 {text} ")
     reasons = [((m, t), story.multi_pole_reason(m, t)) for m in METHODS for t in THEMES]

@@ -26,6 +26,17 @@ def test_empty_chapter_has_no_verdict_or_action():
     assert block["basis_line"] == block["text"] and not block["practice"] and not block["tie_options"]
 
 
+def test_relationship_practices_address_contact_conversation_or_plans():
+    # Tie options reuse the directional pairs, with a separate prompt above them.
+    theme = "relationships"
+    tied = summary(*story.POLE_LABELS, theme=theme)
+    practices = [tied["practice"]]
+    for table in (story.SOLO_COPY, story.DIRECTIONAL_COPY):
+        practices.extend(action for _, action in table[theme].values())
+    for practice in practices:
+        assert any(word in practice for word in ("연락", "대화", "약속")), practice
+
+
 @pytest.mark.parametrize("poles, mode", [
     (("initiative", "initiative", "connection", "reflection", "structure"), "pair"),
     (("initiative", "initiative", "initiative", "connection", "structure"), "solo"),
