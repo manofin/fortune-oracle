@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fortune_web_browser_forms import open_birth_form
+from fortune_web_browser_forms import open_birth_form, open_daily_result
 from playwright.sync_api import Error, expect, sync_playwright
 
 
@@ -69,8 +69,8 @@ def main():
             page.locator("#display-name").fill(name)
             page.locator("#birth-date").fill("1990-05-17")
             page.locator("#save-button").click()
+            open_daily_result(page)
             expect(page.locator("#reading-title")).to_have_text(name + "님의 하루")
-            expect(page.locator("#daily-result")).to_be_visible()
 
         def remove(page):
             page.locator("#delete-button").click()
@@ -104,7 +104,7 @@ def main():
         owner = page_in(context)
         register(owner)
         sibling = page_in(context)
-        expect(sibling.locator("#daily-result")).to_be_visible()
+        open_daily_result(sibling)
         sibling.locator("#open-share").click()
         expect(sibling.locator("#share-status")).to_have_text("미리보기를 확인한 뒤 나눠 보세요.", timeout=15000)
         expect(sibling.locator("#download-share")).to_be_enabled()
@@ -119,7 +119,7 @@ def main():
             owner = page_in(context)
             register(owner)
             sibling = page_in(context)
-            expect(sibling.locator("#daily-result")).to_be_visible()
+            open_daily_result(sibling)
             deleter = owner if surface == "main" else page_in(context, "/samples")
             held_delete = []
             def hold_delete(route):
@@ -136,7 +136,7 @@ def main():
             # The server has not committed yet; a reload can still see the old
             # profile. Completion must notify again, not only deletion start.
             sibling.reload()
-            expect(sibling.locator("#daily-result")).to_be_visible()
+            open_daily_result(sibling)
             assert len(held_delete) == 1
             held_delete[0].continue_()
             if surface == "main":
@@ -151,7 +151,7 @@ def main():
         owner = page_in(context)
         register(owner)
         sibling = page_in(context)
-        expect(sibling.locator("#daily-result")).to_be_visible()
+        open_daily_result(sibling)
         held_session, writes = [], []
         def hold_first_session(route):
             if not held_session:
@@ -183,7 +183,7 @@ def main():
         owner = page_in(context)
         register(owner)
         sibling = page_in(context)
-        expect(sibling.locator("#daily-result")).to_be_visible()
+        open_daily_result(sibling)
         committed_put = []
         def hold_committed_put(route):
             if route.request.method == "PUT":
@@ -203,6 +203,7 @@ def main():
         private_state_cleared(sibling)
         private_state_cleared(owner)
         sibling.reload()
+        open_daily_result(sibling)
         expect(sibling.locator("#reading-title")).to_have_text("가상최종저장님의 하루")
         remove(sibling)
         passed.append("A late committed PUT acknowledgement still invalidates siblings without replacing the newer saved profile")
@@ -212,7 +213,7 @@ def main():
         owner = page_in(context)
         register(owner)
         sibling = page_in(context)
-        expect(sibling.locator("#daily-result")).to_be_visible()
+        open_daily_result(sibling)
         waiting_delete = []
         def hold_overlapping_delete(route):
             if route.request.method == "DELETE":
@@ -226,7 +227,7 @@ def main():
         owner.wait_for_function("() => window.deleteWaiting === true")
         private_state_cleared(sibling)
         sibling.reload()
-        expect(sibling.locator("#daily-result")).to_be_visible()
+        open_daily_result(sibling)
         register(sibling, "가상삭제전저장")
         private_state_cleared(owner)
         waiting_delete[0].continue_()
@@ -242,7 +243,7 @@ def main():
         owner = page_in(context)
         register(owner)
         sibling = page_in(context)
-        expect(sibling.locator("#daily-result")).to_be_visible()
+        open_daily_result(sibling)
         held = []
         def hold_reading(route):
             held.append((route, route.fetch()))
@@ -263,7 +264,7 @@ def main():
         owner = page_in(context)
         register(owner)
         sibling = page_in(context)
-        expect(sibling.locator("#daily-result")).to_be_visible()
+        open_daily_result(sibling)
         sibling.evaluate("""() => {
           const original = HTMLCanvasElement.prototype.toBlob;
           HTMLCanvasElement.prototype.toBlob = function(callback, ...args) {
@@ -277,6 +278,7 @@ def main():
         sibling.evaluate("window.releaseCard()")
         private_state_cleared(sibling)
         sibling.reload()
+        open_daily_result(sibling)
         expect(sibling.locator("#reading-title")).to_have_text("가상수정후님의 하루")
         remove(owner)
         passed.append("Sibling profile replacement cancels pending PNG encoding; reload shows only the updated profile")
@@ -362,7 +364,7 @@ def main():
         owner = page_in(context)
         register(owner)
         sibling = page_in(context)
-        expect(sibling.locator("#daily-result")).to_be_visible()
+        open_daily_result(sibling)
         sibling.locator("#compat-details > summary").click()
         sibling.locator("#partner-date").fill("1997-08-19")
         sibling.goto(base + "/samples")
@@ -381,7 +383,7 @@ def main():
         # its persisted lifecycle separately without claiming a real cache hit.
         register(owner)
         sibling.reload()
-        expect(sibling.locator("#daily-result")).to_be_visible()
+        open_daily_result(sibling)
         sibling.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
         private_state_cleared(sibling)
         remove(owner)

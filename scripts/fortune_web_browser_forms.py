@@ -16,6 +16,13 @@ def open_birth_form(page):
     expect(page.locator("#birth-date")).to_be_focused()
 
 
+def open_daily_result(page):
+    """Daily-specific scenarios may start on the integrated profile landing tab."""
+    if page.locator('[data-view="integrated"]').count():
+        page.locator('[data-view="today"]').click()
+    expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+
+
 def open_chart_page(page, name):
     """'나의 팔자' shows one page at a time; turn to the page holding the panel under test.
 

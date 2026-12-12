@@ -819,6 +819,12 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .system-block { margin: 0 0 14px; padding: 10px 12px 12px; border-left: 4px solid var(--muted); border-radius: 0 8px 8px 0; background: var(--paper); color: var(--ink); }
 .system-block[data-method] { border-left-color: var(--sys-accent); background: var(--sys-bg); }
 .chapter-body .chapter-summary { padding: 14px 12px; border: 1px solid var(--control); border-left: 4px solid var(--green); border-radius: 10px; background: var(--white); box-shadow: 0 6px 18px rgb(25 47 41 / 12%); }
+.chapter-evidence-fold > summary { cursor: pointer; min-height: 44px; padding: 10px 0; color: var(--green); font-weight: 650; }
+.chapter-evidence-fold .system-block > p { font-size: 17px; }
+.chapter-summary .chapter-reading, .chapter-summary .chapter-practice { margin-top: 12px; }
+.chapter-tie-check { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--control); border-radius: 8px; }
+.chapter-tie-check p { margin: 0; }
+.chapter-tie-check .label-tag { display: block; }
 .chapter-summary-label { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--green); font-size: .875rem; font-weight: 650; }
 .chapter-summary h4 { margin: 8px 0; font-size: 1.25rem; line-height: 1.4; color: var(--ink); }
 .chapter-body .chapter-evidence-heading { margin: 22px 0 8px; font-size: 1rem; color: var(--green); }
@@ -840,9 +846,9 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 }
 .chapter-scene, .chapter-practice { padding: 12px 14px; border-radius: 8px; font-size: 16px !important; }
 /* 원국 근거 closes each chapter as a quiet footnote: the reading comes first. */
-.chapter-body > .chapter-basis-foot { margin: 16px 0 0; padding: 8px 10px; border: 0; border-left: 2px solid var(--line); border-radius: 0; background: transparent; color: var(--muted); }
-.chapter-body > .chapter-basis-foot .chapter-basis,
-.chapter-body > p.chapter-basis-foot { font-size: 13px !important; line-height: 1.5; color: var(--muted); }
+.chapter-body .chapter-basis-foot { margin: 16px 0 0; padding: 8px 10px; border: 0; border-left: 2px solid var(--line); border-radius: 0; background: transparent; color: var(--muted); }
+.chapter-body .chapter-basis-foot .chapter-basis,
+.chapter-body p.chapter-basis-foot { font-size: 13px !important; line-height: 1.5; color: var(--muted); }
 .chapter-basis-foot .chapter-basis { margin: 0; padding: 0; border: 0; background: transparent; }
 .chapter-basis-foot .label-tag { font-size: 11px; color: var(--muted); }
 .chapter-basis-foot .system-badges { gap: 4px; margin-bottom: 4px; }

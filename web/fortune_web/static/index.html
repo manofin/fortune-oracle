@@ -69,7 +69,7 @@
       </div>
       <div id="reading-panel" hidden>
         <div class="reading-heading"><div><h1 id="reading-title" tabindex="-1">나의 하루</h1></div><div class="profile-actions"><a href="#form-card">정보 수정</a><button class="text-button" id="delete-button" type="button">정보 삭제</button></div></div>
-        <nav class="tabs" aria-label="풀이 선택"><button type="button" data-view="today" aria-pressed="true">오늘</button><button type="button" data-view="tomorrow" aria-pressed="false">내일</button><button type="button" data-view="month" aria-pressed="false">이번 달 흐름</button>{% if integrated_enabled %}<button type="button" data-view="integrated" aria-pressed="false">통합 성향</button>{% endif %}</nav>
+        <nav class="tabs" aria-label="풀이 선택">{% if integrated_enabled %}<button type="button" data-view="integrated" aria-pressed="true">통합 성향</button>{% endif %}<button type="button" data-view="today" aria-pressed="{{ 'false' if integrated_enabled else 'true' }}">오늘</button><button type="button" data-view="tomorrow" aria-pressed="false">내일</button><button type="button" data-view="month" aria-pressed="false">이번 달 흐름</button></nav>
         <p id="loading" class="loading" role="status" hidden>계산 근거를 확인하고 있습니다…</p>
         <p id="reading-error" class="error prominent" role="alert" hidden></p>
         <article id="daily-result" class="result-card" hidden>

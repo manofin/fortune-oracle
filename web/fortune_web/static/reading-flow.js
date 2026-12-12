@@ -117,9 +117,18 @@ window.FortuneReadingFlow = (() => {
     const body = document.createElement("div");
     body.className = "chapter-body";
     const blocks = paragraphBlocks(chapter);
+    let evidence = body;
+    const core = blocks?.[0];
+    const structured = core?.role === "summary" && ["solo", "pair", "tie"].includes(core.mode)
+      && typeof core.basis_line === "string"
+      && typeof core.practice === "string" && typeof core.reading === "string"
+      && Array.isArray(core.tie_options) && core.tie_options.every(option => option
+        && [option.label, option.reading, option.practice].every(value => typeof value === "string"));
     chapter.paragraphs.forEach((text, i) => {
       const block = blocks?.[i];
-      let card = systemBlock(paragraph(text, glossary), block);
+      const content = structured && i === 0 ? labeled("근거", block.basis_line, "chapter-basis-line", glossary)
+        : paragraph(text, glossary);
+      let card = systemBlock(content, block);
       if (block?.role === "summary") {
         if (!block.systems.length) {
           const frame = document.createElement("div");
@@ -133,28 +142,48 @@ window.FortuneReadingFlow = (() => {
         const headline = document.createElement("h4");
         headline.textContent = block.headline;
         card.prepend(label, headline);
+        if (structured) {
+          if (block.reading) card.append(labeled("읽는 법", block.reading, "chapter-reading", glossary));
+          for (const option of block.tie_options) {
+            const check = document.createElement("div");
+            check.className = "chapter-tie-check";
+            check.append(labeled(`‘${option.label}’에 가까울 때`, option.reading, "chapter-reading", glossary),
+                         paragraph(option.practice, glossary));
+            card.append(check);
+          }
+          card.append(labeled("실천 제안", block.practice, "chapter-practice", glossary));
+          body.append(card);
+          const count = blocks.filter(b => ["majority", "minority"].includes(b.role)).length;
+          evidence = document.createElement("details");
+          evidence.className = "chapter-evidence-fold";
+          const toggle = document.createElement("summary");
+          toggle.textContent = `${count === 5 ? "다섯" : count + "개"} 체계가 각각 본 근거 보기`;
+          evidence.append(toggle);
+          body.append(evidence);
+          return;
+        }
       } else if (["majority", "minority"].includes(block?.role) && block.role !== blocks[i - 1]?.role) {
         const title = document.createElement("h4");
         title.className = `chapter-evidence-heading ${block.role}`;
         title.textContent = block.role === "majority" ? "큰 줄기에서 본 근거" : "다른 시각 · 소수 의견";
-        body.append(title);
+        evidence.append(title);
       }
-      body.append(card);
+      evidence.append(card);
     });
-    if (chapter.scene) body.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", glossary));
-    if (chapter.practice) body.append(labeled("실천 제안", chapter.practice, "chapter-practice", glossary));
+    if (chapter.scene) evidence.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", glossary));
+    if (!structured && chapter.practice) evidence.append(labeled("실천 제안", chapter.practice, "chapter-practice", glossary));
     if (chapter.closing) {
       const closing = document.createElement("p");
       closing.className = "chapter-closing";
       closing.append(...decorate(chapter.closing, glossary));
-      body.append(closing);
+      evidence.append(closing);
     }
     // The reading comes first; the natal basis is a quiet footnote at the bottom.
     if (chapter.basis) {
       const basis = labeled("원국 근거", chapter.basis, "chapter-basis", glossary);
       const foot = validBlock(chapter.basis_block, chapter.basis) ? systemBlock(basis, chapter.basis_block) : basis;
       foot.classList.add("chapter-basis-foot");
-      body.append(foot);
+      evidence.append(foot);
     }
     section.append(body);
     // Only a chapter with real positions or rules gets the folded evidence block.

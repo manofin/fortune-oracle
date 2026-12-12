@@ -229,11 +229,12 @@ function invalidateBrowserState(message = "") {
   saveOperation = null; saving = false; empty(); $("birth-form").reset(); $("birth-time").disabled = true;
   $("delete-dialog").close(); showError("form-error", ""); busy(false); $("status").textContent = message;
 }
+const defaultView = integratedEnabled ? "integrated" : "today";
 const readingViews = ["today", "tomorrow", "month", "dday", "compat", "integrated"];
 function viewFromAddress() {
   // The integrated table of contents uses native chapter anchors.
   if (location.hash.startsWith("#chapter-")) return "integrated";
-  return readingViews.find(view => location.hash === "#view-" + view);
+  return readingViews.find(view => location.hash === "#view-" + view || location.hash === "#" + view);
 }
 function rememberView(view, push = false) {
   const hash = "#view-" + view;
@@ -517,10 +518,11 @@ async function bootstrap() {
       fillForm(profile);
       restorePremiumInterest(data.interest);
       if (!integratedEnabled && viewFromAddress() === "integrated") forgetView();
-      await loadView(viewFromAddress() || "today");
+      await loadView(viewFromAddress() || defaultView);
     } else {
       // A slow session response can arrive after the user has opened the form.
-      forgetView(); document.body.dataset.state = "empty";
+      if (!viewFromAddress() || !integratedEnabled) forgetView();
+      document.body.dataset.state = "empty";
       if (startReading && !$("entry-wizard").open && $("profile-card").hidden) entryCta.click();
     }
   })();
@@ -691,9 +693,9 @@ function showChartPage(id, turn = false) {
   $("chart-page-" + id).focus({preventScroll:true});
 }
 function resetChartDeck() { chartPage = "origin"; chartDeckAll = false; syncChartDeck(); }
-const VIEW_PAGES = ["today", "tomorrow", "month", "integrated"];
+const VIEW_PAGES = ["integrated", "today", "tomorrow", "month"];
 const VIEW_TITLES = {today:"오늘", tomorrow:"내일", month:"이번 달 흐름", integrated:"통합 성향"};
-const VIEW_NEXT_LABELS = {tomorrow:"내일 보기", month:"이번 달 흐름", integrated:"통합 성향"};
+const VIEW_NEXT_LABELS = {today:"오늘 보기", tomorrow:"내일 보기", month:"이번 달 흐름", integrated:"통합 성향"};
 function hideViewPager() {
   $("view-pager").hidden = true; $("view-count").textContent = "";
   ["view-next", "view-prev"].forEach(id => { $(id).dataset.gotoView = ""; $(id).textContent = ""; });
@@ -1549,6 +1551,7 @@ $("birth-form").addEventListener("submit", async event => {
   data.birth_leap_month = $("birth-calendar").value === "lunar" && $("birth-leap-month").checked;
   data.birth_time = $("unknown-time").checked ? "" : $("birth-time").value;
   if (data.birth_time && birthTimePrecision === "shichen") data.birth_time_precision = "shichen";
+  const entryView = viewFromAddress() || (!profile && location.hash === "#form-card" && viewBeforeForm);
   const operation = {}; saveOperation = operation;
   saving = true; syncSaveButton(); showError("form-error", "");
   let mine = null;
@@ -1578,8 +1581,10 @@ $("birth-form").addEventListener("submit", async event => {
     window.FortuneReadingFlow?.forget();
     setReadingWindow(result.reading_window);
     $("status").textContent = "출생정보를 저장했습니다.";
+    const view = integratedEnabled && entryView ? entryView : defaultView;
     forgetView();
-    await loadView("today");
+    if (integratedEnabled && entryView) rememberView(view);
+    await loadView(view);
     if (saveOperation !== operation || !profile) return;
     $("reading-title").focus({preventScroll:true});
     if (window.matchMedia("(max-width: 60rem)").matches) $("reading-panel").scrollIntoView({block:"start", behavior:"auto"});
@@ -2126,7 +2131,7 @@ addEventListener("hashchange", event => {
   let view = viewFromAddress();
   if (!view && location.hash) return;
   if (view === "integrated" && !integratedEnabled) { forgetView(); view = "today"; }
-  view ||= "today";
+  view ||= defaultView;
   // A traversal between different fragments fires hashchange as well as popstate.
   if (view === "integrated" && window.FortuneReadingFlow?.restoreHash()) return;
   // D-day and compatibility results have no pressed reading tab.

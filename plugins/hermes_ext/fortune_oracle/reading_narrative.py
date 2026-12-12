@@ -186,45 +186,6 @@ SCENES = {
     },
 }
 
-PRACTICES = {
-    "temperament": {
-        "initiative": "이번 주에 미뤄 둔 작은 일 하나를 첫걸음만 시작해 보세요. 잘 되면 계속하고, 아니면 멈춰도 충분해요.",
-        "structure": "오늘 한 번, 하루에 지키고 싶은 순서 하나를 정해 그대로 해 보세요. 지키지 못해도 다음 날 다시 정하면 돼요.",
-        "connection": "오늘 만나는 사람 한 명에게 짧게라도 먼저 말을 걸어 보세요. 말을 꺼내는 것만으로 내게 편한 자리인지 알 수 있어요.",
-        "reflection": "오늘 10분만 혼자 정리하는 시간을 두고, 머리에 남은 일을 한 줄씩 적어 보세요. 적고 나서 무엇이 남는지 보면 돼요.",
-        "adaptation": "이번 주에 달라진 일 하나를 골라, 예전 방식과 지금 방식을 한 줄씩 적어 보세요. 달라진 점이 보이면 그게 내가 익힌 방식이에요.",
-        "tie": ("이번 주에 편했던 순간과 불편했던 순간을 한 줄씩 적어 보세요. "
-                "{poles} 중 그때의 내 모습과 닮은 말이 있다면 그 장면 옆에 써 보세요."),
-    },
-    "relationships": {
-        "initiative": "다음 대화에서 한 번만 먼저 안부를 물어보세요. 상대의 반응을 보며 내 속도를 조절하면 돼요.",
-        "structure": "가까운 사람과 정기적으로 만날 날 하나를 정해 보세요. 지키지 못해도 다음 약속을 다시 잡으면 돼요.",
-        "connection": "다음 대화에서 한 번만, 상대가 중요하게 보는 점을 물어보세요. 내 방식을 설명하기 전에 상대의 기준을 듣는 것만으로도 대화의 온도가 달라져요.",
-        "reflection": "답이 늦어질 것 같으면 짧게 알리고, 생각할 시간을 요청해 보세요. 기다리는 쪽도 이유를 알면 덜 불안해요.",
-        "adaptation": "요즘 자주 만나는 사람 한 명과는 평소와 다른 방식으로 대화를 시작해 보세요. 맞지 않으면 원래 방식으로 돌아가면 돼요.",
-        "tie": ("다음 대화가 끝나면 기억에 남는 말 한마디를 적어 보세요. "
-                "그 말을 주고받을 때 내 모습은 {poles} 중 어느 쪽에 가까웠나요?"),
-    },
-    "work": {
-        "initiative": "이번 주 과제 하나는 완성보다 첫걸음에 초점을 두고 시작해 보세요. 시작한 뒤에 방향을 고쳐도 늦지 않아요.",
-        "structure": "이번 주 과제 하나에만 순서를 정해 끝까지 해 보세요. 잘 맞으면 다음 과제에도 그대로 써 보면 돼요.",
-        "connection": "이번 주에 한 번, 혼자 정하던 일을 누군가에게 물어보세요. 답을 그대로 따르기보다 관점을 하나 더 받아 보는 거예요.",
-        "reflection": "이번 주에 집중할 시간을 30분만 따로 비워 두세요. 그 시간에 무엇이 정리되는지 적어 보면 돼요.",
-        "adaptation": "이번 주에 익힌 일 하나를 한 줄로 적어 보세요. 그 문장이 다음에 비슷한 일이 왔을 때 쓸 기준이 돼요.",
-        "tie": ("이번 주 과제 하나를 골라 어떻게 시작하고 마무리했는지 적어 보세요. "
-                "{poles} 중 일이 수월했던 순간에 어울리는 말이 있나요?"),
-    },
-    "resources": {
-        "initiative": "이번 주에 새로 시작한 일에 쓴 시간을 함께 적어 보세요. 아깝지 않았는지가 다음 선택의 기준이 돼요.",
-        "structure": "이번 주에 한 번, 쓸 돈과 쓸 시간을 미리 정해 두고 그 안에서 써 보세요. 넘겨도 다음 주에 다시 정하면 돼요.",
-        "connection": "이번 주에 사람과 보낸 시간과 혼자 보낸 시간을 나란히 적어 보세요. 어느 쪽이 회복에 도움이 됐는지 보이면 충분해요.",
-        "reflection": "이번 주에 한 번, 소비를 적기 전에 그날의 피로를 한 줄로 적어 보세요. 둘을 같이 보면 어떤 날에 지출이 늘었는지 알 수 있어요.",
-        "adaptation": "이번 주에 계획이 달라진 날을 하나 골라, 무엇을 달리했는지 적어 보세요. 그 이유가 남으면 다음 계획에 쓸 수 있어요.",
-        "tie": ("이번 주에는 지출을 적을 때 그날 일정도 한 줄 붙여 보세요. "
-                "{poles} 중 그날 돈을 쓴 이유를 잘 설명해 주는 말이 있나요?"),
-    },
-}
-
 # Plain reading for each theme and pole. Everyday words, no jargon first, and each
 # sentence describes a habit or a scene instead of asserting the reader's character.
 # Endings vary (~편이에요 is one choice among many) so consecutive cards don't chime.
@@ -907,18 +868,6 @@ def _system_keys(claims, pole=None) -> list:
             if any(c.get("method") == m and (pole is None or c.get("pole") == pole) for c in claims)]
 
 
-def _system_names(claims, labels, pole=None) -> list:
-    return [method_label(m, labels) for m in _system_keys(claims, pole)]
-
-
-def _tie_makeup(claims, leaders, labels) -> str:
-    readings = [
-        f"‘{POLE_LABELS[pole]}’({'·'.join(_system_names(claims, labels, pole))})"
-        for pole in leaders
-    ]
-    return ", ".join(readings) + " 쪽 근거가 같은 비중으로 나왔어요."
-
-
 def _theme_paragraphs(theme, claims, labels) -> list:
     """Attribute every reading to the systems that actually made it.
 
@@ -1060,6 +1009,186 @@ def _has_multi_synthesis(text) -> bool:
                                          *METHOD_MULTI_SYNTHESIS_FALLBACK.values()))
 
 
+SOLO_COPY = {
+    ("initiative", "structure"): (
+        "준비를 다 끝내기 전에 착수부터 해요. 시작만 해 두고 끝내지 않은 일이 여러 개 남아요.",
+        "벌여 둔 일 가운데 하나를 골라 끝내는 날짜를 정해 보세요.",
+    ),
+    ("structure", "initiative"): (
+        "정해 둔 순서를 끝까지 지켜요. 비효율을 발견해도 새 방법을 먼저 제안하는 일은 드물어요.",
+        "매주 반복하는 작업 하나만 골라 단계를 하나 줄여 보세요.",
+    ),
+    ("structure", "adaptation"): (
+        "중간에 조건이 바뀌어도 처음 정한 절차대로 마쳐요. 도구를 바꿔야 할 때에도 쓰던 것을 오래 붙잡아요.",
+        "매주 반복하는 작업 하나만 골라 단계를 하나 줄여 보세요.",
+    ),
+    ("connection", "reflection"): (
+        "혼자 자료를 읽기 전에 상대에게 의견부터 물어요. 결론을 낼 때도 내 메모보다 대화에서 나온 제안을 먼저 꺼내요.",
+        "누군가와 상의하기 전에 내가 정한 조건 한 줄을 먼저 적어 두세요.",
+    ),
+    ("reflection", "connection"): (
+        "의견을 묻기 전에 혼자 자료를 대조해요. 확인을 마친 뒤에야 다른 사람에게 결론을 들려줘요.",
+        "알아보는 자료의 범위를 먼저 정하고, 다 읽은 뒤에는 바로 질문이나 실행으로 옮겨 보세요.",
+    ),
+    ("reflection", "initiative"): (
+        "시작할 조건을 먼저 조사해요. 손으로 시험해 볼 수 있는 일도 자료 확인이 끝날 때까지 미뤄요.",
+        "알아보는 자료의 범위를 먼저 정하고, 다 읽은 뒤에는 바로 질문이나 실행으로 옮겨 보세요.",
+    ),
+    ("adaptation", "structure"): (
+        "조건이 달라지면 쓰던 도구부터 바꿔요. 도중에 방식을 여러 번 틀어 결과물이 서로 다른 형태로 남아요.",
+        "이번 주에 바꾸지 않고 지킬 기준 하나를 먼저 못박아 두세요.",
+    ),
+}
+
+
+DIRECTIONAL_COPY = {
+    ("initiative", "structure"): (
+        "새 일을 빨리 시작하지만 같은 절차를 반복하는 단계에서 진도가 떨어져요.",
+        "새 일을 시작할 때 시험 기간의 종료일을 먼저 정해 두세요.",
+    ),
+    ("structure", "initiative"): (
+        "기존 방식 전체를 바꾸기보다 익숙한 절차에서 한 단계만 고쳐 써요.",
+        "유지 중인 방식 전체를 갈지 말고, 한 단계만 새 방법으로 시험해 보세요.",
+    ),
+    ("initiative", "connection"): (
+        "먼저 안건을 정한 뒤 관련자에게 알려요. 상대가 의견을 낼 때는 이미 실행을 시작한 경우가 많아요.",
+        "실행으로 넘기기 전에 관련자 한 사람에게만 먼저 의견을 물어보세요.",
+    ),
+    ("connection", "initiative"): (
+        "제안을 꺼내기 전에 사람들의 의견부터 모아요. 모두의 동의를 기다리다 시작 시점을 놓쳐요.",
+        "의견을 다 모으지 못했더라도 합의된 범위부터 먼저 시작해 보세요.",
+    ),
+    ("initiative", "reflection"): (
+        "손으로 먼저 시험한 뒤 원인을 살펴요. 뒤늦게 찾은 조건 때문에 같은 부분을 다시 고치는 일이 잦아요.",
+        "바로 시작하되, 첫 결과만 보고 빠져 있던 조건 하나를 기록해 두세요.",
+    ),
+    ("reflection", "initiative"): (
+        "실행보다 조사에 시간을 더 쓰는 편이라 착수가 늦게 나와요.",
+        "자료 조사를 마칠 마감 시각을 정해 두고, 그 시각이 되면 바로 첫 단계를 실행하세요.",
+    ),
+    ("initiative", "adaptation"): (
+        "먼저 시작한 일을 끝내기 전에 다음 주제를 열어 마무리가 밀려요.",
+        "진행 중인 일 가운데 이번 주에 끝낼 하나만 남기고 나머지는 보류로 표시하세요.",
+    ),
+    ("adaptation", "initiative"): (
+        "새 일을 벌이기보다 하던 일의 계획을 고쳐요. 외부 조건이 바뀌면 작업을 멈추고 순서부터 다시 짜요.",
+        "계획을 수정하더라도 이번 주에 끝낼 목표 하나는 바꾸지 말고 유지해 보세요.",
+    ),
+    ("structure", "connection"): (
+        "일정을 먼저 확정하고 남은 시간 안에서 약속을 잡아요. 예외 요청에는 짧게 거절하는 편이에요.",
+        "거절이 필요할 때는 안 되는 이유 대신 가능한 날짜를 바로 제안해 보세요.",
+    ),
+    ("connection", "structure"): (
+        "요청이 들어오면 거절보다 수락을 먼저 해서 원래 잡아 둔 작업 시간이 줄어요.",
+        "새 요청을 수락하기 전에 지금 잡힌 일정표부터 확인하고 답해 보세요.",
+    ),
+    ("structure", "reflection"): (
+        "평소 작업 순서대로 세부 수정을 이어 가요. 결과가 제출 기준에 맞는지는 마지막에 확인해요.",
+        "작업을 이어 가기 전에 최종 제출 기준을 다시 한 번 확인해 보세요.",
+    ),
+    ("reflection", "structure"): (
+        "초안을 넘기기 전에 기준을 계속 올려서 공유 날짜가 뒤로 밀려요.",
+        "완벽히 다듬기 전에 초안 상태에서 먼저 공유할 날짜를 정해 두세요.",
+    ),
+    ("structure", "adaptation"): (
+        "절차가 막혀도 다른 도구로 바꾸기 전에 원래 방식으로 다시 해 봐요.",
+        "최근에 막혔던 절차 하나만 골라 다른 도구나 순서로 바꿔 써 보세요.",
+    ),
+    ("adaptation", "structure"): (
+        "예외가 생기면 기본 규칙도 바로 고쳐요. 주말에 펼쳐 본 일정표가 처음 계획과 자주 달라요.",
+        "예외를 두지 않고 지킬 규칙 하나만 종이에 적어 고정해 두세요.",
+    ),
+    ("connection", "reflection"): (
+        "막힌 문제를 말로 설명하며 답을 찾아요. 혼자 결론을 써야 하는 과제는 뒤로 미뤄요.",
+        "막힌 주제는 혼자 적기 전에 동료나 지인에게 한 번 설명해 보세요.",
+    ),
+    ("reflection", "connection"): (
+        "사람과 대화는 무리 없이 해내지만, 결정은 혼자 정리한 뒤에 내리는 편이에요.",
+        "중요한 결정이 있는 주에는 약속 다음 날에 혼자 정리할 시간을 따로 비워 두세요.",
+    ),
+    ("connection", "adaptation"): (
+        "조건을 새로 제안하기보다 상대가 꺼낸 안에 먼저 동의해요. 미리 적어 둔 요구 사항도 말하지 않고 넘어가요.",
+        "대화 전에 내가 꼭 확인할 조건 한 가지를 메모해 두고 먼저 물어보세요.",
+    ),
+    ("adaptation", "connection"): (
+        "상대가 달라지면 설명 방식부터 바꿔요. 같은 합의를 두고도 사람마다 다른 안내를 받는 일이 생겨요.",
+        "합의한 내용은 대화가 끝난 뒤 같은 문장으로 짧게 공유해 두세요.",
+    ),
+    ("reflection", "adaptation"): (
+        "한 주제를 파면서 관련 자료를 계속 덧붙이다 보니 결론을 닫는 시점이 늦어져요.",
+        "자료를 더 찾기 전에 지금 모은 근거만으로 결론 한 줄을 먼저 써 보세요.",
+    ),
+    ("adaptation", "reflection"): (
+        "여러 분야의 자료를 훑고 당장 쓸 방법부터 골라요. 예외 조건을 확인하기 전에 다음 주제로 넘어가요.",
+        "새로 도입할 방법 하나를 골랐다면, 실제로 적용하기 전에 예외 조건을 한 번 확인해 보세요.",
+    ),
+}
+
+
+def _chapter_summary(claims, labels):
+    methods = _system_keys(claims)
+    systems = {p: _system_keys(claims, p) for p in POLE_LABELS}
+    weights, _ = _pole_weights(claims)
+    # Stable sorting retains canonical POLE_LABELS order when both counts match.
+    ranked = sorted((p for p in POLE_LABELS if systems[p]),
+                    key=lambda p: (-len(systems[p]), -weights[p]))
+    if not ranked:
+        return None, []
+    top = ranked[0]
+    total = len(methods)
+    peak = len(systems[top])
+    leaders = [p for p in ranked if len(systems[p]) == peak]
+
+    def names(p):
+        return "·".join(method_label(m, labels) for m in systems[p])
+
+    def object_label(p):
+        label = POLE_LABELS[p]
+        return f"‘{label}’{_particle(label, '을', '를')}"
+
+    low = None
+    options = []
+    reading = ""
+    solo_min = 3 if total >= 4 else 2 if total == 3 else 1
+    if len(leaders) > 1:
+        mode, label = "tie", "동률 비교"
+        headline = _list_poles(leaders)
+        parts = ", ".join(f"{names(p)}({peak}개)의 ‘{POLE_LABELS[p]}’" for p in leaders)
+        basis = (f"{parts}{_subject_particle(POLE_LABELS[leaders[-1]])} 같은 수로 나와 어느 한쪽을 앞서 두지 않았어요. "
+                 "최근 한 주 동안 내가 먼저 택한 행동이 아래 기준 중 어느 쪽에 가까웠는지 확인해 보세요.")
+        for index, p in enumerate(leaders):
+            # In a multi-way tie each card checks one concrete comparison.
+            other = leaders[(index + 1) % len(leaders)]
+            check, action = DIRECTIONAL_COPY[p, other]
+            options.append(dict(pole=p, label=POLE_LABELS[p], systems=[SYSTEM_IDS[m] for m in systems[p]],
+                                reading=check, practice=action))
+        practice = f"지난주 결정 하나를 골라 {_list_poles(leaders)} 중 어느 행동을 먼저 했는지 적어 보세요."
+        badges = [m for m in methods if any(m in systems[p] for p in leaders)]
+    elif peak >= solo_min and (len(ranked) == 1 or len(systems[ranked[1]]) <= 1):
+        mode, label = "solo", "큰 줄기"
+        low = min((b for a, b in SOLO_COPY if a == top), key=lambda p: len(systems[p]))
+        reading, practice = SOLO_COPY[top, low]
+        headline = f"‘{POLE_LABELS[top]}’ 우세"
+        basis = f"{total}개 체계 중 {peak}개({names(top)})가 {object_label(top)} 1순위로 꼽았어요. "
+        contrast = f"{len(systems[low])}개({names(low)})로 적었어요." if systems[low] else "없었어요."
+        basis += f"{object_label(low)} 1순위로 꼽은 체계는 {contrast}"
+        badges = systems[top]
+    else:
+        second = ranked[1]
+        mode, label = "pair", "두 방향 비교"
+        headline = f"‘{POLE_LABELS[top]}’ 우세"
+        reading, practice = DIRECTIONAL_COPY[top, second]
+        basis = (f"{names(top)}({peak}개)에서는 ‘{POLE_LABELS[top]}’, "
+                 f"{names(second)}({len(systems[second])}개)에서는 {object_label(second)} 1순위로 꼽았어요. "
+                 f"‘{POLE_LABELS[top]}’ 쪽 체계가 더 많아요.")
+        badges = [m for m in methods if m in systems[top] or m in systems[second]]
+    checks = [f"‘{o['label']}’에 가까울 때: {o['reading']} {o['practice']}" for o in options]
+    text = " ".join([basis, reading] if reading else [basis, *checks])
+    return dict(system_block(text, badges), system=CROSS, role="summary", mode=mode, label=label,
+                headline=headline, top_pole=top if mode != "tie" else None, low_pole=low,
+                basis_line=basis, reading=reading, practice=practice, tie_options=options), leaders
+
+
 def _theme_blocks(theme, claims, labels, *, caveat_shown=False) -> list:
     """Same paragraphs as _theme_paragraphs, each tagged with the systems that wrote it.
 
@@ -1069,30 +1198,16 @@ def _theme_blocks(theme, claims, labels, *, caveat_shown=False) -> list:
     Systems follow the canonical order and each speaks in its own voice.
     """
     theme_id = theme.get("id", "")
-    title = CHAPTERS.get(theme_id, {}).get("title", theme.get("title", ""))
-    leaders = dominant_poles(claims)
+    summary, leaders = _chapter_summary(claims, labels)
     if not leaders:
         empty = system_block("이 주제는 지금 계산된 근거가 없어서 풀이하지 않았어요. 결론을 지어내지 않고 비워 둘게요.")
-        return [dict(empty, role="summary", label="큰 줄기", headline="아직 계산된 근거가 없어요")]
+        return [dict(empty, role="summary", mode=None, label="큰 줄기", headline="아직 계산된 근거가 없어요",
+                     basis_line=empty["text"], reading="", practice="", tie_options=[])]
     methods = _system_keys(claims)
     poles_of = {method: _method_poles(claims, method) for method in methods}
     leading = [method for method in methods if set(leaders).intersection(poles_of[method])]
     minority = [method for method in methods if method not in leading]
     primary = leaders[0] if len(leaders) == 1 else None
-    if primary:
-        names = "·".join(method_label(m, labels) for m in leading)
-        reading = POLE_READING.get(theme_id, {}).get(primary)
-        text = (f"{names}의 해석을 따르면 {reading}" if reading else
-                f"{names}{_topic_particle(names)} ‘{POLE_LABELS[primary]}’ 쪽으로 봐요.")
-        summary = dict(system_block(text, leading), role="summary", system=CROSS, label="큰 줄기",
-                       headline=f"{title}의 큰 줄기는 ‘{POLE_LABELS[primary]}’ 쪽이에요")
-        if len(leading) > 1:
-            summary["meta"] = f"{len(leading)}개 체계 일치"
-    else:
-        count = count_word(len(leaders))
-        summary = dict(system_block(_tie_makeup(claims, leaders, labels), leading), role="summary",
-                       system=CROSS, label=f"{count} 갈래 큰 줄기",
-                       headline=f"{_list_poles(leaders)} {count} 갈래가 팽팽해요")
     paragraphs = [summary]
     state = _new_landing_state()
     for method in [*leading, *minority]:
@@ -1109,10 +1224,6 @@ def _theme_blocks(theme, claims, labels, *, caveat_shown=False) -> list:
             text += f" {CAVEAT}"
             caveat_shown = True
         paragraphs.append(dict(system_block(text, [method]), role="majority" if method in leading else "minority"))
-    if not primary:
-        note = system_block(f"{count} 방향 중 어느 쪽이 내게 맞는지는 계산이 정해 주지 않아요. "
-                            "아래 기록으로 직접 확인해 보세요.")
-        paragraphs.append(dict(note, role="note"))
     return paragraphs
 
 
@@ -1126,21 +1237,12 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
     for theme in themes:
         copy = CHAPTERS.get(theme["id"], {})
         claims = theme.get("claims", [])
-        leaders = dominant_poles(claims)
-        pole = leaders[0] if len(leaders) == 1 else None
-        # A tied theme has no single pole, so it carries the tie scene instead of
-        # borrowing one side's example.
-        key = pole or "tie"
-        count = count_word(len(leaders))
         blocks = _theme_blocks(theme, claims, labels, caveat_shown=caveat_shown)
+        summary = blocks[0]
         caveat_shown = caveat_shown or any(CAVEAT in block["text"] for block in blocks)
-        practice = PRACTICES.get(theme["id"], {}).get(key, "").format(
-            poles=_list_poles(leaders)
-        ) if claims else ""
-        if pole is not None and theme.get("differences"):
-            poles = list(dict.fromkeys(c["pole"] for c in claims if c.get("pole") in POLE_LABELS))
-            practice += (f" 해 본 뒤에는 그날의 내가 {_list_poles(poles)} 중 어느 쪽과 더 닮았는지 한 줄 남겨 보세요. "
-                         "표에 없는 나만의 방식이 보이면 그대로 적어 두세요.")
+        key = summary.get("top_pole") or "tie"
+        count = count_word(len(summary.get("tie_options", [])))
+        practice = summary.get("practice", "")
         chapters.append({
             "id": theme["id"], "group": "themes", "number": number,
             "title": copy.get("title", theme["title"]),

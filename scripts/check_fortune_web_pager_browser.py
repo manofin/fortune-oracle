@@ -44,6 +44,9 @@ def register(page):
     page.locator("#birth-time").fill("10:30")
     page.locator("#gender").select_option("male")
     page.locator("#save-button").click()
+    if page.locator('[data-view="integrated"]').count():
+        expect(page.locator("#view-count")).to_have_text("1 / 4", timeout=30000)
+        page.locator("#view-next").tap()
     expect(page.locator("#daily-result")).to_be_visible(timeout=30000)
 
 
@@ -70,9 +73,9 @@ def test_mobile_buttons(page):
         page.locator("#chart-" + button).tap()
         expect(page.locator("#chart-page-" + visible)).to_be_visible()
         expect(page.locator("#chart-page-" + hidden)).to_be_hidden()
-    for button, count, view in [("next", 2, "tomorrow"), ("prev", 1, "today"),
-                                ("next", 2, "tomorrow"), ("next", 3, "month"),
-                                ("next", 4, "integrated"), ("next", 1, "today")]:
+    for button, count, view in [("next", 3, "tomorrow"), ("prev", 2, "today"),
+                                ("next", 3, "tomorrow"), ("next", 4, "month"),
+                                ("next", 1, "integrated"), ("next", 2, "today")]:
         page.locator("#view-" + button).tap()
         expect(page.locator("#view-count")).to_have_text(f"{count} / 4", timeout=30000)
         expect(page.locator(f'[data-view="{view}"]')).to_have_attribute("aria-pressed", "true")
@@ -86,12 +89,13 @@ def test_chart_mode_reset(page, action):
     expect(page.locator("#chart-pager")).to_be_hidden()
     if action == "rerender":
         page.locator("#view-next").tap()
-        expect(page.locator("#view-count")).to_have_text("2 / 4")
+        expect(page.locator("#view-count")).to_have_text("3 / 4")
     elif action == "edit":
         open_birth_form(page)
         page.locator("#birth-date").fill("1995-05-25")
         page.locator("#save-button").tap()
         expect(page.locator("#profile-card")).to_be_hidden()
+        page.locator('[data-view="today"]').tap()
     else:
         page.locator("#delete-button").tap()
         page.locator("#confirm-delete").tap()
@@ -109,7 +113,7 @@ def test_failed_reading(page, status, body):
     expect(page.locator("#reading-error")).to_have_text(body["text"])
     expect(page.locator("#view-pager")).to_be_hidden()
     page.locator('[data-view="today"]').tap()
-    expect(page.locator("#view-count")).to_have_text("1 / 4")
+    expect(page.locator("#view-count")).to_have_text("2 / 4")
 
 
 def test_delete_during_request(page):
@@ -127,11 +131,11 @@ def test_delete_during_request(page):
 
 
 def test_back_forward(page):
-    for count in (2, 3):
+    for count in (3, 4):
         page.locator("#view-next").tap()
         expect(page.locator("#view-count")).to_have_text(f"{count} / 4")
     page.go_back()
-    expect(page.locator("#view-count")).to_have_text("2 / 4")
+    expect(page.locator("#view-count")).to_have_text("3 / 4")
     expect(page).to_have_url(re.compile(r"#view-tomorrow$"))
     page.go_forward()
     expect(page.locator("#month-result")).to_be_visible()
@@ -143,6 +147,17 @@ def test_back_forward(page):
     page.go_forward()
     expect(page.locator("#integrated-result")).to_be_visible(timeout=10000)
     expect(page).to_have_url(re.compile(r"#view-integrated$"))
+
+
+def test_saved_profile_direct_hashes(page):
+    for view, selector in [("today", "#daily-result"), ("tomorrow", "#daily-result"),
+                           ("month", "#month-result"), ("dday", "#date-submit"),
+                           ("compat", "#partner-date")]:
+        page.evaluate("view => location.hash = view", view)
+        page.reload()
+        expect(page.locator(selector)).to_be_visible(timeout=30000)
+        if view in ("today", "tomorrow", "month"):
+            expect(page.locator(f'[data-view="{view}"]')).to_have_attribute("aria-pressed", "true")
 
 
 def test_chapter_hash(page):

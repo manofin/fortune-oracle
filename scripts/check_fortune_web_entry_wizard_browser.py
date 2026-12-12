@@ -244,7 +244,7 @@ def main():
             expect(page.locator("#reading-title")).to_be_visible(timeout=20000)
             if location_enabled:
                 page.reload()
-                expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+                expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
             card = page.locator("#profile-card")
             expect(card).to_be_hidden()
             page.get_by_role("link", name="정보 수정").click()
@@ -279,7 +279,7 @@ def main():
                 assert confirmed["birth_time"] == "12:00" and "birth_time_precision" not in confirmed, confirmed
                 assert confirmed["use_true_solar_time"] is True, confirmed
                 expect(card).to_be_hidden()
-                expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+                expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
                 page.get_by_role("link", name="정보 수정").click()
                 expect(solar).to_be_checked()
                 checks.append("confirmed-exact-time-saved-with-solar-correction")
@@ -329,7 +329,7 @@ def main():
             assert LOCATION_KEYS.isdisjoint(sent) and "전주" not in sent.values()
             # 전주 and 천안 share a rounded longitude. Keep the chosen city in this page,
             # then show the saved longitude on reload when the name cannot be recovered.
-            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
             page.get_by_role("link", name="정보 수정").click()
             page.locator("#birth-time").fill("00:31")
             page.locator("#use-solar-time").check()
@@ -337,11 +337,11 @@ def main():
             expect(preset).to_have_value("전주")
             corrected = saved_profile(page, lambda: page.locator("#save-button").click())
             assert corrected["solar_longitude"] == 127.15 and LOCATION_KEYS.isdisjoint(corrected)
-            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
             page.get_by_role("link", name="정보 수정").click()
             expect(preset).to_have_value("전주")
             page.reload()
-            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
             page.get_by_role("link", name="정보 수정").click()
             expect(preset).to_have_value("custom")
             expect(page.locator("#solar-longitude")).to_have_value("127.15")
@@ -382,6 +382,7 @@ def main():
             sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
             assert sent.get("birth_time_precision", "exact") == "exact", sent
             assert sent["birth_time"] == ("22:00" if direct else "") and sent["gender"] == "unknown", sent
+            page.locator('[data-view="today"]').click()
             expect(page.locator("#chart-warning")).to_be_visible(timeout=20000)
             expect(page.locator("#chart-warning button")).to_have_count(0)
             assert SOLAR_KEYS.isdisjoint(sent)
@@ -437,6 +438,7 @@ def main():
         assert sent["birth_time_precision"] == "shichen", sent
         assert {"use_true_solar_time", "solar_longitude"}.isdisjoint(sent)
         warning = page.locator("#chart-warning")
+        page.locator('[data-view="today"]').click()
         expect(warning).to_be_visible(timeout=20000)
         expect(warning).to_contain_text("년·월주가 달라질 수 있어요")
         edit = warning.get_by_role("button", name="정확한 시각 직접 입력하기")
@@ -465,6 +467,7 @@ def main():
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
         assert sent["birth_time"] == "22:00" and sent.get("birth_time_precision", "exact") == "exact", sent
         expect(page.locator("#save-button")).to_be_enabled(timeout=20000)
+        page.locator('[data-view="today"]').click()
         expect(warning).to_be_visible()
         expect(warning).not_to_contain_text("선택한 시진 범위")
         expect(edit).to_have_count(0)
@@ -502,6 +505,7 @@ def main():
         else:
             assert LOCATION_KEYS.isdisjoint(sent) and "서울" not in sent.values()
         basis = page.locator("#solar-basis")
+        page.locator('[data-view="today"]').click()
         expect(basis.locator("summary")).to_contain_text("진태양시", timeout=20000)
         basis.locator("summary").click()
         for item in ("2001-04-15 13:10", "2001-04-15 12:", "126.98° / 135°", "-32.08분",
@@ -538,7 +542,7 @@ def main():
 
         def reload_edit():
             page.reload()
-            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
             page.get_by_role("link", name="정보 수정").click()
 
         reload_edit()
@@ -570,6 +574,7 @@ def main():
             assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("가상 좌표", -12.345, 0)
         else:
             assert LOCATION_KEYS.isdisjoint(sent)
+        page.locator('[data-view="today"]').click()
         expect(basis.locator("summary")).to_contain_text("진태양시", timeout=20000)
         reload_edit()
         expect(preset).to_have_value("custom")
@@ -590,6 +595,7 @@ def main():
         expect(custom).to_be_hidden()
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
         assert (SOLAR_KEYS | LOCATION_KEYS).isdisjoint(sent)
+        page.locator('[data-view="today"]').click()
         expect(basis.locator("summary")).to_contain_text("현지 시각", timeout=20000)
         reload_edit()
         expect(solar).not_to_be_checked()
@@ -598,6 +604,7 @@ def main():
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
         assert sent["use_true_solar_time"] is True
         assert (LOCATION_KEYS | {"solar_longitude"}).isdisjoint(sent)
+        page.locator('[data-view="today"]').click()
         expect(basis).to_contain_text("경도가 없어 진태양시 보정을 적용하지 않았습니다.", timeout=20000)
         reload_edit()
         expect(solar).to_be_checked()
@@ -612,6 +619,7 @@ def main():
             assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("대구", 35.87, 128.6)
         else:
             assert LOCATION_KEYS.isdisjoint(sent)
+        page.locator('[data-view="today"]').click()
         expect(basis.locator("summary")).to_contain_text("시각 모름", timeout=20000)
         basis.locator("summary").click()
         expect(basis).to_contain_text("출생시각을 몰라")

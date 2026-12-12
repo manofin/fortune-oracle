@@ -108,9 +108,8 @@ def check_edit_cycles(page, output):
                                           res.request.method == "PUT") as saved:
                     save.tap()
                 assert saved.value.ok and saved.value.json()["profile"]["display_name"] == f"QA-{width}"
-                expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
+                expect(page.locator("#integrated-result")).to_be_visible(timeout=40000)
                 expect(bar).to_be_hidden()
-                page.locator('[data-view="integrated"]').click()
                 # A saved profile starts a new report: it opens at chapter 01, not the old page.
                 expect(page.locator("#chapter-intro")).to_be_visible(timeout=40000)
                 expect(chapter).to_be_hidden()
@@ -167,8 +166,7 @@ def main():
             page.locator("#gender").select_option(PROFILE["gender"])
             page.locator("#city-preset").select_option("서울")
             page.locator("#save-button").click()
-            expect(page.locator("#daily-result")).to_be_visible(timeout=40000)
-            page.locator('[data-view="integrated"]').click()
+            expect(page.locator("#integrated-result")).to_be_visible(timeout=40000)
             expect(page.locator("#chapter-intro")).to_be_visible(timeout=40000)
             passed.append("real integrated report renders with chapters")
 
@@ -196,7 +194,7 @@ def main():
                     page.set_viewport_size({"width": width, "height": 844})
                     for chapter in with_basis:
                         foot = page.evaluate("""(id) => {
-                          const body = document.querySelector(`#chapter-${id} .chapter-body`);
+                          const body = document.querySelector(`#chapter-${id} .chapter-evidence-fold`);
                           const kids = [...body.children];
                           const foot = body.querySelector(':scope > .chapter-basis-foot');
                           const text = foot.matches('p') ? foot : foot.querySelector('.chapter-basis');
@@ -335,6 +333,9 @@ def main():
             # --- inline glossary term -------------------------------------------
             turn_to(page, page.locator(".term").first.evaluate("el => el.closest('.reading-chapter').dataset.chapter"))
             term = page.locator(".term").first
+            fold = term.locator("xpath=ancestor::details[contains(@class,'chapter-evidence-fold')]")
+            if fold.count():
+                fold.locator("summary").click()
             term.click()
             assert term.get_attribute("aria-expanded") == "true"
             note = page.locator(".term-note").first
