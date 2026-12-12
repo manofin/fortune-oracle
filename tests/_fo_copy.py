@@ -33,6 +33,7 @@ _SPLIT_SUBJECT = re.compile(
 
 def check_narrative(text):
     assert not ACCIDENT.search(text), text
+    assert not re.search(r"[을를]\s+기준으로는", text), text
     split = _SPLIT_SUBJECT.search(text)
     assert not split, (split.group(), text)
     hit = _BARNUM.search(text)
