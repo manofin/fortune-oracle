@@ -190,6 +190,7 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
 
     def summary_with_private_fields(*args):
         summary = build_summary(*args)
+        summary["lines"][0]["detail"] = "private-engine-text"
         for obj in list(objects(summary)):
             obj["future_detail"] = {"action": "private-engine-text"}
         return summary
@@ -217,7 +218,9 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     summary = chart["natal_summary"]
     assert set(summary) == {"schema_version", "rule_version", "headline", "lines", "disclaimer"}
     assert [line["id"] for line in summary["lines"]] == ["strength", "tension", "balance"]
-    assert all(set(line) == {"id", "label", "text", "basis"} for line in summary["lines"])
+    fields = {"id", "label", "text", "basis"}
+    assert [set(line) for line in summary["lines"]] == [fields, fields, fields | {"detail"}]
+    assert summary["lines"][-1]["detail"].startswith("용신 규칙은")
     natal = chart["natal_profile"]
     assert set(natal) == {"pillars", "ten_god_counts", "group_counts", "day_master", "day_pillar_nayin"}
     assert set(natal["pillars"]) == set(chart["pillars"])

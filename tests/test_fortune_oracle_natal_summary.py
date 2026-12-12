@@ -5,6 +5,7 @@ import re
 
 import pytest
 
+from _fo_copy import check_narrative
 from hermes_ext.fortune_oracle.natal_markers import evaluate_natal_markers
 from hermes_ext.fortune_oracle.natal_profile import build_natal_profile
 from hermes_ext.fortune_oracle import natal_summary as ns
@@ -63,6 +64,10 @@ def summary(pillars):
                                evaluate_natal_markers(pillars), calculate_yongshen(pillars))
 
 
+def balance_prose(line):
+    return " ".join(line[key] for key in ("text", "detail") if key in line)
+
+
 def check_day_stem_summaries(day_index, known_time):
     tensions = set()
     cited_markers = set()
@@ -93,7 +98,11 @@ def check_day_stem_summaries(day_index, known_time):
         assert {g for g in groups if g in result["headline"]} == top
         assert ("공동 최다" in result["headline"]) == (len(top) > 1)
         assert all(g in strength["basis"] and g in tension["basis"] for g in top)
-        assert_no_echo(strength["text"], tension["text"], balance["text"])
+        assert_no_echo(strength["text"], tension["text"], balance_prose(balance))
+        for line in result["lines"]:
+            check_narrative(line["text"])
+            if "detail" in line:
+                check_narrative(line["detail"])
         tensions.add(tension["text"])
         detected = {r.get("label") for r in markers["rules"] if r["status"] == "detected"} & MARKERS
         cited = {label for label in MARKERS if label in strength["text"]}
@@ -102,27 +111,30 @@ def check_day_stem_summaries(day_index, known_time):
         cited_markers.update(cited)
         counts = count_elements_from_eight_char(pillars)
         absent = "·".join(e for e in counts if not counts[e])
+        assert not re.search("가중치|균형 구간|후보", balance["text"])
+        assert len(re.findall(r"[.!?]", balance["text"])) == (2 if yongshen.favorable_elements else 1)
         if absent:
             assert f"{absent} 오행이 없어요" in balance["text"]
         else:
             scores = yongshen.strength_score
             lowest = "·".join(e for e in scores if scores[e] == min(scores.values()))
-            assert f"{lowest}의 가중치가 가장 낮아요" in balance["text"]
+            assert f"{lowest} 오행이 가장 낮아요" in balance["text"]
+            assert f"가중치 최저 {lowest}" in balance["basis"]
         zero_groups = "·".join(g for g in groups if not groups[g])
         if zero_groups:
             assert f"{zero_groups} 0자리" in balance["basis"]
         if favorable := yongshen.favorable_elements:
             assert f"용신 보완 {'·'.join(favorable)}" in balance["basis"]
-            assert "용신 규칙" in balance["text"]
+            assert f"보완 오행은 {'·'.join(favorable)}" in balance["text"]
             for element, practice in ns._PRACTICES.items():
                 assert (practice in balance["text"]) == (element in favorable)
-            if set(favorable) != {e for e in counts if not counts[e]}:
-                assert "평균보다" in balance["text"]
-            if absent and set(favorable) != set(absent.split("·")):
-                assert "보완 오행으로 봐요" in balance["text"]
-                assert all(re.search(rf"{e}[을를과와·]", balance["text"].split("용신 규칙")[1]) for e in favorable)
-            else:
-                assert re.search(rf"{'·'.join(favorable)}[을를] 보완해요", balance["text"])
+            detail = balance["detail"]
+            assert 2 <= detail.count(".") <= 3
+            assert "용신 규칙은 계절·지장간 가중치가 평균보다 낮은 오행" in detail
+            assert "보완 오행으로 봐요" in detail
+            assert all(re.search(rf"{e}[을를과와·]", detail) for e in favorable)
+        else:
+            assert "detail" not in balance
     assert len(tensions) >= 5
     return cited_markers
 
@@ -157,25 +169,26 @@ def test_present_wood_is_a_priority_and_absent_metal_is_a_fallback():
     result = calculate_yongshen(pillars)
     assert (result.day_master_element, result.strength, result.favorable_elements) == ("화", "balanced", ["목", "금"])
     assert result.strength_score == {"목": 2.5, "화": 3.5, "토": 4.5, "금": 1.0, "수": 2.5}
-    text = summary(pillars)["lines"][-1]["text"]
-    assert text.startswith("확인된 글자에는 금·수 오행이 없어요.")
-    assert "계절·지장간 가중치가 평균보다 낮은 오행" in text
-    assert "일간(화)이 균형 구간이라 일간을 돕는 목을 우선하고, 남은 후보 중 가중치가 가장 낮은 금을" in text
-    assert "수는 태어난 계절과 지장간에서 점수가 잡혀, 점수가 더 낮은 금이 먼저 골라졌어요." in text
-    assert "일간을 돕는 금" not in text and "일간을 돕는 목·금" not in text
-    assert "‘첫 문장부터 써 보기’, ‘할 일 목록에서 하나만 남기기’" in text
-    assert ns._PRACTICES["수"] not in text
+    balance = summary(pillars)["lines"][-1]
+    assert balance["basis"] == "천간·지지 금·수 0개 · 천간·본기 십성 재성·관성 0자리 · 용신 보완 목·금"
+    assert balance["text"] == ("확인된 글자에는 금·수 오행이 없어요. 보완 오행은 목·금으로 보니, "
+                               "‘첫 문장부터 써 보기’, ‘할 일 목록에서 하나만 남기기’를 시도해 보세요.")
+    assert balance["detail"] == (
+        "용신 규칙은 계절·지장간 가중치가 평균보다 낮은 오행을 후보로 삼아요. "
+        "일간(화)이 균형 구간이라 일간을 돕는 목을 우선하고, 남은 후보 중 가중치가 가장 낮은 금을 함께 보완 오행으로 봐요. "
+        "수는 태어난 계절과 지장간에서 점수가 잡혀, 점수가 더 낮은 금이 먼저 골라졌어요.")
 
 
 def test_skipped_elements_explain_each_weight_source_and_rank():
     # One hidden-only and one season + hidden. Only the former passes the mean filter.
     chart = dict(year="乙丑", month="戊戌", day="甲戌", time="癸丑")
-    text = summary(chart)["lines"][-1]["text"]
-    assert "화는 지장간에서 점수가 잡혀, 우선 기준인 수·목 두 오행이 먼저 골라졌어요." in text
-    assert "금은 태어난 계절과 지장간에서 점수가 잡혀, 우선 기준인 수·목 두 오행이 먼저 골라졌어요." in text
-    unweighted = summary(dict(year="庚戌", month="甲寅", day="乙未", time="戊寅"))["lines"][-1]["text"]
+    detail = summary(chart)["lines"][-1]["detail"]
+    assert detail.count(".") == 3
+    assert "화는 지장간에서 점수가 잡혀, 우선 기준인 수·목 두 오행이 먼저 골라졌어요." in detail
+    assert "금은 태어난 계절과 지장간에서 점수가 잡혀, 우선 기준인 수·목 두 오행이 먼저 골라졌어요." in detail
+    unweighted = summary(dict(year="庚戌", month="甲寅", day="乙未", time="戊寅"))["lines"][-1]["detail"]
     assert "수보다 우선 기준인 화·금 두 오행이 먼저 골라졌어요." in unweighted
-    hidden = summary(dict(year="乙丑", month="丁丑", day="乙亥", time="己丑"))["lines"][-1]["text"]
+    hidden = summary(dict(year="乙丑", month="丁丑", day="乙亥", time="己丑"))["lines"][-1]["detail"]
     assert "금은 지장간에서 점수가 잡혀, 점수가 더 낮은 화가 먼저 골라졌어요." in hidden
     # Isolate a season without hidden stems, then the strict mean boundary.
     weights = {"목": 1.5, "화": 0.5, "토": 4, "금": 3, "수": 1.0}
@@ -193,9 +206,9 @@ def test_skipped_elements_explain_each_weight_source_and_rank():
 ])
 def test_tied_fallback_uses_element_order_instead_of_priority(pillars, reason):
     chart = dict(zip(("year", "month", "day", "time"), pillars.split()))
-    text = summary(chart)["lines"][-1]["text"]
-    assert reason in text
-    assert "우선 기준인" not in text and "점수가 더 낮은" not in text
+    detail = summary(chart)["lines"][-1]["detail"]
+    assert reason in detail
+    assert "우선 기준인" not in detail and "점수가 더 낮은" not in detail
 
 
 def test_score_exception_only_allows_element_weight_comparisons():
@@ -226,17 +239,22 @@ def test_explain_each_selected_element(pillars, choice, reason):
     assert "·".join(yongshen.favorable_elements) == choice
     scores = yongshen.strength_score
     assert all(scores[e] < sum(scores.values()) / len(scores) for e in yongshen.favorable_elements)
-    text = summary(chart)["lines"][-1]["text"]
-    assert reason in text and "보완 오행으로 봐요" in text
+    detail = summary(chart)["lines"][-1]["detail"]
+    assert reason in detail and "보완 오행으로 봐요" in detail
 
 
-def test_matching_sets_ignore_order_and_no_favorable_omits_practices():
-    complete = ns._balance_text([], "목", ["토"], "balanced", "목", {})
-    assert "오행이 모두 있고" in complete and "목의 가중치가 가장 낮아요" in complete
-    assert "일간 강약 기준(용신 규칙)" in complete and "토를 보완해요" in complete
-    matched = ns._balance_text(["금", "수"], None, ["수", "금"], "weak", "목", {})
-    assert "다만" not in matched and "용신 규칙에서도 수·금을 보완해요" in matched
-    assert ns._balance_text(["금", "수"], None, [], "unknown", "", {}) == "확인된 글자에는 금·수 오행이 없어요."
+def test_complete_and_matching_sets_still_explain_selection():
+    complete = summary(dict(year="丙子", month="壬辰", day="甲子", time="甲申"))["lines"][-1]
+    assert complete["text"].startswith("오행이 모두 있고, 계절과 지장간까지 따지면 화 오행이 가장 낮아요.")
+    assert "일간이 생하는 화를 우선하고, 남은 후보 중 가중치가 가장 낮은 금을" in complete["detail"]
+    matched = summary(dict(year="戊辰", month="乙未", day="丙午", time="戊午"))["lines"][-1]
+    assert "보완 오행은 수·금으로" in matched["text"]
+    assert "일간을 제어하는 수를 우선하고" in matched["detail"]
+
+
+def test_no_favorable_omits_practices_and_detail():
+    assert ns._balance_copy(["금", "수"], None, [], "unknown", "", {}) == {
+        "text": "확인된 글자에는 금·수 오행이 없어요."}
 
 
 def test_reported_echo_is_gone():
@@ -258,15 +276,16 @@ def test_no_echo_for_every_master_group_tie_and_marker():
     choices = [list(pair) for n in range(3) for pair in itertools.permutations(ELEMENTS, n)]
     scores = {tuple(fav): {e: 0.5 * fav.index(e) if e in fav else 1.5 for e in ELEMENTS}
               for fav in choices}
-    balances = [ns._balance_text(absent, None, fav, strength, dm, scores[tuple(fav)])
+    balances = [ns._balance_copy(absent, None, fav, strength, dm, scores[tuple(fav)])
                 for strength in ("weak", "balanced", "strong") for dm in ELEMENTS
                 for absent in subsets[1:-1] if dm not in absent for fav in choices]
-    balances += [ns._balance_text([], "·".join(low), fav, "balanced", "목", scores[tuple(fav)])
+    balances += [ns._balance_copy([], "·".join(low), fav, "balanced", "목", scores[tuple(fav)])
                  for low in subsets[1:] for fav in choices]
     # Also cover eligible but lower-ranked elements and ties at the cutoff.
     for example in ("乙丑 己丑 丁卯 丙午", "乙丑 戊戌 甲戌 癸丑", "庚戌 甲寅 乙未 戊寅", "乙丑 戊寅 戊申 辛未", "壬子 癸酉 庚子 戊子"):
         chart = dict(zip(("year", "month", "day", "time"), example.split()))
-        balances.append(summary(chart)["lines"][-1]["text"])
+        balances.append(summary(chart)["lines"][-1])
+    balances = list(map(balance_prose, balances))
     balance_trigrams = set().union(*map(trigrams, balances))
     balance_roots = set().union(*map(roots, balances))
     assert not BANNED.search(WEIGHT_COMPARISON.sub("", " ".join(balances)))
