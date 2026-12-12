@@ -536,7 +536,7 @@ async function bootstrap() {
     if (epoch !== sessionGeneration || controller.signal.aborted) return;
     csrf = data.csrf; profile = data.profile;
     sessionReady = true;
-    const startReading = location.hash === "#start-reading";
+    const startReading = location.hash === "#start-reading" || location.hash === "#birth-form";
     if (startReading) history.replaceState(history.state, "", location.pathname);
     if (sharedEntry && !entryMeasured) { entryMeasured = true; measure("shared_link_visit", "card"); }
     if (channelEntry && !channelMeasured) { channelMeasured = true; measure("channel_visit", channelEntry); }

@@ -40,7 +40,7 @@ INDENT = "    "
 REFERENCE_DATE = "2026-12-07"  # same 기준일 as the ‘하루’ sample above it
 NOW = datetime(2026, 12, 7, 3, 0, tzinfo=timezone.utc)  # 2026-12-07 12:00 KST
 TIMEZONE = "Asia/Seoul"
-DILEMMA = "지금 직장에서 역할을 넓힐지, 이직을 준비할지 고민 중입니다."
+DILEMMA = "지금 직장에서 역할을 넓힐지, 이직을 준비할지 고민 중이에요."
 
 # Invented adults. The birth data exists only for this sample; no real person.
 CHARACTERS = (
@@ -624,7 +624,7 @@ def render_lead(a, b) -> str:
         '  <div class="cmp-head">',
         '    <div class="cmp-eyebrow">같은 상황, 다른 사주 · 가상 인물 2명 · 엔진 계산</div>',
         f'    <p class="cmp-dilemma" data-dilemma="shared"><span>두 사람의 같은 고민</span>“{E(DILEMMA)}”</p>',
-        '    <h2 id="cmp-title">그래서 같은 고민이 이렇게 다르게 읽힙니다</h2>',
+        '    <h2 id="cmp-title">그래서 같은 고민이 이렇게 다르게 읽혀요</h2>',
         '  </div>',
         f'  <div class="cmp-pair">{takeaway_column(a)}{takeaway_column(b)}</div>',
         '  <p class="cmp-source lh-multi">위 문장은 계산값을 바탕으로 이 예시의 규칙표에서 골라 정리했어요. '
