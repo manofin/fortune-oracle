@@ -20,6 +20,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from hermes_ext.fortune_oracle import daily_fortune_engine as engine
 from hermes_ext.fortune_oracle.daily_fortune_engine import (
     _day_pillar_for,
@@ -79,7 +81,7 @@ def test_practice_combines_stem_ten_god_branch_relation_and_natal_branch():
     ]
     assert first["day_element"] == second["day_element"] == "수"
     assert first["relation"] == second["relation"] == "same"
-    assert first["score"] == second["score"]
+    assert first["score"] != second["score"]
     # 신 is 정인 for 임: the stem picks the task, the same-element branch the check.
     assert "자료를 덮고 예를 하나" in first["sections"]["action"]["text"]
     assert engine._RELATION_CHECK["same"] in first["sections"]["action"]["text"]
@@ -104,6 +106,56 @@ def test_practice_combines_stem_ten_god_branch_relation_and_natal_branch():
     assert harmony["day_pillar"] == "기미"  # 午未 harmony.
     assert engine._NATAL_BRANCH_CHECK["육합"] in harmony["sections"]["action"]["text"]
     assert "육합" in "\n".join(harmony["lines"])
+
+
+@pytest.mark.parametrize("natal_day,hour,interaction,points", [
+    ("壬午", "", "육충", -4),
+    ("癸丑", "", "육합", 3),
+    ("壬申", "甲辰", "삼합", 4),
+])
+def test_score_and_evidence_use_the_same_natal_interaction_as_practice(natal_day, hour, interaction, points):
+    # Hold the Water day master and element counts fixed. 申 alone cannot complete 申子辰.
+    chart = SimpleNamespace(
+        ok=True, eight_char={"year": "庚午", "month": "戊寅", "day": "壬申"},
+        elements={element: 1 for element in "목화토금수"},
+    )
+    target = datetime.date(2026, 10, 5)  # 임자
+    neutral = engine._daily_from_chart(PROFILES["A"], chart, target, "종합")
+    chart.eight_char.update(day=natal_day, time=hour)
+    reading = engine._daily_from_chart(PROFILES["A"], chart, target, "종합")
+    assert reading["score"] == neutral["score"] + points
+    assert all(value == neutral["aspect_scores"][key] + points for key, value in reading["aspect_scores"].items())
+    evidence = {item["id"]: " ".join(item["paragraphs"]) for item in reading["sections"]["evidence"]}
+    assert interaction in evidence["relation"]
+    assert f"{interaction}으로 {points:+d}점" in evidence["score"]
+    assert ("출생 일지·시지" in evidence["score"]) == bool(hour)
+
+
+@pytest.mark.parametrize("profile", [
+    *PROFILES.values(),
+    # 甲寅 with favorable 土 and 金 used to cancel most of the variation.
+    {"birth_date": "1984-03-21"},
+], ids=[*PROFILES, "date-only"])
+def test_december_scores_follow_the_full_60_day_cycle(profile):
+    from hermes_ext.fortune_oracle import kline
+
+    # Two cycles within one year keep the calendar-year Dayun adjustment fixed.
+    end = datetime.date(2026, 12, 31)
+    dates = [end - datetime.timedelta(days=i) for i in reversed(range(120))]
+    readings = engine.build_personalized_series(profile, dates)
+    assert readings and len(readings) == len(dates)
+    scores = [reading["score"] for reading in readings]
+    assert scores[:60] == scores[60:]
+    for period in (12, 20, 30):  # Every shorter divisor of 60 divides one of these.
+        assert scores[:-period] != scores[period:]
+    assert all(0 < value < 100 for reading in readings for value in reading["aspect_scores"].values())
+
+    # Recalculate December via the monthly route and compare every date.
+    month = [candle.close for candle in kline.build_monthly_kline(profile, 2026, 12)]
+    assert month == scores[-31:]
+    assert month[:12] != month[12:24]
+    assert len(set(month)) >= 12
+    assert max(month) - min(month) > 12
 
 
 def _actions(natal_day, dates):

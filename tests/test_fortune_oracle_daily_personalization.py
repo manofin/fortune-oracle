@@ -52,25 +52,44 @@ def section_texts(sections):
     return parts
 
 
+def test_december_scores_vary_across_charts_and_within_each_month(profiles):
+    dates = [date(2026, 12, day) for day in range(1, 32)]
+    months = []
+    with bazi_runtime.reuse_runtime():
+        for profile in profiles[:24]:
+            chart = service.calculate_bazi_from_profile(profile)
+            scores = [_daily_from_chart(profile, chart, day, "종합")["score"] for day in dates]
+            months.append(scores)
+            assert scores[:12] != scores[12:24]
+            assert len(set(scores)) >= 12
+            assert max(scores) - min(scores) > 12
+            # Slide a five-point window across all scores, including bucket boundaries.
+            tenths = [round(score * 10) for score in scores]
+            assert max(sum(low <= value < low + 50 for value in tenths) for low in tenths) <= 15
+
+    for day, same_day in zip(dates, zip(*months)):
+        assert len(set(same_day)) >= 12, day
+
+
 def test_pinned_daily_and_scenario_determinism():
     profile = service.validate_birth({
         "birth_date": "1990-05-17", "birth_time": "12:30", "gender": "male", "timezone": "Asia/Seoul",
     })
     expected = {
         "today": (
-            49.8, ["관심", "배움", "마무리"],
+            44.8, ["관심", "배움", "마무리"],
             "막힌 문제의 단서를 다른 분야에서 찾아봐요. 전에 배운 방법을 다시 쓰기 전에 지난 결과부터 확인해요.",
             "막힌 질문이 있다면, 다른 분야의 비슷한 사례를 찾아보세요. 다시 써볼 방법 하나를 골라 두세요.",
             "다른 분야의 방법은 조건이 맞는지 먼저 확인해 보세요.",
         ),
         "meeting": (
-            49.8, ["관심", "배움", "마무리"],
+            44.8, ["관심", "배움", "마무리"],
             "같은 영화를 보고도 서로 다르게 해석한 장면을 찾아요.",
             "상대가 고른 장면에서 어떤 대사가 단서였는지 물어보세요.",
             "풀이 점수로 상대의 마음이나 만남의 결과를 단정하지 말고, 상대의 뜻은 대화로 확인하세요.",
         ),
         "exam": (
-            49.8, ["관심", "배움", "마무리"],
+            44.8, ["관심", "배움", "마무리"],
             "익숙한 문제의 조건을 바꿔 기존 풀이가 통하는지 시험해요.",
             "조건이 달라져서 더는 쓸 수 없는 단계를 찾아 이유를 설명해 보세요.",
             "풀이 점수로 시험 결과를 예상하거나, 준비 계획을 무리하게 바꾸지 마세요.",

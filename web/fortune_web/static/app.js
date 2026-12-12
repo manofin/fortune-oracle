@@ -1463,7 +1463,7 @@ function drawMonth(data) {
     if (c.close < c.open - 0.5) return {label:"▼ 하락", color:"var(--chart-down)"};
     return {label:"● 보합", color:"var(--muted)"};
   });
-  const dayLabels = data.candles.map((c, i) => `${c.date} · 마감 지수 ${c.close} · ${directions[i].label}`);
+  const dayLabels = data.candles.map((c, i) => `${c.date} · 일간 지수 ${c.close} · ${directions[i].label}`);
   $("month-days").replaceChildren(...dayLabels.map(label => reportElement("li", "", label)));
   $("month-day").textContent = "막대를 누르면 해당 날짜의 지수를 볼 수 있습니다.";
   let previousWidth = 0;

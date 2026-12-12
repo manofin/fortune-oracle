@@ -37,8 +37,9 @@ LEGACY_DISCLAIMER = (
     "해석의 한계: 점수와 조언은 경험적 해석이며 예측 확률이 아닙니다. 실제 성격·상황이나 미래를 확인한 결과가 아닙니다. "
     "이 운세는 오락과 자기성찰용이며 의학, 투자, 법률 결정을 지시하지 않습니다."
 )
-# Freeze the personalized copy alongside the original score and cycle evidence.
+# Freeze the personalized copy and the daily stem, branch and cycle evidence.
 REVIEWED_LINES = [*LEGACY_LINES]
+REVIEWED_LINES[0] = "종합 운세 · 59점 — 평온"
 REVIEWED_LINES[1:5] = [
     "이날의 해석: 급한 요청이 겹치면 다른 사람이 기다리는 일부터 처리해요. 예상한 비용과 실제로 쓴 돈의 차이를 계산해요.",
     "실천 제안: 급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요. 들일 시간·비용의 한도도 정해 두세요.",
@@ -53,6 +54,10 @@ REVIEWED_LINES[1:5] = [
     "일진 천간 경의 십신(편관)을 반영했어요. "
     "일진 지지(술)의 관계는 ‘내가 제어하는 오행’이에요. 셋째 키워드는 일지 자 기준이에요.",
 ]
+REVIEWED_LINES[6] = (
+    "이 점수 규칙에서 선택한 오행은 금·토입니다. 일간과의 관계에 따라 일진 천간 경(금) -8점, 지지 술(토) -1점을 반영했습니다. "
+    "선택한 오행에 포함되는지에 따라 천간 +4점, 지지 +8점을 조정했습니다. 정밀한 용신 분석은 아닙니다."
+)
 REVIEWED_LINES[7] = "2026-10-03의 키워드는 결단 · 묵묵함 · 정돈입니다."
 
 
@@ -67,12 +72,12 @@ def chart(stem="甲", *, basis=None, dayun=None):
 def test_reviewed_copy_preserves_legacy_calculation_evidence_and_web_contract():
     reading = engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
     assert reading["lines"] == REVIEWED_LINES
-    for index in (0, 5, 6, 8):
+    for index in (5, 8):
         assert reading["lines"][index] == LEGACY_LINES[index]
     assert reading["lines"][4].startswith(LEGACY_LINES[4].split(". ")[0] + ". ")
     assert not any("읽습니다" in line for line in reading["lines"])
     assert reading["disclaimer"] == LEGACY_DISCLAIMER
-    assert reading["score"] == 66.2
+    assert reading["score"] == 59.2
     with patch("hermes_ext.fortune_oracle.bazi_bridge.calculate_bazi_from_profile", return_value=chart()):
         result = service.daily(PROFILE, "today", now=NOW)
     assert result["text"] == "\n".join([
@@ -81,6 +86,19 @@ def test_reviewed_copy_preserves_legacy_calculation_evidence_and_web_contract():
     ])
     assert result["sections"] == result["reading"]["sections"]
     assert result["sections"] is not result["reading"]["sections"]
+
+
+def test_numeric_score_and_grade_cannot_select_daily_prose():
+    def reading_at(score):
+        with patch.object(engine, "_score_for", return_value=score):
+            return engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
+
+    low, high = reading_at(25.0), reading_at(85.0)
+    assert low["grade"] != high["grade"]
+    assert low["lines"][0] != high["lines"][0]
+    assert low["keywords"] == high["keywords"]
+    for key in ("theme", "action", "caution"):
+        assert low["sections"][key] == high["sections"][key]
 
 
 @pytest.mark.parametrize("stem", list("甲丙戊庚壬"))
@@ -184,7 +202,7 @@ def test_english_translates_personalized_keywords_and_omits_korean_sections():
     english = localize_daily(korean, "en")
     assert "sections" not in english and korean == original
     assert english["lines"] == [
-        "Overall · 66/100 — Supportive",
+        "Overall · 59/100 — Steady",
         "Day pillar Geng-Xu (Earth) · A useful theme is reviewing resources and responsibilities.",
         "Reflection keywords: decisiveness · steadiness · order.",
         "Ten-year cycle adjustment omitted: required inputs or an applicable cycle are unavailable.",

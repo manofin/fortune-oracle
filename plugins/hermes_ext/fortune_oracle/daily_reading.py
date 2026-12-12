@@ -99,7 +99,7 @@ def prepare_kline_reading(profile=None, *, command='month_kline', args='', langu
                 'media_response':result,'text':'\n'.join(result.splitlines()[1:])}
     candles = build_yearly_kline(profile,year) if period == 'year' else build_monthly_kline(profile,year,month)
     title = (f'{year} Annual K-line' if period == 'year' else f'{year}-{month:02d} K-line') if code == 'en' else (
-             f'{year}년 인생 K선' if period == 'year' else f'{year}년 {month}월 운세 K선')
+             f'{year}년 인생 K선' if period == 'year' else f'{year}년 {month}월 일진 흐름')
     text = summarize_kline(candles,title=title,platform='line',unit='개월' if period == 'year' else '일',language=code)
     return {'ok':bool(candles),'kind':'kline','language':code,'reading_timezone':zone.key,
             'error':None if candles else 'calculation_unavailable',
