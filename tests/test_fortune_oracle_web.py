@@ -3,6 +3,7 @@ import gzip
 import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import re
 import sqlite3
 import sys
 import time
@@ -36,6 +37,24 @@ def session(client):
     response = client.get("/api/session")
     assert response.status_code == 200
     return {"X-CSRF-Token": response.json["csrf"]}
+
+
+def test_gender_notes_disclose_all_calculation_uses(app):
+    response = app.test_client().get("/")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "자미두수 계산에만" not in html
+    assert "성별이 필요한 자미두수 계산은 제외" not in html
+
+    for section_id, closing_tag, note_class in (
+        ("form-card", "</section>", "field-note"),
+        ("entry-wizard", "</dialog>", "wizard-note"),
+    ):
+        section = html.split(f'id="{section_id}"', 1)[1].split(closing_tag, 1)[0]
+        note = re.search(rf'<p class="{note_class}">(성별[^<]*)</p>', section)
+        assert note is not None, section_id
+        for use in ("자미두수", "대운", "지수"):
+            assert use in note.group(1), (section_id, use)
 
 
 @pytest.mark.parametrize("path", ["/", "/assets/app.js"])
