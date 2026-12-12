@@ -304,15 +304,19 @@ def check_body_system_colors(page, output, actual, passed):
                     " · ".join(filter(None, (blocks[0]["label"], blocks[0].get("meta")))))
                 fold = body.locator(".chapter-evidence-fold")
                 expect(fold).not_to_have_attribute("open", "")
+                expect(summary.locator(".chapter-basis-line")).to_have_text(
+                    "근거 " + blocks[0]["basis_line"], use_inner_text=True)
                 expect(summary.locator(".chapter-practice")).to_be_visible()
-                expect(summary.locator(".chapter-practice")).to_contain_text(blocks[0]["practice"])
+                expect(summary.locator(".chapter-practice")).to_have_text(
+                    "실천 제안 " + blocks[0]["practice"], use_inner_text=True)
                 if blocks[0]["mode"] == "tie":
                     page.evaluate("document.fonts.ready")
                     check_tie_layout(summary, blocks[0]["tie_options"], output, scheme, chapter["id"], width)
                     if width == 320:
                         ties.add(scheme)
                 else:
-                    expect(summary.locator(".chapter-reading")).to_contain_text(blocks[0]["reading"])
+                    expect(summary.locator(".chapter-reading")).to_have_text(
+                        "읽는 법 " + blocks[0]["reading"], use_inner_text=True)
                 expect(fold.locator("summary")).to_have_text("다섯 체계가 각각 본 근거 보기")
                 fold.locator("summary").click()
                 expect(fold.locator(".system-block[data-method]:visible")).to_have_count(5)
@@ -369,10 +373,9 @@ def check_body_system_colors(page, output, actual, passed):
                     return {{text: n.textContent, method: n.dataset.method, ink: contrast(s.color, s.backgroundColor),
                       edge: contrast(s.borderTopColor, s.backgroundColor), name: n.getAttribute('aria-label'), title: n.title}};
                   }});
-                  // A glossary term inside the sentence carries a "?" mark and a folded note;
-                  // compare the sentence itself, not the expanded definition.
+                  // Remove the folded definition to compare the sentence itself.
                   const plain = text.cloneNode(true);
-                  plain.querySelectorAll('.label-tag, .term-mark, .term-note').forEach(n => n.remove());
+                  plain.querySelectorAll('.label-tag, .term-note').forEach(n => n.remove());
                   return {{chapter: b.closest('[data-chapter]')?.dataset.chapter || 'lead', system: b.dataset.system,
                     method: b.dataset.method || null, text: plain.textContent, bar: parseFloat(c.borderLeftWidth),
                     tint: c.backgroundColor, bg: behind,
@@ -862,11 +865,7 @@ def main():
         fold = page.locator("#chapter-temperament .chapter-evidence-fold")
         fold.locator("summary").press("Enter")
         expect(fold.locator(".chapter-basis-foot")).to_be_visible()
-        assert fold.evaluate("""(el, basis) => {
-          const foot = el.querySelector('.chapter-basis').cloneNode(true);
-          foot.querySelectorAll('.term-mark, .term-note, .label-tag').forEach(n => n.remove());
-          return foot.textContent === basis;
-        }""", chapter["basis"])
+        expect(fold.locator(".chapter-basis")).to_have_text("원국 근거 " + chapter["basis"], use_inner_text=True)
         page.emulate_media(color_scheme="light")
         passed.append("replacement clears hydrated panels and shows both behavioral checks at 320px in both themes")
         assert saved["latitude"] == 37.5665 and saved["longitude"] == 126.978
@@ -883,6 +882,7 @@ def main():
         fixture["summary"] = ["가상 <img src=x onerror=alert(1)> 성찰 문장"]
         fixture["chapters"][0]["why"]["rules"] = ["foo/bar"]
         fixture["chapters"][1]["paragraphs"] = ["가상 <img src=x onerror=alert(1)> 성찰 문장"]
+        fixture["limitations"].append("추가 안내")
         # Previous schema-v1 reports did not carry a method takeaway.
         for method in fixture["methods"]:
             method.pop("takeaway", None)
@@ -891,6 +891,8 @@ def main():
         page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible()
         expect(page.locator("#chapter-temperament")).to_contain_text("<img src=x")
         expect(page.locator("#chapter-intro .chapter-why")).to_have_count(0)
+        expect(page.locator("#integrated-limits-section")).to_be_visible()
+        expect(page.locator("#integrated-limitations li")).to_have_text(["추가 안내"])
         assert page.locator(".cross-anchor .system-badge").all_text_contents() == list(SYSTEM_LABELS.values())
         expect(page.locator("#reading-glossary > summary")).to_have_text("자주 나오는 말 3가지")
         # Paragraphs that no longer match their server tags fall back to plain, untinted text.

@@ -23,7 +23,8 @@ def browser():
 @pytest.fixture(scope="module")
 def preview(request):
     enabled = getattr(request, "param", True)
-    env = {key: value for key, value in os.environ.items() if not key.startswith("FORTUNE_")}
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("FORTUNE_") or key == "FORTUNE_EPHEMERIS_PATH"}
     env["FORTUNE_WEB_INTEGRATED_ENABLED"] = str(int(enabled))
     with subprocess.Popen([os.getenv("FORTUNE_PREVIEW_PYTHON", sys.executable),
                            "web/preview.py", "--port", "0"], cwd=ROOT, env=env,
@@ -69,6 +70,7 @@ def page(browser, preview, request):
 
 @pytest.mark.parametrize("page", [320, 390], indirect=True)
 def test_mobile_buttons(page):
+    expect(page.locator("#natal-summary .natal-reading-line h5").last).to_have_text("비어 있는 오행 · 보완 방향")
     for button, visible, hidden in [("next", "markers", "origin"), ("prev", "origin", "markers")]:
         page.locator("#chart-" + button).tap()
         expect(page.locator("#chart-page-" + visible)).to_be_visible()
@@ -79,6 +81,8 @@ def test_mobile_buttons(page):
         page.locator("#view-" + button).tap()
         expect(page.locator("#view-count")).to_have_text(f"{count} / 4", timeout=30000)
         expect(page.locator(f'[data-view="{view}"]')).to_have_attribute("aria-pressed", "true")
+        if view == "month":
+            expect(page.locator("#view-next")).to_have_text("← 통합 성향으로 돌아가기")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
@@ -198,6 +202,8 @@ def test_disabled_pager(page):
     for button, count in [("next", 2), ("prev", 1), ("next", 2), ("next", 3), ("next", 1)]:
         page.locator("#view-" + button).tap()
         expect(page.locator("#view-count")).to_have_text(f"{count} / 3")
+        if count == 3:
+            expect(page.locator("#view-next")).to_have_text("← 오늘로 돌아가기")
     for fragment in ("view-integrated", "chapter-resources"):
         page.locator('[data-view="month"]').tap()
         expect(page.locator("#month-result")).to_be_visible()

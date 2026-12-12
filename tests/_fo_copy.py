@@ -12,3 +12,21 @@ def check_copy(line):
     assert not re.search(r"\d|[a-zA-Z]|다\s*보면", line), line
     for phrase in FILLER:
         assert phrase not in line, (phrase, line)
+
+
+# Rendered evidence includes numbers, degrees and method names in Latin letters.
+# Keep the same prose checks as the copy inventory without banning those facts.
+_BARNUM = re.compile(
+    r"다\s*보면|한마디로\s*말하기\s*어려운\s*날|어긋남이[^.?!]*단서|"
+    r"분인 것 같아요|같은 분이에요|한 박자 늦|제자리[를로] 잡|싶어요|"
+    r"안정감|안도감|안심이|편안해|편해져|힘이 나요|기분이|느껴져|"
+    r"아깝지|덜 지쳐|답답|서운|망설|\d+\s*분(?:간|씩|만)?\b"
+)
+
+
+def check_narrative(text):
+    assert not ACCIDENT.search(text), text
+    hit = _BARNUM.search(text)
+    assert not hit, (hit.group(), text)
+    for phrase in FILLER:
+        assert phrase not in text, (phrase, text)

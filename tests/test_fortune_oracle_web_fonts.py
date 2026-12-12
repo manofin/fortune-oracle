@@ -144,6 +144,12 @@ def test_generated_report_characters_are_covered(cmaps, monkeypatch):
     data = report.build_integrated_report(PROFILE)
     assert data["computed"] and data["evidence"], "the coverage sample must produce a real report"
     assert sum(item["method"] == "qimen" for item in data["evidence"]) == 4
+    # A single extra syllable in the visible lead can fetch a whole KS X 1001 chunk.
+    intro = data["chapters"][0]
+    opening = "".join([data["cross_summary"], data["lead"]["conclusion"], data["lead"]["analogy"],
+                       intro["question"], *intro["paragraphs"], intro["closing"]])
+    initial = cmaps["pretendard-core.woff2"] | cmaps["pretendard-report.woff2"]
+    assert not (extra := set(map(ord, opening)) - initial), "".join(map(chr, sorted(extra)))
     text = data["text"]
     for chapter in data["chapters"]:
         text += "".join(chapter["paragraphs"]) + chapter["question"] + chapter["basis"]

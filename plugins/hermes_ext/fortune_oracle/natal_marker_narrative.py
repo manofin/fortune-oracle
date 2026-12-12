@@ -8,7 +8,7 @@ AREAS = {
     "year": ("초년·집안 자리(년주)", "가족이나 오래된 인연 사이에서는"),
     "month": ("일터·사회 자리(월주)", "일터나 함께하는 자리에서는"),
     "day": ("나 자신·가까운 관계 자리(일주)", "가까운 관계나 내 일상에서는"),
-    "time": ("개인 시간·후반부 자리(시주)", "혼자만의 시간이나 하루를 마무리할 때는"),
+    "time": ("개인 시간·후반부 자리(시주)", "하루를 마무리할 때는"),
 }
 TITLES = {
     "nobles": "도움이 되는 귀인",
@@ -19,57 +19,57 @@ TITLES = {
 # {scene} opens the first sentence with the confirmed life area.
 READINGS = {
     "nobles": {
-        "noble_cheoneul": "{scene} 막힌 일을 누군가와 나누면 실마리가 보일 수 있어요. 도움받고 싶은 부분 하나를 짚어 부탁해 보세요.",
-        "noble_taegeuk": "{scene} 같은 질문을 다시 꺼내 보면 답이 새롭게 느껴져요. 처음 생각과 지금 생각을 한 줄씩 적어 보세요.",
-        "noble_mungok": "{scene} 말로 다 담기 어려운 느낌을 글로 옮기기 쉬워요. 기억하고 싶은 표현을 내 말로 적어 보세요.",
-        "noble_cheonju": "{scene} 작은 환대만으로도 분위기가 한결 부드러워져요. 잠깐 짬을 내어 따뜻한 차 한 잔을 준비해 보세요.",
-        "noble_jeongrok": "{scene} 익숙한 순서가 있으면 마음 놓고 시작하기 쉬워요. 매번 되풀이하는 일 하나를 달력에 넣어 보세요.",
-        "noble_munchang": "{scene} 복잡한 생각도 차례대로 정리해 보면 한결 또렷해져요. 설명하고 싶은 내용을 세 줄로 정리해 보세요.",
-        "noble_hakdang": "{scene} 새로 알게 된 것을 직접 써 보면 오래 기억하기 쉬워요. 오늘 배운 방법 하나를 작은 일에 적용해 보세요.",
-        "noble_amrok": "{scene} 미리 챙겨 둔 것이 뜻밖에 수고를 덜어 줘요. 전에 저장해 둔 메모나 연락처를 찾아보세요.",
-        "noble_geumyeo": "{scene} 손에 잘 맞는 도구 하나가 일상을 한결 편하게 해 줘요. 자주 쓰는 물건을 손이 닿는 곳에 놓아 보세요.",
-        "noble_woldeok": "{scene} 의견이 갈려도 서로 바라는 점을 찾기 쉬워요. 함께 지키고 싶은 기준 하나를 물어보세요.",
-        "noble_cheondeok": "{scene} 누군가 건넸던 작은 배려가 문득 떠오르기도 해요. 무엇이 고마웠는지 한 가지를 골라 전해 보세요.",
-        "noble_samgi": "{scene} 서로 다른 경험이 하나의 아이디어로 이어지기도 해요. 전에 배운 두 가지 방법을 한 작업에 써 보세요.",
+        "noble_cheoneul": "{scene} 일이 막히면 먼저 도움을 구하나요? 혼자 할 부분과 함께할 부분을 나눠 적어 보세요.",
+        "noble_taegeuk": "{scene} 같은 질문을 나중에 다시 꺼내나요? 처음 답과 지금 답을 한 줄씩 적어 보세요.",
+        "noble_mungok": "{scene} 말로 전하기 전에 먼저 글로 쓰나요? 최근에 쓴 초안과 보낸 글을 나란히 놓고 읽어 보세요.",
+        "noble_cheonju": "{scene} 모임에 앞서 먹을 것을 챙기나요? 함께할 사람에게 마실 것을 미리 물어보세요.",
+        "noble_jeongrok": "{scene} 매주 같은 날에 같은 일을 맡나요? 지난달 달력에서 그 일을 한 날을 짚어 보세요.",
+        "noble_munchang": "{scene} 긴 설명을 시작하기 전에 순서부터 정하나요? 다음 설명은 작은 제목으로 나눠 보세요.",
+        "noble_hakdang": "{scene} 새로 배운 방법을 그날 바로 써 보나요? 배운 대로 한 부분과 바꾼 부분을 나눠 적어 보세요.",
+        "noble_amrok": "{scene} 일이 막히면 지난 기록부터 찾나요? 최근에 다시 쓴 메모에 날짜를 남겨 보세요.",
+        "noble_geumyeo": "{scene} 모임 장소를 정할 때 오는 길부터 확인하나요? 약속 장소로 가는 길을 미리 알려 주세요.",
+        "noble_woldeok": "{scene} 의견이 갈릴 때 합의한 점부터 말하나요? 함께 정한 것과 남은 문제를 따로 적어 보세요.",
+        "noble_cheondeok": "{scene} 실수가 생기면 다시 맡을 기회를 주나요? 고칠 부분과 다시 해 볼 날짜를 함께 정해 보세요.",
+        "noble_samgi": "{scene} 따로 배운 기술을 한 작업에 함께 쓰나요? 최근 작업에서 각 기술을 쓴 단계를 짚어 보세요.",
     },
     "expression": {
-        "dohwa_year_triad": "{scene} 익숙한 이야기를 꺼내면 대화의 문을 열기 쉬워요. 함께 웃었던 장면을 하나 들려주세요.",
-        "dohwa_day_triad": "{scene} 내 취향이 자연스러운 대화 주제가 되기도 해요. 요즘 눈길이 가는 것을 사진 한 장으로 보여 주세요.",
-        "dohwa_broad_branches": "{scene} 색이나 말투의 작은 차이가 눈에 잘 들어와요. 마음에 든 이유를 짧은 말로 남겨 보세요.",
-        "spirit_yeonsal": "{scene} 좋아하는 것을 나누면 서로의 취향을 알기 쉬워요. 즐겨 듣는 노래 한 곡을 소개해 보세요.",
-        "spirit_hwagae": "{scene} 잠시 생각에 잠기면 흩어졌던 느낌을 모으기 쉬워요. 떠오른 장면을 간단한 그림으로 남겨 보세요.",
-        "spirit_yeokma": "{scene} 잠깐 자리를 옮기면 생각이 한결 가벼워져요. 일이 막히면 자리에서 일어나 몇 걸음 걸어 보세요.",
-        "spirit_jangseong": "{scene} 먼저 방향을 제안하고 싶은 마음이 드러나요. 첫걸음을 정한 뒤 다른 의견도 들어 보세요.",
-        "spirit_banan": "{scene} 그동안 익힌 솜씨를 한결 편하게 발휘하는 편이에요. 손에 익은 방법 한 가지를 짧은 메모로 남겨 보세요.",
-        "spirit_jisal": "{scene} 낯선 방식에도 눈길이 가요. 평소와 다른 길로 짧은 산책을 해 보세요.",
-        "special_hyeonchim": "{scene} 남들이 스쳐 간 작은 차이도 또렷이 보여요. 바로 고치기 전에 무엇을 의도했는지 물어보세요.",
-        "special_hongyeom": "{scene} 솔직하게 건넨 한마디에 내 취향이 잘 묻어나요. 마음에 든 점을 구체적인 말로 칭찬해 보세요.",
+        "dohwa_year_triad": "{scene} 함께한 일로 대화를 시작하나요? 지난 모임에서 남긴 사진 한 장을 골라 보여 주세요.",
+        "dohwa_day_triad": "{scene} 내 취향을 먼저 이야기하나요? 즐겨 듣는 노래 한 곡을 소개해 보세요.",
+        "dohwa_broad_branches": "{scene} 같은 물건도 색을 바꿔 가며 고르나요? 최근에 고른 두 물건의 색을 비교해 보세요.",
+        "spirit_yeonsal": "{scene} 새로 찾은 노래를 주변에 전하나요? 마지막으로 보낸 곡에 어떤 답이 왔는지 살펴보세요.",
+        "spirit_hwagae": "{scene} 하루를 글이나 그림으로 기록하나요? 오늘 본 장면 하나를 그림으로 남겨 보세요.",
+        "spirit_yeokma": "{scene} 하던 일이 막히면 자리를 옮기나요? 자리를 옮긴 뒤 어디서 다시 시작했는지 적어 보세요.",
+        "spirit_jangseong": "{scene} 함께할 일의 순서를 먼저 제안하나요? 다른 사람이 낸 안도 함께 적어 보세요.",
+        "spirit_banan": "{scene} 손에 익은 방법을 다른 사람에게 보여 주나요? 자주 쓰는 방법 하나를 순서대로 적어 보세요.",
+        "spirit_jisal": "{scene} 같은 곳에 갈 때도 새 길을 택하나요? 지난번과 다른 길로 걸어 보세요.",
+        "special_hyeonchim": "{scene} 글을 읽을 때 숫자와 이름부터 대조하나요? 고친 곳과 원문을 나란히 놓고 살펴보세요.",
+        "special_hongyeom": "{scene} 인사할 때 상대의 이름부터 부르나요? 다음 인사에 함께했던 일 한 가지를 넣어 보세요.",
     },
     "caution": {
-        "wonjin_all_pairs": "{scene} 같은 말도 서로 다른 뜻으로 들릴 수 있어요. 마음에 남은 말은 어떤 뜻이었는지 물어보세요.",
-        "special_gwimun": "{scene} 표정이나 목소리의 작은 변화도 마음에 오래 남는 편이에요. 직접 들은 말과 내가 짐작한 뜻을 따로 적어 보세요.",
-        "special_goegang": "{scene} 내 기준이 또렷할수록 결정에 힘을 싣기 쉬워요. 양보할 수 있는 부분도 하나 골라 보세요.",
-        "special_baekho": "{scene} 눈앞의 일에 짧고 깊게 몰입하기 쉬워요. 손이 바빠지면 하던 일을 마친 뒤 한 호흡 쉬어 가세요.",
-        "special_yangin": "{scene} 내 몫을 스스로 정하고 싶은 마음이 들기도 해요. 맡을 수 있는 범위를 한 문장으로 말해 보세요.",
-        "spirit_geopsal": "{scene} 여러 부탁이 겹치면 내 일에 쓸 시간이 빠듯해져요. 답을 주기 전에 남은 시간을 먼저 살펴보세요.",
-        "spirit_jaesal": "{scene} 일의 순서가 생각과 다르게 흘러가기도 해요. 지금 내 손으로 바꿀 수 있는 일부터 골라 보세요.",
-        "spirit_cheonsal": "{scene} 날씨나 일정처럼 내 뜻대로 정하기 어려운 조건도 있어요. 약속 사이에 여유 시간을 조금 남겨 보세요.",
-        "spirit_wolsal": "{scene} 진도가 더디면 작은 진전을 지나치기 쉬워요. 끝낸 것 하나에 표시를 해 보세요.",
-        "spirit_mangsinsal": "{scene} 내 이야기를 어디까지 나눌지 망설이기도 해요. 메시지를 보내기 전에 받는 사람을 한 번 확인해 보세요.",
-        "spirit_yukhae": "{scene} 사소한 약속이 겹치면 쉬는 시간이 줄어들 수 있어요. 오늘 미뤄도 괜찮은 일 하나를 내일로 옮겨 보세요.",
+        "wonjin_all_pairs": "{scene} 약속을 정한 뒤 각자 따로 기록하나요? 서로 적은 시간과 장소를 맞춰 보세요.",
+        "special_gwimun": "{scene} 말투가 달라진 이유를 바로 묻나요? 직접 들은 말과 내가 짐작한 뜻을 따로 적어 보세요.",
+        "special_goegang": "{scene} 결정을 앞두고 양보할 수 없는 조건부터 밝히나요? 바꿀 수 있는 조건도 하나 골라 보세요.",
+        "special_baekho": "{scene} 한 단계를 마치자마자 다음 일을 시작하나요? 넘어가기 전에 방금 끝낸 부분을 다시 살펴보세요.",
+        "special_yangin": "{scene} 역할을 나눌 때 내 몫부터 정하나요? 맡을 범위를 말하고 상대가 맡을 몫도 물어보세요.",
+        "spirit_geopsal": "{scene} 추가 요청을 받고 내 일부터 미루나요? 답하기 전에 달력에서 이미 잡힌 일정을 짚어 보세요.",
+        "spirit_jaesal": "{scene} 한 건이 늦어지면 남은 일정도 전부 바꾸나요? 그대로 둘 수 있는 일을 골라 보세요.",
+        "spirit_cheonsal": "{scene} 이동 시간을 빼고 약속을 이어 잡나요? 달력에 이동 시간도 따로 넣어 보세요.",
+        "spirit_wolsal": "{scene} 작업이 길어지면 끝난 부분도 다시 손보나요? 이미 검토를 마친 곳에 표시해 보세요.",
+        "spirit_mangsinsal": "{scene} 개인에게 할 말을 모임 전체에 전하나요? 글을 보내기 전에 받는 사람을 확인해 보세요.",
+        "spirit_yukhae": "{scene} 쉬는 시간에 작은 일을 몰아서 처리하나요? 그중 내일 해도 되는 일 하나를 옮겨 보세요.",
     },
 }
 
 DOHWA = ("dohwa_year_triad", "dohwa_day_triad", "dohwa_broad_branches", "spirit_yeonsal")
 LEADS = {
-    "nobles": "{} 들어와 있어 주변의 도움과 배움이 힘이 돼요.",
-    "expression": "{} 감각과 움직임을 살려 줘요.",
-    "caution": "{} 관계와 생활 리듬을 돌아볼 실마리를 줘요.",
+    "nobles": "{} 도움과 배움에 관한 귀인으로 나왔어요.",
+    "expression": "{} 표현과 움직임을 다루는 카드에 있어요.",
+    "caution": "{} 관계와 생활 리듬을 살피는 항목이에요.",
 }
 CLOSINGS = {
-    "caution": "가장 눈에 띄는 자리부터 아래 카드를 살펴보고, 오늘 바로 챙길 한 가지만 골라 보세요.",
-    "expression": "눈에 들어온 자리부터 아래 카드를 읽고, 오늘 내 방식으로 써 볼 한 가지를 골라 보세요.",
-    "nobles": "아래 카드에서 내게 들어온 귀인의 자리를 보고, 오늘 먼저 활용해 볼 한 가지를 골라 보세요.",
+    "caution": "아래 카드에서 최근 약속이나 일정과 관련된 질문을 골라 보세요.",
+    "expression": "아래 카드의 질문에 최근에 한 행동을 예로 들어 답해 보세요.",
+    "nobles": "아래 귀인 카드에서 오늘 해 볼 행동 하나를 골라 보세요.",
 }
 
 
@@ -86,21 +86,24 @@ def pillar_focus(counts, available):
         return "지금은 확인할 수 있는 기둥이 없어요."
     prefix = ""
     if len(available) < len(AREAS):
-        prefix = ("시주를 알 수 없어 " if "time" not in available else "") + "확인된 자리만 살폈어요. "
+        prefix = ("시주를 알 수 없어 " if "time" not in available else "") + "확인된 자리만 살펴봤어요. "
     if not counts:
         return prefix.rstrip() or "두드러지는 자리는 없어요."
     maximum = max(counts.values())
     leaders = [p for p in available if counts.get(p, 0) == maximum]
-    if len(leaders) == len(available) and len(leaders) > 1:
-        return prefix + "확인된 자리 곳곳에 기운이 고르게 퍼져 있어요."
+    if len(available) == 1:
+        return prefix + f"{AREAS[leaders[0]][0]}에서 조건에 맞는 기록을 {maximum}건 찾았어요."
+    if len(leaders) == len(available):
+        return prefix + f"확인된 자리마다 조건에 맞는 기록이 {maximum}건씩 있어요."
     places = "와 ".join(AREAS[p][0] for p in leaders)
-    return prefix + f"특히 {places} 쪽에 기운이 모여 있어요."
+    each = "각 " if len(leaders) > 1 else ""
+    return prefix + f"{places}에서 조건에 맞는 기록이 {each}{maximum}건으로 가장 많아요."
 
 
 def action_closing(groups):
     present = {group["id"] for group in groups}
     return next((cue for key, cue in CLOSINGS.items() if key in present),
-                "오늘 편안했던 순간 하나를 떠올려 보세요.")
+                "입력한 출생 정보를 확인해 보세요.")
 
 
 def build_natal_marker_reading(markers):

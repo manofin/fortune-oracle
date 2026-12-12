@@ -218,6 +218,8 @@ def main():
             limits = data["chapters"][-1]
             assert limits["id"] == "limits" and limits["title"] == "성향 분석의 한계", limits
             expect(page.locator('#reading-toc a[data-chapter="limits"]')).to_contain_text("성향 분석의 한계")
+            expect(page.locator("#integrated-limits-section")).to_be_hidden()
+            expect(page.locator("#integrated-limitations")).to_be_empty()
             assert "읽기 전에 알아둘 점" not in page.locator("#integrated-result").text_content()
             # 원국 근거 is the quiet last block of chapters 02-05, after the reading itself.
             with_basis = [chapter for chapter in data["chapters"] if chapter["basis"]]
@@ -231,6 +233,9 @@ def main():
                 expect(fold).to_have_attribute("data-hydrated", "1")
                 fold.evaluate("el => el.open = false")
             # First mention and accessible IDs must be independent of toggle order.
+            assert page.locator("#integrated-chapters .label-tag").evaluate_all("""labels =>
+              labels.length > 0 && labels.every(tag => tag.nextSibling?.nodeType === Node.TEXT_NODE
+                && tag.nextSibling.data === ' ')""")
             assert page.locator("#integrated-chapters").evaluate("""host => {
               const buttons = [...host.querySelectorAll('button.term')];
               const terms = buttons.map(button => button.dataset.term);
@@ -242,6 +247,8 @@ def main():
                 copy.querySelectorAll('.chapter-question, .label-tag, h4, summary, .term-note, .chapter-why')
                     .forEach(n => n.remove());
                 return !copy.textContent.includes(button.dataset.term)
+                  && button.textContent === button.dataset.term
+                  && button.querySelector('.term-mark').getAttribute('aria-hidden') === 'true'
                   && document.getElementById(button.getAttribute('aria-controls')) === button.nextElementSibling;
               });
             }""")
@@ -314,6 +321,10 @@ def main():
             expect(page.locator("#reading-mode-toggle")).to_have_text("한 장씩 보기")
             assert page.locator(".reading-chapter:visible").count() == 7
             expect(page.locator("#chapter-pager")).to_be_hidden()
+            expect(page.locator("#chapter-limits .chapter-body p:not(.chapter-closing)")).to_have_text(
+                data["limitations"], use_inner_text=True)
+            expect(page.locator("#integrated-limits-section")).to_be_hidden()
+            passed.append("chapter 07 shows every limitation once in the full report")
             for width in (320, 390):
                 page.set_viewport_size({"width": width, "height": 844})
                 numbers = page.locator(".chapter-number").evaluate_all("""nodes => nodes.map(node => {
@@ -393,6 +404,8 @@ def main():
             fold = term.locator("xpath=ancestor::details[contains(@class,'chapter-evidence-fold')]")
             if fold.count():
                 fold.locator("summary").click()
+            expect(term).to_have_accessible_name(term.get_attribute("data-term"))
+            assert term.locator(".term-mark").evaluate("el => getComputedStyle(el, '::before').content") == '"?"'
             term.click()
             assert term.get_attribute("aria-expanded") == "true"
             note = page.locator(".term-note").first
@@ -541,6 +554,8 @@ def main():
             page.locator('[data-view="integrated"]').click()
             expect(page.locator("#integrated-result")).to_be_visible(timeout=20000)
             expect(page.locator("#integrated-themes")).to_be_visible()
+            expect(page.locator("#integrated-limits-section")).to_be_visible()
+            expect(page.locator("#integrated-limitations li")).to_have_text(data["limitations"])
             expect(page.locator("#integrated-failures")).to_be_hidden()
             expect(page.locator("#integrated-failures")).to_be_empty()
             expect(page.locator("#reading-toc")).to_be_hidden()

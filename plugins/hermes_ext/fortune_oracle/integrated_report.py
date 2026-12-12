@@ -44,10 +44,10 @@ BASIS = {
 }
 POLES = POLE_LABELS
 REFLECTIONS = {
-    "temperament": "어떤 환경에서 내 방식이 편안하게 드러나는지 돌아보세요.",
-    "relationships": "내가 원하는 소통 방식과 상대가 원하는 방식을 구체적으로 나눠 보세요.",
-    "work": "작은 과제 하나에서 나에게 맞는 일·학습 방식을 시험해 보세요.",
-    "resources": "시간과 에너지를 어디에 쓰는지 기록하고 우선순위를 점검해 보세요.",
+    "temperament": "지난번 결정을 내리기 직전에 한 일을 적어 보세요.",
+    "relationships": "다음 약속을 잡을 때 서로 가능한 날짜를 하나씩 제안해 보세요.",
+    "work": "최근 과제에서 처음 쓴 메모와 제출한 답을 비교해 보세요.",
+    "resources": "이번 주에 쓴 돈과 시간을 항목별로 기록해 보세요.",
 }
 STEMS = dict(zip("甲乙丙丁戊己庚辛壬癸", "목목화화토토금금수수"))
 BRANCHES = dict(zip("子丑寅卯辰巳午未申酉戌亥", "수토목목토화화토금금토수"))
@@ -56,7 +56,7 @@ ELEMENT_POLES = {"목": "adaptation", "화": "initiative", "토": "structure", "
 # These are conditional examples, not newly inferred personality traits.
 BAZI_RELATIONSHIP_PRACTICE = {
     "목": "의견이 다르다면, 내 설명을 보태기 전에 상대가 중요하게 보는 점을 하나 물어보세요.",
-    "화": "마음을 전할 일이 있다면, 바라는 점 하나를 짧게 말하고 상대의 답을 들어보세요.",
+    "화": "먼저 연락할 때는 바라는 점 하나를 짧게 말하고 상대의 답을 들어보세요.",
     "토": "함께 약속을 정한다면, 서로 가능한 시간과 맡을 일을 하나씩 확인해 보세요.",
     "금": "서로 원하는 것이 다르다면, 꼭 필요한 것과 양보할 수 있는 것을 하나씩 나눠 보세요.",
     "수": "바로 답하기 어렵다면, 잠시 생각할 시간을 요청한 뒤 내 뜻을 한 문장으로 전해 보세요.",
@@ -286,7 +286,7 @@ def _qimen(facts, out):
             raise ValueError("Invalid natal Qimen palace")
         place = f"{trigram} {number}궁"
         out.add("qimen", theme, anchor, label, f"{symbol}({reading}) · {place}", pole,
-                text=f"기문둔갑은 {place}에 놓인 {reading}에서 ‘{POLES[pole]}’ 흐름을 읽어요.")
+                text=f"기문둔갑은 {place}에 놓인 {reading}에서 ‘{POLES[pole]}’ 주제를 읽어요.")
 
 
 def _compare(claims):
@@ -312,7 +312,7 @@ def _compare(claims):
                 label = METHODS[method]
                 by_method.append(f"{label}{_topic_particle(label)} "
                                  + _join_with_and([f"‘{POLES[pole]}’" for pole in poles]))
-        differences.append({"text": "강조점이 달라요. " + ", ".join(by_method) + ". 어느 한쪽만 맞는 건 아니에요.",
+        differences.append({"text": "강조점이 달라요. " + ", ".join(by_method) + ".",
                             "methods": [m for m in METHODS if m in method_poles],
                             "claim_ids": [c["id"] for c in claims]})
     return agreements, differences
@@ -465,13 +465,12 @@ def build_integrated_report(profile=None):
     if any(m["used_in_reading"] and m["method"] == "qimen" for m in methods):
         limitation_methods.append(("qimen",))
         limitations.append("기문둔갑은 본래 질문 시각으로 보는 경우가 많지만, 이 성향 리포트에서는 출생 시각 기준 본명국(拆補·轉盤·寄坤)을 성찰 참고로 함께 읽어요.")
-    all_claims = [claim for theme in themes for claim in theme["claims"]]
     scopes = scopes_for(bazi_pillars, time_known=time_known)
 
     def story_parts(name):
-        return (build_lead(all_claims, name),
-                build_chapters(themes, methods, list(findings.evidence.values()), limitations, METHODS, scopes,
-                               limitation_methods, name))
+        chapters = build_chapters(themes, methods, list(findings.evidence.values()), limitations, METHODS,
+                                  scopes, limitation_methods, name)
+        return build_lead(chapters, name), chapters
 
     # The name only addresses the reader on their own screen (lead and two chapter
     # closings). The plain-text story feeds the shareable image, and the summary

@@ -256,7 +256,7 @@ window.FortuneReadingFlow = (() => {
     const tag = document.createElement("span");
     tag.className = "label-tag";
     tag.textContent = label;
-    node.append(tag, ...decorate(text, glossary));
+    node.append(tag, " ", ...decorate(text, glossary));
     return node;
   }
 
@@ -297,7 +297,7 @@ window.FortuneReadingFlow = (() => {
     button.dataset.term = entry.term;
     button.setAttribute("aria-expanded", "false");
     button.append(document.createTextNode(entry.term),
-                  Object.assign(document.createElement("span"), {className: "term-mark", ariaHidden: "true", textContent: "?"}));
+                  Object.assign(document.createElement("span"), {className: "term-mark", ariaHidden: "true"}));
     const note = document.createElement("span");
     note.className = "term-note";
     note.id = `term-note-${slug(entry.term)}`;

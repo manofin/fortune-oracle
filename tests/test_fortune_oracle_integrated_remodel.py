@@ -3,17 +3,17 @@ from itertools import combinations, permutations
 
 import pytest
 
-from _fo_copy import ACCIDENT, check_copy
+from _fo_copy import ACCIDENT, check_copy, check_narrative
 
 from hermes_ext.fortune_oracle import reading_narrative as story
 
 
-def summary(*poles, repeat=None):
+def summary(*poles, repeat=None, theme="work"):
     claims = [{"method": method, "pole": pole, "id": str(i)}
               for i, (method, pole) in enumerate(zip(story.SYSTEM_IDS, poles))]
     if repeat is not None:
         claims.extend([claims[repeat]] * 3)
-    chapter, = story.build_theme_chapters([{"id": "work", "title": "일", "claims": claims}],
+    chapter, = story.build_theme_chapters([{"id": theme, "title": theme, "claims": claims}],
                                           [], story.METHOD_LABELS)
     block = chapter["paragraph_blocks"][0]
     assert block["text"] == chapter["paragraphs"][0] and block["practice"] == chapter["practice"]
@@ -44,14 +44,17 @@ def test_solo_threshold_and_tied_runners(poles, mode):
 
 
 @pytest.mark.parametrize("a,b", list(combinations(story.POLE_LABELS, 2)))
-def test_directional_pairs_and_weighted_ties(a, b):
-    ab = summary(a, a, a, b, b)
-    ba = summary(a, a, b, b, b)
+@pytest.mark.parametrize("theme", story.CHAPTERS)
+def test_directional_pairs_and_weighted_ties(theme, a, b):
+    ab = summary(a, a, a, b, b, theme=theme)
+    ba = summary(a, a, b, b, b, theme=theme)
     assert ab["mode"] == ba["mode"] == "pair"
+    assert (ab["reading"], ab["practice"]) == story.DIRECTIONAL_COPY[theme][a, b]
+    assert (ba["reading"], ba["practice"]) == story.DIRECTIONAL_COPY[theme][b, a]
     assert ab["reading"] != ba["reading"]
     assert ab["practice"] != ba["practice"]
     # Repeated claims rank B first, but leave its distinct-system count at two.
-    tied = summary(a, a, b, b, repeat=2)
+    tied = summary(a, a, b, b, repeat=2, theme=theme)
     assert tied["mode"] == "tie"
     assert [o["pole"] for o in tied["tie_options"]] == [b, a]
     for option, source in zip(tied["tie_options"], [ba, ab]):
@@ -62,7 +65,7 @@ def test_directional_pairs_and_weighted_ties(a, b):
 
 @pytest.mark.parametrize("top, first, second, cues", [
     ("structure", "initiative", "adaptation", ("새 방법", "조건이 바뀌어도")),
-    ("reflection", "connection", "initiative", ("의견을 묻기", "시험해 볼")),
+    ("reflection", "connection", "initiative", ("의견을 묻기", "시험해 보기")),
 ])
 def test_contrast_selects_matching_behavior(top, first, second, cues):
     for other, expected, cue in [(second, first, cues[0]), (first, second, cues[1]), (None, first, cues[0])]:
@@ -74,7 +77,7 @@ def test_contrast_selects_matching_behavior(top, first, second, cues):
         assert f"‘{story.POLE_LABELS[expected]}’" in block["basis_line"].split(". ")[1]
         assert block["basis_line"].endswith("1순위로 꼽은 체계는 없었어요.")
     block = summary(top, top, top, first, second)
-    assert block["basis_line"].endswith("1개(베딕 점성술)로 적었어요.")
+    assert block["basis_line"].endswith("베딕 점성술 1개예요.")
 
 
 @pytest.mark.parametrize("word, banned", [
@@ -85,15 +88,29 @@ def test_accident_guard(word, banned):
     assert bool(ACCIDENT.search(word)) == banned
 
 
-def test_reviewed_copy_inventory():
-    assert len(story.SOLO_COPY) == 7
-    assert set(story.DIRECTIONAL_COPY) == set(permutations(story.POLE_LABELS, 2))
-    blocks = [*story.SOLO_COPY.values(), *story.DIRECTIONAL_COPY.values()]
+@pytest.mark.parametrize("theme", story.CHAPTERS)
+def test_reviewed_copy_inventory(theme):
+    assert len(story.SOLO_COPY[theme]) == 7
+    assert set(story.DIRECTIONAL_COPY[theme]) == set(permutations(story.POLE_LABELS, 2))
+    blocks = [*story.SOLO_COPY[theme].values(), *story.DIRECTIONAL_COPY[theme].values()]
     assert len({practice for _, practice in blocks}) == 25
     text = "\n".join(line for block in blocks for line in block)
     for line in text.splitlines():
         check_copy(line)
+        check_narrative(line)
     for banned in story.POLE_LABELS:
         assert banned not in text
     for phrase in ("축", "비중", "쉬워요", "중심이고", "쪽으로 나와요"):
         assert text.count(phrase) <= 1
+
+    forbidden = {
+        "temperament": ("마감", "약속", "지출", "예산"),
+        "relationships": ("도구", "절차", "과제", "예산"),
+        "work": ("약속", "거절", "만남", "지출"),
+        "resources": ("도구", "절차", "과제", "거절"),
+    }
+    for word in forbidden[theme]:
+        assert word not in text
+    for other in story.CHAPTERS.keys() - {theme}:
+        other_blocks = [*story.SOLO_COPY[other].values(), *story.DIRECTIONAL_COPY[other].values()]
+        assert set(text.splitlines()).isdisjoint(line for block in other_blocks for line in block)

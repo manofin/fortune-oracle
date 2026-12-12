@@ -728,14 +728,19 @@ function hideViewPager() {
   $("view-pager").hidden = true; $("view-count").textContent = "";
   ["view-next", "view-prev"].forEach(id => { $(id).dataset.gotoView = ""; $(id).textContent = ""; });
 }
+function roParticle(word) {
+  const final = (word.charCodeAt(word.length - 1) - 0xAC00) % 28;
+  return final === 0 || final === 8 ? "로" : "으로"; // no 받침 or ㄹ
+}
 function drawViewPager(view) {
   const views = VIEW_PAGES.filter(name => name !== "integrated" || integratedEnabled);
   const index = views.indexOf(view);
   if (index < 0) { hideViewPager(); return; }
   const next = views[index + 1], prev = views[index - 1];
   // The last view sends the reader back to the start instead of to a dead end.
+  const first = VIEW_TITLES[views[0]];
   $("view-next").dataset.gotoView = next || views[0];
-  $("view-next").textContent = next ? `다음 · ${VIEW_NEXT_LABELS[next]} →` : `← ${VIEW_TITLES[views[0]]}로 돌아가기`;
+  $("view-next").textContent = next ? `다음 · ${VIEW_NEXT_LABELS[next]} →` : `← ${first}${roParticle(first)} 돌아가기`;
   $("view-prev").hidden = !prev || !next;
   $("view-prev").dataset.gotoView = prev && next ? prev : "";
   $("view-prev").textContent = prev && next ? `← 이전 · ${VIEW_TITLES[prev]}` : "";
@@ -903,7 +908,6 @@ function drawIntegrated(result) {
     ]));
     facts.append(list);
   });
-  $("integrated-limitations").replaceChildren(...result.limitations.map(text => reportElement("li", "", text)));
   integratedReport = result.text;
   const original = $("integrated-original");
   deferDisclosure(original, () => {
@@ -912,11 +916,12 @@ function drawIntegrated(result) {
     original.append(text);
   });
   const story = validStory(result);
+  let attached = false;
   // Show the report before the reading flow measures it: a hidden element reports
   // every position as 0, which would restore to the wrong chapter.
   $("integrated-result").hidden = false;
   if (story && window.FortuneReadingFlow) {
-    const attached = window.FortuneReadingFlow.attach(result, {
+    attached = window.FortuneReadingFlow.attach(result, {
       failureNotice,
       primaryLabel: "정밀 풀이 준비 상황 보기",
       onPrimary: () => {
@@ -934,6 +939,11 @@ function drawIntegrated(result) {
       $("reading-lead").hidden = false;
     }
   }
+  // Keep every disclosure in the list layout and only missing ones in the chapter layout.
+  const shown = attached ? result.chapters.find(chapter => chapter.id === "limits")?.paragraphs : [];
+  const remaining = result.limitations.filter(text => !shown?.includes(text));
+  $("integrated-limitations").replaceChildren(...remaining.map(text => reportElement("li", "", text)));
+  $("integrated-limits-section").hidden = !remaining.length;
   measure("reading_viewed", "integrated"); showPremiumInterest();
 }
 function validStory(result) {
