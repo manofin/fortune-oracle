@@ -25,10 +25,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Mapping, NamedTuple, Optional
 
 from .bazi_reference import get_ten_god
-from .bazi_relations import LIU_CHONG, LIU_HE
+from .bazi_relations import LIU_CHONG, LIU_HE, SAN_HE
 
 KST_OFFSET_HOURS = 9
 
@@ -37,12 +37,24 @@ KST_OFFSET_HOURS = 9
 SHENG = {"목": "화", "화": "토", "토": "금", "금": "수", "수": "목"}
 KE = {"목": "토", "토": "수", "수": "화", "화": "금", "금": "목"}
 
-ELEMENT_KEYWORD = {
-    "목": ("시작", "성장", "방향", "계획", "배움", "연결"),
-    "화": ("속도", "표현", "관심", "행동", "관계의 온도"),
-    "토": "안정 묵묵함 저축 안정감 정돈 마무리".split(),
-    "금": "정리 결단 기준 선별 단호함 숫자".split(),
-    "수": "회복 유연 이동 대처 균형".split(),
+# Each slot uses a disjoint part of the shared Korean/English keyword vocabulary.
+_STEM_KEYWORD = {
+    "비견": "기준", "겁재": "균형", "식신": "표현", "상관": "유연", "편재": "선별",
+    "정재": "숫자", "편관": "결단", "정관": "계획", "편인": "관심", "정인": "정리",
+}
+# The branch interaction sets both the second keyword and the focus of the theme.
+_BRANCH_FOCUS = {
+    "same": ("방향", "내 기준부터 떠올려 봐요."),
+    "output": ("행동", "생각을 한 줄로 적어 봐요."),
+    "input": ("배움", "전에 해 본 방법에서 실마리를 찾아봐요."),
+    "pressure": ("회복", "숨 돌릴 틈도 남겨 둬요."),
+    "wealth": ("저축", "쓸 시간과 비용부터 가늠해 봐요."),
+    "육충": ("대처", "겹치는 일정부터 살펴봐요."),
+    "육합": ("연결", "함께 정할 몫을 살펴봐요."),
+    "삼합": ("성장", "따로 해 오던 일에서 접점을 찾아봐요."),
+}
+_RHYTHM_KEYWORD = {
+    "same": "안정", "output": "속도", "input": "시작", "pressure": "정돈", "wealth": "마무리",
 }
 
 ASPECT_ELEMENT = {
@@ -170,7 +182,7 @@ RELATION_LINE = {
     "output": "내 오행이 날짜의 오행을 돕는 관계라, 생각을 말이나 글로 꺼내 보기 좋은 날이에요.",
     "input": "날짜의 오행이 내 오행을 돕는 관계라, 새로 배운 것을 차분히 정리해 보기 좋은 날이에요.",
     "pressure": "날짜의 오행이 내 오행을 제어하는 관계라, 해야 할 일과 쉬어 갈 여유를 함께 살펴보면 좋아요.",
-    "wealth": "내 오행이 날짜의 오행을 제어하는 관계라, 가진 자원과 맡은 책임을 견줘 보면 좋아요.",
+    "wealth": "내 오행이 날짜의 오행을 제어해요. 쓸 수 있는 자원을 살펴봐요.",
     "unknown": "오행 관계를 확인하지 못해서, 일반적인 점검 주제로만 참고해 주세요.",
 }
 
@@ -189,6 +201,7 @@ _RELATION_CHECK = {
 # A clash (육충) or harmony (육합) between the natal day branch and the daily
 # branch replaces the relation check, so charts sharing a day stem differ.
 _NATAL_BRANCH_CHECK = {
+    "삼합": "연결해서 할 수 있는 일은 한곳에 모아 두세요.",
     "육충": "겹치는 일정은 옮길 시간을 표시해 두세요.",
     "육합": "함께 정할 일은 합의한 것부터 짚어 두세요.",
 }
@@ -209,7 +222,7 @@ _GROUP_CHECK = {
         "input": "비교한 금액과 시간은 한곳에 정리해 두세요.",
         "pressure": "무리 없이 감당할 범위도 정해 두세요.",
         "육충": "겹치는 결제일이나 일정은 따로 표시해 두세요.",
-        "육합": "함께 나눠 내는 비용은 합의한 것부터 짚어 두세요.",
+        "육합": "같이 낼 몫은 미리 정해 두세요.",
     },
     "관성": {
         "output": "요청한 사람에게 전할 진행 상황을 한 줄로 정리해 두세요.",
@@ -252,66 +265,86 @@ _RELATION_LABEL = {
 # Theme, action and caution for the daily stem's ten-god role. Each action
 # specifies a different task, even when two roles share an element.
 _STEM_PRACTICE = {
-    "비견": ("혼자 맡을 수 있는 범위를 가늠해 보기 좋은 날이에요.",
+    "비견": ("혼자 맡을 일을 고를 때는",
            "막힌 일이 있다면, 이미 시도한 방법부터 적어 보세요.",
            "혼자 붙잡은 일이 다른 사람의 일정을 늦추지 않는지 확인하세요."),
-    "겁재": ("함께 일할 때 각자 맡을 역할을 먼저 맞춰 보기 좋은 날이에요.",
+    "겁재": ("역할을 나눌 때는",
            "같이 할 일이 있다면, 누가 무엇을 맡을지 확인해 보세요.",
            "상의하기 전에 상대 몫까지 정해 두지 마세요."),
-    "식신": ("머릿속 생각을 작은 결과물로 꺼내 보기 좋은 날이에요.",
+    "식신": ("아이디어를 글이나 그림으로 옮길 때는",
            "만들고 싶은 것이 있다면, 첫 부분만 써 보세요.",
            "세부를 다듬다가 전체 흐름을 놓치지 않았는지 확인하세요."),
-    "상관": ("익숙한 방식을 조금 바꿔 보기 좋은 날이에요.",
+    "상관": ("익숙한 절차를 바꿔 보고 싶다면",
            "불편한 절차가 있다면, 뺄 수 있는 단계를 찾아보세요.",
            "절차를 바꾸기 전에 그 단계가 생긴 이유를 확인해 보세요."),
-    "편재": ("여러 선택지에 들 시간과 비용을 함께 비교해 보기 좋은 날이에요.",
+    "편재": ("새로운 제안을 비교할 때는",
            "새 제안이 있다면, 하던 일과 드는 시간을 비교해 보세요.",
            "새 일을 맡기 전에 잡힌 일정과 겹치는지 살펴보세요."),
-    "정재": ("매달 나가는 반복 비용을 한 번 점검해 보기 좋은 날이에요.",
-           "정기 결제가 있다면, 최근 한 달 사용액을 확인해 보세요.",
-           "이용 횟수만 보지 말고 해지·변경 조건도 살펴보세요."),
-    "편관": ("급한 요청부터 천천히 할 일까지 순서를 정리하기 좋은 날이에요.",
+    "정재": ("고정 지출을 점검할 때는",
+           "정기 결제가 있다면 이번 달 금액을 확인해 보세요.",
+           "해지·변경 조건도 살펴보세요."),
+    "편관": ("급한 요청이 들어온다면",
            "급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요.",
            "급해 보여도 마감 시각을 짐작해서 움직이지 마세요."),
-    "정관": ("맡은 일의 마감과 완료 기준을 한 번 더 짚어 보기 좋은 날이에요.",
+    "정관": ("마감이나 제출 기준을 맞출 때는",
            "제출할 일이 있다면, 요구한 형식과 항목을 대조해 보세요.",
            "기준이 모호한 부분은 일을 끝내기 전에 확인해 보세요."),
-    "편인": ("익숙한 설명 말고 다른 관점을 찾아보기 좋은 날이에요.",
+    "편인": ("다른 관점이 필요하다면",
            "막힌 질문이 있다면, 다른 분야의 비슷한 사례를 찾아보세요.",
            "다른 분야의 방법은 조건이 맞는지 먼저 확인해 보세요."),
-    "정인": ("새로 들은 내용을 내 말로 차분히 정리해 보기 좋은 날이에요.",
+    "정인": ("새로 배운 내용을 되짚을 때는",
            "배운 내용이 있다면, 자료를 덮고 예를 하나 적어 보세요.",
            "흐릿한 부분은 추측하지 말고 원문을 확인해 보세요."),
 }
 
 
-def _daily_practice(natal_day: str, daily_pillar: str, relation: str) -> tuple[str, str, str, str]:
-    """Select theme, action, caution and the calculation evidence.
+class _Practice(NamedTuple):
+    ten_god: str
+    keywords: list[str]
+    theme: str
+    action: str
+    caution: str
+    basis: str
 
-    Deterministic: the daily stem's ten god picks the task, theme and caution;
-    money and pressure days append their safety sentences after that caution.
-    The branch element relation picks the follow-up check, unless the natal day
-    branch clashes or combines with the daily branch; the ten god's group bridges
-    that check to the task. Within one 60-day cycle a (stem, branch element) pair
-    recurs at most once, 30 days later.
-    """
+
+def _daily_practice(natal_day: str, daily_pillar: str, relation: str, *,
+                    hour: str = "", dayun: str = "", favorable: bool = False) -> _Practice:
+    """Compose the stem task with day-branch context and the available natal rhythm."""
     stem, branch = daily_pillar
     master = _STEM_HANZI[_to_korean_stem(natal_day[0])]
     ten_god = get_ten_god(master, _STEM_HANZI[stem])["name"]
     theme, task, caution = _STEM_PRACTICE[ten_god]
     caution = " ".join([caution, *_safety_cautions(ten_god, relation)])
-    evidence = [f"일진 천간 {stem}의 십신({ten_god})으로 할 일을 골랐습니다."]
+    evidence = [f"일진 천간 {stem}의 십신({ten_god})을 반영했어요."]
 
     natal_branch = _to_korean_branch(natal_day[1:2])
     branch_pair = frozenset({_BRANCH_HANZI.get(natal_branch), _BRANCH_HANZI[branch]})
     natal_relation = "육충" if branch_pair in LIU_CHONG else "육합" if branch_pair in LIU_HE else ""
-    check = _follow_up_check(ten_god, natal_relation or relation)
-    if natal_relation:
-        evidence.append(f"출생 일지({natal_branch})와 이날 지지({branch})는 {natal_relation} 관계로, "
-                        "이를 마무리 제안에 반영했습니다.")
+    hour_branch = _to_korean_branch(hour[1:2])
+    if (branch_pair | {_BRANCH_HANZI.get(hour_branch)}) in SAN_HE:
+        natal_relation = "삼합"
+    key = natal_relation or relation
+    check = _follow_up_check(ten_god, key)
+    keyword, focus = _BRANCH_FOCUS[key]
+    if natal_relation == "삼합":
+        evidence.append(f"출생 일지({natal_branch})·시지({hour_branch})와 이날 지지({branch})의 삼합을 반영했어요.")
+    elif natal_relation:
+        evidence.append(f"일지·일진 지지({natal_branch}·{branch})의 관계는 {natal_relation}이에요.")
     else:
-        evidence.append(f"일진 지지({branch})의 오행 관계({_RELATION_LABEL[relation]})로 마무리 제안을 골랐습니다.")
-    return theme, f"{task} {check}", caution, " ".join(evidence)
+        evidence.append(f"일진 지지({branch})의 관계는 ‘{_RELATION_LABEL[relation]}’이에요.")
+
+    # Even without an hour, use a calculated branch. Never substitute a clock time.
+    day_element = _branch_element(branch)
+    rhythm = _element_day_relation(_branch_element(hour_branch or natal_branch), day_element)
+    rhythm_word = _RHYTHM_KEYWORD[rhythm]
+    rhythm_source = f"시지 {hour_branch}" if hour_branch else f"일지 {natal_branch}"
+    evidence.append(f"셋째 키워드는 {rhythm_source} 기준이에요.")
+    if not natal_relation and dayun and _stem_element(dayun[0]) == day_element:
+        keyword = "안정감"
+    elif favorable and not natal_relation:
+        keyword = "묵묵함"
+    keywords = [_STEM_KEYWORD[ten_god], keyword, rhythm_word]
+    return _Practice(ten_god, keywords, f"{theme} {focus}", f"{task} {check}", caution, " ".join(evidence))
 
 
 def _score_for(
@@ -501,13 +534,9 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
                      for name, value in aspect_scores.items()}
     score = aspect_scores.get(aspect, aspect_scores["종합"])
 
-    keywords = list(ELEMENT_KEYWORD.get(day_element) or ["정리"])
-    # 일간이 다르면 일간 오행 키워드를 섞어 개인화
-    if dm_element and dm_element != day_element:
-        dm_kw = list(ELEMENT_KEYWORD.get(dm_element) or [])
-        keywords = keywords[:2] + dm_kw[:1]
-
-    theme, action, caution, practice_basis = _daily_practice(ec["day"], day_pillar_today, relation)
+    practice = _daily_practice(ec["day"], day_pillar_today, relation, hour=ec.get("time") or "",
+                               dayun=dayun_pillar, favorable=day_element in favorable)
+    ten_god, keywords, theme, action, caution, practice_basis = practice
     distribution = ' · '.join(f'{e} {n}' for e, n in elements.items())
     favorable_label = '·'.join(e for e, _ in ordered[:2])
     favorable_match = '포함되어 가점' if day_element in favorable else '포함되지 않아 감점'
@@ -578,6 +607,7 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
         "day_pillar": day_pillar_today,
         "day_element": day_element,
         "day_master": day_master,
+        "ten_god": ten_god,
         "relation": relation,
         "aspect": aspect,
         "keywords": keywords,
@@ -594,34 +624,41 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
     }
 
 
-def daily_display_sections(reading: Mapping[str, Any], *, action_override: Optional[str] = None,
+def daily_display_sections(reading: Mapping[str, Any], *, theme_override: Optional[str] = None,
+                           action_override: Optional[str] = None,
                            caution_override: Optional[str] = None) -> dict:
     """Return independent Korean display sections, preserving the base reading."""
     sections = deepcopy(reading["sections"])
-    if action_override is None and caution_override is None:
+    if theme_override is None and action_override is None and caution_override is None:
         return sections
     if any(not isinstance(value, str) or not value.strip()
            for value in (action_override, caution_override)):
         raise ValueError("Daily action and caution overrides must be supplied together")
+    if theme_override is not None:
+        if not isinstance(theme_override, str) or not theme_override.strip():
+            raise ValueError("Daily theme override must be nonempty text")
+        sections["theme"]["text"] = theme_override
     sections["action"].update(text=action_override,
                               qualifier="선택한 상황에 맞춘 제안 · 별도 점수·성공 확률 아님")
     sections["caution"].update(text=caution_override, qualifier="선택한 상황에 맞춘 제안")
     return sections
 
 
-def daily_display_lines(reading: Mapping[str, Any], *, action_override: Optional[str] = None,
+def daily_display_lines(reading: Mapping[str, Any], *, theme_override: Optional[str] = None,
+                        action_override: Optional[str] = None,
                         caution_override: Optional[str] = None) -> list[str]:
-    """Copy detailed lines and optionally replace an action/caution pair.
+    """Copy detailed lines, replacing the selected scenario paragraphs when supplied.
 
     Situation suggestions are explicitly labelled and never mutate the reading
     or rely on an array position or a parsed heading.
     """
     lines = list(reading["lines"])
-    if action_override is None and caution_override is None:
+    if theme_override is None and action_override is None and caution_override is None:
         return lines
-    display = daily_display_sections(reading, action_override=action_override, caution_override=caution_override)
+    display = daily_display_sections(reading, theme_override=theme_override, action_override=action_override,
+                                     caution_override=caution_override)
     replacements = {_section_line(reading["sections"][key]): _section_line(display[key])
-                    for key in ("action", "caution")}
+                    for key in ("theme", "action", "caution") if display[key] != reading["sections"][key]}
     if any(lines.count(original) != 1 for original in replacements):
         raise ValueError("Daily action/caution paragraphs are unavailable or ambiguous")
     return [replacements.get(line, line) for line in lines]

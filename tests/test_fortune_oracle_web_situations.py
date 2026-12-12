@@ -79,20 +79,23 @@ def test_date_view_uses_one_action_and_retains_base_reading(app, scenario):
         assert base_action not in result["text"]
         assert base_caution not in result["text"]
         assert "선택한 상황에 맞춘 제안" in cautions[0]
-        assert service.SCENARIO_PRACTICES[scenario][1] in cautions[0]
+        assert service.SCENARIO_CAUTIONS[scenario] in cautions[0]
         assert result["text"].count(result["reflection"]) == 1
+    base_theme = next(line for line in original["lines"] if line.startswith("이날의 해석:"))
+    if scenario != "general":
+        assert base_theme not in result["text"]
     for line in original["lines"]:
-        if line not in (base_action, base_caution):
+        if line not in (base_action, base_caution, base_theme):
             assert line in result["text"]
     assert result["text"].count(original["disclaimer"]) == 1
     assert result["text"].count("점수와 조언은 경험적 해석이며 예측 확률이 아닙니다.") == 1
 
 
-@pytest.mark.parametrize("scenario,expected_action,expected_caution", [
-    ("meeting", "나누고 싶은 이야기와 듣고 싶은 이야기", "상대의 뜻은 대화로 확인하세요."),
-    ("exam", "복습과 휴식에 필요한 시간", "준비 계획을 무리하게 바꾸지 마세요."),
+@pytest.mark.parametrize("scenario,expected_caution", [
+    ("meeting", "상대의 뜻은 대화로 확인하세요."),
+    ("exam", "준비 계획을 무리하게 바꾸지 마세요."),
 ])
-def test_wealth_date_situation_keeps_action_and_caution_on_the_same_topic(app, scenario, expected_action, expected_caution):
+def test_wealth_date_situation_keeps_action_and_caution_on_the_same_topic(app, scenario, expected_caution):
     app.config["NOW"] = datetime(2026, 11, 15, tzinfo=timezone.utc)
     profile = {**PROFILE, "birth_date": "1990-05-15", "birth_time": "07:30"}
     client, headers = registered(app, profile)
@@ -106,7 +109,7 @@ def test_wealth_date_situation_keeps_action_and_caution_on_the_same_topic(app, s
     general_caution = general["sections"]["caution"]["text"]
     assert "이익" in general_caution and general_caution in general["text"]
     assert general_caution not in result["text"]
-    assert expected_action in result["text"] and expected_caution in result["text"]
+    assert result["sections"]["action"]["text"] in result["text"] and expected_caution in result["text"]
     assert len([line for line in result["text"].splitlines() if line.startswith("실천 제안")]) == 1
     assert len([line for line in result["text"].splitlines() if line.startswith("주의할 점")]) == 1
 

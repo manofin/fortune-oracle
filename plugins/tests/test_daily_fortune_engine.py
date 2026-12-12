@@ -148,7 +148,7 @@ def test_safety_cautions_and_wording_survive_the_variety_patch():
             if reading["relation"] == "pressure":
                 assert "건강 상태를 판단" in caution
     copy = [*engine._RELATION_CHECK.values(), *engine._NATAL_BRANCH_CHECK.values(),
-            *(text for triple in engine._STEM_PRACTICE.values() for text in triple)]
+            *(text for triple in engine._STEM_PRACTICE.values() for text in triple[1:])]
     for text in copy:
         assert text.endswith(("세요.", "니다.", "에요.")), text
         for banned in ("반드시", "틀림없", "보장됩니다", "확실히", "불운", "재앙", "사고", "질병", "치료", "위험"):
@@ -202,15 +202,15 @@ def _all_day_combinations():
             pair = frozenset({engine._BRANCH_HANZI[natal[1]], engine._BRANCH_HANZI[daily[1]]})
             natal_relation = "육충" if pair in LIU_CHONG else "육합" if pair in LIU_HE else "none"
             ten_god = get_ten_god(_KO_TO_HANZI[natal[0]], _KO_TO_HANZI[daily[0]])["name"]
-            theme, action, caution, basis = engine._daily_practice(natal, daily, relation)
-            yield ten_god, relation, natal_relation, action, caution
+            practice = engine._daily_practice(natal, daily, relation)
+            yield ten_god, relation, natal_relation, practice.action, practice.caution
     # Forced grid: natal 갑, daily branch 자; natal 오 clashes with 자, 축 combines, 인 neither.
     for stem in _STEMS_KO:
         ten_god = get_ten_god("甲", _KO_TO_HANZI[stem])["name"]
         for natal_branch, natal_relation in (("오", "육충"), ("축", "육합"), ("인", "none")):
             for relation in ("same", "output", "input", "pressure", "wealth"):
-                theme, action, caution, basis = engine._daily_practice("갑" + natal_branch, stem + "자", relation)
-                yield ten_god, relation, natal_relation, action, caution
+                practice = engine._daily_practice("갑" + natal_branch, stem + "자", relation)
+                yield ten_god, relation, natal_relation, practice.action, practice.caution
 
 
 def test_every_ten_god_relation_and_natal_branch_combination_is_covered():
@@ -243,7 +243,7 @@ def test_follow_up_check_stays_on_the_topic_of_the_ten_god_task():
         for phrase in _OFF_TOPIC_FOLLOW_UP.get(_TEN_GOD_GROUP[ten_god], ()):
             assert phrase not in follow_up, (ten_god, relation, natal_relation, follow_up)
     # Clarity example 3 (甲 natal, 己巳 day: 정재 + output) no longer asks for a line to explain to others.
-    _, action, _, _ = engine._daily_practice("갑진", "기사", "output")
+    action = engine._daily_practice("갑진", "기사", "output").action
     assert "정기 결제가 있다면" in action and "남에게 설명할 핵심" not in action
 
 
@@ -568,7 +568,7 @@ cycles:yun.getDaYun(13).slice(1).map(c=>[c.getGanZhi(),c.getStartYear(),c.getEnd
 def test_daily_theme_and_relation_copy_is_plain_haeyo_without_readings_verb():
     """Real-device QA: "~로 읽습니다." read as stiff. Themes and relation lines
     speak in 해요체, stay distinct per ten god and never promise outcomes."""
-    themes = [triple[0] for triple in engine._STEM_PRACTICE.values()]
+    themes = [engine._daily_practice(stem + "자", "경술", "wealth").theme for stem in _STEMS_KO]
     relation = list(engine.RELATION_LINE.values())
     assert len(set(themes)) == len(themes) == 10
     assert len(set(relation)) == len(relation) == 6

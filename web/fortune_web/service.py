@@ -36,18 +36,54 @@ FIELDS = {"birth_date", "birth_time", "display_name", "timezone", "gender"}
 CALENDAR_FIELDS = {"birth_calendar", "birth_leap_month"}
 LOCATION_FIELDS = {"birthplace_text", "latitude", "longitude"}
 SCENARIO_PRACTICES = {
-    "exam": (
-        "결과를 예상하기보다, 복습과 휴식에 필요한 시간을 하나씩 정해 보세요.",
-        "풀이 점수로 시험 결과를 예상하거나, 준비 계획을 무리하게 바꾸지 마세요.",
-    ),
-    "meeting": (
-        "상대의 마음을 단정하기보다, 나누고 싶은 이야기와 듣고 싶은 이야기를 떠올려 보세요.",
-        "풀이 점수로 상대의 마음이나 만남의 결과를 단정하지 말고, 상대의 뜻은 대화로 확인하세요.",
-    ),
+    "meeting": {
+        "비견": ("만남에서 내 취향을 꺼내는 것도 대화의 시작이에요.",
+               "가고 싶은 곳이 있다면 한 곳을 제안하고 상대가 끌리는 곳도 물어보세요."),
+        "겁재": ("함께 정하는 약속에는 두 사람의 몫이 있어요.",
+               "약속 준비가 한쪽에 몰렸다면 장소와 시간을 하나씩 나눠 정해 보세요."),
+        "식신": ("작은 일상 이야기가 만남의 첫 화제가 될 수 있어요.",
+               "첫마디가 어렵다면 최근에 웃었던 일을 짧게 들려주세요."),
+        "상관": ("만남의 형식을 바꾸면 이야기를 나눌 자리도 달라져요.",
+               "마주 앉는 게 어색하다면 나란히 걸으며 이야기하자고 해 보세요."),
+        "편재": ("만날 장소를 고를 때는 서로의 동선도 살펴봐요.",
+               "후보가 여럿이라면 둘 다 돌아가기 편한 곳부터 골라 보세요."),
+        "정재": ("편하게 만날 수 있는 약속에는 현실적인 부담도 중요해요.",
+               "만날 때마다 지출이 부담됐다면 “이번엔 커피 한 잔 들고 걸을까?” 하고 제안해 보세요."),
+        "편관": ("만남을 앞두고 긴장된다면 대화 사이에 여유를 둬도 좋아요.",
+               "침묵이 신경 쓰인다면 다음 질문을 서두르지 말고 상대의 말을 기다려 보세요."),
+        "정관": ("약속의 기준을 맞춰 두면 만남을 준비하기 편해요.",
+               "만나는 곳이 모호하다면 눈에 잘 띄는 입구 하나를 정해 알려 주세요."),
+        "편인": ("서로 다르게 본 장면도 만남의 이야깃거리가 돼요.",
+               "뜻밖의 대답을 들었다면 어떤 점이 그렇게 느껴졌는지 물어보세요."),
+        "정인": ("지난 대화를 떠올리면 만남에서 이어 갈 이야기가 생겨요.",
+               "전에 들은 이야기가 궁금하다면 요즘은 어떤지 가볍게 물어보세요."),
+    },
+    "exam": {
+        "비견": ("시험이나 발표 준비는 혼자 해 볼 분량부터 정해 봐요.",
+               "연습을 시작한다면 도움 없이 한 문제를 풀거나 첫 문단을 말해 보세요."),
+        "겁재": ("함께 연습한다면 질문과 답변을 나눠 맡아 봐요.",
+               "연습 상대가 있다면 서로 질문 하나씩을 내고 답을 들어 보세요."),
+        "식신": ("준비한 내용을 소리 내어 설명하는 것도 복습이 돼요.",
+               "개념을 익혔다면 자료를 덮고 예시 하나를 말해 보세요."),
+        "상관": ("연습이 막힐 때는 설명 순서를 바꿔 볼 수 있어요.",
+               "답이 길어진다면 결론을 먼저 말하고 이유를 덧붙여 보세요."),
+        "편재": ("준비할 자료가 여럿이라면 쓸 곳부터 살펴봐요.",
+               "예제가 많다면 시험이나 발표 형식에 맞는 것부터 골라 보세요."),
+        "정재": ("시험이나 발표를 준비할 때는 연습 시간도 나눠 쓸 수 있어요.",
+               "준비 시간이 빠듯하다면 복습할 분량을 줄이고 마지막 점검 시간을 남겨 보세요."),
+        "편관": ("긴장될 때는 시험이나 발표의 첫 단계에 집중해 봐요.",
+               "시작이 부담스럽다면 첫 문제나 첫 문장만 시간을 재고 연습해 보세요."),
+        "정관": ("시험이나 발표의 안내문은 준비 범위를 정하는 기준이에요.",
+               "안내문이 있다면 제한 시간과 답변 형식을 표시해 두세요."),
+        "편인": ("낯선 질문도 익숙한 예와 연결해 연습할 수 있어요.",
+               "어려운 개념이 있다면 다른 예시에 대입해 설명해 보세요."),
+        "정인": ("복습할 때는 기억한 내용과 원문을 차분히 대조해 봐요.",
+               "헷갈리는 대목이 있다면 기억나는 대로 적고 자료에서 확인해 보세요."),
+    },
 }
-SCENARIOS = {
-    "general": "그날 내가 직접 선택할 수 있는 작은 일은 무엇일까요?",
-    **{scenario: practice[0] for scenario, practice in SCENARIO_PRACTICES.items()},
+SCENARIO_CAUTIONS = {
+    "exam": "풀이 점수로 시험 결과를 예상하거나, 준비 계획을 무리하게 바꾸지 마세요.",
+    "meeting": "풀이 점수로 상대의 마음이나 만남의 결과를 단정하지 말고, 상대의 뜻은 대화로 확인하세요.",
 }
 
 
@@ -260,7 +296,7 @@ def dated_reading(profile, payload, now=None):
             or not isinstance(payload.get("date"), str)
             or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", payload["date"])
             or not isinstance(payload.get("scenario", "general"), str)
-            or payload.get("scenario", "general") not in SCENARIOS):
+            or payload.get("scenario", "general") not in ("general", *SCENARIO_PRACTICES)):
         raise InvalidProfile("날짜와 상황을 다시 선택해 주세요.")
     try:
         target = date.fromisoformat(payload["date"])
@@ -277,18 +313,22 @@ def dated_reading(profile, payload, now=None):
         return {"ok": False, "computed": False, "error": "calculation_unavailable",
                 "text": "계산 결과가 아님\n선택한 날의 풀이를 계산하지 못했습니다. 출생정보를 확인해 주세요."}
     scenario = payload.get("scenario", "general")
-    reflection = SCENARIOS[scenario]
-    action, caution = SCENARIO_PRACTICES.get(scenario, (None, None))
+    overrides = {}
+    reflection = "그날 내가 직접 선택할 수 있는 작은 일은 무엇일까요?"
+    if scenario in SCENARIO_PRACTICES:
+        theme, action = SCENARIO_PRACTICES[scenario][reading["ten_god"]]
+        reflection = action
+        overrides = dict(theme_override=theme, action_override=action, caution_override=SCENARIO_CAUTIONS[scenario])
     text = "\n".join([
         "계산된 사주·일진을 바탕으로 한 해석입니다.",
         f"{target.isoformat()} · {reading_zone(profile).key}",
-        *daily_display_lines(reading, action_override=action, caution_override=caution),
+        *daily_display_lines(reading, **overrides),
         reading["disclaimer"],
     ])
     return {"ok": True, "computed": True, "kind": "dated", "date": target.isoformat(),
             "reading_timezone": reading_zone(profile).key, "reading": reading,
             "scenario": scenario, "reflection": reflection, "text": text,
-            "sections": daily_display_sections(reading, action_override=action, caution_override=caution)}
+            "sections": daily_display_sections(reading, **overrides)}
 
 
 def validate_compat_partner(payload):
