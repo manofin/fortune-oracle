@@ -37,11 +37,10 @@ LEGACY_DISCLAIMER = (
     "해석의 한계: 점수와 조언은 경험적 해석이며 예측 확률이 아닙니다. 실제 성격·상황이나 미래를 확인한 결과가 아닙니다. "
     "이 운세는 오락과 자기성찰용이며 의학, 투자, 법률 결정을 지시하지 않습니다."
 )
-# Only the three reviewed Korean paragraphs change in the everyday-copy pilot.
-# Retain the original fixture so the calculation/evidence fallback stays audited.
+# Freeze the personalized copy alongside the original score and cycle evidence.
 REVIEWED_LINES = [*LEGACY_LINES]
 REVIEWED_LINES[1:5] = [
-    "이날의 해석: 급한 요청부터 천천히 할 일까지 순서를 정리하기 좋은 날이에요.",
+    "이날의 해석: 급한 요청이 몰릴수록 먼저 할 일을 가려야 해요. 시간과 비용의 한도를 정해 두면 선택이 쉬워요.",
     "실천 제안: 급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요. 들일 시간·비용의 한도도 정해 두세요.",
     # The 편관 caution stays; the money safety line is appended, never substituted.
     "주의할 점: 급해 보여도 마감 시각을 짐작해서 움직이지 마세요. "
@@ -50,10 +49,11 @@ REVIEWED_LINES[1:5] = [
     # the relation sentence is rewritten in plain 해요체 (no "~로 읽습니다"),
     # and the ten-god and branch-relation basis for the action is appended.
     LEGACY_LINES[4].split(". ")[0] + ". "
-    "내 오행이 날짜의 오행을 제어하는 관계라, 가진 자원과 맡은 책임을 견줘 보면 좋아요. "
-    "일진 천간 경의 십신(편관)으로 할 일을 골랐습니다. "
-    "일진 지지(술)의 오행 관계(내가 제어하는 오행)로 마무리 제안을 골랐습니다.",
+    "내 오행이 날짜의 오행을 제어해요. 쓸 수 있는 자원을 살펴봐요. "
+    "일진 천간 경의 십신(편관)을 반영했어요. "
+    "일진 지지(술)의 관계는 ‘내가 제어하는 오행’이에요. 셋째 키워드는 일지 자 기준이에요.",
 ]
+REVIEWED_LINES[7] = "2026-10-03의 키워드는 결단 · 묵묵함 · 정돈입니다."
 
 
 def chart(stem="甲", *, basis=None, dayun=None):
@@ -67,7 +67,8 @@ def chart(stem="甲", *, basis=None, dayun=None):
 def test_reviewed_copy_preserves_legacy_calculation_evidence_and_web_contract():
     reading = engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
     assert reading["lines"] == REVIEWED_LINES
-    assert reading["lines"][:1] + reading["lines"][5:] == LEGACY_LINES[:1] + LEGACY_LINES[5:]
+    for index in (0, 5, 6, 8):
+        assert reading["lines"][index] == LEGACY_LINES[index]
     assert reading["lines"][4].startswith(LEGACY_LINES[4].split(". ")[0] + ". ")
     assert not any("읽습니다" in line for line in reading["lines"])
     assert reading["disclaimer"] == LEGACY_DISCLAIMER
@@ -145,9 +146,8 @@ def test_dated_display_sections_match_text_and_leave_raw_reading_unchanged(scena
     assert dated["reading"] == daily["reading"]
     assert dated["reading"]["lines"] == REVIEWED_LINES
     display = dated["sections"]
-    assert display["theme"] == dated["reading"]["sections"]["theme"]
     assert display["evidence"] == dated["reading"]["sections"]["evidence"]
-    for key in ("action", "caution"):
+    for key in ("theme", "action", "caution"):
         section = display[key]
         qualifier = f" ({section['qualifier']})" if section["qualifier"] else ""
         expected = f"{section['title']}{qualifier}: {section['text']}"
@@ -156,8 +156,8 @@ def test_dated_display_sections_match_text_and_leave_raw_reading_unchanged(scena
         assert display == dated["reading"]["sections"]
         assert dated["text"] == daily["text"]
     else:
-        assert display["action"]["text"] == service.SCENARIO_PRACTICES[scenario][0]
-        assert display["caution"]["text"] == service.SCENARIO_PRACTICES[scenario][1]
+        assert display["action"]["text"] == service.SCENARIO_PRACTICES[scenario][dated["reading"]["ten_god"]][1]
+        assert display["caution"]["text"] == service.SCENARIO_CAUTIONS[scenario]
         assert display["action"]["qualifier"] == "선택한 상황에 맞춘 제안 · 별도 점수·성공 확률 아님"
         assert display["caution"]["qualifier"] == "선택한 상황에 맞춘 제안"
         assert dated["reading"]["sections"]["action"]["qualifier"] == ""
@@ -171,15 +171,14 @@ def test_scenario_replacement_cannot_leave_the_base_instruction_in_the_theme(ste
         result = service.dated_reading(PROFILE, {"date": TARGET.isoformat(), "scenario": scenario}, now=NOW)
     base = result["reading"]["sections"]
     display = result["sections"]
-    for key in ("action", "caution"):
+    for key in ("theme", "action", "caution"):
         assert base[key]["text"] not in result["text"]
         assert base[key]["text"] not in display["theme"]["text"]
         assert result["text"].count(display[key]["text"]) == 1
-    assert "보세요" not in display["theme"]["text"] and "하세요" not in display["theme"]["text"]
     assert display["evidence"] == base["evidence"]
 
 
-def test_english_retains_exact_existing_copy_and_omits_korean_sections():
+def test_english_translates_personalized_keywords_and_omits_korean_sections():
     korean = engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
     original = deepcopy(korean)
     english = localize_daily(korean, "en")
@@ -187,7 +186,7 @@ def test_english_retains_exact_existing_copy_and_omits_korean_sections():
     assert english["lines"] == [
         "Overall · 66/100 — Supportive",
         "Day pillar Geng-Xu (Earth) · A useful theme is reviewing resources and responsibilities.",
-        "Reflection keywords: stability · steadiness · beginnings.",
+        "Reflection keywords: decisiveness · steadiness · order.",
         "Ten-year cycle adjustment omitted: required inputs or an applicable cycle are unavailable.",
         "This score is an interpretive index, not a predicted probability.",
     ]
