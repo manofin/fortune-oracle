@@ -351,9 +351,9 @@
       <h2 id="wizard-heading-date" tabindex="-1">태어난 날을 알려 주세요</h2>
       <div class="wizard-toggle" role="radiogroup" aria-label="달력"><button type="button" role="radio" data-calendar="solar" aria-checked="true">양력</button><button type="button" role="radio" data-calendar="lunar" aria-checked="false">음력</button></div>
       <div class="wizard-date">
-        <label><input id="wizard-year" inputmode="numeric" maxlength="4" autocomplete="bday-year" aria-label="태어난 해" placeholder="1990"><span aria-hidden="true">년</span></label>
-        <label><input id="wizard-month" inputmode="numeric" maxlength="2" autocomplete="bday-month" aria-label="태어난 월" placeholder="01"><span aria-hidden="true">월</span></label>
-        <label><input id="wizard-day" inputmode="numeric" maxlength="2" autocomplete="bday-day" aria-label="태어난 일" placeholder="01"><span aria-hidden="true">일</span></label>
+        <label><input id="wizard-year" inputmode="numeric" maxlength="4" enterkeyhint="next" autocomplete="bday-year" aria-label="태어난 해" placeholder="1990"><span aria-hidden="true">년</span></label>
+        <label><input id="wizard-month" inputmode="numeric" maxlength="2" enterkeyhint="next" autocomplete="bday-month" aria-label="태어난 월" placeholder="01"><span aria-hidden="true">월</span></label>
+        <label><input id="wizard-day" inputmode="numeric" maxlength="2" enterkeyhint="next" autocomplete="bday-day" aria-label="태어난 일" placeholder="01"><span aria-hidden="true">일</span></label>
       </div>
       <label id="wizard-leap-label" class="check" hidden><input id="wizard-leap" type="checkbox"> 윤달에 태어났어요</label>
       <p id="wizard-date-error" class="error" role="alert" hidden></p>
@@ -388,7 +388,7 @@
     </section>
     <section class="wizard-step" data-step="name" hidden>
       <h2 id="wizard-heading-name" tabindex="-1">뭐라고 불러 드릴까요?</h2>
-      <label for="wizard-name" class="sr-only">별명</label><input id="wizard-name" class="wizard-name" aria-describedby="wizard-name-note" maxlength="30" autocomplete="off" placeholder="별명도 괜찮아요">
+      <label for="wizard-name" class="sr-only">별명</label><input id="wizard-name" class="wizard-name" aria-describedby="wizard-name-note" maxlength="30" enterkeyhint="next" autocomplete="off" placeholder="별명도 괜찮아요">
       <button id="wizard-name-next" class="wizard-next" type="button">다음</button>
       <p class="wizard-note" id="wizard-name-note">최대 30자까지 입력하거나 비워 두어도 돼요.</p>
     </section>

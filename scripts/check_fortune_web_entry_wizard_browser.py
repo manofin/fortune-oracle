@@ -94,6 +94,56 @@ def check_city_layout(page, mode, output, layouts, shots):
             shots.append(f"{name}.png")
 
 
+def set_visual_viewport(page, height, top=0, event="resize"):
+    # Emulate the keyboard on the native VisualViewport without resizing the layout viewport.
+    page.evaluate("""async ([height, offsetTop, event]) => {
+      Object.defineProperties(visualViewport, {
+        height: {configurable: true, value: height},
+        offsetTop: {configurable: true, value: offsetTop}
+      });
+      visualViewport.dispatchEvent(new Event(event));
+      await new Promise(requestAnimationFrame);
+    }""", [height, top, event])
+
+
+def check_keyboard_layout(page, step, height, pan_event, keyboard_boxes):
+    dialog = page.locator("#entry-wizard")
+    fields = ["#wizard-name"] if step == "name" else ["#wizard-year", "#wizard-month", "#wizard-day"]
+    expect(page.locator(fields[0])).to_be_focused()
+    selectors = ["#entry-wizard", ".wizard-top", f"#wizard-heading-{step}", *fields, f"#wizard-{step}-next"]
+    if step == "name":
+        selectors.append("#wizard-name-note")
+    width = page.viewport_size["width"]
+    for top, event in ((0, "resize"), (20, pan_event)):
+        set_visual_viewport(page, height, top, event)
+        label = f"{width}-keyboard-{step}-{height}-top-{top}"
+        boxes = page.evaluate("""selectors => Object.fromEntries(selectors.map(selector => {
+          const {top, bottom, left, right} = document.querySelector(selector).getBoundingClientRect();
+          return [selector, {top, bottom, left, right}];
+        }))""", selectors)
+        frame = boxes["#entry-wizard"]
+        assert top <= frame["top"] < frame["bottom"] <= top + height, (label, boxes)
+        assert abs((frame["top"] + frame["bottom"]) / 2 - (top + height / 2)) <= 1, (label, boxes)
+        for selector, box in boxes.items():
+            assert frame["top"] <= box["top"] < box["bottom"] <= frame["bottom"], (label, selector, boxes)
+            assert 0 <= box["left"] < box["right"] <= width, (label, selector, boxes)
+            if selector in fields or selector.endswith("-next"):
+                assert min(box["right"] - box["left"], box["bottom"] - box["top"]) >= 44, (label, selector, box)
+        expect(dialog).to_have_attribute("data-keyboard", "open")
+        assert dialog.evaluate("""d => d.scrollWidth <= d.clientWidth &&
+            document.documentElement.scrollWidth <= innerWidth"""), label
+        keyboard_boxes[label] = boxes
+    for selector in fields:
+        expect(page.locator(selector)).to_have_attribute("enterkeyhint", "next")
+        assert page.locator(selector).evaluate("el => parseFloat(getComputedStyle(el).fontSize) >= 16")
+    set_visual_viewport(page, page.viewport_size["height"])
+    assert dialog.evaluate("""d => {
+      const r = d.getBoundingClientRect();
+      return !d.hasAttribute('data-keyboard') && !d.style.marginTop && !d.style.marginBottom &&
+        !d.style.maxHeight && Math.abs((r.top + r.bottom - innerHeight) / 2) <= 1;
+    }""")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True, help="Temporary loopback preview origin")
@@ -105,12 +155,13 @@ def main():
     base = args.url.rstrip("/")
     args.output.mkdir(parents=True, exist_ok=True)
     checks, layouts, errors, external, shots = [], [], [], [], []
+    keyboard_boxes = {}
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
 
-        def new_page(width, scheme="light"):
-            context = browser.new_context(viewport={"width": width, "height": 780}, color_scheme=scheme,
+        def new_page(width, scheme="light", height=780):
+            context = browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme,
                                           is_mobile=True, has_touch=True)
 
             def only_local(route):
@@ -177,6 +228,56 @@ def main():
                 action()
             assert response.value.status == 200, response.value.text()
             return json.loads(response.value.request.post_data)
+
+        # A soft keyboard shrinks and may pan the visual viewport while the modal stays in the top layer.
+        for width, height, visible, pan_event in ((390, 844, 400, "resize"), (360, 640, 360, "scroll")):
+            context, page = new_page(width, height=height)
+            page.locator(".hero .cta").click()
+            step(page, "date")
+            if width == 360:
+                # A browser that resizes both viewports can leave less space than the date step needs.
+                page.set_viewport_size({"width": width, "height": 240})
+                dialog = page.locator(wizard_sel)
+                expect(dialog).to_have_attribute("data-keyboard", "open")
+                assert dialog.evaluate("""d => {
+                  const r = d.getBoundingClientRect();
+                  return r.top >= 8 && r.bottom <= innerHeight - 8 &&
+                    d.scrollHeight > d.clientHeight && getComputedStyle(d).overflowY === 'auto';
+                }""")
+                page.set_viewport_size({"width": width, "height": height})
+                expect(page.locator("#entry-wizard[data-keyboard]")).to_have_count(0)
+                layouts.append("360-keyboard-both-viewports-240")
+            check_keyboard_layout(page, "date", visible, pan_event, keyboard_boxes)
+            page.locator("#wizard-year").fill("1990")
+            page.locator("#wizard-month").fill("05")
+            day = page.locator("#wizard-day")
+            day.fill("17")
+            day.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+            step(page, "date")
+            day.press("Enter")
+            step(page, "time")
+            page.get_by_role("button", name="몰라요 · 시간 없이 볼게요").click()
+            page.locator("#wizard-city-skip").click()
+            page.locator(f'{wizard_sel} [data-gender="unknown"]').click()
+            step(page, "name")
+            check_keyboard_layout(page, "name", visible, pan_event, keyboard_boxes)
+            name = page.locator("#wizard-name")
+            name.fill("합성검토")
+            for composing in ({"isComposing": True}, {"keyCode": 229}):
+                name.dispatch_event("keydown", {"key": "Enter", **composing})
+                step(page, "name")
+            set_visual_viewport(page, visible)
+            name.press("Enter")
+            step(page, "confirm")
+            expect(page.locator("#wizard-summary")).to_contain_text("합성검토")
+            expect(page.locator(wizard_sel)).to_have_attribute("data-keyboard", "open")
+            page.locator("#wizard-close").click()
+            expect(page.locator("#entry-wizard[data-keyboard]")).to_have_count(0)
+            assert page.locator(wizard_sel).evaluate("""d => !d.open && !d.style.marginTop &&
+                !d.style.marginBottom && !d.style.maxHeight""")
+            checks.append(f"keyboard-and-ime-{width}")
+            context.close()
+        layouts.extend(keyboard_boxes)
 
         # 1. Solar date + 시진, every step at 390 and 320, light and dark.
         for width, scheme in product((320, 390), ("light", "dark")):
@@ -693,7 +794,7 @@ def main():
     assert not errors, errors
     assert not external, external
     result = {"checks": len(checks), "layouts": len(layouts), "birth_location_enabled": location_enabled, "page_errors": errors,
-              "external_requests": external, "screenshots": shots, "output": str(args.output)}
+              "external_requests": external, "keyboard_boxes": keyboard_boxes, "screenshots": shots, "output": str(args.output)}
     (args.output / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
     print(json.dumps({k: result[k] for k in ("checks", "layouts", "birth_location_enabled", "page_errors", "external_requests")}))
 
