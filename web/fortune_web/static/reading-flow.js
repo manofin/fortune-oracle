@@ -62,6 +62,9 @@ window.FortuneReadingFlow = (() => {
     saju: ["사주", "사주팔자"], ziwei: ["자미", "자미두수"], western: ["점성술", "서양 점성술"],
     vedic: ["베딕", "베딕 점성술"], qimen: ["기문", "기문둔갑"]};
   const SYSTEM_ORDER = ["saju", "ziwei", "western", "vedic", "qimen"];  // badges always read in this order
+  const EVIDENCE_HEADINGS = {
+    majority: "큰 줄기에서 본 근거", minority: "다른 시각 · 소수 의견", split: "여러 방향에 걸친 근거",
+  };
   const SYSTEM_PALETTE = {saju: "bazi", ziwei: "ziwei", western: "western", vedic: "vedic", qimen: "qimen"};  // --sys-<id>-* in style.css
 
   function validBlock(block, text) {
@@ -119,7 +122,7 @@ window.FortuneReadingFlow = (() => {
     const blocks = paragraphBlocks(chapter);
     let evidence = body;
     const core = blocks?.[0];
-    const structured = core?.role === "summary" && ["solo", "pair", "tie"].includes(core.mode)
+    const structured = core?.role === "summary" && ["solo", "pair", "tie", "split"].includes(core.mode)
       && typeof core.basis_line === "string"
       && typeof core.practice === "string" && typeof core.reading === "string"
       && Array.isArray(core.tie_options) && core.tie_options.every(option => option
@@ -153,7 +156,7 @@ window.FortuneReadingFlow = (() => {
           }
           card.append(labeled("실천 제안", block.practice, "chapter-practice", terms));
           body.append(card);
-          const count = blocks.filter(b => ["majority", "minority"].includes(b.role)).length;
+          const count = blocks.filter(b => Object.hasOwn(EVIDENCE_HEADINGS, b.role)).length;
           evidence = document.createElement("details");
           evidence.className = "chapter-evidence-fold";
           const toggle = document.createElement("summary");
@@ -162,10 +165,10 @@ window.FortuneReadingFlow = (() => {
           body.append(evidence);
           return;
         }
-      } else if (["majority", "minority"].includes(block?.role) && block.role !== blocks[i - 1]?.role) {
+      } else if (Object.hasOwn(EVIDENCE_HEADINGS, block?.role) && block.role !== blocks[i - 1]?.role) {
         const title = document.createElement("h4");
         title.className = `chapter-evidence-heading ${block.role}`;
-        title.textContent = block.role === "majority" ? "큰 줄기에서 본 근거" : "다른 시각 · 소수 의견";
+        title.textContent = EVIDENCE_HEADINGS[block.role];
         evidence.append(title);
       }
       evidence.append(card);

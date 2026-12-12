@@ -49,6 +49,10 @@ LABELS = ["두 기둥의 지지 조합", "년지 기준", "일지 기준", "간�
 SPIRIT_TARGETS = (("亥", "해"), ("子", "자"), ("丑", "축"), ("寅", "인"),
                   ("卯", "묘"), ("辰", "진"), ("巳", "사"), ("午", "오"),
                   ("未", "미"), ("申", "신"), ("酉", "유"), ("戌", "술"))
+DAY_PILLAR_CRITERIA = {
+    "괴강살": "정통 4일주(庚辰·庚戌·壬辰·戊戌) 적용, 확장표(戊辰·壬戌) 제외",
+    "백호대살": "표준 7일주(甲辰·乙未·丙戌·丁丑·戊辰·壬戌·癸丑) 적용",
+}
 
 
 def fingerprints():
@@ -110,7 +114,8 @@ def inspect_complete_reading(page, panel):
           for hanja, korean in SPIRIT_TARGETS],
         "일간 己 → 지지 유(酉)", "일간 己 → 지지 유(酉)", "일간 己 → 지지 미(未)", "일간 己 → 지지 신(申)",
         "월지 巳 → 천간 경(庚)", "월지 巳 → 천간 신(辛)", "년·월·일 또는 월·일·시의 연속된 천간 기준",
-        "일주 己丑 기준", "일주 己丑 기준", "일간 己 · 양간에만 적용", "일간 己 → 지지 진(辰)",
+        *[f"일주 己丑 기준 · {criterion}" for criterion in DAY_PILLAR_CRITERIA.values()],
+        "일간 己 · 양간에만 적용", "일간 己 → 지지 진(辰)",
     ]
     criterion_layout = criteria.evaluate_all("""elements => elements.map(el => ({
         display: getComputedStyle(el).display,
@@ -258,7 +263,7 @@ def main():
             assert page.locator("#natal-marker-results h4").all_text_contents() == ["원진", "도화", "십이신살", "귀인·특수 신살"]
             assert page.locator("#natal-marker-results dt").all_text_contents() == LABELS
 
-        def save(birth, clock):
+        def save(birth, clock, gender="unknown"):
             open_birth_form(page)
             page.locator("#display-name").fill("합성검토")
             page.locator("#birth-date").fill(birth)
@@ -266,7 +271,7 @@ def main():
             if clock:
                 page.locator("#birth-time").fill(clock)
             page.locator("#birth-zone").select_option("한국 시간")
-            page.locator("#gender").select_option("unknown")
+            page.locator("#gender").select_option(gender)
             with page.expect_response(lambda r: urlsplit(r.url).path == "/api/chart") as response:
                 page.locator("#save-button").click()
                 if page.locator('[data-view="integrated"]').count():
@@ -359,6 +364,16 @@ def main():
         panel.evaluate("el => el.open = false")
         page.locator("#chart-page-markers").screenshot(path=str(args.output / screenshot_name))
 
+        im_sul = save("1985-01-23", "12:00", "male")
+        assert im_sul["pillars"] == {"year": "甲子", "month": "丁丑", "day": "壬戌", "time": "丙午"}
+        for label, status in (("괴강살", "조건에 맞는 자리 없음"), ("백호대살", "조건에 맞음")):
+            value = page.locator("#natal-marker-results dd").nth(LABELS.index(label))
+            expect(value.locator("span")).to_have_text(status)
+            criterion = value.locator("small.marker-criterion")
+            expect(criterion).to_be_visible()
+            expect(criterion).to_have_text(f"일주 壬戌 기준 · {DAY_PILLAR_CRITERIA[label]}")
+        checks.append({"case": "actual_im_sul_day_pillar_criteria", "passed": True})
+
         unknown = save("1988-03-02", "")
         assert unknown["natal_markers"]["coverage"]["missing_positions"] == ["time"]
         expect(page.locator("#pillars .pillar").last).to_have_text("시주미산출")
@@ -435,6 +450,9 @@ def main():
                 value = page.locator("#natal-marker-results dd").nth(LABELS.index(label))
                 expect(value.locator("span")).to_have_text("조건에 맞음")
                 expect(value).to_contain_text(basis)
+                if label in DAY_PILLAR_CRITERIA:
+                    expect(value.locator("small.marker-criterion")).to_have_text(
+                        f"일주 {pillars[2]} 기준 · {DAY_PILLAR_CRITERIA[label]}")
                 expect(page.locator("#natal-hits")).to_contain_text(label)
             geometry = measure_panel(panel)
             assert geometry["pageWidth"] <= 320 and not geometry["textOutside"] and not geometry["clipped"], geometry

@@ -523,18 +523,26 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
     systems = [block["system"] for block in singles]
     assert len(systems) == len(set(systems)), (case, chapter["paragraphs"])
     summary = chapter["paragraph_blocks"][0]
-    support = {p: {c["method"] for c in claims if c["pole"] == p} for p in POLES}
-    leaders = [p for p in POLES if len(support[p]) == max(map(len, support.values()))]
+    computed = {c["method"] for c in claims}
+    poles = {m: {c["pole"] for c in claims if c["method"] == m} for m in computed}
+    split = {m for m in computed if len(poles[m]) > 1}
+    support = {p: {m for m in computed if poles[m] == {p}} for p in POLES}
+    peak = max(map(len, support.values()))
+    leaders = [p for p in POLES if peak and len(support[p]) == peak]
     assert summary["role"] == "summary" and summary["system"] == "cross"
     assert all(story.POLE_LABELS[p] in summary["headline"] for p in leaders)
-    supporting = {c["method"] for c in claims if c["pole"] in leaders}
-    if len(leaders) == 1:
+    supporting = {m for p in leaders for m in support[p]}
+    if not leaders:
+        assert summary["mode"] == "split" and not summary["top_pole"] and not summary["tie_options"]
+        assert "동률" not in summary["text"] and "우세" not in summary["headline"]
+        assert all(story.POLE_LABELS[p] in summary["headline"] for p in set.union(*poles.values()))
+    elif len(leaders) == 1:
         assert summary["label"] == "큰 줄기"
-        assert f"{len(supporting)}개(" in summary["basis_line"]
+        assert f"({len(supporting)}개)" in summary["basis_line"]
     else:
         assert summary["label"] == "동률 비교"
-    computed = {c["method"] for c in claims}
-    expected = [(system, role) for role, methods in (("majority", supporting), ("minority", computed - supporting))
+    groups = (("majority", supporting), ("minority", computed - supporting - split), ("split", split))
+    expected = [(system, role) for role, methods in groups
                 for method, system in story.SYSTEM_IDS.items() if method in methods]
     assert [(b["system"], b["role"]) for b in singles] == expected
     sentences = [s for block in singles for s in _body_sentences(block)]

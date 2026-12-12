@@ -649,14 +649,16 @@ function drawDailySections(result) {
   const captions = qualifiers.filter(value => !qualifiers.some(other => other !== value && other.startsWith(value + " · ")));
   $("daily-practice-qualifiers").replaceChildren(...captions.map(value => reportElement("p", "daily-qualifier", value)));
   $("daily-practice-qualifiers").hidden = !captions.length;
-  $("daily-evidence").replaceChildren(...sections.evidence.map((section, index) => {
+  // Keep separators in the copied text, including when mobile paragraphs run inline.
+  $("daily-evidence").replaceChildren(...sections.evidence.flatMap((section, index) => {
     const block = reportElement("section", "daily-evidence-section");
     const heading = reportElement("h4", "", section.title);
     heading.id = `daily-evidence-title-${index}`;
     block.setAttribute("aria-labelledby", heading.id);
     block.dataset.evidence = section.id;
-    block.append(heading, ...section.paragraphs.map(value => reportElement("p", "", value)));
-    return block;
+    block.append(heading);
+    for (const value of section.paragraphs) block.append(" ", reportElement("p", "", value));
+    return index ? [" ", block] : [block];
   }));
   $("daily-guidance").hidden = false;
   $("daily-evidence").hidden = false;
@@ -1018,7 +1020,10 @@ const MARKER_STATUS = {
   detected:"조건에 맞음", not_detected:"조건에 맞는 자리 없음",
   insufficient_input:"입력 부족", unsupported:"미지원",
 };
-const DAY_PILLAR_MARKERS = new Set(["special_goegang", "special_baekho"]);
+const DAY_PILLAR_MARKERS = new Map([
+  ["special_goegang", "정통 4일주(庚辰·庚戌·壬辰·戊戌) 적용, 확장표(戊辰·壬戌) 제외"],
+  ["special_baekho", "표준 7일주(甲辰·乙未·丙戌·丁丑·戊辰·壬戌·癸丑) 적용"],
+]);
 function clearNatalMarkers() {
   $("natal-markers").open = false;
   $("natal-markers").hidden = true;
@@ -1093,7 +1098,9 @@ function markerBasis(rule) {
   });
   let criterion = "";
   if (DAY_PILLAR_MARKERS.has(rule.id)) {
-    if (!matches.length) criterion = rule.reference_pillar ? `일주 ${rule.reference_pillar} 기준` : "일주가 정해져야 확인할 수 있습니다.";
+    criterion = rule.reference_pillar
+      ? `일주 ${rule.reference_pillar} 기준 · ${DAY_PILLAR_MARKERS.get(rule.id)}`
+      : "일주가 정해져야 확인할 수 있습니다.";
   } else if (rule.target_kind === "stem_sequence") {
     if (!matches.length) criterion = "년·월·일 또는 월·일·시의 연속된 천간 기준";
   } else if (rule.target_kind === "branch_pair") {

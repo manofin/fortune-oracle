@@ -11,8 +11,8 @@ The vocabulary is a versioned interpretation policy, not a measurement. The
 same honesty rules as ``integrated_report`` apply: no certainty words such as
 "반드시" or "100%", no forecast of events, and the counting scope (the
 characters actually computed, no hidden stems) is stated in the sentence that
-uses it. Each chapter counts distinct systems per pole. The lead counts
-chapters with a single winner and lists tied chapters separately.
+uses it. Each system contributes to one pole or is listed separately if it
+spans several. The lead counts chapters with a single winner.
 """
 from __future__ import annotations
 
@@ -102,6 +102,8 @@ SCENES = {
 
 def _scene(theme_id, summary):
     poles = [summary["top_pole"]] if summary.get("top_pole") else [o["pole"] for o in summary["tie_options"]]
+    if summary["mode"] == "split":
+        poles = summary["split_poles"]
     if not poles:
         return ""
     situation = CHAPTERS[theme_id]["scene"]
@@ -242,29 +244,29 @@ METHOD_POLE_READING = {
         "temperament": {
             "initiative": "달의 라시로 첫 선택을 짚으면, 단골 식당에 새 메뉴가 나온 날 바로 주문해요.",
             "structure": "달의 라시로 평소 습관을 풀면, 빈자리가 많아도 늘 앉던 자리를 찾아요.",
-            "connection": "달의 라시를 일상에 적용하면, 하루 계획을 짜기 전에 가족과 일정을 나눠요.",
-            "reflection": "달의 라시로 판단 과정을 풀면, 지난 결정의 기록을 꺼내 이번 조건과 대조해요.",
-            "adaptation": "달의 라시로 낯선 장소의 행동을 짚으면, 주변 사람이 하는 방식을 보고 평소 순서를 바꿔요.",
+            "connection": "달의 라시로 하루 일과를 짚으면, 내 계획을 짜기 전에 가족에게 각자의 일정을 물어요.",
+            "reflection": "달의 라시로 판단 과정을 풀면, 지난번에 적어 둔 선택 기준을 이번 기준과 비교해요.",
+            "adaptation": "달의 라시에 따르면, 낯선 곳에 갔을 때 주변 사람들이 어떻게 하는지 먼저 살핀 뒤 평소 순서를 바꿔요.",
         },
         "relationships": {
-            "initiative": "금성의 라시를 첫 연락에 적용하면, 새로 알게 된 사람에게 먼저 관심사를 물어봐요.",
-            "structure": "금성의 라시로 만남을 이어 가는 방식을 풀면, 해마다 같은 기념일에 친구를 만나요.",
-            "connection": "금성의 라시로 대화를 이어 가는 예를 들면, 친구가 추천한 책을 읽고 감상을 전해요.",
-            "reflection": "금성의 라시로 친해지는 과정을 풀면, 큰 모임에 나가기 전에 한 사람과 따로 대화를 나눠요.",
+            "initiative": "금성의 라시로 첫 대화를 짚으면, 새로 알게 된 사람에게 요즘 무엇에 관심이 있는지 먼저 물어요.",
+            "structure": "금성의 라시로 만남의 주기를 짚으면, 해마다 같은 날에 친구와 만나 기념일을 챙겨요.",
+            "connection": "금성의 라시로 대화 습관을 풀면, 친구가 추천한 책을 읽고 감상을 전해요.",
+            "reflection": "금성의 라시로 친해지는 과정을 풀면, 큰 모임에 가기 전에 참석자 한 명과 따로 대화를 나눠요.",
             "adaptation": "금성의 라시로 연락 방식을 풀면, 상대가 짧게 답할 때 긴 글 대신 짧은 질문을 보내요.",
         },
         "work": {
-            "initiative": "수성의 라시로 새 기술을 배우는 예를 들면, 설명서를 다 읽기 전에 새 기능을 직접 써요.",
+            "initiative": "수성의 라시로 학습 습관을 풀면, 설명서를 다 읽기 전에 새 기능부터 직접 사용해요.",
             "structure": "수성의 라시로 복습 습관을 짚으면, 새 단원을 시작하기 전에 지난 단원의 문제부터 풀어요.",
-            "connection": "수성의 라시를 공부에 적용하면, 혼자 외우기보다 짝을 지어 서로 문제를 내고 맞혀요.",
-            "reflection": "수성의 라시를 이해 과정에 적용하면, 책을 덮고 배운 내용을 자기 말로 다시 적어요.",
+            "connection": "수성의 라시로 공부 방식을 짚으면, 짝을 지어 서로 문제를 내고 맞혀요.",
+            "reflection": "수성의 라시에 따르면, 책을 덮고 배운 내용을 자기 말로 다시 적어요.",
             "adaptation": "수성의 라시로 연습 방법을 풀면, 한 번 틀린 문제는 풀이 순서부터 바꿔요.",
         },
         "resources": {
-            "initiative": "토성의 라시로 여가 시간을 짚으면, 주말 첫 일정을 새로 배우는 취미에 배정해요.",
-            "structure": "토성의 라시로 저축 습관을 풀면, 매주 정한 날에 생활비의 일부를 따로 남겨요.",
-            "connection": "토성의 라시로 시간 배분을 풀면, 개인 일정보다 가족과 함께할 시간을 먼저 비워 둬요.",
-            "reflection": "토성의 라시를 구매 결정에 연결하면, 비슷한 물건이 집에 몇 개 있는지 먼저 세요.",
+            "initiative": "토성의 라시로 여가 계획을 짚으면, 주말 일정을 짤 때 처음 듣는 취미 수업부터 예약해요.",
+            "structure": "토성의 라시로 저축 습관을 풀면, 매주 같은 요일에 생활비의 일부를 따로 모아요.",
+            "connection": "토성의 라시로 시간 배분을 풀면, 개인 일정을 잡기 전에 가족과 함께할 시간을 비워 둬요.",
+            "reflection": "토성의 라시로 소비 습관을 풀면, 물건을 사기 전에 비슷한 물건이 집에 몇 개 있는지 세요.",
             "adaptation": "토성의 라시로 시간 관리를 짚으면, 야근한 날에는 저녁 공부를 다음 날 아침으로 옮겨요.",
         },
     },
@@ -572,7 +574,7 @@ def build_lead(chapters, reader_name=None) -> dict:
     Read the same verdicts the reader sees. A tie or an unavailable chapter
     never contributes a win or lowers the threshold.
     """
-    wins, ties, missing = {}, {}, []
+    wins, ties, split, missing = {}, {}, [], []
     for chapter in chapters:
         theme = chapter["id"]
         if theme not in CHAPTERS:
@@ -583,6 +585,8 @@ def build_lead(chapters, reader_name=None) -> dict:
         elif summary["tie_options"]:
             tied = tuple(option["pole"] for option in summary["tie_options"])
             ties.setdefault(tied, []).append(theme)
+        elif summary["mode"] == "split":
+            split.append(theme)
         else:
             missing.append(theme)
 
@@ -599,6 +603,8 @@ def build_lead(chapters, reader_name=None) -> dict:
                          f"‘{label}’{_subject_particle(label)} 앞서요.")
     elif len(wins) + len(ties) > 1:
         sentences.append(f"{opening}네 장을 비교하면 앞서는 성향이 장마다 달라요.")
+    elif split:
+        sentences.append(f"{opening}네 장 중 세 장 이상에서 앞선 성향은 없어요.")
     elif wins:
         sentences.append(f"{opening}성향을 한 가지로 정하기에는 계산된 장이 부족해요.")
     elif ties:
@@ -613,13 +619,15 @@ def build_lead(chapters, reader_name=None) -> dict:
     for tied, ids in ties.items():
         labels = _list_poles(tied)
         sentences.append(f"{_with_topic_particle(titles(ids))} {labels}{_subject_particle(labels)} 동률이에요.")
-    if missing and (wins or ties):
+    if split:
+        sentences.append(f"{_with_topic_particle(titles(split))} 한 방향만 꼽은 체계가 없어 순위를 매기지 않았어요.")
+    if missing and (wins or ties or split):
         sentences.append(f"{_with_topic_particle(titles(missing))} 계산 근거가 없어 제외했어요.")
 
     address = f"{reader_name}님, " if reader_name else ""
     if pole:
         check = address + CHAPTERS[wins[pole][0]]["check"]
-    elif wins or ties:
+    elif wins or ties or split:
         check = address + "최근 같은 상황에서 처음 한 행동을 각 장의 예시와 비교해 보세요."
     else:
         check = "아래에서 체계별로 계산이 빠진 이유를 확인해 보세요."
@@ -769,18 +777,8 @@ def _why(theme, facts, labels, scopes) -> dict:
                                               if fact["method"] in scopes)) or "계산 범위 정보가 없어요."}
 
 
-def _system_keys(claims, pole=None) -> list:
-    return [m for m in SYSTEM_IDS
-            if any(c.get("method") == m and (pole is None or c.get("pole") == pole) for c in claims)]
-
-
 def _theme_paragraphs(theme, claims, labels) -> list:
-    """Attribute every reading to the systems that actually made it.
-
-    The opening sentence names only the systems whose own claim is the most
-    frequent pole. Systems that read the same theme another way (or a second
-    way) keep their own sentence, so no perspective disappears from the body.
-    """
+    """Name every contributing system in the summary and give it one card."""
     return [block["text"] for block in _theme_blocks(theme, claims, labels)]
 
 
@@ -894,25 +892,13 @@ def _system_card(theme_id, method, poles, labels, *, also=None, state=None) -> s
                      multi_pole_synthesis(method, theme_id)])
 
 
-def _leading_card(theme_id, method, primary, extra, labels, state) -> str:
+def _leading_card(theme_id, method, primary, labels, state) -> str:
     """The chapter's opening card when a single system holds the leading pole."""
     label = method_label(method, labels)
     title = CHAPTERS.get(theme_id, {}).get("title", theme_id)
     target = f"{title}의 중심을 ‘{POLE_LABELS[primary]}’"
-    if not extra:
-        reading = method_reading(method, theme_id, primary)
-        return f"{label}에서는 {reading} {_landing(label, [primary], state, f'{target} 쪽으로 봐요.')}"
-    every = [primary, *extra]
-    phrase = f"{target} 쪽에 두고, {_list_poles(extra)} 쪽도 함께 봐요."
-    return " ".join([_multi_head(method, theme_id, len(every), labels),
-                     *_multi_readings(method, theme_id, every),
-                     _landing(label, every, state, phrase),
-                     multi_pole_synthesis(method, theme_id)])
-
-
-def _has_multi_synthesis(text) -> bool:
-    return any(line in text for line in (*METHOD_MULTI_SYNTHESIS.values(),
-                                         *METHOD_MULTI_SYNTHESIS_FALLBACK.values()))
+    reading = method_reading(method, theme_id, primary)
+    return f"{label}에서는 {reading} {_landing(label, [primary], state, f'{target} 쪽으로 봐요.')}"
 
 
 # Solo chapters contrast the leader with a less represented alternative.
@@ -1292,67 +1278,95 @@ def _anchor_sentence(theme, facts, labels):
     return f"{CHAPTERS[theme]['title']} 장은 {'·'.join(parts)}{_particle(parts[-1], '을', '를')} 기준으로 봤어요. "
 
 
-def _chapter_summary(theme_id, claims, labels, facts):
-    methods = _system_keys(claims)
-    systems = {p: _system_keys(claims, p) for p in POLE_LABELS}
-    weights = Counter(c.get("pole") for c in claims)
-    # Stable sorting retains canonical POLE_LABELS order when both counts match.
-    ranked = sorted((p for p in POLE_LABELS if systems[p]),
-                    key=lambda p: (-len(systems[p]), -weights[p]))
-    if not ranked:
-        return None, []
-    top = ranked[0]
-    total = len(methods)
-    peak = len(systems[top])
-    leaders = [p for p in ranked if len(systems[p]) == peak]
+def _vote_basis(systems, ranked, leaders, split_systems, labels):
+    """Name each system once, with its count or all of its uncounted directions."""
+    def group(pole, *, topic=False):
+        names = "·".join(method_label(m, labels) for m in systems[pole])
+        suffix = _topic_particle(names) if topic else ""
+        return f"{names}({len(systems[pole])}개){suffix}"
 
-    def names(p):
-        return "·".join(method_label(m, labels) for m in systems[p])
+    sentences = []
+    if len(leaders) > 1:
+        parts = ", ".join(f"{group(p)}의 ‘{POLE_LABELS[p]}’" for p in leaders)
+        sentences.append(f"{parts}{_subject_particle(parts)} 동률이에요.")
+    elif leaders:
+        top, = leaders
+        label = POLE_LABELS[top]
+        sentences.append(f"{group(top)}에서 ‘{label}’{_particle(label, '을', '를')} 1순위로 꼽았어요.")
 
-    def object_label(p):
-        label = POLE_LABELS[p]
-        return f"‘{label}’{_particle(label, '을', '를')}"
+    others = ranked[len(leaders):]
+    if others:
+        parts = ", ".join(f"{group(p, topic=True)} ‘{POLE_LABELS[p]}’" for p in others)
+        sentences.append(f"그 밖에 {parts}{_particle(parts, '을', '를')} 짚었어요.")
+    if split_systems:
+        parts = ", ".join(
+            f"{_with_topic_particle(method_label(m, labels))} {_list_poles(poles)} {count_word(len(poles))} 방향"
+            for m, poles in split_systems
+        )
+        sentences.append(f"{parts}에 걸쳐 어느 쪽에도 표를 더하지 않았어요.")
+    return " ".join(sentences)
 
+
+def _chapter_summary(theme_id, poles_of, labels, facts):
+    # Repeated claims in the same direction still give a system only one vote.
+    # A split affects neither the ranking nor the threshold for a solo reading.
+    systems = {p: [] for p in POLE_LABELS}
+    split_systems = []
+    for method, poles in poles_of.items():
+        if len(poles) == 1:
+            systems[poles[0]].append(method)
+        else:
+            split_systems.append((method, [p for p in POLE_LABELS if p in poles]))
+    counts = {p: len(group) for p, group in systems.items() if group}
+    ranked = sorted(counts, key=counts.get, reverse=True)
+    total = sum(counts.values())
+    peak = max(counts.values(), default=0)
+    leaders = [p for p in ranked if counts[p] == peak]
+    top = leaders[0] if len(leaders) == 1 else None
     low = None
     options = []
     reading = ""
     solo_min = 3 if total >= 4 else 2 if total == 3 else 1
-    if len(leaders) > 1:
-        mode, label = "tie", "동률 비교"
-        headline = _list_poles(leaders)
-        parts = ", ".join(f"{names(p)}({peak}개)의 ‘{POLE_LABELS[p]}’" for p in leaders)
-        basis = f"{parts}{_subject_particle(POLE_LABELS[leaders[-1]])} 동률이에요."
+    if not top:
+        mode, label = ("tie", "동률 비교") if leaders else ("split", "여러 방향")
+        directions = leaders or [p for p in POLE_LABELS if any(p in poles for _, poles in split_systems)]
+        headline = _list_poles(directions)
         for index, p in enumerate(leaders):
             # In a multi-way tie each card checks one concrete comparison.
             other = leaders[(index + 1) % len(leaders)]
             check, action = DIRECTIONAL_COPY[theme_id][p, other]
             options.append(dict(pole=p, label=POLE_LABELS[p], systems=[SYSTEM_IDS[m] for m in systems[p]],
                                 reading=check, practice=action))
-        practice = CHAPTERS[theme_id]["tie"].format(poles=_list_poles(leaders))
-        badges = [m for m in methods if any(m in systems[p] for p in leaders)]
-    elif peak >= solo_min and (len(ranked) == 1 or len(systems[ranked[1]]) <= 1):
-        mode, label = "solo", "큰 줄기"
-        low = min((b for a, b in SOLO_COPY[theme_id] if a == top), key=lambda p: len(systems[p]))
-        reading, practice = SOLO_COPY[theme_id][top, low]
-        headline = f"‘{POLE_LABELS[top]}’ 우세"
-        basis = f"{total}개 체계 중 {peak}개({names(top)})가 {object_label(top)} 1순위로 꼽았어요. "
-        contrast = f"{names(low)} {len(systems[low])}개예요." if systems[low] else "없었어요."
-        basis += f"{object_label(low)} 1순위로 꼽은 체계는 {contrast}"
-        badges = systems[top]
+        practice = CHAPTERS[theme_id]["tie"].format(poles=headline)
     else:
-        second = ranked[1]
-        mode, label = "pair", "두 방향 비교"
         headline = f"‘{POLE_LABELS[top]}’ 우세"
-        reading, practice = DIRECTIONAL_COPY[theme_id][top, second]
-        basis = (f"{names(top)}({peak}개)에서는 ‘{POLE_LABELS[top]}’, "
-                 f"{names(second)}({len(systems[second])}개)에서는 {object_label(second)} 1순위로 꼽았어요.")
-        badges = [m for m in methods if m in systems[top] or m in systems[second]]
-    basis = _anchor_sentence(theme_id, facts, labels) + basis
+        if peak >= solo_min and (len(ranked) == 1 or counts[ranked[1]] <= 1):
+            mode, label = "solo", "큰 줄기"
+            low = min((b for a, b in SOLO_COPY[theme_id] if a == top), key=lambda p: len(systems[p]))
+            reading, practice = SOLO_COPY[theme_id][top, low]
+        else:
+            mode, label = "pair", "두 방향 비교"
+            reading, practice = DIRECTIONAL_COPY[theme_id][top, ranked[1]]
+
+    basis = _anchor_sentence(theme_id, facts, labels) + _vote_basis(systems, ranked, leaders, split_systems, labels)
+    if low and not systems[low] and not split_systems:
+        contrast = POLE_LABELS[low]
+        basis += f" ‘{contrast}’{_particle(contrast, '을', '를')} 1순위로 꼽은 체계는 없었어요."
     checks = [f"‘{o['label']}’에 가까울 때: {o['reading']} {o['practice']}" for o in options]
     text = " ".join([basis, reading] if reading else [basis, *checks])
-    return dict(system_block(text, badges), system=CROSS, role="summary", mode=mode, label=label,
-                headline=headline, top_pole=top if mode != "tie" else None, low_pole=low,
-                basis_line=basis, reading=reading, practice=practice, tie_options=options), leaders
+    summary = dict(system_block(text, poles_of), system=CROSS, role="summary", mode=mode, label=label,
+                   headline=headline, top_pole=top, low_pole=low, basis_line=basis, reading=reading,
+                   practice=practice, tie_options=options)
+    if mode == "split":
+        summary["split_poles"] = directions
+    # Keep the cards in canonical system order within each evidence group.
+    leading = {m for p in leaders for m in systems[p]}
+    split = [m for m, _ in split_systems]
+    return summary, {
+        "majority": [m for m in poles_of if m in leading],
+        "minority": [m for m in poles_of if m not in leading and m not in split],
+        "split": split,
+    }
 
 
 def _theme_blocks(theme, claims, labels, *, facts=(), caveat_shown=False) -> list:
@@ -1364,32 +1378,29 @@ def _theme_blocks(theme, claims, labels, *, facts=(), caveat_shown=False) -> lis
     Systems follow the canonical order and each speaks in its own voice.
     """
     theme_id = theme.get("id", "")
-    summary, leaders = _chapter_summary(theme_id, claims, labels, facts)
-    if not leaders:
+    poles_of = {m: poles for m in SYSTEM_IDS if (poles := _method_poles(claims, m))}
+    if not poles_of:
         empty = system_block("이 장은 계산된 근거가 없어 풀이에서 제외했어요.")
         return [dict(empty, role="summary", mode=None, label="큰 줄기", headline="아직 계산된 근거가 없어요",
                      basis_line=empty["text"], reading="", practice="", tie_options=[])]
-    methods = _system_keys(claims)
-    poles_of = {method: _method_poles(claims, method) for method in methods}
-    leading = [method for method in methods if set(leaders).intersection(poles_of[method])]
-    minority = [method for method in methods if method not in leading]
-    primary = leaders[0] if len(leaders) == 1 else None
+    summary, groups = _chapter_summary(theme_id, poles_of, labels, facts)
+    primary = summary["top_pole"]
     paragraphs = [summary]
     state = _new_landing_state()
-    for method in [*leading, *minority]:
-        poles = poles_of[method]
-        extra = [pole for pole in poles if pole != primary]
-        if method == "ziwei" and _borrowed_ming_poles(theme_id, claims):
-            text = _borrowed_ming_card(theme_id, claims, poles, labels, state)
-        elif primary and leading == [method]:
-            text = _leading_card(theme_id, method, primary, extra, labels, state)
-        else:
-            text = _system_card(theme_id, method, extra, labels,
-                                also=primary if primary in poles else None, state=state)
-        if primary and not caveat_shown and extra and not _has_multi_synthesis(text):
-            text += f" {CAVEAT}"
-            caveat_shown = True
-        paragraphs.append(dict(system_block(text, [method]), role="majority" if method in leading else "minority"))
+    for role, methods in groups.items():
+        for method in methods:
+            poles = poles_of[method]
+            if method == "ziwei" and _borrowed_ming_poles(theme_id, claims):
+                text = _borrowed_ming_card(theme_id, claims, poles, labels, state)
+            elif primary and role == "majority" and len(methods) == 1:
+                text = _leading_card(theme_id, method, primary, labels, state)
+            else:
+                text = _system_card(theme_id, method, poles, labels,
+                                    also=primary if primary in poles else None, state=state)
+            if primary and role == "minority" and not caveat_shown:
+                text += f" {CAVEAT}"
+                caveat_shown = True
+            paragraphs.append(dict(system_block(text, [method]), role=role))
     return paragraphs
 
 

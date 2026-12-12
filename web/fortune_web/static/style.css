@@ -438,11 +438,9 @@ dialog h2 { font-size: 1.4rem; margin-bottom: .75rem; }
   /* Keep readable text while making use of each line. Semantic headings and
      subsequent paragraphs remain separate elements in the document. */
   .daily-evidence-section { margin-bottom: .1rem; }
-  .daily-evidence-section h4 { display: inline; margin-inline-end: .45em; }
+  .daily-evidence-section h4, .daily-evidence-section p { display: inline; }
   #daily-evidence { word-break: normal; }
   #daily-evidence p { line-height: 1.65; }
-  .daily-evidence-section p { display: inline; }
-  .daily-evidence-section p + p::before { content: " "; }
   .reading-heading { margin-bottom: .5rem; }
   footer { display: grid; }
 }
@@ -832,7 +830,7 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .chapter-summary-label { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--green); font-size: .875rem; font-weight: 650; }
 .chapter-summary h4 { margin: 8px 0; font-size: 1.25rem; line-height: 1.4; color: var(--ink); }
 .chapter-body .chapter-evidence-heading { margin: 22px 0 8px; font-size: 1rem; color: var(--green); }
-.chapter-evidence-heading.minority { padding-top: 16px; border-top: 1px solid var(--control); color: var(--muted); }
+.chapter-evidence-heading.minority, .chapter-evidence-heading.split { padding-top: 16px; border-top: 1px solid var(--control); color: var(--muted); }
 .chapter-body > .system-block:last-child { margin-bottom: 0; }
 .system-block > p { margin: 0; color: var(--ink); }
 .chapter-body > .system-block > p { font-size: 17px; }
