@@ -97,8 +97,19 @@ with sync_playwright() as p:
     expect(a.locator("#keyword-title")).to_have_text("내일을 바라보는 키워드")
     passed.append("tomorrow is calculated for the next date")
 
-    # Exercise both sides of the cutoff on the same card regardless of the preview date.
     result = tomorrow.value.json()
+    a.locator("#daily-details-summary").click()
+    evidence = a.locator("#daily-evidence")
+    expect(evidence).to_be_visible()
+    expected = " ".join(
+        text for section in result["sections"]["evidence"]
+        for text in (section["title"], *section["paragraphs"])
+    )
+    assert evidence.text_content() == expected
+    assert " ".join(evidence.inner_text().split()) == " ".join(expected.split())
+    passed.append("390px daily evidence separates every heading and paragraph in rendered and copied text")
+
+    # Exercise both sides of the cutoff on the same card regardless of the preview date.
     guidance = a.locator(".interpretation-index .field-note + #low-score-guidance")
     for score in (31.9, 45.9, 46):
         result["reading"]["score"] = score

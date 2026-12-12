@@ -40,12 +40,13 @@ def test_solo_threshold_and_tied_runners(poles, mode):
     if len(set(poles)) == 5:
         assert [o["pole"] for o in block["tie_options"]] == list(story.POLE_LABELS)
     if mode == "pair":
-        assert "‘꾸준함’을 1순위로" in block["basis_line"]  # canonical runner-up
+        assert (block["reading"], block["practice"]) == story.DIRECTIONAL_COPY["work"]["initiative", "structure"]
+        assert "‘꾸준함’" in block["basis_line"]  # canonical runner-up
 
 
 @pytest.mark.parametrize("a,b", list(combinations(story.POLE_LABELS, 2)))
 @pytest.mark.parametrize("theme", story.CHAPTERS)
-def test_directional_pairs_and_weighted_ties(theme, a, b):
+def test_directional_pairs_and_repeated_claims_in_ties(theme, a, b):
     ab = summary(a, a, a, b, b, theme=theme)
     ba = summary(a, a, b, b, b, theme=theme)
     assert ab["mode"] == ba["mode"] == "pair"
@@ -53,11 +54,12 @@ def test_directional_pairs_and_weighted_ties(theme, a, b):
     assert (ba["reading"], ba["practice"]) == story.DIRECTIONAL_COPY[theme][b, a]
     assert ab["reading"] != ba["reading"]
     assert ab["practice"] != ba["practice"]
-    # Repeated claims rank B first, but leave its distinct-system count at two.
+    # Repeating a claim cannot change the count, order or examples for a tie.
     tied = summary(a, a, b, b, repeat=2, theme=theme)
     assert tied["mode"] == "tie"
-    assert [o["pole"] for o in tied["tie_options"]] == [b, a]
-    for option, source in zip(tied["tie_options"], [ba, ab]):
+    assert tied == summary(a, a, b, b, theme=theme)
+    assert [o["pole"] for o in tied["tie_options"]] == [a, b]
+    for option, source in zip(tied["tie_options"], [ab, ba]):
         assert (option["reading"], option["practice"]) == (source["reading"], source["practice"])
         assert len(option["systems"]) == 2
         assert option["reading"] in tied["text"] and option["practice"] in tied["text"]
@@ -74,10 +76,13 @@ def test_contrast_selects_matching_behavior(top, first, second, cues):
             poles.append(other)
         block = summary(*poles)
         assert block["low_pole"] == expected and cue in block["reading"]
-        assert f"‘{story.POLE_LABELS[expected]}’" in block["basis_line"].split(". ")[1]
+        assert f"‘{story.POLE_LABELS[expected]}’" in block["basis_line"].split(". ")[-1]
         assert block["basis_line"].endswith("1순위로 꼽은 체계는 없었어요.")
+        if other:
+            assert f"베딕 점성술(1개)은 ‘{story.POLE_LABELS[other]}’" in block["basis_line"]
     block = summary(top, top, top, first, second)
-    assert block["basis_line"].endswith("베딕 점성술 1개예요.")
+    assert f"베딕 점성술(1개)은 ‘{story.POLE_LABELS[first]}’" in block["basis_line"]
+    assert f"기문둔갑(1개)은 ‘{story.POLE_LABELS[second]}’" in block["basis_line"]
 
 
 @pytest.mark.parametrize("word, banned", [

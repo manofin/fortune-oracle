@@ -322,8 +322,9 @@ def check_body_system_colors(page, output, actual, passed):
                 expect(fold.locator(".system-block[data-method]:visible")).to_have_count(5)
                 if width == 320:
                     check_evidence_fonts(page, cdp, chapter["id"])
-                roles = [b["role"] for b in blocks if b["role"] in ("majority", "minority")]
-                headings = {"majority": "큰 줄기에서 본 근거", "minority": "다른 시각 · 소수 의견"}
+                roles = [b["role"] for b in blocks[1:]]
+                headings = {"majority": "큰 줄기에서 본 근거", "minority": "다른 시각 · 소수 의견",
+                            "split": "여러 방향에 걸친 근거"}
                 assert body.locator(".chapter-evidence-heading").all_text_contents() == [
                     headings[role] for role in dict.fromkeys(roles)]
                 layout = body.evaluate(f"""body => {{
@@ -342,7 +343,7 @@ def check_body_system_colors(page, output, actual, passed):
                     && [...edges].every(n => contrast(css(n).borderLeftColor, backdrop(n)) >= 3)
                     && document.documentElement.scrollWidth === innerWidth && card.scrollWidth <= card.clientWidth
                     && titles.every(t => contrast(css(t).color, bg) >= 4.5)
-                    && titles.filter(t => t.classList.contains('minority')).every(t => contrast(css(t).borderTopColor, bg) >= 3)
+                    && titles.filter(t => t.matches('.minority, .split')).every(t => contrast(css(t).borderTopColor, bg) >= 3)
                     && badges.every(b => b.offsetTop === badges[0].offsetTop && b.scrollWidth <= b.clientWidth)
                     && c.boxShadow !== 'none' && c.borderLeftColor === css(body.querySelector('.majority')).color
                     && parseFloat(h.fontSize) > parseFloat(css(card.querySelector('p')).fontSize)
@@ -841,7 +842,7 @@ def main():
         page.locator("#save-button").click()
         expect(page.locator("#form-error")).to_contain_text("위도와 경도를 함께")
         page.locator("#birth-longitude").fill("126.978")
-        # Switch from a three-way tie to a two-way tie with different evidence.
+        # Switch to a two-way tie with different evidence.
         page.locator("#display-name").fill("새독자")
         page.locator("#birth-date").fill("1990-05-17")
         page.locator("#birth-time").fill("12:30")

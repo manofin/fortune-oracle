@@ -325,14 +325,14 @@ def test_particles_follow_the_final_syllable(monkeypatch):
     assert any("자미두수는 ‘소통’과 ‘유연함’" in item["text"] for item in joined)
 
 
-def test_theme_opening_names_only_the_systems_that_read_the_leading_pole(monkeypatch):
+def test_theme_opening_separates_the_leading_systems_from_the_minority(monkeypatch):
     result = build(monkeypatch, mixed_cards())
     chapter = next(chapter for chapter in result["chapters"] if chapter["id"] == "temperament")
     opening = chapter["paragraphs"][0]
     assert opening.startswith("기질 장은 사주 일간·자미두수 명궁·서양 태양을 기준으로 봤어요. "
-                              "3개 체계 중 2개(자미두수·서양 점성술)")
+                              "자미두수·서양 점성술(2개)에서 ‘유연함’을 1순위로 꼽았어요.")
     assert "‘유연함’" in chapter["paragraph_blocks"][0]["headline"]
-    assert "‘꾸준함’을 1순위로 꼽은 체계는 사주 1개예요." in opening
+    assert "그 밖에 사주(1개)는 ‘꾸준함’을 짚었어요." in opening
     later = chapter["paragraphs"][1:]
     # Each card opens with what its system saw and lands on its pole last; the
     # second card on the leading pole says so with 도.
@@ -350,15 +350,17 @@ def test_each_differing_pole_is_kept_including_two_poles_from_one_system(monkeyp
     result = build(monkeypatch, two_pole_cards())
     chapter = next(chapter for chapter in result["chapters"] if chapter["id"] == "temperament")
     body = " ".join(chapter["paragraphs"])
-    assert "3개 체계 중 2개(자미두수·서양 점성술)" in chapter["paragraphs"][0]
-    assert "그런 만큼 ‘꾸준함’ 쪽으로 봐요." in body
+    opening = chapter["paragraph_blocks"][0]["basis_line"]
+    assert "사주(1개)의 ‘꾸준함’, 서양 점성술(1개)의 ‘유연함’이 동률이에요." in opening
+    assert "자미두수는 ‘소통’과 ‘유연함’ 두 방향에 걸쳐 어느 쪽에도 표를 더하지 않았어요." in opening
+    assert "그래서 ‘꾸준함’ 쪽으로 봐요." in body
     # The second pole 자미두수 read for the same theme is not dropped either, and the
     # paragraph says why one system read two directions (two stars in the 명궁).
     [ziwei] = [b["text"] for b in chapter["paragraph_blocks"] if b["system"] == "ziwei"]
     assert ziwei.startswith("자미두수에서는 명궁에 놓인 별이 여럿이라 두 방향이 함께 보여요. 한쪽 별은 ")
-    assert "‘유연함’과 함께 ‘소통’ 쪽에서도 봐요." in ziwei
+    assert "‘소통’과 ‘유연함’ 쪽을 함께 봐요." in ziwei
     singles = [b["system"] for b in chapter["paragraph_blocks"] if b["system"] != "cross"]
-    assert singles == ["ziwei", "western", "saju"]
+    assert singles == ["saju", "western", "ziwei"]
 
 
 def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
@@ -441,16 +443,38 @@ def test_tie_paragraph_distinguishes_a_tie_inside_one_system_from_a_tie_across_s
     # Clarity resources example: 사주 reads three tied poles (화·금·수 counts tie), 자미두수 one.
     mixed = [{"id": "a", "method": "bazi", "pole": "initiative"}, {"id": "b", "method": "bazi", "pole": "structure"},
              {"id": "c", "method": "bazi", "pole": "reflection"}, {"id": "d", "method": "ziwei", "pole": "connection"}]
-    opening = _tie_chapter("resources", mixed)["paragraphs"][0]
-    assert "사주(1개)의 ‘새 시도’, 사주(1개)의 ‘꾸준함’, 자미두수(1개)의 ‘소통’, 사주(1개)의 ‘탐구’" in opening
-    inside = [{"id": "a", "method": "bazi", "pole": "initiative"}, {"id": "b", "method": "bazi", "pole": "structure"},
-              {"id": "c", "method": "bazi", "pole": "reflection"}]
-    opening = _tie_chapter("resources", inside)["paragraphs"][0]
-    assert "사주(1개)의 ‘새 시도’, 사주(1개)의 ‘꾸준함’, 사주(1개)의 ‘탐구’" in opening
+    summary = _tie_chapter("resources", mixed)["paragraph_blocks"][0]
+    split = "사주는 ‘새 시도’ · ‘꾸준함’ · ‘탐구’ 세 방향에 걸쳐 어느 쪽에도 표를 더하지 않았어요."
+    assert summary["mode"] == "solo" and summary["top_pole"] == "connection"
+    assert summary["basis_line"] == "자미두수(1개)에서 ‘소통’을 1순위로 꼽았어요. " + split
+    inside = _tie_chapter("resources", mixed[:3])
+    summary = inside["paragraph_blocks"][0]
+    assert summary["mode"] == "split" and summary["basis_line"] == split
+    assert summary["top_pole"] is None and not summary["tie_options"]
+    assert inside["scene"] and inside["practice"]
+    lead = story.build_lead([inside])
+    assert lead["pole"] is None and "순위를 매기지 않았어요" in lead["conclusion"]
+    assert "계산이 빠진" not in lead["analogy"]
     across = [{"id": "a", "method": "bazi", "pole": "adaptation"}, {"id": "b", "method": "ziwei", "pole": "connection"}]
     opening = _tie_chapter("temperament", across)["paragraphs"][0]
     assert "자미두수(1개)의 ‘소통’, 사주(1개)의 ‘유연함’" in opening
     assert "모두 사주 안에서" not in opening
+
+
+def test_split_chapters_still_have_evidence_when_only_ziwei_ran():
+    split = [{"id": p, "method": "ziwei", "pole": p} for p in ("structure", "adaptation")]
+    chapters = [_tie_chapter(theme, split if theme != "resources" else split[:1]) for theme in report.THEMES]
+    for chapter in chapters[:3]:
+        summary, card = chapter["paragraph_blocks"]
+        assert summary["mode"] == card["role"] == "split"
+        assert summary["systems"] == card["systems"] == ["ziwei"]
+        assert "자미두수는 ‘꾸준함’과 ‘유연함’" in summary["basis_line"]
+        assert not summary["tie_options"] and not summary["top_pole"]
+    lead = story.build_lead(chapters)
+    assert lead["pole"] is None
+    assert "자원 관리(1개 장)에서는 ‘꾸준함’이 앞서요." in lead["conclusion"]
+    assert "기질, 관계와 일·학습은 한 방향만 꼽은 체계가 없어 순위를 매기지 않았어요." in lead["conclusion"]
+    assert "부족" not in lead["conclusion"] and "제외" not in lead["conclusion"]
 
 
 def test_single_dominant_pole_uses_that_poles_lead(monkeypatch):
@@ -551,13 +575,14 @@ def test_tied_bazi_elements_share_one_card_that_names_both_and_says_why(monkeypa
         # 자미두수·베딕 also read structure, so it leads; 사주's card restates that side
         # once and adds its second element with 에서도.
         assert chapter["paragraph_blocks"][0]["headline"] == "‘꾸준함’ 우세"
-        assert "3개(사주·자미두수·베딕 점성술)" in chapter["paragraphs"][0]
-        assert "그래서 ‘꾸준함’과 함께 ‘새 시도’ 쪽에서도 봐요." in text
+        assert "자미두수·베딕 점성술(2개)에서 ‘꾸준함’" in chapter["paragraphs"][0]
+        assert "사주는 ‘새 시도’와 ‘꾸준함’ 두 방향" in chapter["paragraphs"][0]
+        assert "‘꾸준함’과 함께 ‘새 시도’ 쪽에서도 봐요." in text
     else:
         assert "그래서 ‘새 시도’와 ‘꾸준함’ 쪽을 함께 봐요." in text
         assert "한쪽 오행을 새 지출과 연결해, " in text
         assert "다른 오행을 정기 저축으로 풀어, " in text
-        # The tie opening compares directions, so it stays neutral, not a second 사주 card.
+        # The split opening stays neutral with just one 사주 card.
         assert chapter["paragraph_blocks"][0]["system"] == "cross"
         assert chapter["paragraph_blocks"][0]["systems"] == ["saju"]
 
@@ -603,13 +628,15 @@ def test_borrowed_ming_multi_pole_reason_accepts_either_reference(reference):
     assert "빌려 본 별이" not in text and "명궁의 별이" not in text
 
 
-def test_leading_system_with_a_second_pole_keeps_one_card(monkeypatch):
+def test_repeated_claims_in_a_split_system_give_it_one_card_and_no_vote():
     # 자미두수 alone: 天機 twice (명궁 + nothing else) is impossible, so use claims directly.
     claims = [{"id": "a", "method": "ziwei", "pole": "adaptation"}, {"id": "b", "method": "ziwei", "pole": "adaptation"},
               {"id": "c", "method": "ziwei", "pole": "connection"}, {"id": "d", "method": "bazi", "pole": "structure"}]
     chapter = story.build_theme_chapters([{"id": "temperament", "title": "기질", "claims": claims}],
                                          [], report.METHODS)[0]
-    assert chapter["paragraph_blocks"][0]["mode"] == "tie"
+    summary = chapter["paragraph_blocks"][0]
+    assert summary["mode"] == "solo" and summary["top_pole"] == "structure"
+    assert "사주(1개)" in summary["basis_line"] and "자미두수(1개)" not in summary["basis_line"]
     assert _single_systems(chapter) == ["saju", "ziwei"]
     assert chapter["paragraphs"][1].startswith("사주에서는 일간이 ")
     ziwei = chapter["paragraphs"][2]
@@ -625,8 +652,11 @@ def test_non_leading_systems_each_speak_in_their_own_voice_with_one_caveat():
                                          [], report.METHODS)[0]
     blocks = chapter["paragraph_blocks"]
     assert blocks[0]["system"] == "cross" and blocks[0]["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
-    assert story.DIRECTIONAL_COPY["relationships"]["structure", "connection"][0] == blocks[0]["reading"]
-    assert _single_systems(chapter) == ["saju", "ziwei", "western", "qimen", "vedic"]
+    # The 2:1 single-pole tally meets the solo threshold even with two split systems.
+    assert blocks[0]["mode"] == "solo"
+    assert story.SOLO_COPY["relationships"]["structure", "initiative"][0] == blocks[0]["reading"]
+    assert _single_systems(chapter) == ["saju", "ziwei", "vedic", "western", "qimen"]
+    assert [b["role"] for b in blocks[1:]] == ["majority", "majority", "minority", "split", "split"]
     cards = {block["system"]: block["text"] for block in blocks[1:]}
     assert sum(story.CAVEAT in text for text in cards.values()) == 1
     # 서양 점성술 and 기문둔갑 close with their own multi-pole line, so the caveat
@@ -642,8 +672,9 @@ def test_non_leading_systems_each_speak_in_their_own_voice_with_one_caveat():
     assert "에서도 봐요." in cards["western"] and "에서도 봐요." in cards["qimen"]
     # Same pole as an earlier card: 도 for the second, 역시 from the third on.
     assert "자미두수도 그래서 ‘꾸준함’ 쪽으로 봐요." in cards["ziwei"]
-    assert "베딕 점성술 역시 ‘소통’ 쪽으로 이어져요." in cards["vedic"]
-    assert "기문둔갑도 그래서 ‘꾸준함’과 함께 ‘소통’ 쪽에서도 봐요." in cards["qimen"]
+    assert "그런 만큼 ‘소통’ 쪽으로 봐요." in cards["vedic"]
+    assert "서양 점성술도 그래서 ‘꾸준함’과 함께 ‘소통’ 쪽에서도 봐요." in cards["western"]
+    assert "기문둔갑 역시 ‘꾸준함’과 함께 ‘소통’ 쪽에서도 봐요." in cards["qimen"]
     assert "에서도" not in cards["vedic"]
 
 
