@@ -216,7 +216,7 @@ def summarize_kline(
     lines.append("일진 기반 해석 지수 · 예측 확률이 아닙니다.")
     if candles[-1].dayun_theme:
         lines.append(f"절기 기반 대운: {candles[-1].dayun_theme} (해석 보정 반영)")
-    lines.append(f"흐름  {trend}  평균 에너지 {avg_score:.1f}")
+    lines.append(f"흐름  {trend}  평균 지수 {avg_score:.1f}")
     lines.append(f"최고  {max_candle.date} ({max_candle.close:.0f})  최저  {min_candle.date} ({min_candle.close:.0f})")
     if unit == "개월":
         lines.append(f"상승 {yang_count}개월 · 하락 {yin_count}개월 · 보합 {doji_count}개월")

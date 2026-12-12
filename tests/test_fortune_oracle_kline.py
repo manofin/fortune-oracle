@@ -188,6 +188,7 @@ def test_month_summary_scales_bars_and_matches_chart_symbols(spread):
         for day, (previous, score) in enumerate(zip([middle] + scores, scores), start=1)
     ]
     text = summarize_kline(candles)
+    assert f"평균 지수 {middle:.1f}" in text
     assert "상승일 1 · 하락일 1 · 보합일 29" in text
     assert "12/29 ● ████░░░░" in text
     assert "12/30 ▼ ░░░░░░░░" in text

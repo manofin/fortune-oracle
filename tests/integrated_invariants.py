@@ -46,8 +46,8 @@ BAD_PROSE = re.compile("|".join(map(re.escape, SLOP + CERTAINTY + CERTAINTY_EXTR
 SENTENCE = re.compile(r"(?<=[.!?])\s+")
 # Anchor openers a reader on a phone saw repeated inside one card
 # ("빌려 본 별이 … 빌려 본 별이 …"). Each may appear at most once per card.
-CARD_ANCHORS = ("빌려 본 별이", "명궁의 별이", "화권이나 화과가 붙은 별이", "화록이 붙은 별이",
-                "팔자 오행 중 최다 항목", "일간이 ", "일지의 오행", "월지의 오행")
+CARD_ANCHORS = ("빌려 본 별", "명궁의 별", "화권이나 화과가 붙은 별", "화록이 붙은 별",
+                "팔자에 가장 많이 나온 오행", "일간이 ", "일간의 오행", "일지의 오행", "월지의 오행")
 
 
 def opener(sentence, words=2):

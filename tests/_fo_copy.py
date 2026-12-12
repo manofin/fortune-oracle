@@ -23,9 +23,18 @@ _BARNUM = re.compile(
     r"아깝지|덜 지쳐|답답|서운|망설|\d+\s*분(?:간|씩|만)?\b"
 )
 
+# Retire the interpreter's comma lead-ins altogether. Matching the rest of
+# that sentence catches new action verbs without maintaining a verb list.
+_SPLIT_SUBJECT = re.compile(
+    r"(?:짚으면|풀면|적용하면|연결하면|짚을\s*때|풀\s*때|볼\s*때|예(?:로|를)\s*들면|따르면)"
+    r"\s*,\s*[^.?!\n]*[가-힣]요(?=[.?!]|$)"
+)
+
 
 def check_narrative(text):
     assert not ACCIDENT.search(text), text
+    split = _SPLIT_SUBJECT.search(text)
+    assert not split, (split.group(), text)
     hit = _BARNUM.search(text)
     assert not hit, (hit.group(), text)
     for phrase in FILLER:
