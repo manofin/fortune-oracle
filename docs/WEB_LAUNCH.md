@@ -76,13 +76,20 @@ Caddy가 인증서를 자동 발급·갱신한다. 예시에는 접근 로그가
 
 ## 6. 공개 직후 확인
 
+다섯 체계를 점검하려면 서버에 [통합 풀이 의존성과 DE440s](../docs/PUBLIC_SETUP.md)를 준비하고 `FORTUNE_WEB_INTEGRATED_ENABLED=1`, `FORTUNE_WEB_BIRTH_LOCATION_ENABLED=1`을 설정해야 한다. 점검에 쓰는 `COMMIT`은 배포한 `FORTUNE_WEB_VERSION`과 정확히 일치해야 한다.
+
 ```bash
 ORIGIN=https://fortune.example.com
+cd "$RUNTIME/current"
+COMMIT=$(git rev-parse --short HEAD)
+python3 scripts/smoke_fortune_web_deploy.py --base-url "$ORIGIN" --expected-version "$COMMIT"
 curl -sS -o /dev/null -w '%{http_code}\n' "$ORIGIN/"                         # 200
 curl -sS -I "$ORIGIN/" | grep -i 'strict-transport-security'                 # HSTS 있음
 curl -sS "$ORIGIN/assets/manifest.webmanifest" | head -c 80                  # 매니페스트
 curl -sS "$ORIGIN/privacy" | grep -c '미기재'                                # 0
 ```
+
+스크립트는 가상 성인 프로필로 다섯 체계가 모두 통합 풀이에 쓰였는지, 오늘 풀이와 명식이 계산되는지 확인한다. 점검에 실패해도 프로필 삭제를 시도한다. 삭제까지 모두 성공해야 종료 코드 0을 반환한다. 질문 시각용 `/api/qimen`은 기본적으로 404를 기대한다. 이 API도 공개한 경우에만 `--expect-qimen`을 붙인다.
 
 휴대폰에서 직접 확인한다.
 

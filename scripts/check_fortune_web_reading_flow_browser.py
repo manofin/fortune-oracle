@@ -25,8 +25,10 @@ import sys
 import tempfile
 import threading
 import time
+from unittest.mock import patch
 from urllib.parse import urlparse
 
+from check_fortune_web_integrated_browser import CONTRAST
 from fortune_web_browser_forms import open_birth_form
 from playwright.sync_api import expect, sync_playwright
 from werkzeug.serving import make_server
@@ -56,6 +58,38 @@ def start_preview():
 
 def chapter_top(page, chapter):
     return page.locator(f"#chapter-{chapter}").bounding_box()["y"]
+
+
+def check_failed_calculation(page):
+    # Exercise the real report builder with complete input and one failed adapter.
+    with patch("hermes_ext.fortune_oracle.oracle_method_adapters.adapt_ziwei", side_effect=RuntimeError):
+        with page.expect_response("**/api/readings/integrated") as response:
+            page.locator('[data-view="integrated"]').click()
+        report = response.value.json()
+    assert report["used_count"] == 4
+    message = "[자미두수] 이 체계는 지금 계산하지 못했어요."
+    notice = page.locator("#integrated-failures")
+    expect(notice).to_be_visible()
+    expect(notice).to_have_text(message)
+    expect(page.locator("#integrated-methods-section")).not_to_have_attribute("open", "")
+    page.locator("#reading-mode-toggle").click()
+    folds = page.locator(".chapter-evidence-fold:visible")
+    expect(folds).to_have_count(4)
+    for fold in folds.all():
+        fold.locator("summary").click()
+        expect(fold.locator(".error")).to_be_visible()
+        expect(fold.locator(".error")).to_have_text(message)
+        expect(fold.locator(".system-block[data-method=ziwei]")).to_have_count(0)
+    for scheme in ("dark", "light"):
+        page.emulate_media(color_scheme=scheme)
+        assert page.locator("#integrated-result .error:visible").evaluate_all(f"""nodes => {{
+          const contrast = {CONTRAST};
+          return nodes.length === 5 && nodes.every(node => {{
+            const style = getComputedStyle(node);
+            return contrast(style.color, style.backgroundColor) >= 4.5 && node.scrollWidth <= node.clientWidth;
+          }});
+        }}"""), scheme
+    page.locator("#reading-mode-toggle").click()
 
 
 def turn_to(page, chapter):
@@ -496,6 +530,9 @@ def main():
             assert "/assets/fonts/fortune-hanja.woff2" in fonts, fonts
             passed.append("the report and its share cards use the local core and Hanja faces")
 
+            check_failed_calculation(page)
+            passed.append("a blocked Ziwei calculation is named above the report and in all four evidence folds in both themes")
+
             # --- an older server without the story still renders the list layout ---
             legacy = {key: value for key, value in data.items() if key not in {"chapters", "lead", "glossary"}}
             page.route("**/api/readings/integrated", lambda route: route.fulfill(json=legacy))
@@ -504,6 +541,8 @@ def main():
             page.locator('[data-view="integrated"]').click()
             expect(page.locator("#integrated-result")).to_be_visible(timeout=20000)
             expect(page.locator("#integrated-themes")).to_be_visible()
+            expect(page.locator("#integrated-failures")).to_be_hidden()
+            expect(page.locator("#integrated-failures")).to_be_empty()
             expect(page.locator("#reading-toc")).to_be_hidden()
             expect(page.locator("#chapter-pager")).to_be_hidden()
             expect(page.locator("#reading-mode")).to_be_hidden()

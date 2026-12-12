@@ -168,8 +168,8 @@ def validate_birth(payload, *, allow_location=False):
         parsed_date = date.fromisoformat(profile["birth_date"])
     except ValueError:
         raise InvalidProfile("실제 달력에 있는 날짜를 입력해 주세요.", "birth_date") from None
-    if not 1800 <= parsed_date.year <= 2100:
-        raise InvalidProfile("지원하는 양력 범위는 1800년부터 2100년까지입니다.", "birth_date")
+    if not 1900 <= parsed_date.year <= 2100:
+        raise InvalidProfile("지원하는 양력 범위는 1900년부터 2100년까지입니다.", "birth_date")
     if parsed_date > date.today():
         raise InvalidProfile("미래의 출생일은 입력할 수 없습니다.", "birth_date")
     profile.update(birth_calendar=calendar, birth_leap_month=leap, birth_date_input=original)

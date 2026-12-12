@@ -77,6 +77,36 @@ def check_toc_styles(page, output, passed):
 
 
 PERSPECTIVES = ("bazi", "ziwei", "western", "vedic", "qimen")
+SLASH_ID = re.compile(r"(?<![:/A-Za-z0-9_-])[a-z][a-z0-9_-]+/[a-z0-9_/-]+")
+
+
+def check_visible_report_text(page, actual):
+    """Inspect the whole scroll view, including lazily populated disclosures."""
+    page.locator("#reading-mode-toggle").click()
+    report = page.locator("#integrated-result")
+    expect(report.locator(".reading-chapter:visible")).to_have_count(len(actual["chapters"]))
+    for panel in report.locator("details:not(.integrated-method)").all():
+        panel.evaluate("el => el.open = true")
+        expect(panel).to_have_attribute("data-hydrated", "1")
+    for chapter in actual["chapters"]:
+        why = chapter["why"]
+        fold = report.locator(f'#chapter-{chapter["id"]} .chapter-why')
+        if not why["positions"]:
+            expect(fold).to_have_count(0)
+            continue
+        assert any(SLASH_ID.search(rule) for rule in why["rules"])
+        expect(fold.locator("li")).to_have_text(why["positions"])
+        expect(fold.locator(".field-note")).to_have_text(f'{why["period"]} {why["scope"]}')
+
+    # Method cards are an accordion. Check the page while each one is open.
+    cards = report.locator("details.integrated-method")
+    expect(cards).to_have_count(len(PERSPECTIVES))
+    for card in cards.all():
+        card.locator("summary").click()
+        expect(card.locator(".method-reading")).to_be_visible()
+        visible = re.sub(r"https?://\S+", "", page.locator("body").inner_text())
+        assert not (leaks := SLASH_ID.findall(visible)), leaks
+    page.locator("#reading-mode-toggle").click()
 
 
 def check_perspective_colors(page, output, actual, passed):
@@ -646,11 +676,11 @@ def main():
         assert page.locator("body").get_attribute("data-integrated-enabled") == "true", "Enable the preview's report flag explicitly"
         assert page.locator("body").get_attribute("data-birth-location-enabled") == "true", "Enable the preview's location flag explicitly"
 
-        def register(unknown=False):
+        def register(unknown=False, gender="female"):
             open_birth_form(page)
             page.locator("#display-name").fill("가상<나>")
             page.locator("#birth-date").fill("1996-04-18")
-            page.locator("#gender").select_option("female")
+            page.locator("#gender").select_option(gender)
             if not unknown:
                 page.locator("#unknown-time").uncheck(); page.locator("#birth-time").fill("09:30")
                 page.locator("#city-preset").select_option("서울")
@@ -675,6 +705,7 @@ def main():
         assert actual["computed"] and actual["scope"] == "natal"
         assert tuple(m["method"] for m in actual["methods"]) == PERSPECTIVES
         assert all(m["used_in_reading"] and m["status"] == "ready" for m in actual["methods"]), actual["methods"]
+        expect(page.locator("#integrated-failures")).to_be_hidden()
         expect(page.locator("#reading-lead .cross-summary")).to_have_text(actual["cross_summary"])
         assert page.locator("#reading-lead > *").first.evaluate(
             "el => el.matches('.cross-summary, .system-block[data-system=cross]')")
@@ -783,6 +814,8 @@ def main():
         assert page.locator("#integrated-text").text_content() == actual["text"]
         page.locator("#integrated-original summary").click()
         passed.append("1080x1350 paginated PNG preserves every report character and page navigation/download work")
+        check_visible_report_text(page, actual)
+        passed.append("all chapters and disclosures retain the Korean calculation basis without visible slash IDs")
 
         boundary_text = "\n  공백과 줄바꿈 보존\r\n\n" + "긴단어己丑🙂가" * 90 + "\n\n끝  \n"
         pagination = page.evaluate("""async text => {
@@ -848,6 +881,7 @@ def main():
         fixture["cross_summary_block"]["systems"].reverse()
         fixture["glossary"] = fixture["glossary"][:3]
         fixture["summary"] = ["가상 <img src=x onerror=alert(1)> 성찰 문장"]
+        fixture["chapters"][0]["why"]["rules"] = ["foo/bar"]
         fixture["chapters"][1]["paragraphs"] = ["가상 <img src=x onerror=alert(1)> 성찰 문장"]
         # Previous schema-v1 reports did not carry a method takeaway.
         for method in fixture["methods"]:
@@ -856,6 +890,7 @@ def main():
         page.route("**/api/readings/integrated", lambda route: route.fulfill(json=fixture))
         page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible()
         expect(page.locator("#chapter-temperament")).to_contain_text("<img src=x")
+        expect(page.locator("#chapter-intro .chapter-why")).to_have_count(0)
         assert page.locator(".cross-anchor .system-badge").all_text_contents() == list(SYSTEM_LABELS.values())
         expect(page.locator("#reading-glossary > summary")).to_have_text("자주 나오는 말 3가지")
         # Paragraphs that no longer match their server tags fall back to plain, untinted text.
@@ -938,8 +973,16 @@ def main():
         expect(page.locator("#birthplace-text")).to_have_value("")
         passed.append("late integrated response cannot restore a deleted profile, result or location")
 
+        register(gender="unknown")
+        expect(page.locator("#integrated-failures")).to_be_hidden()
+        expect(page.locator("#reading-lead")).to_contain_text("전통 계산에 쓸 성별이 지정되지 않아 제외했어요.")
+        remove()
+        passed.append("unspecified gender explains the Ziwei exclusion without a calculation failure notice")
+
         register(unknown=True)
         page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
+        expect(page.locator("#integrated-failures")).to_be_hidden()
+        expect(page.locator("#reading-lead")).to_contain_text("출생시각을 몰라서 시간에 따라 달라지는 계산은 제외했어요.")
         page.locator("#integrated-methods-section > summary").click()
         for method in ("ziwei", "western", "vedic", "qimen"):
             expect(page.locator(f'.integrated-method[data-method="{method}"]')).to_contain_text("풀이에서 제외")

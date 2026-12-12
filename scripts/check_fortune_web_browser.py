@@ -55,7 +55,7 @@ with sync_playwright() as p:
     expect(a.locator("#birth-calendar")).to_have_accessible_name("생년월일 달력")
     expect(a.locator("#birth-calendar")).to_have_value("solar")
     expect(a.locator("#birth-date")).to_have_accessible_name("생년월일")
-    for invalid_date in ("", "1799-12-31", (date.today() + timedelta(days=1)).isoformat()):
+    for invalid_date in ("", "1899-12-31", (date.today() + timedelta(days=1)).isoformat()):
         a.locator("#birth-date").fill(invalid_date)
         assert not a.locator("#birth-date").evaluate("input => input.checkValidity()")
     a.locator("#birth-date").fill("")

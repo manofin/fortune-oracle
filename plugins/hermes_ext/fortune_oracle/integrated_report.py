@@ -414,12 +414,14 @@ def build_integrated_report(profile=None):
         reason = "계산된 출생 자료를 해석에 사용했어요."
         if exclusions[method]:
             reason = exclusions[method]
-        elif card and card.calculation_mode == "approximate":
-            reason = "근사 계산은 통합 해석의 근거에 포함하지 않습니다."
         elif not used:
-            reason = "계산 엔진·자료를 사용할 수 없거나 현재 해석 규칙에 필요한 계산값이 부족합니다."
-            if method in {"western", "vedic", "qimen"} and card:
-                reason = exclusion_reason(card.blockers) or reason
+            reason = "이 체계는 지금 계산하지 못했어요."
+            if card and card.calculation_mode == "approximate":
+                reason += " 근사 계산이라 통합 해석의 근거에는 넣지 않았어요."
+            elif method in {"western", "vedic", "qimen"} and card:
+                detail = exclusion_reason(card.blockers)
+                if detail:
+                    reason += f" {detail}"
         elif status == "partial":
             reason = "계산할 수 있는 출생 자료만 사용했어요. 시각·위치 또는 일부 계산 항목에 제한이 있어요."
         engine_status = card.status if card and isinstance(card.status, str) and card.status in {"runnable", "partial", "blocked"} else "blocked"
