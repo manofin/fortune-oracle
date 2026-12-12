@@ -88,6 +88,20 @@ def test_reviewed_copy_preserves_legacy_calculation_evidence_and_web_contract():
     assert result["sections"] is not result["reading"]["sections"]
 
 
+@pytest.mark.parametrize("score,korean,english", [
+    (31.9, "여유를 두는 날", "Leave more room"),
+    (32, "속도 조절", "Pace yourself"),
+    (45.9, "속도 조절", "Pace yourself"),
+    (46, "평온", "Steady"),
+])
+def test_daily_pacing_grade_boundaries(score, korean, english):
+    with patch.object(engine, "_score_for", return_value=score):
+        reading = engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
+    for result, expected in ((reading, korean), (localize_daily(reading, "en"), english)):
+        assert result["grade"] == expected
+        assert result["lines"][0].endswith(f" — {expected}")
+
+
 def test_numeric_score_and_grade_cannot_select_daily_prose():
     def reading_at(score):
         with patch.object(engine, "_score_for", return_value=score):

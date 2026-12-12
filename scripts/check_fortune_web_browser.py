@@ -91,10 +91,27 @@ with sync_playwright() as p:
     expect(b.locator("#birth-date")).to_have_value("")
     passed.append("one registration produces an actual calculated reading; second browser stays empty")
 
-    a.locator('[data-view="tomorrow"]').click()
+    with a.expect_response("**/api/readings/tomorrow") as tomorrow:
+        a.locator('[data-view="tomorrow"]').click()
     expect(a.locator("#reading-date")).to_have_text((current + timedelta(days=1)).isoformat())
     expect(a.locator("#keyword-title")).to_have_text("내일을 바라보는 키워드")
     passed.append("tomorrow is calculated for the next date")
+
+    # Exercise both sides of the cutoff on the same card regardless of the preview date.
+    result = tomorrow.value.json()
+    guidance = a.locator(".interpretation-index .field-note + #low-score-guidance")
+    for score in (31.9, 45.9, 46):
+        result["reading"]["score"] = score
+        a.evaluate("result => drawDaily(result, 'tomorrow')", result)
+        expect(a.locator("#score")).to_have_text(str(score))
+        if score < 46:
+            expect(guidance).to_be_visible()
+            expect(guidance).to_have_text("이 지수는 하루 일정을 얼마나 빽빽하게 잡을지 고르는 참고예요. 낮은 날은 일정 사이에 여유를 두세요.")
+            expect(a.locator(".interpretation-index")).not_to_contain_text("나쁜 일")
+        else:
+            expect(guidance).to_be_hidden()
+    passed.append("daily pacing guidance is visible below 46 and clears at 46")
+
     a.locator('[data-view="month"]').click()
     expect(a.locator("#kline-chart svg")).to_be_visible()
     assert a.locator("#kline-chart rect").count() >= 28

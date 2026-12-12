@@ -598,7 +598,8 @@ function drawDaily(result, view) {
     $("day-pillar").replaceChildren(...dayGlyphs.map(tile), label);
   } else $("day-pillar").replaceChildren();
   drawDailySections(result);
-  $("score").textContent = String(Math.round(reading.score));
+  $("score").textContent = String(reading.score);
+  $("low-score-guidance").hidden = reading.score >= 46;
   $("daily-result").hidden = false;
   shareSource = {date:result.date, keywords, score:reading.score, view, home:publicHomeAddress()};
   measure("reading_viewed", view); showPremiumInterest();

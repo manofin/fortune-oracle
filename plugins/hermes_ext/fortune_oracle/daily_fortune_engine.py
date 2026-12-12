@@ -385,7 +385,7 @@ def _grade(score: float) -> str:
     if score >= 46:
         return "평온"
     if score >= 32:
-        return "조심"
+        return "속도 조절"
     return "여유를 두는 날"
 
 
