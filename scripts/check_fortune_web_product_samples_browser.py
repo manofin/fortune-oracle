@@ -10,6 +10,10 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Error, expect, sync_playwright
 
+from check_fortune_web_first_screen_budget import FONT_BUDGET_BYTES
+from check_fortune_web_font_budget_browser import visible_chunks
+from check_fortune_web_integrated_browser import CONTRAST
+
 
 PRECISE = "precise_topic_v1"
 QUESTION = "single_question_v1"
@@ -17,6 +21,102 @@ PRODUCTS = (PRECISE, QUESTION)
 VIEWED = "product_sample_viewed"
 INTEREST = "product_sample_interest"
 EXPERIMENT_NOTICE = "가설 가격 · 시험 중 · 청구되지 않음"
+
+
+def check_fonts(page, path):
+    """Home needs only core. The comparison also uses report, Hangul and Hanja faces."""
+    fonts = page.evaluate("""() => Object.fromEntries(performance.getEntriesByType('resource')
+        .filter(r => r.name.endsWith('.woff2')).map(r => [r.name.split('/').pop(), r.encodedBodySize]))""")
+    core = "pretendard-core.woff2"
+    assert 0 < fonts[core] <= FONT_BUDGET_BYTES, (path, fonts)
+    expected = {core} if path == "/" else visible_chunks(page)
+    assert set(fonts) == expected, (path, fonts, expected)
+    assert page.evaluate("""async () => {
+        const shared = [...document.querySelectorAll('.brand, .topnav a, .edition')];
+        const ending = document.querySelector('#cmp-title')?.textContent.split(' ').at(-1) || '';
+        const text = shared.map(el => el.innerText).join(' ') + ending;
+        const [core] = await document.fonts.load('14px Pretendard', '日');
+        const faces = await document.fonts.load('14px Pretendard', text);
+        return faces.length === 1 && faces[0] === core &&
+            shared.every(el => getComputedStyle(el).fontFamily.startsWith('Pretendard'));
+    }"""), path
+    return fonts
+
+
+def check_text_contrast(page):
+    # These pages use opaque text and solid surfaces. Resolve transparent ancestors
+    # so that nested cards and disabled controls are checked against their own paper.
+    failures = page.locator("body *:visible").evaluate_all(f"""nodes => {{
+        const contrast = {CONTRAST};
+        const css = getComputedStyle;
+        return nodes.flatMap(node => {{
+            if (![...node.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim())) return [];
+            let surface = node;
+            while (css(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+            const ratio = contrast(css(node).color, css(surface).backgroundColor);
+            return ratio >= 4.5 ? [] : [{{tag: node.tagName, name: node.className, ratio}}];
+        }});
+    }}""")
+    assert not failures, (page.url, page.viewport_size, failures)
+
+
+def check_mobile_design(page, base, output):
+    home, fonts = {}, {}
+    for path in ("/", "/terms", "/privacy", "/samples"):
+        page.goto(base + path)
+        page.evaluate("document.fonts.ready")
+        if path in ("/", "/samples"):
+            fonts[path] = check_fonts(page, path)
+        if path == "/samples":
+            page.locator(".cmp-chapters").evaluate_all("chapters => chapters.forEach(el => el.open = true)")
+            page.evaluate("document.fonts.ready")
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            for width in (320, 390):
+                page.set_viewport_size({"width": width, "height": 844})
+                label = (path, scheme, width)
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
+                assert page.locator(".table-scroll:visible").evaluate_all(
+                    "tables => tables.every(el => el.scrollWidth <= el.clientWidth)"), label
+                header = page.evaluate("""() => {
+                    const root = getComputedStyle(document.documentElement);
+                    const box = selector => document.querySelector(selector).getBoundingClientRect();
+                    // The 44px touch target can hide two lines of text inside a single row.
+                    const oneLine = selector => {
+                        const range = document.createRange();
+                        const nodes = document.querySelector(selector).childNodes;
+                        range.selectNodeContents([...nodes].find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim()));
+                        return range.getClientRects().length === 1;
+                    };
+                    const bar = box('.topbar'), brand = box('.brand'), mark = box('.brand-mark');
+                    const nav = box('.topnav a'), edition = box('.edition, .eyebrow');
+                    const keys = ['--paper', '--white', '--ink', '--green', '--accent', '--line',
+                        '--soft', '--muted', '--control', '--on-green'];
+                    return {
+                        tokens: Object.fromEntries(keys.map(k => [k, root.getPropertyValue(k).trim()])),
+                        height: bar.height, inset: bar.x, mark: [mark.width, mark.height],
+                        singleRow: brand.top === nav.top && brand.right < nav.left &&
+                            oneLine('.brand') && oneLine('.topnav a'),
+                        eyebrow: [edition.x, edition.y],
+                    };
+                }""")
+                assert header["singleRow"] and header["height"] == 56, (label, header)
+                meta = page.locator(f'meta[name="theme-color"][media="(prefers-color-scheme: {scheme})"]')
+                assert meta.get_attribute("content") == header["tokens"]["--paper"], label
+                if path == "/":
+                    home[scheme, width] = header
+                else:
+                    assert header == home[scheme, width], (label, header, home[scheme, width])
+                    check_text_contrast(page)
+                if path == "/samples":
+                    expect(page.locator(".cmp-pair")).to_be_in_viewport()
+                    expect(page.locator(".cmp-pair .is-refl").first).to_have_css("border-left-style", "solid")
+                    expect(page.locator(".cmp-key.is-refl")).to_have_css("border-style", "solid")
+                    page.screenshot(path=str(output / f"samples-{scheme}-{width}.png"))
+        if path == "/samples":
+            page.locator('.topnav a[href="/#birth-form"]').click()
+            expect(page.locator("#entry-wizard")).to_be_visible()
+    return fonts
 
 
 def main():
@@ -75,6 +175,16 @@ def main():
 
         page.route("**/api/events", event_transport)
         assert context.request.get(base + "/healthz").json()["version"] == "local-preview"
+        # Keep Home's session cookie and entry flow separate from the anonymous catalog.
+        with browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce") as visual:
+            visual.route("**/*", only_local)
+            preview = visual.new_page()
+            preview.on("pageerror", lambda err: errors.append(str(err)))
+            fonts = check_mobile_design(preview, base, args.output)
+        passed.append("Samples and legal pages match Home's palette, seal and single-row header in both themes at 320/390px")
+        passed.append("Public pages fit without horizontal overflow and visible sample and notice text meets 4.5:1 contrast")
+        passed.append("Home and Samples share the core font within budget and load only the required font subsets")
+        passed.append("The sample header opens Home's birth entry wizard")
         page.goto(base + "/samples")
         page.wait_for_load_state("networkidle")
         assert not context.cookies()
@@ -115,7 +225,7 @@ def main():
                 range.setEndBefore(document.querySelector('#sample-list'));
                 return range.toString();
             }""")
-            assert "그래서 같은 고민이 이렇게 다르게 읽힙니다" in before_price
+            assert "그래서 같은 고민이 이렇게 다르게 읽혀요" in before_price
             assert "3,900" not in before_price and "9,900" not in before_price
             page.screenshot(path=str(args.output / f"first-screen-{width}.png"))
         page.set_viewport_size({"width": 390, "height": 844})
@@ -516,7 +626,7 @@ def main():
         passed.append("The representative report fits 320/390/1280px without horizontal overflow")
         browser.close()
 
-    result = {"passed": passed, "page_errors": errors, "external_requests": external,
+    result = {"passed": passed, "page_errors": errors, "external_requests": external, "font_bytes": fonts,
               "events": events, "browser": args.browser, "browser_version": browser_version,
               "source": f"actual local {args.browser}; anonymous temporary sessions; not public deployment",
               "device_scope": "Linux browser resized to phone/desktop viewports; not physical iPhone or Safari"}

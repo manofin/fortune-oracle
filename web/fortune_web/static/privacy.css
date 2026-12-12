@@ -1,10 +1,15 @@
-.privacy{max-width:900px;padding:32px 20px}
-.privacy h1{font-size:2rem;line-height:1.4}
+.privacy>*{max-width:76ch}
 .privacy h2{margin-top:2.5rem;font-size:1.3rem}
 .privacy dd{margin:0 0 1rem;white-space:pre-wrap}
 .privacy dt{font-weight:700}
-.privacy .table-scroll{overflow-x:auto}
-.privacy table{border-collapse:collapse;min-width:560px;width:100%}
+.privacy .table-scroll{max-width:900px}
+.privacy table{border-collapse:collapse;width:100%}
 .privacy th,.privacy td{border:1px solid var(--line);padding:12px;text-align:left;vertical-align:top}
 .privacy caption{text-align:left;margin-bottom:12px}
-@media(min-width:700px){.privacy{padding:48px 40px}}
+@media(max-width:620px){
+  .privacy table,.privacy caption,.privacy thead,.privacy tbody{display:block}
+  .privacy thead{border-top:1px solid var(--line)}
+  .privacy tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;padding:0 1px 1px;background:var(--line)}
+  .privacy th,.privacy td{padding:.6rem;font-size:.875rem;border:0;background:var(--white)}
+  .privacy tr>:first-child{grid-column:1 / -1;background:var(--soft);color:var(--green);font-weight:650}
+}

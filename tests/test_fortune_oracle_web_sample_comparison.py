@@ -114,7 +114,7 @@ def test_page_shows_the_takeaway_then_prices_then_the_calculated_proof():
     lead, proof = committed("lead"), committed("proof")
     assert html.index(lead) < html.index('id="sample-list"') < html.index(proof)
     body = html[html.index("<body>"):]
-    assert body.index("그래서 같은 고민이 이렇게 다르게 읽힙니다") < body.index("원</") < body.index('data-compare="calculated"')
+    assert body.index("그래서 같은 고민이 이렇게 다르게 읽혀요") < body.index("원</") < body.index('data-compare="calculated"')
     assert "3,900" not in lead and "9,900" not in lead
     assert "<table" not in lead and "<details" not in lead
     for heading in ("<h4>해석</h4>", "<h4>먼저 실천할 점</h4>", "<h4>멈출 지점</h4>"):

@@ -1,13 +1,30 @@
 <!-- 개인정보 처리방침: 운영자 정보 6개 항목은 환경변수로 주입합니다. -->
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>개인정보 처리방침 · Fortune Oracle</title><link rel="manifest" href="/assets/manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png"><link rel="stylesheet" href="/assets/fonts.css">
-  <link rel="stylesheet" href="/assets/samples.css"><link rel="stylesheet" href="/assets/privacy.css"></head>
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17231f" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <title>개인정보 처리방침 · Fortune Oracle</title>
+  <link rel="manifest" href="/assets/manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/fonts.css">
+  <link rel="stylesheet" href="/assets/samples.css">
+  <link rel="stylesheet" href="/assets/privacy.css">
+</head>
 <body>
-<header class="topbar"><a class="brand" href="/">FORTUNE ORACLE · 홈</a></header>
+<header class="hero">
+  <div class="topbar">
+    <a class="brand" href="/" aria-label="Fortune Oracle 홈"><span class="brand-mark" aria-hidden="true">日</span> FORTUNE ORACLE</a>
+    <nav class="topnav" aria-label="페이지 이동"><a href="/samples">리포트 예시 <span aria-hidden="true">↗</span></a></nav>
+  </div>
+</header>
 <main class="privacy">
-<h1>개인정보 처리방침</h1>
-<p>모바일 웹 서비스의 현재 정보 처리 내용을 안내합니다.</p>
+<div class="intro">
+  <p class="eyebrow">서비스 안내</p>
+  <h1>개인정보 처리방침</h1>
+  <p class="intro-copy">모바일 웹 서비스의 현재 정보 처리 내용을 안내합니다.</p>
+</div>
 <dl><dt>운영자</dt><dd>{{ privacy.OPERATOR_NAME }}</dd><dt>사업자 정보 (상호·대표자·사업자등록번호·주소)</dt><dd>{{ privacy.OPERATOR_BUSINESS_INFO }}</dd><dt>시행일</dt><dd>{{ privacy.PRIVACY_EFFECTIVE_DATE }}</dd></dl>
 <h2>1. 처리 목적</h2>
 <p>출생정보로 운세와 성향·궁합을 계산하고 같은 브라우저에서 다시 이용할 수 있도록 저장합니다. 요청 위조와 과도한 요청을 제한하고, 이용 단계와 샘플 관심 횟수를 자체 집계합니다.</p>
