@@ -26,7 +26,7 @@
         <select id="invite-calendar"><option value="solar">양력</option><option value="lunar">음력 (한국 달력)</option></select>
         <label id="invite-leap-label" class="check" hidden><input id="invite-leap" type="checkbox" disabled> 윤달에 태어났어요</label>
         <label for="invite-date">생년월일</label>
-        <input id="invite-date" type="date" min="1800-01-01" required>
+        <input id="invite-date" type="date" min="1900-01-01" max="2100-12-31" required>
         <div class="field-row"><label for="invite-time">출생시각</label><label class="check"><input id="invite-unknown-time" type="checkbox" checked> 시각을 몰라요</label></div>
         <input id="invite-time" type="time" required disabled>
         <label for="invite-zone">출생지 시간대</label>

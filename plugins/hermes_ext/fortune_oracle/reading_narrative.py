@@ -495,10 +495,6 @@ REASON_HAEYO = {
         "출생시각을 몰라서 시간에 따라 달라지는 계산은 제외했어요.",
     "전통 계산에 사용할 성별이 지정되지 않아 제외했습니다.":
         "전통 계산에 쓸 성별이 지정되지 않아 제외했어요.",
-    "근사 계산은 통합 해석의 근거에 포함하지 않습니다.":
-        "근사 계산이라 통합 해석의 근거에는 넣지 않았어요.",
-    "계산 엔진·자료를 사용할 수 없거나 현재 해석 규칙에 필요한 계산값이 부족합니다.":
-        "계산 엔진이나 자료를 쓸 수 없거나, 지금 해석 규칙에 필요한 계산값이 부족해요.",
 }
 
 
@@ -1385,7 +1381,9 @@ def build_cross_summary(themes, methods, evidence):
     if other_topics:
         sentences.append(f"{_with_topic_particle('·'.join(other_topics))} 이 주제 대신 다른 장의 근거로 써요.")
     for reason, labels in exclusions.items():
-        sentences.append(f"{_with_topic_particle('·'.join(labels))} {reason_haeyo(reason)}")
+        # The named systems replace the generic topic in the standalone reason.
+        detail = reason_haeyo(reason).removeprefix("이 체계는 ")
+        sentences.append(f"{_with_topic_particle('·'.join(labels))} {detail}")
     return " ".join(sentences)
 
 

@@ -238,6 +238,7 @@ function clearIntegrated(resetReport = true) {
     ["integrated-methods-section", "integrated-facts", "integrated-original"].forEach(id => resetDisclosure($(id)));
     ["integrated-summary", "integrated-themes", "integrated-limitations"].forEach(id => $(id).replaceChildren());
     $("integrated-title").textContent = "여러 관점으로 읽는 나";
+    showError("integrated-failures", "");
     $("open-integrated-share").disabled = true;
   }
 }
@@ -848,6 +849,12 @@ function drawIntegrated(result) {
     throw new Error("통합 리포트 형식을 확인하지 못했습니다. 오늘의 풀이는 다른 탭에서 볼 수 있습니다.");
   }
   $("integrated-title").textContent = result.title;
+  // "unavailable" also covers omitted input. Only calculation failures carry this reason.
+  const failure = "이 체계는 지금 계산하지 못했어요.";
+  const failureNotice = result.methods
+    .filter(method => !method.used_in_reading && method.reason.startsWith(failure))
+    .map(method => `[${method.label}] ${failure}`).join("\n");
+  showError("integrated-failures", failureNotice);
   const methodLabels = new Map(result.methods.map(method => [method.method, method.label]));
   const methodsSection = $("integrated-methods-section");
   deferDisclosure(methodsSection, () => {
@@ -869,6 +876,7 @@ function drawIntegrated(result) {
     });
     const details = reportElement("details", "theme-evidence"); details.append(reportElement("summary", "", "체계별 해석과 근거 보기"));
     deferDisclosure(details, () => {
+      if (failureNotice) details.append(reportElement("div", "error", failureNotice));
       const list = reportElement("ul", "theme-claims");
       (theme.claims || []).forEach(claim => {
         const item = perspective(reportElement("li"), claim.method);
@@ -909,6 +917,7 @@ function drawIntegrated(result) {
   $("integrated-result").hidden = false;
   if (story && window.FortuneReadingFlow) {
     const attached = window.FortuneReadingFlow.attach(result, {
+      failureNotice,
       primaryLabel: "정밀 풀이 준비 상황 보기",
       onPrimary: () => {
         showPremiumInterest();
@@ -1955,7 +1964,7 @@ function syncBirthCalendar(prefix) {
     input.placeholder = "YYYY-MM-DD";
   } else {
     input.removeAttribute("pattern"); input.removeAttribute("maxlength");
-    input.min = "1800-01-01";
+    input.min = "1900-01-01";
     const today = new Date();
     input.max = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
     $(prefix + "-leap-month").checked = false;
@@ -2025,8 +2034,9 @@ function wizardDate() {
   const year = Number(y), month = Number(m), day = Number(d);
   if (month < 1 || month > 12 || day < 1 || day > 31) return "월은 1~12, 일은 1~31 사이로 입력해 주세요.";
   if (wizard.calendar === "solar") {
+    if (year < 1900 || year > 2100) return "양력은 1900년부터 2100년까지 입력할 수 있어요.";
     const date = new Date(Date.UTC(year, month - 1, day));
-    if (year < 1800 || date.getUTCMonth() !== month - 1) return "달력에 있는 날짜인지 확인해 주세요.";
+    if (date.getUTCMonth() !== month - 1) return "달력에 있는 날짜인지 확인해 주세요.";
     if (date > new Date()) return "미래 날짜는 저장할 수 없어요.";
   } else if (year < 1900 || year > 2050 || day > 30) {
     return "음력은 1900~2050년, 1~30일까지 입력할 수 있어요.";

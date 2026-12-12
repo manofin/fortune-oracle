@@ -102,7 +102,7 @@ window.FortuneReadingFlow = (() => {
     return wrap;
   }
 
-  function chapterMarkup(chapter, glossary) {
+  function chapterMarkup(chapter, glossary, failureNotice) {
     const section = document.createElement("section");
     section.className = "reading-chapter";
     section.id = `chapter-${chapter.id}`;
@@ -171,6 +171,12 @@ window.FortuneReadingFlow = (() => {
       evidence.append(card);
     }
     function appendRest(terms) {
+      if (chapter.group === "themes" && failureNotice) {
+        const notice = document.createElement("div");
+        notice.className = "error";
+        notice.textContent = failureNotice;
+        evidence.append(notice);
+      }
       chapter.paragraphs.forEach((text, i) => {
         if (i > 0) appendParagraph(text, i, terms);
       });
@@ -203,25 +209,17 @@ window.FortuneReadingFlow = (() => {
       appendRest(glossary);
     }
     section.append(body);
-    // Only a chapter with real positions or rules gets the folded evidence block.
-    if (chapter.why && (chapter.why.positions.length || chapter.why.rules.length)) {
+    // Rule identifiers stay in the audit payload. Only show the human-readable basis.
+    if (chapter.why && chapter.why.positions.length) {
       const details = document.createElement("details");
       details.className = "chapter-why";
       const summary = document.createElement("summary");
       summary.textContent = "왜 이렇게 읽었나요?";
       details.append(summary);
       deferDisclosure(details, () => {
-        if (chapter.why.positions.length) {
-          const list = document.createElement("ul");
-          chapter.why.positions.forEach(item => list.append(itemNode(item)));
-          details.append(list);
-        }
-        if (chapter.why.rules.length) {
-          const list = document.createElement("ul");
-          list.className = "chapter-rules";
-          chapter.why.rules.forEach(item => list.append(itemNode(`적용 규칙 ${item}`)));
-          details.append(list);
-        }
+        const list = document.createElement("ul");
+        chapter.why.positions.forEach(item => list.append(itemNode(item)));
+        details.append(list);
         const period = document.createElement("p");
         period.className = "field-note";
         period.textContent = [chapter.why.period, chapter.why.scope].filter(Boolean).join(" ");
@@ -743,7 +741,7 @@ window.FortuneReadingFlow = (() => {
     host.replaceChildren();
     const remainingTerms = new Set(glossary);
     result.chapters.forEach(chapter => {
-      const section = chapterMarkup(chapter, remainingTerms);
+      const section = chapterMarkup(chapter, remainingTerms, options.failureNotice);
       host.append(section);
       state.elements.set(chapter.id, section);
     });

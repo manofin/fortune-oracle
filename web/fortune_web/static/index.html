@@ -100,7 +100,10 @@
           <details class="full-reading"><summary>이번 달 모든 날짜의 지수 보기</summary><ul id="month-days"></ul></details><details class="full-reading"><summary>월간 근거와 해석 읽기</summary><p id="month-text" class="preserve-lines"></p></details></article>
         <article id="integrated-result" class="integrated-result" hidden aria-labelledby="integrated-title">
           <div id="reading-progress" class="reading-progress" role="progressbar" aria-label="읽기 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span id="reading-progress-fill" class="reading-progress-fill"></span></div>
-          <header class="integrated-intro"><h3 id="integrated-title">여러 관점으로 읽는 나</h3></header>
+          <header class="integrated-intro">
+            <h3 id="integrated-title">여러 관점으로 읽는 나</h3>
+            <div id="integrated-failures" class="error" role="status" hidden></div>
+          </header>
           <section id="reading-lead" class="reading-lead" aria-label="교차 요약과 한 줄 결론" hidden></section>
           <nav id="reading-toc" class="reading-toc" aria-label="리포트 목차" hidden></nav>
           <p id="reading-toc-note" class="reading-toc-note" hidden><strong>지금 리포트 · 전 장 무료</strong> 타고난 성향(기질·관계·일·자원 관리)의 큰 결을 먼저 확인합니다.<br><strong>정밀 풀이 · 유료, 준비 중</strong> 종합 정밀 풀이는 돈·일·관계와 10년 대운, 앞으로 12개월 월운을 한 편에 정리해요. 궁금한 주제가 하나라면 한 주제 정밀 풀이를 고를 수 있어요.</p>
@@ -196,7 +199,7 @@
               <select id="partner-calendar" name="birth_calendar"><option value="solar">양력</option><option value="lunar">음력 (한국 달력)</option></select>
               <label id="partner-leap-label" class="check" hidden><input id="partner-leap-month" type="checkbox" disabled> 윤달에 태어났어요</label>
               <p id="partner-calendar-note" class="field-note" hidden>한국 음력 1900-01-01~2050-11-18 지원. YYYY-MM-DD로 입력하세요. 미래 출생일은 저장할 수 없습니다. 출생시각과 시간대는 그대로 사용합니다.</p>
-              <label for="partner-date">상대 생년월일</label><input id="partner-date" name="birth_date" type="date" min="1800-01-01" required autocomplete="off">
+              <label for="partner-date">상대 생년월일</label><input id="partner-date" name="birth_date" type="date" min="1900-01-01" required autocomplete="off">
               <div class="field-row"><label for="partner-time">상대 출생시각</label><label class="check"><input id="partner-unknown-time" type="checkbox" checked> 시각을 몰라요</label></div>
               <input id="partner-time" name="birth_time" type="time" disabled autocomplete="off">
               <label for="partner-zone">상대 출생지 시간대</label><input id="partner-zone" name="timezone" value="한국 시간" list="timezones" maxlength="64" required autocomplete="off">
@@ -273,7 +276,7 @@
           <label id="birth-leap-label" class="check" hidden><input id="birth-leap-month" type="checkbox" disabled> 윤달에 태어났어요</label>
           <p id="birth-calendar-note" class="field-note" hidden>한국 음력 1900-01-01~2050-11-18 지원. YYYY-MM-DD로 입력하세요. 미래 출생일은 저장할 수 없습니다. 출생시각과 시간대는 그대로 사용합니다.</p>
           <label for="birth-date">생년월일</label>
-          <input aria-describedby="birth-date-error" id="birth-date" name="birth_date" type="date" min="1800-01-01" required autocomplete="bday">
+          <input aria-describedby="birth-date-error" id="birth-date" name="birth_date" type="date" min="1900-01-01" required autocomplete="bday">
           <p class="error" id="birth-date-error" role="alert" hidden></p>
           <div class="field-row"><label for="birth-time">출생시각</label><label class="check"><input id="unknown-time" type="checkbox" checked> 시각을 몰라요</label></div>
           <input aria-describedby="birth-time-note birth-time-error" id="birth-time" name="birth_time" type="time" disabled>

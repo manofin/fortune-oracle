@@ -222,6 +222,20 @@ def test_bad_life_palace_does_not_discard_independent_valid_sihua(monkeypatch):
     assert_links_and_usage(result)
 
 
+def test_blocked_system_with_complete_input_names_the_failure_without_claims(monkeypatch):
+    cards = complete_cards()
+    cards[0] = OracleMethodCard.blocked("bazi", "CALCULATION_FAILED", PRIVATE_MARKER)
+    result = build(monkeypatch, cards)
+    assert result["used_count"] == 4
+    row = method(result, "bazi")
+    assert row["status"] == "unavailable" and not row["used_in_reading"]
+    assert row["reason"] == "이 체계는 지금 계산하지 못했어요."
+    assert "사주는 지금 계산하지 못했어요." in result["cross_summary"]
+    basis = next(chapter for chapter in result["chapters"] if chapter["id"] == "basis")
+    assert "사주: 이 체계는 지금 계산하지 못했어요." in basis["paragraphs"]
+    assert_links_and_usage(result)
+
+
 def test_unknown_time_blocks_stale_cards_before_extract_and_keeps_bazi_partial(monkeypatch):
     cards = complete_cards()
     before = deepcopy(cards)
@@ -241,7 +255,7 @@ def test_unknown_time_blocks_stale_cards_before_extract_and_keeps_bazi_partial(m
     for name in ("ziwei", "western", "vedic", "qimen"):
         row = method(result, name)
         assert row["status"] == "unavailable" and not row["used_in_reading"]
-        assert "출생시각을 몰라서" in row["reason"]
+        assert row["reason"] == "출생시각을 몰라서 시간에 따라 달라지는 계산은 제외했어요."
     assert cards == before
     assert_links_and_usage(result)
 
@@ -279,7 +293,7 @@ def test_unknown_or_absent_gender_excludes_only_ziwei_stale_claims(monkeypatch, 
     result = build(monkeypatch, complete_cards(), profile)
     assert not claims(result, "ziwei")
     assert method(result, "ziwei")["status"] == "unavailable"
-    assert "성별이 지정되지 않아" in method(result, "ziwei")["reason"]
+    assert method(result, "ziwei")["reason"] == "전통 계산에 쓸 성별이 지정되지 않아 제외했어요."
     assert all(method(result, name)["used_in_reading"] for name in ("bazi", "western", "vedic", "qimen"))
     assert profile == before
     assert_links_and_usage(result)
@@ -370,7 +384,7 @@ def test_cross_summary_compares_evidence_for_three_calculated_systems(monkeypatc
     assert summary == ("같은 기질을 두고도 체계마다 보는 자리가 달라요. 사주는 일간 오행에서 ‘유연함’ 흐름을, "
                        "자미두수는 명궁에 배치된 별에서 ‘유연함’ 흐름을, "
                        "서양 점성술은 태양의 별자리에서 ‘꾸준함’ 흐름을 봐요. "
-                       "베딕 점성술·기문둔갑은 계산 엔진이나 자료를 쓸 수 없거나, 지금 해석 규칙에 필요한 계산값이 부족해요.")
+                       "베딕 점성술·기문둔갑은 지금 계산하지 못했어요.")
     assert_links_and_usage(result)
 
 
@@ -390,8 +404,8 @@ def test_missing_kernel_summary_and_method_status_report_actual_blocker(monkeypa
     reading, exclusion = summary.split("서양 점성술·베딕 점성술·기문둔갑은 ")
     assert "사주" in reading and "자미두수" in reading
     # Both surfaces give the same dependency and exclusion reason.
-    assert method(result, "western")["reason"].endswith("때문에 제외했어요.")
-    assert exclusion == method(result, "western")["reason"]
+    assert exclusion.startswith("지금 계산하지 못했어요.") and exclusion.endswith("때문에 제외했어요.")
+    assert method(result, "western")["reason"] == f"이 체계는 {exclusion}"
     assert "천체력 미설치(DE440s)" in exclusion
     assert method(result, "qimen")["reason"] == method(result, "western")["reason"]
     assert {row["method"] for row in result["evidence"]} == {"bazi", "ziwei"}

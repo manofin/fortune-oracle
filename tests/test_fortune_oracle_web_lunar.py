@@ -135,6 +135,18 @@ def test_lunar_lower_limit_and_unknown_time():
     assert service.chart(p)["computed"]
 
 
+@pytest.mark.parametrize("partner", [False, True], ids=["profile", "partner"])
+def test_solar_lower_limit(partner):
+    def validate(day):
+        data = {"birth_calendar": "solar", "birth_date": day}
+        return service.validate_compat_partner({"partner": data}) if partner else service.validate_birth(data)
+
+    with pytest.raises(service.InvalidProfile, match="지원하는 양력 범위는 1900년부터 2100년까지입니다") as error:
+        validate("1899-12-31")
+    assert error.value.field == "birth_date"
+    assert validate("1900-01-01")["birth_date"] == "1900-01-01"
+
+
 @pytest.mark.parametrize("calendar,day,leap,reason", [
     ("solar", "2026-02-30", False, "실제 달력"),
     ("solar", "1799-12-31", False, "양력 범위"),
