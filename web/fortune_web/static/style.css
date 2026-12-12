@@ -341,6 +341,9 @@ dialog h2 { font-size: 1.4rem; margin-bottom: .75rem; }
 .wizard-dots li.is-done { background: var(--control); }
 .wizard-dots li.is-current { inline-size: 2.2rem; background: var(--accent); }
 .wizard-step { display: grid; gap: .9rem; padding: 1.3rem clamp(.8rem, 4vw, 1.2rem) 1.4rem; text-align: center; }
+.wizard[data-keyboard="open"] .wizard-top { padding-block: .45rem; }
+.wizard[data-keyboard="open"] .wizard-step { gap: .6rem; padding-block: .85rem .95rem; }
+.wizard[data-keyboard="open"] .wizard-date label { margin-block: 0; }
 .wizard-step[hidden] { display: none; }
 .wizard-step h2 { margin: 0; font-size: 1.45rem; }
 .wizard-choices { display: grid; gap: .6rem; }

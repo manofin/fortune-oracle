@@ -1981,6 +1981,7 @@ for (const [prefix, form] of [["birth", "birth-form"], ["partner", "compat-form"
 }
 // Entry wizard (one question per screen). It only fills the existing birth form
 // and submits it, so validation, CSRF and error display stay in one place.
+const wizardDialog = $("entry-wizard");
 const wizardSteps = [...document.querySelectorAll("#entry-wizard .wizard-step")];
 // Clock-hour 시진 ranges used by the chart engine; each choice sends a time inside
 // its range. 자시 spans midnight, so it asks which side to keep the day pillar right.
@@ -1988,6 +1989,33 @@ const WIZARD_HOURS = [["자시","23~1시",null],["축시","1~3시","02:00"],["�
   ["진시","7~9시","08:00"],["사시","9~11시","10:00"],["오시","11~13시","12:00"],["미시","13~15시","14:00"],
   ["신시","15~17시","16:00"],["유시","17~19시","18:00"],["술시","19~21시","20:00"],["해시","21~23시","22:00"]];
 const wizard = {};
+function syncWizardViewport() {
+  const vv = window.visualViewport;
+  // Some keyboards shrink both viewports. Compare short screens with the height before focus.
+  const reduced = vv && (vv.offsetTop > 0 || vv.height < window.innerHeight - 80 ||
+    (vv.height < 480 && vv.height < wizard.openHeight - 1));
+  if (!wizardDialog.open || !reduced) {
+    delete wizardDialog.dataset.keyboard;
+    wizardDialog.style.marginTop = "";
+    wizardDialog.style.marginBottom = "";
+    wizardDialog.style.maxHeight = "";
+    return;
+  }
+  // The top-layer dialog's auto margins center it in the full layout viewport.
+  // Measure after compacting so each step centers in the visible area instead.
+  wizardDialog.dataset.keyboard = "open";
+  wizardDialog.style.maxHeight = `${Math.max(0, Math.floor(vv.height - 16))}px`;
+  const height = wizardDialog.getBoundingClientRect().height;
+  wizardDialog.style.marginTop = `${vv.offsetTop + Math.max(8, (vv.height - height) / 2)}px`;
+  wizardDialog.style.marginBottom = "auto";
+}
+wizardDialog.addEventListener("focusin", syncWizardViewport);
+wizardDialog.addEventListener("close", () => {
+  if (wizardDialog.open) return;
+  window.visualViewport?.removeEventListener("resize", syncWizardViewport);
+  window.visualViewport?.removeEventListener("scroll", syncWizardViewport);
+  syncWizardViewport();
+});
 function wizardShow(index) {
   wizard.step = index;
   wizardSteps.forEach((section, i) => { section.hidden = i !== index; });
@@ -1997,10 +2025,11 @@ function wizardShow(index) {
   $("wizard-back").hidden = index === 0;
   const step = wizardSteps[index].dataset.step;
   const heading = $("wizard-heading-" + step);
-  $("entry-wizard").setAttribute("aria-labelledby", heading.id);
+  wizardDialog.setAttribute("aria-labelledby", heading.id);
   $("wizard-progress").textContent = `${wizardSteps.length}단계 중 ${index + 1}단계`;
   if (step === "confirm") wizardSummary();
   if (step === "city") $("wizard-city-select").value = "";
+  syncWizardViewport();
   requestAnimationFrame(() => {
     const first = {date:"wizard-year", name:"wizard-name"}[step];
     (first ? $(first) : heading).focus();
@@ -2010,13 +2039,17 @@ function wizardNext() {
   wizardShow(wizard.step + 1);
 }
 function wizardOpen() {
-  if (profile || !$("entry-wizard").showModal) return false;
+  if (profile || !wizardDialog.showModal) return false;
   Object.assign(wizard, {gender:"unknown", calendar:"solar", date:"", leap:false, time:"", precision:"exact", timeLabel:"", city:null, name:""});
   for (const id of ["wizard-year", "wizard-month", "wizard-day", "wizard-name", "wizard-time"]) $(id).value = "";
   $("wizard-leap").checked = false; $("wizard-zi").hidden = true; wizardCalendar("solar");
   document.querySelector(".wizard-exact").open = false;
   showError("wizard-date-error", "");
-  $("entry-wizard").showModal(); wizardShow(0);
+  wizard.openHeight = window.innerHeight;
+  wizardDialog.showModal();
+  window.visualViewport?.addEventListener("resize", syncWizardViewport);
+  window.visualViewport?.addEventListener("scroll", syncWizardViewport);
+  wizardShow(0);
   $("birth-form").dispatchEvent(new Event("input"));   // same once-a-day form_started count as the form
   return true;
 }
@@ -2026,6 +2059,7 @@ function wizardCalendar(value) {
     button.setAttribute("aria-checked", String(button.dataset.calendar === value)));
   $("wizard-leap-label").hidden = value !== "lunar";
   if (value !== "lunar") $("wizard-leap").checked = false;
+  if (wizardDialog.open) syncWizardViewport();
 }
 function wizardDate() {
   const y = $("wizard-year").value.trim(), m = $("wizard-month").value.trim(), d = $("wizard-day").value.trim();
@@ -2133,6 +2167,7 @@ $("wizard-date-next").addEventListener("click", () => {
   const problem = wizardDate();
   showError("wizard-date-error", problem);
   if (!problem) wizardNext();
+  else syncWizardViewport();
 });
 $("wizard-time-next").addEventListener("click", () => {
   if (!$("wizard-time").value) { $("wizard-time").focus(); return; }
@@ -2140,7 +2175,14 @@ $("wizard-time-next").addEventListener("click", () => {
   wizard.time = $("wizard-time").value; wizard.timeLabel = `${wizard.time} (직접 입력)`; wizardNext();
 });
 $("wizard-name-next").addEventListener("click", () => { wizard.name = $("wizard-name").value.trim(); wizardNext(); });
-$("wizard-name").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); $("wizard-name-next").click(); } });
+for (const [field, next] of [["wizard-day", "wizard-date-next"], ["wizard-name", "wizard-name-next"]]) {
+  $(field).addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      $(next).click();
+    }
+  });
+}
 $("wizard-back").addEventListener("click", () => wizardShow(Math.max(0, wizard.step - 1)));
 $("wizard-close").addEventListener("click", () => $("entry-wizard").close());
 $("wizard-submit").addEventListener("click", () => {
