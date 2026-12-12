@@ -305,6 +305,7 @@ class _Practice(NamedTuple):
     action: str
     caution: str
     basis: str
+    natal_relation: str
 
 
 def _daily_practice(natal_day: str, daily_pillar: str, relation: str, *,
@@ -344,25 +345,21 @@ def _daily_practice(natal_day: str, daily_pillar: str, relation: str, *,
     elif favorable and not natal_relation:
         keyword = "묵묵함"
     keywords = [_STEM_KEYWORD[ten_god], keyword, rhythm_word]
-    return _Practice(ten_god, keywords, f"{theme} {focus}", f"{task} {check}", caution, " ".join(evidence))
+    return _Practice(ten_god, keywords, f"{theme} {focus}", f"{task} {check}", caution,
+                     " ".join(evidence), natal_relation)
 
 
-def _score_for(
-    base: float,
-    day_master_element: str,
-    day_element: str,
-    favorable: set,
-    aspect: str,
-) -> float:
-    """0..100 점수. 세기가 아니라 '오늘의 체감 지수'."""
-    rel = _element_day_relation(day_master_element, day_element)
-    rel_bonus = {
-        "same": 8, "output": 5, "input": 3, "pressure": -7, "wealth": -4,
-    }.get(rel, 0)
-    fav_bonus = 9 if day_element in favorable else (-5 if favorable else 0)
-    aspect_el = ASPECT_ELEMENT.get(aspect)
-    aspect_bonus = 8 if (aspect_el and day_element == aspect_el) else 0
-    return max(0.0, min(100.0, base + rel_bonus + fav_bonus + aspect_bonus))
+# Favorable elements weigh more on the branch. Stem relations are further
+# apart so a favorable-element adjustment cannot cancel the 10-stem cycle.
+_BRANCH_POINTS = {"same": 3, "output": 2, "input": 1, "wealth": -1, "pressure": -2}
+_STEM_POINTS = {"same": 6, "output": 3.5, "input": 1, "wealth": -4, "pressure": -8}
+_NATAL_POINTS = {"삼합": 4, "육합": 3, "육충": -4, "": 0}
+
+
+def _score_for(daily_score: float, elements: Mapping[str, int], branch_element: str, aspect: str) -> float:
+    """Apply the aspect adjustments to the shared daily index, then bound it once."""
+    aspect_bonus = 8 if branch_element == ASPECT_ELEMENT.get(aspect) else 0
+    return max(0.0, min(100.0, daily_score + aspect_bonus + _aspect_component(elements, aspect)))
 
 
 def _aspect_component(elements: Mapping[str, int], aspect: str) -> float:
@@ -388,7 +385,7 @@ def _grade(score: float) -> str:
     if score >= 46:
         return "평온"
     if score >= 32:
-        return "조심"
+        return "속도 조절"
     return "여유를 두는 날"
 
 
@@ -488,27 +485,16 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
 
     day_master = ec.get("day", "")[:1]
     dm_element = _stem_element(day_master)
-    day_element = _branch_element(day_pillar_today[1]) or _stem_element(day_pillar_today[0])
-    if not dm_element or not elements or sum(elements.values()) <= 0:
+    stem, branch = day_pillar_today
+    stem_element = _stem_element(stem)
+    branch_element = _branch_element(branch)
+    if not dm_element or not stem_element or not branch_element or sum(elements.values()) <= 0:
         raise ValueError("Incomplete chart")
 
     # 용신(오용) 근사: 세기가 낮은 오행을 보강. 전용 세력 모듈 대신
     # 오행 분포의 최약 2개로 근사 — heuristic임을 문서에 명시.
     ordered = sorted(elements.items(), key=lambda kv: kv[1])
     favorable = {e for e, _ in ordered[:2]}
-
-    base = 40.0 + 30.0 * _strength_score(elements)
-    # 영역별 점수: 같은 날이라도 영역마다 기준이 달라야 한다.
-    # 일진 오행 하나로는 5개 영역이 구분되지 않으므로, 오행 분포에서
-    # 해당 영역 오행의 체감 세기를 반영한다.
-    aspect_scores = {
-        name: max(0.0, min(100.0,
-            _score_for(base, dm_element, day_element, favorable, name)
-            + _aspect_component(elements, name)))
-        for name in ASPECT_TITLE
-    }
-    score = aspect_scores.get(aspect, aspect_scores["종합"])
-    relation = _element_day_relation(dm_element, day_element)
 
     # 실제 절기 기반 대운 간지. 연도 구간 선택과 해석 보정은 명시적으로 분리한다.
     dayun_theme = ""
@@ -530,22 +516,33 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
                 dayun_adjustment += 2 if cycle_element in favorable else -2
                 dayun_theme = f"{dayun_pillar}({cycle_element}) · 연도 구간 {cycle['start_year']}–{cycle['end_year']}"
                 break
-    aspect_scores = {name: max(0.0, min(100.0, value + dayun_adjustment))
-                     for name, value in aspect_scores.items()}
+
+    relation = _element_day_relation(dm_element, branch_element)
+    practice = _daily_practice(ec["day"], day_pillar_today, relation, hour=ec.get("time") or "",
+                               dayun=dayun_pillar, favorable=branch_element in favorable)
+    ten_god, keywords, theme, action, caution, practice_basis, natal_relation = practice
+
+    # The 10 stems and 12 branches repeat together every 60 days. Reserve
+    # room above the 42..62 base for both, the natal interaction and Dayun.
+    base = 42.0 + 20.0 * _strength_score(elements)
+    stem_points = _STEM_POINTS[_element_day_relation(dm_element, stem_element)]
+    branch_points = _BRANCH_POINTS[relation]
+    stem_match = 4 if stem_element in favorable else -2
+    branch_match = 8 if branch_element in favorable else -6
+    natal_points = _NATAL_POINTS[natal_relation]
+    daily_score = (base + stem_points + stem_match + branch_points + branch_match
+                   + natal_points + dayun_adjustment)
+    aspect_scores = {name: _score_for(daily_score, elements, branch_element, name) for name in ASPECT_TITLE}
     score = aspect_scores.get(aspect, aspect_scores["종합"])
 
-    practice = _daily_practice(ec["day"], day_pillar_today, relation, hour=ec.get("time") or "",
-                               dayun=dayun_pillar, favorable=day_element in favorable)
-    ten_god, keywords, theme, action, caution, practice_basis = practice
     distribution = ' · '.join(f'{e} {n}' for e, n in elements.items())
     favorable_label = '·'.join(e for e, _ in ordered[:2])
-    favorable_match = '포함되어 가점' if day_element in favorable else '포함되지 않아 감점'
     theme_section = {"title": "이날의 해석", "text": theme, "qualifier": ""}
     action_section = {"title": "실천 제안", "text": action, "qualifier": ""}
     caution_section = {"title": "주의할 점", "text": caution, "qualifier": ""}
     score_summary = f"{ASPECT_TITLE.get(aspect, '종합 운세')} · {score:.0f}점 — {_grade(score)}"
     relation_body = (
-        f"일간(나를 나타내는 기준) {dm_element} · 일진 {day_pillar_today}의 지지(날짜의 아래 글자) {day_element}. "
+        f"일간(나를 나타내는 기준) {dm_element} · 일진 {day_pillar_today}의 지지(날짜의 아래 글자) {branch_element}. "
         f"{RELATION_LINE.get(relation, RELATION_LINE['unknown'])}")
     if practice_basis:
         relation_body = f"{relation_body} {practice_basis}"
@@ -558,8 +555,14 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
     distribution_body = (f"{distribution_label} {distribution}입니다. 개수가 적은 순서로 두 오행을 선택하고, "
                          "같은 개수일 때는 목·화·토·금·수 순서를 따릅니다.")
     selection_body = (
-        f"이 점수 규칙에서 선택한 오행은 {favorable_label}입니다. 해당 날짜의 오행({day_element})이 {favorable_match}됩니다. "
-        "정밀한 용신 분석은 아닙니다.")
+        f"이 점수 규칙에서 선택한 오행은 {favorable_label}입니다. "
+        f"일간과의 관계에 따라 일진 천간 {stem}({stem_element}) {stem_points:+g}점, "
+        f"지지 {branch}({branch_element}) {branch_points:+d}점을 반영했습니다. "
+        f"선택한 오행에 포함되는지에 따라 천간 {stem_match:+d}점, 지지 {branch_match:+d}점을 조정했습니다.")
+    if natal_relation:
+        natal_source = "일지·시지" if natal_relation == "삼합" else "일지"
+        selection_body += f" 출생 {natal_source}와 일진 지지의 {natal_relation}으로 {natal_points:+d}점을 반영했습니다."
+    selection_body += " 정밀한 용신 분석은 아닙니다."
     keyword_line = f"{target_date.isoformat()}의 키워드는 {' · '.join(keywords)}입니다."
     if dayun_theme:
         cycle_title = "대운 보정"
@@ -605,7 +608,7 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
         "aspect_scores": {k: round(v, 1) for k, v in aspect_scores.items()},
         "date": (target_date).isoformat(),
         "day_pillar": day_pillar_today,
-        "day_element": day_element,
+        "day_element": branch_element,
         "day_master": day_master,
         "ten_god": ten_god,
         "relation": relation,

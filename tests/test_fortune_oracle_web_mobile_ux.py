@@ -9,7 +9,7 @@ STATIC = Path(repo_path("web/fortune_web/static"))
 
 def test_month_exposes_direction_key_selection_and_full_list():
     page = (STATIC / "index.html").read_text()
-    assert "▲ 상승 · ● 보합 · ▼ 하락" in page
+    assert "일간 지수의 방향 · ▲ 상승 · ● 보합 · ▼ 하락" in page
     assert 'id="month-day" class="field-note" aria-live="polite"' in page
     assert '<summary>이번 달 모든 날짜의 지수 보기</summary><ul id="month-days">' in page
 

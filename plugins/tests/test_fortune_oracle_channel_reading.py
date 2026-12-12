@@ -177,7 +177,7 @@ def test_direct_daily_voice_uses_compact_text_and_profile_language(language, tmp
                                             tts=unavailable_tts, output_root=tmp_path)
     assert len(calls) == 1 and result["error"] == "tts_unavailable"
     assert calls[0]["text"] == result["text_fallback"]
-    assert result["reading"]["evidence"]["score"] == 66.2
+    assert result["reading"]["evidence"]["score"] == 59.2
     assert result["reading"]["language"] == language
     assert ("English" if language == "en" else "Korean") in calls[0]["instructions"]
     assert "같은 개수일 때는" not in calls[0]["text"]

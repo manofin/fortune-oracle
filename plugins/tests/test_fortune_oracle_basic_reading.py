@@ -36,12 +36,12 @@ def test_basic_reading_links_calculation_to_action_without_prediction(stem):
 
 
 @pytest.mark.parametrize("stem,relation,meaning,action,score", [
-    ("甲", "wealth", "내 오행이 날짜의 오행을 제어", "시간·비용의 한도", 66.2),
+    ("甲", "wealth", "내 오행이 날짜의 오행을 제어", "시간·비용의 한도", 59.2),
     # 庚 is 편재 for 丙: the output check is bridged to the money task (Clarity example 3).
-    ("丙", "output", "내 오행이 날짜의 오행을 돕는", "그 이유를 한 줄로", 75.2),
-    ("戊", "same", "같은 오행", "가장 중요하게 본 기준", 78.2),
-    ("庚", "input", "날짜의 오행이 내 오행을 돕는", "다시 써볼 방법", 73.2),
-    ("壬", "pressure", "날짜의 오행이 내 오행을 제어", "쉴 시간도 남겨", 63.2),
+    ("丙", "output", "내 오행이 날짜의 오행을 돕는", "그 이유를 한 줄로", 66.2),
+    ("戊", "same", "같은 오행", "가장 중요하게 본 기준", 74.7),
+    ("庚", "input", "날짜의 오행이 내 오행을 돕는", "다시 써볼 방법", 75.2),
+    ("壬", "pressure", "날짜의 오행이 내 오행을 제어", "쉴 시간도 남겨", 67.2),
 ])
 def test_relation_meaning_and_practice_follow_actual_calculation(stem, relation, meaning, action, score):
     reading = engine._daily_from_chart(PROFILE, chart(stem), TARGET, "종합")
@@ -63,10 +63,10 @@ def test_relation_meaning_and_practice_follow_actual_calculation(stem, relation,
 
 
 @pytest.mark.parametrize("elements,label,match", [
-    ({"목": 3, "화": 2, "토": 1, "금": 0, "수": 2}, "금·토", "포함되어 가점"),
-    ({"목": 0, "화": 1, "토": 3, "금": 2, "수": 2}, "목·화", "포함되지 않아 감점"),
-    ({"목": 1, "화": 1, "토": 1, "금": 1, "수": 1}, "목·화", "포함되지 않아 감점"),
-    ({"목": 3, "화": 2, "토": 1}, "금·수", "포함되지 않아 감점"),
+    ({"목": 3, "화": 2, "토": 1, "금": 0, "수": 2}, "금·토", "천간 +4점, 지지 +8점"),
+    ({"목": 0, "화": 1, "토": 3, "금": 2, "수": 2}, "목·화", "천간 -2점, 지지 -6점"),
+    ({"목": 1, "화": 1, "토": 1, "금": 1, "수": 1}, "목·화", "천간 -2점, 지지 -6점"),
+    ({"목": 3, "화": 2, "토": 1}, "금·수", "천간 +4점, 지지 -6점"),
 ])
 def test_distribution_explanation_uses_actual_counts_and_canonical_ties(elements, label, match):
     reading = engine._daily_from_chart(PROFILE, chart(elements=elements), TARGET, "종합")
@@ -86,7 +86,7 @@ def test_daily_web_payload_preserves_explanation_and_failure_boundary():
         again = prepare_daily_reading(PROFILE, now=now)
     assert result == again
     assert result["computed"] is True
-    assert result["reading"]["score"] == 66.2
+    assert result["reading"]["score"] == 59.2
     for line in result["reading"]["lines"]:
         assert line in result["text"]
     assert result["reading"]["disclaimer"] in result["text"]
@@ -131,7 +131,7 @@ def test_available_cycle_retains_its_interval_and_score_adjustment():
     assert "해석 보정 +1점" in text
     assert "대운 보정 미적용" not in text
     assert reading["dayun_adjustment"] == 1
-    assert reading["score"] == 67.2
+    assert reading["score"] == 60.2
 
 
 def test_date_changes_select_distinct_relation_themes_and_actions():
@@ -154,11 +154,11 @@ def test_tomorrow_payload_uses_the_target_date_without_calling_it_today():
     assert tomorrow["date"] == "2026-10-04"
     assert tomorrow["reading"]["day_pillar"] == "신해"
     assert tomorrow["reading"]["relation"] == "input"
-    assert tomorrow["reading"]["score"] == 59.2
+    assert tomorrow["reading"]["score"] == 47.2
     assert today["reading"]["relation"] != tomorrow["reading"]["relation"]
     assert "오늘" not in tomorrow["text"]
     assert "이날의 해석:" in tomorrow["text"]
-    assert "해당 날짜의 오행(수)" in tomorrow["text"]
+    assert "일진 천간 신(금) -8점, 지지 해(수) +1점" in tomorrow["text"]
 
 
 @pytest.mark.parametrize("selected_date,pillar", [

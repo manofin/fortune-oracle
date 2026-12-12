@@ -421,7 +421,7 @@ def main():
         for candle, label in zip(candles, labels):
             delta = candle["close"] - candle["open"]
             direction = "▲ 상승" if delta > .5 else "▼ 하락" if delta < -.5 else "● 보합"
-            assert label == f"{candle['date']} · 마감 지수 {candle['close']:g} · {direction}"
+            assert label == f"{candle['date']} · 일간 지수 {candle['close']:g} · {direction}"
         for index in (0, len(labels) // 2, len(labels) - 1):
             page.locator('#kline-chart rect[cursor="pointer"]').nth(index).click()
             expect(page.locator("#month-day")).to_have_text(labels[index])

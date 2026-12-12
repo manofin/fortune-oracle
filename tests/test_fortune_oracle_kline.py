@@ -9,9 +9,12 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
 
 from hermes_ext.fortune_oracle import oracle
+from hermes_ext.fortune_oracle.daily_reading import prepare_kline_reading
 from hermes_ext.fortune_oracle.kline import (
     FortuneCandle,
     build_daily_candle,
@@ -173,6 +176,37 @@ def test_kline_summarize_includes_disclaimer():
     text = summarize_kline(candles)
     assert "오락" in text and "자기성찰" in text
     assert "의학" in text and "투자" in text and "법률" in text
+
+
+@pytest.mark.parametrize("spread", [3, 7, 25])
+def test_month_summary_scales_bars_and_matches_chart_symbols(spread):
+    low, high = 59, 59 + spread
+    middle = (low + high) / 2
+    scores = [middle] * 29 + [low, high]
+    candles = [
+        FortuneCandle(date(2026, 12, day), previous, score, max(previous, score), min(previous, score))
+        for day, (previous, score) in enumerate(zip([middle] + scores, scores), start=1)
+    ]
+    text = summarize_kline(candles)
+    assert "상승일 1 · 하락일 1 · 보합일 29" in text
+    assert "12/29 ● ████░░░░" in text
+    assert "12/30 ▼ ░░░░░░░░" in text
+    assert "12/31 ▲ ████████" in text
+
+
+def test_constant_series_bars_are_centered():
+    candles = [FortuneCandle(date(2026, 12, day), 66, 66, 66, 66) for day in range(1, 32)]
+    text = summarize_kline(candles)
+    assert text.count("● ████░░░░") == 7
+
+
+def test_month_title_and_counts_match_for_command_and_web():
+    profile = {"birth_date": "1990-05-15", "birth_time": "07:30", "gender": "male"}
+    summary = render_month_kline(profile, year=2026, month=12, platform="line")
+    reading = prepare_kline_reading(profile, args="2026-12")
+    assert reading["ok"] and reading["text"] == summary
+    assert summary.startswith("2026년 12월 일진 흐름")
+    assert all(term not in summary for term in ("운세 K선", "양봉", "음봉", "도지", "마감 지수"))
 
 
 # ---------------------------------------------------------------------------

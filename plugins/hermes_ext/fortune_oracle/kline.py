@@ -74,7 +74,7 @@ class FortuneCandle:
         return min(self.open, self.close) - self.low
 
 
-CALCULATION_UNAVAILABLE = "출생정보가 없거나 계산에 실패하여 K선을 생성할 수 없습니다. 출생정보를 확인하고 다시 시도해 주세요."
+CALCULATION_UNAVAILABLE = "출생정보가 없거나 계산에 실패하여 흐름 요약을 생성할 수 없습니다. 출생정보를 확인하고 다시 시도해 주세요."
 
 
 def _period_readings(profile, start, end, aspect):
@@ -149,12 +149,13 @@ def build_yearly_kline(profile=None, year=None, aspect="종합") -> List[Fortune
 # Text summarizer
 # ---------------------------------------------------------------------------
 
-_COLOR_SYMBOL = {"yang": "▲", "yin": "▽", "doji": "■"}
-_COLOR_KR = {"yang": "양봉", "yin": "음봉", "doji": "도지"}
+_COLOR_SYMBOL = {"yang": "▲", "yin": "▼", "doji": "●"}
 
 
-def _score_to_bar(score: float, width: int = 10) -> str:
-    filled = round(score / 100 * width)
+def _score_to_bar(score: float, low: float, high: float, width: int = 8) -> str:
+    """Scale within the period's closing scores, centering a constant series."""
+    fraction = (score - low) / (high - low) if high > low else 0.5
+    filled = round(fraction * width)
     return "█" * filled + "░" * (width - filled)
 
 
@@ -184,13 +185,14 @@ def summarize_kline(
     avg_score = sum(closes) / len(closes)
     max_candle = max(candles, key=lambda c: c.close)
     min_candle = min(candles, key=lambda c: c.close)
+    recent = [(c, _score_to_bar(c.close, min_candle.close, max_candle.close)) for c in candles[-7:]]
     yang_count = sum(1 for c in candles if c.color == "yang")
     yin_count = sum(1 for c in candles if c.color == "yin")
     doji_count = len(candles) - yang_count - yin_count
-    trend = "상승" if closes[-1] > closes[0] else "하락" if closes[-1] < closes[0] else "횡보"
+    trend = "상승" if closes[-1] > closes[0] else "하락" if closes[-1] < closes[0] else "보합"
 
     if language == "en":
-        trend = {"상승": "Rising", "하락": "Falling", "횡보": "Flat"}[trend]
+        trend = {"상승": "Rising", "하락": "Falling", "보합": "Flat"}[trend]
         heading = title or "K-line reflection"
         lines = [f"**{heading}**" if platform == "telegram" else heading,
                  f"Period {candles[0].date} to {candles[-1].date} ({len(candles)} {'months' if unit == '개월' else 'days'})",
@@ -200,15 +202,15 @@ def summarize_kline(
         lines.extend([f"Trend {trend} · Average {avg_score:.1f}",
                       f"High {max_candle.date} ({max_candle.close:.0f}) · Low {min_candle.date} ({min_candle.close:.0f})",
                       f"Rising {yang_count} · Falling {yin_count} · Doji {doji_count}", "Recent values"])
-        lines.extend(f"{c.date.strftime('%m/%d')} {_COLOR_SYMBOL[c.color]} {_score_to_bar(c.close, 8)} {c.close:.0f} · {c.label}" for c in candles[-7:])
+        lines.extend(f"{c.date.strftime('%m/%d')} {_COLOR_SYMBOL[c.color]} {bar} {c.close:.0f} · {c.label}" for c, bar in recent)
         return "\n".join([*lines, DISCLAIMER_EN])
 
     lines: List[str] = []
 
     if platform == "telegram":
-        lines.append(f"**{title or '운세 K선 요약'}**")
+        lines.append(f"**{title or '일진 흐름 요약'}**")
     else:
-        lines.append(title or "운세 K선 요약")
+        lines.append(title or "일진 흐름 요약")
 
     lines.append(f"기간  {candles[0].date} ~ {candles[-1].date}  ({len(candles)}{unit})")
     lines.append("일진 기반 해석 지수 · 예측 확률이 아닙니다.")
@@ -216,18 +218,19 @@ def summarize_kline(
         lines.append(f"절기 기반 대운: {candles[-1].dayun_theme} (해석 보정 반영)")
     lines.append(f"흐름  {trend}  평균 에너지 {avg_score:.1f}")
     lines.append(f"최고  {max_candle.date} ({max_candle.close:.0f})  최저  {min_candle.date} ({min_candle.close:.0f})")
-    lines.append(f"양봉 {yang_count} · 음봉 {yin_count} · 도지 {doji_count}")
+    if unit == "개월":
+        lines.append(f"상승 {yang_count}개월 · 하락 {yin_count}개월 · 보합 {doji_count}개월")
+    else:
+        lines.append(f"상승일 {yang_count} · 하락일 {yin_count} · 보합일 {doji_count}")
     lines.append("")
 
     # Show last 7 candles as mini-chart
-    recent = candles[-7:] if len(candles) >= 7 else candles
     if platform == "telegram":
         lines.append("**최근 흐름**")
     else:
         lines.append("최근 흐름")
-    for c in recent:
+    for c, bar in recent:
         sym = _COLOR_SYMBOL[c.color]
-        bar = _score_to_bar(c.close, 8)
         lines.append(f"{c.date.strftime('%m/%d')} {sym} {bar} {c.close:.0f}  {c.label}")
 
     lines.append("")
@@ -283,7 +286,7 @@ def render_month_kline(
     language = language_code((profile or {}).get("language"))
     return summarize_kline(
         candles,
-        title=f"{month_name} {y} K-line" if language == "en" else f"{name_part}{y}년 {m}월 운세 K선",
+        title=f"{month_name} {y} K-line" if language == "en" else f"{name_part}{y}년 {m}월 일진 흐름",
         platform=platform,
         language=language,
     )
