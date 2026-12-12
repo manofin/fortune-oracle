@@ -107,13 +107,14 @@
           <div id="reading-mode" class="reading-mode" hidden><span id="reading-mode-label" class="reading-mode-label">한 장씩 읽는 중</span><button id="reading-mode-toggle" class="text-button" type="button">전체 한 번에 보기</button></div>
           <div id="integrated-chapters" class="reading-chapters" hidden></div>
           <nav id="chapter-pager" class="page-turn" aria-label="장 넘기기" hidden><button id="chapter-prev" class="page-turn-prev" type="button">← 이전 장</button><span id="chapter-count" class="page-turn-count" aria-live="polite"></span><button id="chapter-next" class="page-turn-next" type="button"></button></nav>
-          <details id="reading-glossary" class="reading-glossary" hidden><summary>자주 나오는 말 14가지</summary><dl id="glossary-list"></dl></details>
-          <details id="integrated-methods-section" class="integrated-methods-section"><summary><span id="integrated-methods-title" class="methods-summary-title">풀이에 사용한 체계</span><span class="methods-summary-hint">어떻게 계산했는지 보기</span></summary><p class="field-note methods-legend">체계마다 <strong>입력</strong>(출생정보) → <strong>계산</strong>(계산값) → <strong>해석</strong>(풀이 문장) 순서로 펼쳐 볼 수 있어요.</p><div id="integrated-methods" class="integrated-methods" aria-labelledby="integrated-methods-title" role="group"></div></details>
+          <details id="reading-glossary" class="reading-glossary" hidden><summary>자주 나오는 말 14가지</summary></details>
+          <details id="integrated-methods-section" class="integrated-methods-section"><summary><span id="integrated-methods-title" class="methods-summary-title">풀이에 사용한 체계</span><span class="methods-summary-hint">어떻게 계산했는지 보기</span></summary></details>
+          <template id="integrated-methods-section-template"><p class="field-note methods-legend">체계마다 <strong>입력</strong>(출생정보) → <strong>계산</strong>(계산값) → <strong>해석</strong>(풀이 문장) 순서로 펼쳐 볼 수 있어요.</p><div id="integrated-methods" class="integrated-methods" aria-labelledby="integrated-methods-title" role="group"></div></template>
           <section id="integrated-summary-section" class="integrated-summary-section" aria-labelledby="integrated-summary-title"><h4 id="integrated-summary-title">나를 살펴보는 실마리</h4><ul id="integrated-summary"></ul></section>
           <div id="integrated-themes" class="integrated-themes"></div>
-          <details class="integrated-evidence"><summary>계산 근거 전체 보기</summary><dl id="integrated-evidence"></dl></details>
+          <details id="integrated-facts" class="integrated-evidence"><summary>계산 근거 전체 보기</summary></details>
           <section class="integrated-limits" aria-labelledby="integrated-limits-title"><h4 id="integrated-limits-title">성향 풀이의 범위</h4><ul id="integrated-limitations"></ul></section>
-          <details class="full-reading"><summary>결과 원문 읽기</summary><p id="integrated-text" class="preserve-lines"></p></details>
+          <details id="integrated-original" class="full-reading"><summary>결과 원문 읽기</summary></details>
           <button id="open-integrated-share" class="secondary" type="button">결과 원문을 이미지로 저장 ↗</button>
           <p class="field-note">결과 문구를 그대로 여러 장에 나눕니다. 이름·출생정보는 넣지 않지만, 명식에서 파생된 계산 근거와 해석은 포함됩니다.</p>
         </article>
@@ -219,11 +220,12 @@
             <div class="section-top"><h4 id="premium-toc-title">종합 정밀 풀이 목차</h4><span class="small-label">무료 1장 · 잠김 4장</span></div>
             <p class="premium-outline-note">1장(서장)은 무료 풀이와 다른 글이에요. 지금 바로 읽을 수 있고, 2장부터는 판매가 시작되면 결제한 분에게 열려요.</p>
             <ol id="premium-toc" class="premium-toc">
-              <li class="premium-toc-item" data-premium-state="free"><details id="premium-free-chapter" class="premium-intro"><summary><span class="premium-toc-title">01 · 지금 내 위치와 시기 한눈에</span><span class="toc-state is-free">무료</span></summary>
+              <li class="premium-toc-item" data-premium-state="free"><details id="premium-free-chapter" class="premium-intro"><summary><span class="premium-toc-title">01 · 지금 내 위치와 시기 한눈에</span><span class="toc-state is-free">무료</span></summary></details>
+              <template id="premium-free-chapter-template">
                 <div id="premium-intro-body" class="premium-intro-body" aria-live="polite"><p class="field-note">오늘·내일·이번 달 풀이를 열면 내 계산값으로 서장을 만듭니다.</p></div>
                 <p id="premium-intro-basis" class="premium-intro-basis field-note" hidden></p>
                 <p id="premium-question-offer" class="premium-question-offer" data-premium-intro-ready hidden>한 가지만 궁금하다면 아래 한 주제 정밀 풀이를 살펴보세요. <a href="/samples#sample-question">한 주제 풀이 예시 보기</a></p>
-              </details><span class="premium-toc-note">현재 10년 대운 한 구간, 올해 세운과 이번 달 월운, 자미두수 명궁을 한 장으로 엮어요.</span></li>
+              </template><span class="premium-toc-note">현재 10년 대운 한 구간, 올해 세운과 이번 달 월운, 자미두수 명궁을 한 장으로 엮어요.</span></li>
               <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">02 · 돈의 흐름과 재물 습관</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">돈이 모이는 방식과 새는 구멍, 계약·지출 기준을 사주 원국과 자미두수 재백궁으로 읽어요.</span></li>
               <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">03 · 일·진로와 나에게 맞는 방식</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">직장·독립·협업 적성과 커리어 전환·도약 타이밍을 관록궁과 원국으로 살펴요.</span></li>
               <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">04 · 연애·인간관계의 습관</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">반복되는 관계 습관과 잘 맞는 상대의 결, 거리 조절 기준을 정리해요.</span></li>

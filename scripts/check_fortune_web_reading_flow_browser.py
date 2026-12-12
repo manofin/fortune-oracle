@@ -188,6 +188,29 @@ def main():
             # 원국 근거 is the quiet last block of chapters 02-05, after the reading itself.
             with_basis = [chapter for chapter in data["chapters"] if chapter["basis"]]
             assert [chapter["number"] for chapter in with_basis] == [2, 3, 4, 5], with_basis
+            # Open in reverse order to exercise glossary ownership independently
+            # of the order in which a reader asks for the evidence.
+            for chapter in reversed(with_basis):
+                fold = page.locator(f"#chapter-{chapter['id']} .chapter-evidence-fold")
+                expect(fold.locator(":scope > *")).to_have_count(1)
+                fold.evaluate("el => el.open = true")
+                expect(fold).to_have_attribute("data-hydrated", "1")
+                fold.evaluate("el => el.open = false")
+            # First mention and accessible IDs must be independent of toggle order.
+            assert page.locator("#integrated-chapters").evaluate("""host => {
+              const buttons = [...host.querySelectorAll('button.term')];
+              const terms = buttons.map(button => button.dataset.term);
+              return terms.length > 0 && new Set(terms).size === terms.length && buttons.every(button => {
+                const before = document.createRange();
+                before.setStart(host, 0);
+                before.setEndBefore(button);
+                const copy = before.cloneContents();
+                copy.querySelectorAll('.chapter-question, .label-tag, h4, summary, .term-note, .chapter-why')
+                    .forEach(n => n.remove());
+                return !copy.textContent.includes(button.dataset.term)
+                  && document.getElementById(button.getAttribute('aria-controls')) === button.nextElementSibling;
+              });
+            }""")
             for scheme in ("light", "dark"):
                 page.emulate_media(color_scheme=scheme)
                 for width in (320, 390):
@@ -347,6 +370,7 @@ def main():
             glossary_toggle = page.locator("#reading-glossary > summary")
             expect(glossary_toggle).to_have_text("자주 나오는 말 14가지")
             glossary_toggle.click()
+            expect(page.locator("#glossary-list dt")).to_have_count(14)
             terms = page.locator("#glossary-list dt").all_text_contents()
             assert len(terms) == 14 and {"기문국", "직부·직사"}.issubset(terms)
             passed.append("first mention expands and the 14-term glossary includes the two natal Qimen terms")

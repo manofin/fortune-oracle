@@ -1,8 +1,9 @@
 """Count distinct systems, verify directional chapter copy and lint every variant."""
 from itertools import combinations, permutations
-import re
 
 import pytest
+
+from _fo_copy import ACCIDENT, check_copy
 
 from hermes_ext.fortune_oracle import reading_narrative as story
 
@@ -76,9 +77,6 @@ def test_contrast_selects_matching_behavior(top, first, second, cues):
     assert block["basis_line"].endswith("1개(베딕 점성술)로 적었어요.")
 
 
-ACCIDENT = re.compile(r"(?:교통사고|(?<![가-힣])사고(?=수|[가를는로의에도]|\s|[^\w]|$))")
-
-
 @pytest.mark.parametrize("word, banned", [
     ("사고방식", False), ("사고력", False), ("사고수", True), ("사고가", True),
     ("사고 유형", True), ("교통사고", True),
@@ -93,10 +91,9 @@ def test_reviewed_copy_inventory():
     blocks = [*story.SOLO_COPY.values(), *story.DIRECTIONAL_COPY.values()]
     assert len({practice for _, practice in blocks}) == 25
     text = "\n".join(line for block in blocks for line in block)
-    for banned in ("수록", "다 보면", "늘면서", "기운", "흐름", "호흡", "판을 연다", "판 전체", "밀도",
-                   "공통으로", "마음", "불안", "부담", "15분", "5분", "20분", "구조예요", "동시에 짚었어요",
-                   "함께 작동해요", "0개로 하위권", *story.POLE_LABELS):
+    for line in text.splitlines():
+        check_copy(line)
+    for banned in story.POLE_LABELS:
         assert banned not in text
-    assert not ACCIDENT.search(text)
     for phrase in ("축", "비중", "쉬워요", "중심이고", "쪽으로 나와요"):
         assert text.count(phrase) <= 1

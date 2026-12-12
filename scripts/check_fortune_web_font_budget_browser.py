@@ -106,13 +106,13 @@ def measure(browser, origin, cookies=()):
                              locale="ko-KR", service_workers="block") as context:
         if cookies:
             context.add_cookies(cookies)
-        errors = []
+        errors, external = [], []
 
         def only_local(route):
             if route.request.url.startswith(origin + "/"):
                 route.continue_()
             else:
-                errors.append(f"External request {route.request.url}")
+                external.append(route.request.url)
                 route.abort()
 
         context.route("**/*", only_local)
@@ -168,7 +168,7 @@ def measure(browser, origin, cookies=()):
             size = lengths[request_id]
             assert 200 <= status < 300 and size > 0, (path, status, size)
             rows.append({"path": path, "type": kind, "bytes": size})
-        assert not errors, errors
+        assert not errors and not external, (errors, external)
         paths_seen = {row["path"] for row in rows}
         assert {"/", "/api/session"} <= paths_seen
         expected = {"pretendard-core.woff2"}
@@ -189,7 +189,8 @@ def measure(browser, origin, cookies=()):
                        if row["type"] == "Font" or row["path"].endswith(".woff2"))
         assert fonts == sorted("/assets/fonts/" + name for name in expected), (fonts, expected)
         total = sum(row["bytes"] for row in rows)
-        result = {"bytes": total, "fonts": fonts, "heading_fonts": rendered, "responses": rows}
+        result = {"bytes": total, "fonts": fonts, "heading_fonts": rendered, "responses": rows,
+                  "external_requests": external}
         if cookies:
             warning = returning_budget_warning(total)
             if warning:
@@ -197,6 +198,53 @@ def measure(browser, origin, cookies=()):
             result.update(reference_bytes=total, warn_threshold_bytes=RETURNING_WARN_BYTES, warning=warning)
         else:
             assert total <= BUDGET_BYTES, (total, BUDGET_BYTES, rows)
+
+        # Freeze the cold-load totals above. Record only new transfers after
+        # each interaction, so navigating to a chapter cannot mask eager fonts.
+        if cookies:
+            seen = set(paths)
+            stages = {}
+
+            def record(stage):
+                page.evaluate("document.fonts.ready")
+                page.wait_for_load_state("networkidle")
+                added = paths.keys() - seen
+                for key in added:
+                    assert responses[key][0] == 200 and lengths[key] > 0, paths[key]
+                stages[stage] = {
+                    "bytes": sum(lengths[key] for key in added),
+                    "fonts": sorted(paths[key] for key in added if responses[key][1] == "Font"),
+                }
+                seen.update(added)
+                assert not errors and not external, (errors, external)
+
+            page.locator("#chapter-next").click()
+            fold = page.locator("#chapter-temperament .chapter-evidence-fold")
+            expect(fold).to_be_visible()
+            record("chapter_02")
+            fold.locator("summary").press("Enter")
+            expect(fold.locator(".system-block[data-method]:visible")).to_have_count(5)
+            expect(fold.locator(".chapter-basis-foot")).to_be_visible()
+            record("chapter_02_evidence")
+            for selector in ("#reading-glossary", "#integrated-methods-section", "#integrated-facts",
+                             "#integrated-original", "#premium-free-chapter"):
+                page.locator(selector + " > summary").click()
+                expect(page.locator(selector)).to_have_attribute("data-hydrated", "1")
+            for method in page.locator("details.integrated-method").all():
+                method.locator("summary").click()
+                expect(method.locator(".method-reading")).to_be_visible()
+            record("other_disclosures")
+            page.locator("#reading-mode-toggle").click()
+            expect(page.locator(".chapter-evidence-fold:visible")).to_have_count(4)
+            record("all_chapters")
+            for panel in page.locator("#integrated-chapters details").all():
+                if panel.get_attribute("open") is not None:
+                    continue
+                panel.locator("summary").click()
+                expect(panel).to_have_attribute("data-hydrated", "1")
+            record("remaining_evidence")
+            result["interactions"] = stages
+            assert "/assets/fonts/fortune-hanja.woff2" in stages["chapter_02_evidence"]["fonts"], stages
         return result
 
 

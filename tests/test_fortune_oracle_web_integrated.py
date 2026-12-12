@@ -1,4 +1,5 @@
 """Integrated natal HTTP boundary; synthetic inputs and isolated SQLite only."""
+import gzip
 import json
 from pathlib import Path
 
@@ -24,6 +25,19 @@ def registered(app, profile=LOCATED):
     headers = session(client)
     assert client.put("/api/profile", headers=headers, json=profile).status_code == 200
     return client, headers
+
+
+def test_integrated_reading_negotiates_gzip_without_caching(app, monkeypatch):
+    client, _ = registered(app)
+    monkeypatch.setattr(service, "integrated", lambda profile: {"computed": True, "text": "통합 성향"})
+    path = "/api/readings/integrated"
+    plain = client.get(path, headers={"Accept-Encoding": "gzip;q=0"})
+    compressed = client.get(path, headers={"Accept-Encoding": "gzip"})
+    assert "Content-Encoding" not in plain.headers
+    assert compressed.headers["Content-Encoding"] == "gzip"
+    assert "Accept-Encoding" in plain.vary and "Accept-Encoding" in compressed.vary
+    assert compressed.headers["Cache-Control"] == "no-store"
+    assert gzip.decompress(compressed.data) == plain.data
 
 
 @pytest.mark.parametrize("location", [

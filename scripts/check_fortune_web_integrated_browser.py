@@ -6,6 +6,7 @@ FORTUNE_WEB_INTEGRATED_ENABLED=1 and FORTUNE_WEB_BIRTH_LOCATION_ENABLED=1.
 import argparse
 import copy
 import json
+import re
 from pathlib import Path
 import struct
 from urllib.parse import urlparse
@@ -196,16 +197,127 @@ def expected_body_blocks(actual):
     return rows
 
 
+def check_evidence_fonts(page, cdp, chapter):
+    """Inspect actual glyph runs, including text split by inline glossary buttons."""
+    selector = f"#chapter-{chapter} .chapter-evidence-fold"
+    fold = page.locator(selector)
+    page.evaluate("document.fonts.ready")
+    cards = fold.locator(".system-block[data-method]:visible")
+    expect(cards).to_have_count(5)
+    assert {card.get_attribute("data-method") for card in cards.all()} == set(PERSPECTIVES)
+    assert re.search("[一-鿿]", fold.locator(".chapter-basis-foot").inner_text())
+    assert all(re.search("[가-힣]", card.inner_text()) for card in cards.all())
+    # CDP counts direct text children. Hidden definition notes have no glyph runs.
+    text = fold.evaluate("""el => [...el.querySelectorAll('*')].map(n =>
+        n.getClientRects().length ? [...n.childNodes].filter(c => c.nodeType === Node.TEXT_NODE)
+          .map(c => c.data).join('') : '')""")
+    root = cdp.send("DOM.getDocument")["root"]["nodeId"]
+    ids = cdp.send("DOM.querySelectorAll", {"nodeId": root, "selector": selector + " *"})["nodeIds"]
+    for node, line in zip(ids, text, strict=True):
+        if not line.strip():
+            continue
+        fonts = cdp.send("CSS.getPlatformFontsForNode", {"nodeId": node})["fonts"]
+        assert fonts and all(f["isCustomFont"] and f["familyName"] == "Fortune Sans" for f in fonts), (line, fonts)
+        assert sum(f["glyphCount"] for f in fonts) >= len("".join(line.split())), (line, fonts)
+
+
+def check_tie_layout(summary, options, output, scheme, chapter, width):
+    checks = summary.locator(".chapter-tie-check")
+    assert len(options) == checks.count() >= 2
+    for check, option in zip(checks.all(), options):
+        expect(check.locator(".label-tag")).to_have_text(f"‘{option['label']}’에 가까울 때")
+        expect(check).to_contain_text(option["reading"])
+        expect(check).to_contain_text(option["practice"])
+    assert checks.evaluate_all("""cards => {
+      const bounds = cards.map(c => c.getBoundingClientRect());
+      return bounds.every((b,i) => !i || bounds[i-1].bottom < b.top) && document.documentElement.scrollWidth === innerWidth
+        && cards.every((c, i) => {
+          const b = bounds[i];
+          const range = document.createRange();
+          range.selectNodeContents(c);
+          return b.left >= 0 && b.right <= innerWidth && b.width >= c.parentElement.clientWidth * .85
+            && [...c.querySelectorAll('p, .label-tag'), c].every(n =>
+              n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight
+              && parseFloat(getComputedStyle(n).fontSize) >= (n.matches('.label-tag') ? 14 : 16))
+            && [...range.getClientRects()].every(r => r.left >= b.left && r.right <= b.right
+              && r.top >= b.top && r.bottom <= b.bottom);
+        });
+    }"""), (chapter, scheme)
+    if width == 320:
+        summary.screenshot(path=output / f"{width}-{scheme}-{chapter}-tie.png", animations="disabled",
+                           style="#reading-progress { visibility: hidden; }")
+
+
 def check_body_system_colors(page, output, actual, passed):
     """COLOR-02: unfolded body paragraphs show their system by badge + bar + tint, never colour alone."""
     expected = expected_body_blocks(actual)
     assert expected, "the synthetic report should tag at least one body paragraph"
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("DOM.enable")
+    cdp.send("CSS.enable")
+    ties = set()
     rows = []
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         for width in (320, 390):
             page.set_viewport_size({"width": width, "height": 844})
             page.wait_for_timeout(150)
+            for chapter in actual["chapters"]:
+                if chapter["group"] != "themes":
+                    continue
+                page.locator(f'#reading-toc a[data-chapter="{chapter["id"]}"]').click()
+                body = page.locator(f'#chapter-{chapter["id"]} .chapter-body')
+                blocks = chapter["paragraph_blocks"]
+                summary = body.locator(":scope > .chapter-summary:first-child")
+                expect(summary.locator("h4")).to_have_text(blocks[0]["headline"])
+                expect(summary.locator(".chapter-summary-label")).to_have_text(
+                    " · ".join(filter(None, (blocks[0]["label"], blocks[0].get("meta")))))
+                fold = body.locator(".chapter-evidence-fold")
+                expect(fold).not_to_have_attribute("open", "")
+                expect(summary.locator(".chapter-practice")).to_be_visible()
+                expect(summary.locator(".chapter-practice")).to_contain_text(blocks[0]["practice"])
+                if blocks[0]["mode"] == "tie":
+                    page.evaluate("document.fonts.ready")
+                    check_tie_layout(summary, blocks[0]["tie_options"], output, scheme, chapter["id"], width)
+                    if width == 320:
+                        ties.add(scheme)
+                else:
+                    expect(summary.locator(".chapter-reading")).to_contain_text(blocks[0]["reading"])
+                expect(fold.locator("summary")).to_have_text("다섯 체계가 각각 본 근거 보기")
+                fold.locator("summary").click()
+                expect(fold.locator(".system-block[data-method]:visible")).to_have_count(5)
+                if width == 320:
+                    check_evidence_fonts(page, cdp, chapter["id"])
+                roles = [b["role"] for b in blocks if b["role"] in ("majority", "minority")]
+                headings = {"majority": "큰 줄기에서 본 근거", "minority": "다른 시각 · 소수 의견"}
+                assert body.locator(".chapter-evidence-heading").all_text_contents() == [
+                    headings[role] for role in dict.fromkeys(roles)]
+                layout = body.evaluate(f"""body => {{
+                  const card = body.firstElementChild, css = getComputedStyle, contrast = {CONTRAST};
+                  const c = css(card), h = css(card.querySelector('h4')), label = css(card.firstElementChild);
+                  const badges = [...card.querySelectorAll('.system-badge')];
+                  const titles = [...body.querySelectorAll('.chapter-evidence-heading')];
+                  let surface = body;
+                  while (css(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+                  const bg = css(surface).backgroundColor;
+                  const backdrop = n => css(n).backgroundColor === 'rgba(0, 0, 0, 0)'
+                    ? backdrop(n.parentElement) : css(n).backgroundColor;
+                  const coreText = card.querySelectorAll('p, .label-tag');
+                  const edges = card.querySelectorAll('.chapter-practice, .chapter-tie-check');
+                  return [...coreText].every(n => contrast(css(n).color, backdrop(n)) >= 4.5)
+                    && [...edges].every(n => contrast(css(n).borderLeftColor, backdrop(n)) >= 3)
+                    && document.documentElement.scrollWidth === innerWidth && card.scrollWidth <= card.clientWidth
+                    && titles.every(t => contrast(css(t).color, bg) >= 4.5)
+                    && titles.filter(t => t.classList.contains('minority')).every(t => contrast(css(t).borderTopColor, bg) >= 3)
+                    && badges.every(b => b.offsetTop === badges[0].offsetTop && b.scrollWidth <= b.clientWidth)
+                    && c.boxShadow !== 'none' && c.borderLeftColor === css(body.querySelector('.majority')).color
+                    && parseFloat(h.fontSize) > parseFloat(css(card.querySelector('p')).fontSize)
+                    && Number(h.fontWeight) >= 600 && contrast(h.color, c.backgroundColor) >= 4.5
+                    && contrast(label.color, label.backgroundColor) >= 4.5
+                    && contrast(c.borderTopColor, c.backgroundColor) >= 3;
+                }}""")
+                assert layout, (scheme, width, chapter["id"])
+                fold.locator("summary").click()
             facts = page.evaluate(f"""() => {{
               const contrast = {CONTRAST};
               const css = getComputedStyle;
@@ -267,61 +379,6 @@ def check_body_system_colors(page, output, actual, passed):
             # One tint per system, and single-system tints differ from the neutral cross block and the anchor.
             assert all(len(v) == 1 for v in tints.values()), (label, tints)
             assert len({next(iter(v)) for v in tints.values()}) == len(tints), (label, tints)
-            for chapter in actual["chapters"]:
-                if chapter["group"] != "themes":
-                    continue
-                page.locator(f'#reading-toc a[data-chapter="{chapter["id"]}"]').click()
-                body = page.locator(f'#chapter-{chapter["id"]} .chapter-body')
-                blocks = chapter["paragraph_blocks"]
-                summary = body.locator(":scope > .chapter-summary:first-child")
-                expect(summary.locator("h4")).to_have_text(blocks[0]["headline"])
-                expect(summary.locator(".chapter-summary-label")).to_have_text(
-                    " · ".join(filter(None, (blocks[0]["label"], blocks[0].get("meta")))))
-                fold = body.locator(".chapter-evidence-fold")
-                expect(fold).not_to_have_attribute("open", "")
-                expect(summary.locator(".chapter-practice")).to_be_visible()
-                expect(summary.locator(".chapter-practice")).to_contain_text(blocks[0]["practice"])
-                if blocks[0]["mode"] == "tie":
-                    checks = summary.locator(".chapter-tie-check")
-                    expect(checks).to_have_count(len(blocks[0]["tie_options"]))
-                    for check, option in zip(checks.all(), blocks[0]["tie_options"]):
-                        expect(check).to_contain_text(f"‘{option['label']}’에 가까울 때")
-                        expect(check).to_contain_text(option["reading"])
-                else:
-                    expect(summary.locator(".chapter-reading")).to_contain_text(blocks[0]["reading"])
-                expect(fold.locator("summary")).to_have_text("다섯 체계가 각각 본 근거 보기")
-                fold.locator("summary").click()
-                expect(fold.locator(".system-block[data-method]:visible")).to_have_count(5)
-                roles = [b["role"] for b in blocks if b["role"] in ("majority", "minority")]
-                headings = {"majority": "큰 줄기에서 본 근거", "minority": "다른 시각 · 소수 의견"}
-                assert body.locator(".chapter-evidence-heading").all_text_contents() == [
-                    headings[role] for role in dict.fromkeys(roles)]
-                layout = body.evaluate(f"""body => {{
-                  const card = body.firstElementChild, css = getComputedStyle, contrast = {CONTRAST};
-                  const c = css(card), h = css(card.querySelector('h4')), label = css(card.firstElementChild);
-                  const badges = [...card.querySelectorAll('.system-badge')];
-                  const titles = [...body.querySelectorAll('.chapter-evidence-heading')];
-                  let surface = body;
-                  while (css(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
-                  const bg = css(surface).backgroundColor;
-                  const backdrop = n => css(n).backgroundColor === 'rgba(0, 0, 0, 0)'
-                    ? backdrop(n.parentElement) : css(n).backgroundColor;
-                  const coreText = card.querySelectorAll('p, .label-tag');
-                  const edges = card.querySelectorAll('.chapter-practice, .chapter-tie-check');
-                  return [...coreText].every(n => contrast(css(n).color, backdrop(n)) >= 4.5)
-                    && [...edges].every(n => contrast(css(n).borderLeftColor, backdrop(n)) >= 3)
-                    && document.documentElement.scrollWidth === innerWidth && card.scrollWidth <= card.clientWidth
-                    && titles.every(t => contrast(css(t).color, bg) >= 4.5)
-                    && titles.filter(t => t.classList.contains('minority')).every(t => contrast(css(t).borderTopColor, bg) >= 3)
-                    && badges.every(b => b.offsetTop === badges[0].offsetTop && b.scrollWidth <= b.clientWidth)
-                    && c.boxShadow !== 'none' && c.borderLeftColor === css(body.querySelector('.majority')).color
-                    && parseFloat(h.fontSize) > parseFloat(css(card.querySelector('p')).fontSize)
-                    && Number(h.fontWeight) >= 600 && contrast(h.color, c.backgroundColor) >= 4.5
-                    && contrast(label.color, label.backgroundColor) >= 4.5
-                    && contrast(c.borderTopColor, c.backgroundColor) >= 3;
-                }}""")
-                assert layout, (label, chapter["id"])
-                fold.locator("summary").click()
             if width == 390:
                 page.locator("#reading-lead").screenshot(path=str(output / f"{width}-{scheme}-body-lead.png"), animations="disabled")
                 for chapter in ("temperament", "relationships", "basis"):
@@ -331,6 +388,10 @@ def check_body_system_colors(page, output, actual, passed):
                         path=str(output / f"{width}-{scheme}-body-{chapter}.png"), animations="disabled")
                 page.locator('#reading-toc a[data-chapter="temperament"]').click()
                 expect(page.locator("#chapter-temperament")).to_be_visible()
+    assert ties == {"light", "dark"}, "the fixture must exercise both tie criteria at 320px"
+    cdp.detach()
+    passed.append("320px light/dark tie criteria stack without clipping and all five expanded cards and natal "
+                  "Hanja use only self-hosted Fortune Sans glyphs in chapters 02-05")
     worst = {}
     for scheme, width, system, body, bar_tint, bar_page, badge in rows:
         key = (scheme, system)
@@ -606,18 +667,19 @@ def main():
         expect(page.locator('.tabs > button').first).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         expect(page.locator("#chart-section")).to_be_hidden()
-        assert page.locator(".integrated-method").count() == 5
+        disclosures = page.locator("#integrated-result details, #premium-free-chapter")
+        assert disclosures.evaluate_all("""nodes => nodes.every(d => !d.open && !d.dataset.hydrated
+          && d.childNodes.length === 1 && d.firstChild.matches('summary'))""")
+        expect(page.locator(".chapter-evidence-fold")).to_have_count(4)
         actual = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
         assert actual["computed"] and actual["scope"] == "natal"
         assert tuple(m["method"] for m in actual["methods"]) == PERSPECTIVES
         assert all(m["used_in_reading"] and m["status"] == "ready" for m in actual["methods"]), actual["methods"]
-        assert page.locator('.integrated-method[data-state="ready"]').count() == 5
-        assert page.locator("#integrated-text").text_content() == actual["text"]
         expect(page.locator("#reading-lead .cross-summary")).to_have_text(actual["cross_summary"])
         assert page.locator("#reading-lead > *").first.evaluate(
             "el => el.matches('.cross-summary, .system-block[data-system=cross]')")
         assert page.locator("#reading-lead").evaluate("""el =>
-            ['#integrated-methods', '#integrated-chapters'].every(selector =>
+            ['#integrated-methods-section', '#integrated-chapters'].every(selector =>
               el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING)""")
         assert page.locator("#integrated-result p").first.text_content() == actual["cross_summary"]
         # The reading comes first: TOC, chapters, pager and glossary all precede the
@@ -626,7 +688,7 @@ def main():
             ['#reading-toc', '#integrated-chapters', '#chapter-pager', '#reading-glossary'].every(selector =>
               el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_PRECEDING)
             && !el.open""")
-        expect(page.locator("#integrated-methods")).to_be_hidden()
+        expect(page.locator("#integrated-methods")).to_have_count(0)
         lead_box = page.locator("#reading-lead").bounding_box()
         toc_box = page.locator("#reading-toc").bounding_box()
         assert toc_box["y"] - (lead_box["y"] + lead_box["height"]) < 120, (lead_box, toc_box)
@@ -641,6 +703,13 @@ def main():
         check_toc_styles(page, args.output, passed)
         page.locator("#integrated-methods-section > summary").press("Enter")
         expect(page.locator("#integrated-methods")).to_be_visible()
+        expect(page.locator('.integrated-method[data-state="ready"]')).to_have_count(5)
+        # Populate the nested and fallback rows before testing every system color.
+        for panel in page.locator("details.integrated-method, .theme-evidence, #integrated-facts").all():
+            expect(panel.locator(":scope > *")).to_have_count(1)
+            panel.evaluate("el => el.open = true")
+            expect(panel).to_have_attribute("data-hydrated", "1")
+            panel.evaluate("el => el.open = false")
         check_perspective_colors(page, args.output, actual, passed)
         check_body_system_colors(page, args.output, actual, passed)
         check_basis_footnotes(page, args.output, actual, passed)
@@ -707,6 +776,12 @@ def main():
         expect(page.locator("#integrated-page-prev")).to_be_enabled()
         page.screenshot(path=str(args.output / "mobile-integrated-share.png"), animations="disabled")
         page.locator("#close-integrated-share").click()
+        # Sharing must work even when the reader never opened the plain text.
+        expect(page.locator("#integrated-text")).to_have_count(0)
+        page.locator("#integrated-original summary").click()
+        expect(page.locator("#integrated-text")).to_be_visible()
+        assert page.locator("#integrated-text").text_content() == actual["text"]
+        page.locator("#integrated-original summary").click()
         passed.append("1080x1350 paginated PNG preserves every report character and page navigation/download work")
 
         boundary_text = "\n  공백과 줄바꿈 보존\r\n\n" + "긴단어己丑🙂가" * 90 + "\n\n끝  \n"
@@ -730,8 +805,37 @@ def main():
         page.locator("#save-button").click()
         expect(page.locator("#form-error")).to_contain_text("위도와 경도를 함께")
         page.locator("#birth-longitude").fill("126.978")
+        # Switch from a three-way tie to a two-way tie with different evidence.
+        page.locator("#display-name").fill("새독자")
+        page.locator("#birth-date").fill("1990-05-17")
+        page.locator("#birth-time").fill("12:30")
+        page.locator("#gender").select_option("male")
         page.locator("#save-button").click(); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         saved = page.evaluate("fetch('/api/session').then(r=>r.json()).then(r=>r.profile)")
+        expect(page.locator(".lead-conclusion")).to_contain_text("새독자")
+        assert "가상<나>" not in page.locator("#integrated-result").text_content()
+        expect(page.locator("#integrated-result [data-hydrated], #premium-free-chapter[data-hydrated]")).to_have_count(0)
+        replacement = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
+        chapter = replacement["chapters"][1]
+        options = chapter["paragraph_blocks"][0]["tie_options"]
+        assert len(options) == 2
+        page.locator('#reading-toc a[data-chapter="temperament"]').click()
+        page.set_viewport_size({"width": 320, "height": 844})
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            page.evaluate("document.fonts.ready")
+            check_tie_layout(page.locator("#chapter-temperament .chapter-summary"), options, args.output,
+                             scheme, chapter["id"], 320)
+        fold = page.locator("#chapter-temperament .chapter-evidence-fold")
+        fold.locator("summary").press("Enter")
+        expect(fold.locator(".chapter-basis-foot")).to_be_visible()
+        assert fold.evaluate("""(el, basis) => {
+          const foot = el.querySelector('.chapter-basis').cloneNode(true);
+          foot.querySelectorAll('.term-mark, .term-note, .label-tag').forEach(n => n.remove());
+          return foot.textContent === basis;
+        }""", chapter["basis"])
+        page.emulate_media(color_scheme="light")
+        passed.append("replacement clears hydrated panels and shows both behavioral checks at 320px in both themes")
         assert saved["latitude"] == 37.5665 and saved["longitude"] == 126.978
         assert saved["birthplace_text"] == "가상 도시" and saved["timezone"] == "Asia/Seoul"
         page.reload(); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
@@ -758,10 +862,10 @@ def main():
         assert page.locator("#chapter-temperament .chapter-body > p").filter(has_text="<img src=x").count() == 1
         assert page.locator("#chapter-temperament .chapter-body > .system-block > p").filter(has_text="<img src=x").count() == 0
         assert page.locator("#integrated-result img").count() == 0
-        expect(page.locator(".integrated-method").nth(3)).to_contain_text("풀이에서 제외")
         method = page.locator('details.integrated-method[data-method="bazi"]')
         expect(page.locator("#integrated-methods-section")).not_to_have_attribute("open", "")
         page.locator("#integrated-methods-section > summary").click()
+        expect(page.locator(".integrated-method").nth(3)).to_contain_text("풀이에서 제외")
         method.locator("summary").click()
         expect(method.locator(".method-reading")).to_be_visible()
         expect(method.locator(".method-takeaway")).to_have_count(0)
@@ -772,7 +876,7 @@ def main():
         page.locator('[data-view="integrated"]').click()
         expect(page.locator("#reading-error")).to_contain_text("계산 근거가 없습니다")
         expect(page.locator("#integrated-result")).to_be_hidden()
-        expect(page.locator("#integrated-text")).to_have_text("")
+        expect(page.locator("#integrated-text, #integrated-result [data-hydrated], #integrated-methods")).to_have_count(0)
         page.unroute("**/api/readings/integrated")
         passed.append("failed integrated response clears the previous report and share state")
 
@@ -830,12 +934,13 @@ def main():
         held[0].fulfill(json=actual)
         page.unroute("**/api/readings/integrated")
         expect(page.locator("#integrated-result")).to_be_hidden()
-        expect(page.locator("#integrated-text")).to_have_text("")
+        expect(page.locator("#integrated-text, #integrated-result [data-hydrated], #integrated-methods")).to_have_count(0)
         expect(page.locator("#birthplace-text")).to_have_value("")
         passed.append("late integrated response cannot restore a deleted profile, result or location")
 
         register(unknown=True)
         page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
+        page.locator("#integrated-methods-section > summary").click()
         for method in ("ziwei", "western", "vedic", "qimen"):
             expect(page.locator(f'.integrated-method[data-method="{method}"]')).to_contain_text("풀이에서 제외")
         passed.append("unknown birth time keeps available interpretations and marks time-dependent systems as excluded")

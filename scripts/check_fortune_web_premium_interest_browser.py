@@ -116,7 +116,7 @@ def main():
 
         # Registration alone must not promote a forthcoming product when its free
         # reading failed. The subsequent retry uses the real local calculation.
-        page.route("**/api/readings/today", lambda route: route.fulfill(
+        page.route("**/api/readings/integrated", lambda route: route.fulfill(
             status=503, json={"ok": False, "computed": False, "text": "가상 무료 풀이 실패"}))
         open_birth_form(page)
         page.locator("#display-name").fill("가상<관심검증>")
@@ -127,7 +127,7 @@ def main():
         page.locator("#save-button").click()
         expect(page.locator("#reading-error")).to_contain_text("가상 무료 풀이 실패")
         expect(section).to_be_hidden()
-        page.unroute("**/api/readings/today")
+        page.unroute("**/api/readings/integrated")
         page.locator('[data-view="today"]').click()
         expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
         expect(section).to_be_visible()
@@ -200,6 +200,8 @@ def main():
         assert free_chapter.evaluate("node => node.tagName") == "DETAILS"
         assert "지금 내 위치와 시기 한눈에" in free_chapter.locator("summary").inner_text()
         assert free_chapter.get_attribute("open") is None
+        expect(free_chapter.locator(":scope > *")).to_have_count(1)
+        assert free_chapter.get_attribute("data-hydrated") is None
         free_chapter.locator("summary").click()
         intro = page.locator("#premium-intro-body p")
         expect(intro.first).to_contain_text("대운 구간입니다", timeout=20000)
@@ -415,10 +417,13 @@ def main():
         button("resources").click()
         expect(button("resources")).to_be_disabled()
         assert len(state["held"]) == 1
+        free_chapter.locator("summary").click()
+        expect(page.locator("#premium-intro-basis")).to_be_visible()
         page.locator("#delete-button").click()
         page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
         expect(page.locator("#delete-dialog")).to_be_hidden()
+        expect(page.locator("#premium-intro-body, #premium-intro-basis")).to_have_count(0)
         try:
             state["held"].pop().fulfill(status=202, json={"ok": True})
         except Error:

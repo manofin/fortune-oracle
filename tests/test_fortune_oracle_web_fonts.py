@@ -81,7 +81,10 @@ def test_core_and_on_demand_tiers_cover_every_hangul_syllable_and_jamo(cmaps):
     core = cmaps["pretendard-core.woff2"]
     standard_faces = [codes for name, codes in cmaps.items() if name.startswith("pretendard-ksx")]
     assert standard_faces and len(ksx) == 2350
-    assert ksx <= core.union(*standard_faces)
+    report = cmaps["pretendard-report.woff2"]
+    assert ksx <= core.union(report, *standard_faces)
+    assert set(map(ord, "베딕탐구拆補轉盤寄坤")) <= core | report
+    assert set(map(ord, "巨門")) <= cmaps["fortune-hanja.woff2"]
     assert set(map(ord, "똑럴램넷떼웠힣뷁")) <= covered
     rare_faces = [codes for name, codes in cmaps.items() if name.startswith("pretendard-hangul-")]
     assert set(map(ord, "힣뷁")) <= set.union(*rare_faces)

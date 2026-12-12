@@ -823,8 +823,9 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .chapter-evidence-fold .system-block > p { font-size: 17px; }
 .chapter-summary .chapter-reading, .chapter-summary .chapter-practice { margin-top: 12px; }
 .chapter-tie-check { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--control); border-radius: 8px; }
-.chapter-tie-check p { margin: 0; }
-.chapter-tie-check .label-tag { display: block; }
+.chapter-summary .chapter-tie-check p { margin: 0; }
+.chapter-tie-check p + p { padding-top: 6px; }
+.chapter-tie-check .label-tag { display: block; margin: 0 0 4px; font-size: var(--small); }
 .chapter-summary-label { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--green); font-size: .875rem; font-weight: 650; }
 .chapter-summary h4 { margin: 8px 0; font-size: 1.25rem; line-height: 1.4; color: var(--ink); }
 .chapter-body .chapter-evidence-heading { margin: 22px 0 8px; font-size: 1rem; color: var(--green); }
