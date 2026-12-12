@@ -2,6 +2,7 @@
 from collections import Counter
 import re
 
+from _fo_copy import check_narrative
 from hermes_ext.fortune_oracle import integrated_report
 from hermes_ext.fortune_oracle import reading_narrative as story
 
@@ -46,7 +47,7 @@ SENTENCE = re.compile(r"(?<=[.!?])\s+")
 # Anchor openers a reader on a phone saw repeated inside one card
 # ("빌려 본 별이 … 빌려 본 별이 …"). Each may appear at most once per card.
 CARD_ANCHORS = ("빌려 본 별이", "명궁의 별이", "화권이나 화과가 붙은 별이", "화록이 붙은 별이",
-                "팔자 오행에", "일간의 기운이", "일지의 기운이", "월지의 계절 기운이")
+                "팔자 오행 중 최다 항목", "일간이 ", "일지의 오행", "월지의 오행")
 
 
 def opener(sentence, words=2):
@@ -178,15 +179,15 @@ def record_adapter_facts(monkeypatch):
     return facts
 
 
-def _strings(value):
+def narrative_strings(value):
     if isinstance(value, str):
         yield value
     elif isinstance(value, dict):
         for child in value.values():
-            yield from _strings(child)
+            yield from narrative_strings(child)
     elif isinstance(value, list):
         for child in value:
-            yield from _strings(child)
+            yield from narrative_strings(child)
 
 
 def assert_report_grid(report, *, unknown_time=False):
@@ -255,6 +256,7 @@ def assert_report_grid(report, *, unknown_time=False):
 
     # Includes the text export, glossary, method reasons, claim appendix,
     # folded evidence and chapter blocks, as well as the visible lead.
-    for text in set(_strings(report)):
+    for text in set(narrative_strings(report)):
+        check_narrative(text)
         hit = BAD_PROSE.search(text)
         assert hit is None, (hit.group(), text)

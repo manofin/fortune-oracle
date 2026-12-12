@@ -4,17 +4,15 @@ This module only arranges text. It never calculates a chart, never reads a
 profile and never invents an event. Every sentence here is either
 
 * a statement about what the rule engine read (with its counting scope), or
-* a conditional everyday example (``혹시 요즘 …라면``) that the reader may
-  recognise or discard, or
-* an action/comfort suggestion attached to that chapter.
+* an everyday example the reader may recognise or discard, or
+* an action suggestion attached to that chapter.
 
 The vocabulary is a versioned interpretation policy, not a measurement. The
 same honesty rules as ``integrated_report`` apply: no certainty words such as
 "반드시" or "100%", no forecast of events, and the counting scope (the
 characters actually computed, no hidden stems) is stated in the sentence that
-uses it. A theme's most frequent reading is a count of sentences, not a
-measurement of strength, so a tie is reported as a tie and each system keeps
-credit for the reading it actually made.
+uses it. Each chapter counts distinct systems per pole. The lead counts
+chapters with a single winner and lists tied chapters separately.
 """
 from __future__ import annotations
 
@@ -32,379 +30,291 @@ POLE_LABELS = {
 POLE_WORDS = POLE_LABELS
 METHOD_LABELS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
 
-# One-line conclusion and one everyday example for the dominant theme of the chart,
-# written to the reader in warm 해요체.
-# ``trait`` keeps the hedge "~분인 것 같아요" (an impression, not a measurement) and
-# ``scene`` is an adnominal clause that ends either "~사람이 바로 OO님 같은 분이에요"
-# when the reader gave a display name, or "~편에 가까워요" when they did not.
-POLE_LEAD = {
-    "initiative": {
-        "keywords": "‘새 시도’와 ‘추진력’",
-        "trait": "계획을 오래 다듬기보다 먼저 해 보면서 방향을 잡아 가는 분인 것 같아요.",
-        "scene": "새 운동을 고를 때 후기를 끝까지 읽기보다 체험 수업부터 가 보는",
-    },
-    "structure": {
-        "keywords": "‘꾸준함’과 ‘안정감’",
-        "trait": "한 번 정한 순서와 기준을 지키며 같은 일을 차곡차곡 쌓아 가는 분인 것 같아요.",
-        "scene": "매일 비슷한 시간에 일어나 같은 순서로 하루를 시작해야 마음이 놓이는",
-    },
-    "connection": {
-        "keywords": "‘소통’과 ‘조율’",
-        "trait": "혼자 결론을 내기보다 사람과 이야기하며 맞춰 갈 때 힘이 나는 분인 것 같아요.",
-        "scene": "고민이 생기면 혼자 붙잡고 있기보다 친구에게 이야기하다가 생각이 정리되는",
-    },
-    "reflection": {
-        "keywords": "‘탐구’와 ‘성찰’",
-        "trait": "바로 답하기보다 혼자 생각을 정리한 뒤에 움직이는 분인 것 같아요.",
-        "scene": "단체 대화방에 바로 답하기보다 생각을 정리해 두었다가 한 번에 답하는",
-    },
-    "adaptation": {
-        "keywords": "‘학습’과 ‘유연함’",
-        "trait": "상황에 따라 새로 배우고 적용하는 데 큰 어려움이 없는 분인 것 같아요.",
-        "scene": "회사에서 쓰던 업무 도구가 바뀌어도 며칠 만에 금세 익숙해지는",
-    },
-}
-
-# A tie is not a winner: name every tied theme and say plainly that none was chosen.
-# ``{count}`` is the number of tied directions (두/세/네/다섯), never a fixed "두".
-TIE_LEAD = {
-    "conclusion": "{opening}생년월일로 풀어 보니 {listed} {count} 흐름이 같은 만큼 자주 보여요. "
-                  "하나만 대표로 고르지 않고 {count} 흐름을 함께 볼게요.",
-    "analogy": "{count} 흐름 중 어느 쪽이 {whom} 더 맞는지는 최근 일주일의 장면 몇 개를 떠올려 보면 직접 고를 수 있어요.",
-}
 COUNT_ADNOMINAL = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯"}
 
-NEUTRAL_LEAD = {
-    "conclusion": "{opening}생년월일로는 아직 한 줄로 정리할 만큼 계산된 근거가 모이지 않았어요. "
-                  "지금은 계산된 값과 한계를 함께 보는 편이 좋아요.",
-    "analogy": "아래 장마다 계산된 값과 계산하지 못한 값을 나눠서 보여 드릴게요.",
-}
-
-
-def lead_copy(pole, reader_name=None) -> dict:
-    """Conclusion and analogy for one pole, addressed to the reader by name only if given."""
-    copy = POLE_LEAD[pole]
-    opening = f"{reader_name}님의 " if reader_name else ""
-    keywords = copy["keywords"]
-    analogy = (f"{copy['scene']} 사람이 바로 {reader_name}님 같은 분이에요." if reader_name
-               else f"{copy['scene']} 편에 가까워요.")
-    return {"conclusion": f"{opening}생년월일로 풀어 보니 {keywords}{_subject_particle(keywords)} 가장 먼저 보여요. "
-                          f"{copy['trait']}",
-            "analogy": analogy}
-
-
-def neutral_copy(reader_name=None) -> dict:
-    opening = f"{reader_name}님의 " if reader_name else ""
-    return {"conclusion": NEUTRAL_LEAD["conclusion"].format(opening=opening), "analogy": NEUTRAL_LEAD["analogy"]}
-
-
-# Chapter copy. The question form is what a reader actually asks before reading.
 CHAPTERS = {
     "temperament": {
         "title": "기질",
-        "question": "내 성향은 타고난 건지, 환경이 만든 건지",
-        "closing": "설명보다 직접 적어 본 장면 하나가 더 정확한 단서가 돼요.",
+        "question": "평소 결정을 내릴 때 어떤 행동을 먼저 할까요",
+        "closing": "지난 두 번의 결정에서 처음 한 행동이 같았는지 비교해 보세요.",
+        "check": "최근에 선택한 일 하나를 골라 결정 직전에 한 행동을 기질 장의 예시와 비교해 보세요.",
+        "scene": "처음 간 식당에서 메뉴를 고를 때",
+        "tie": "지난번 선택을 떠올리고 {poles} 중 첫 행동과 맞는 항목만 표시해 보세요.",
     },
     "relationships": {
         "title": "관계",
-        "question": "가까워지는 방식에도 나만의 속도가 있을까요",
-        "closing": "가까움은 한 번에 정해지지 않아요. 작은 확인이 쌓이면서 만들어져요.",
+        "question": "연락을 주고받고 약속을 잡을 때 무엇을 먼저 할까요",
+        "closing": "마지막으로 주고받은 메시지에서 누가 먼저 약속을 제안했는지 확인해 보세요.",
+        "check": "최근에 잡은 약속 하나를 골라 첫 메시지를 관계 장의 예시와 비교해 보세요.",
+        "scene": "친구와 다음 만남을 정할 때",
+        "tie": "지난 대화에서 먼저 꺼낸 말을 찾아 {poles} 중 어디에 해당하는지 적어 보세요.",
     },
     "work": {
         "title": "일·학습",
-        "question": "일이 잘 풀리는 사람은 뭐가 다를까요",
-        "closing": "나에게 잘 맞는 방식은 재능보다 먼저, 여러 번 해 본 경험에서 보여요.",
+        "question": "새 과제를 받으면 어디서부터 시작할까요",
+        "closing": "지난 과제의 첫 기록과 제출한 글을 놓고 달라진 부분을 짚어 보세요.",
+        "check": "최근에 맡은 과제의 첫 기록을 일·학습 장의 예시와 비교해 보세요.",
+        "scene": "발표 과제를 받았을 때",
+        "tie": "지난 과제의 첫 메모를 보고 {poles} 중 실제로 한 행동에 표시해 보세요.",
     },
     "resources": {
         "title": "자원 관리",
-        "question": "돈과 시간은 어디로 새고 있을까요",
-        "closing": "아끼는 것보다 먼저, 어디에 쓰고 있는지 아는 데서 시작해요.",
+        "question": "돈과 시간을 어디에 먼저 배분할까요",
+        "closing": "이번 주에 돈을 가장 많이 쓴 곳과 시간을 가장 오래 보낸 곳을 나란히 적어 보세요.",
+        "check": "지난주에 쓴 돈과 시간을 자원 관리 장의 예시와 비교해 보세요.",
+        "scene": "주말에 쓸 돈과 시간을 정할 때",
+        "tie": "지난 주말 지출 내역과 일정을 보고 {poles} 중 먼저 한 행동을 찾아보세요.",
     },
 }
 
-# Everyday scene and one action per theme *and* computed pole: two readers whose
-# charts point at different poles must not receive the same page. Each scene opens
-# with the conditional example form, then says in plain present tense how that
-# reading would show up, without narrating what "this chapter" contains.
+# Alternatives within a theme share one concrete situation, including multi-way ties.
 SCENES = {
     "temperament": {
-        "initiative": ("혹시 요즘 처음 해 보는 일에 마음이 가거나, 같은 자리에 오래 있으면 답답한 날이 있나요? "
-                       "새로 시작할 때 기운이 살아나는 편이라서일 수 있어요. "
-                       "그 느낌이 최근 경험과 맞는지 한번 견줘 보세요."),
-        "structure": ("혹시 요즘 정해 둔 순서가 흐트러져서 하루가 흔들린 적이 있나요? "
-                      "반복되는 규칙 안에서 마음이 놓이는 편이면 그런 날이 유독 버겁게 느껴질 수 있어요."),
-        "connection": ("혹시 요즘 사람을 만나고 오면 기운이 나고, 혼자 오래 있으면 처지나요? "
-                       "사람과 주고받는 자리에서 편해지는 편이라서일 수 있어요."),
-        "reflection": ("혹시 요즘 말을 고르느라 답이 늦어지거나, 혼자 정리할 시간이 없어 답답했나요? "
-                       "혼자 생각을 정리해야 다음 걸음이 편한 편이라서일 수 있어요."),
-        "adaptation": ("혹시 요즘 하던 방식이 갑자기 바뀌어 며칠 적응하느라 힘들었나요? "
-                       "힘들어도 배우면서 결국 자리를 잡는 편인지, 지난번 변화를 떠올려 보세요."),
-        "tie": ("혹시 요즘 어떤 자리가 편했는지 한마디로 말하기 어려운 날이 있었나요? "
-                "이 주제의 계산 결과도 한쪽으로 기울지 않아요."),
+        "initiative": "처음 보는 음식을 고르기",
+        "structure": "평소 먹던 메뉴를 찾기",
+        "connection": "같이 온 사람에게 추천받기",
+        "reflection": "재료와 조리법을 비교하기",
+        "adaptation": "같이 온 사람의 주문에 맞춰 메뉴 바꾸기",
     },
     "relationships": {
-        "initiative": ("혹시 요즘 연락을 기다리다가 먼저 보내지 못해 아쉬운 날이 있었나요? "
-                       "마음이 있을 때 먼저 말을 꺼내면 관계가 더 쉽게 풀리는 편인지 떠올려 보세요."),
-        "structure": ("혹시 요즘 만날 때마다 시간이 달라져서 약속 잡기가 어려웠나요? "
-                      "정해 둔 요일이나 자리처럼 반복되는 약속이 관계를 붙잡아 주는 편이면, 약속이 흔들릴 때 거리가 더 멀게 느껴질 수 있어요."),
-        "connection": ("혹시 요즘 상대의 말을 듣다가 내 이야기는 미뤄 둔 날이 있었나요? "
-                       "듣고 맞춰 주는 데서 만족을 얻는 편이면 내 이야기가 뒤로 밀리기 쉬워요."),
-        "reflection": ("혹시 요즘 대화가 길어질수록 말수가 줄어드는 자신을 봤나요? "
-                       "가까운 사이에서도 혼자 정리할 시간이 필요한 편이라서일 수 있어요."),
-        "adaptation": ("혹시 요즘 친구마다 말투와 대화 방식을 바꿔 가며 맞추고 있나요? "
-                       "상대에 맞춰 방식을 바꾸는 게 어렵지 않은 편이면 그게 자연스러울 수 있어요."),
-        "tie": ("혹시 요즘 가까운 사람과의 거리감이 달라졌는데 이유를 하나로 말하기 어렵나요? "
-                "이 주제도 {count} 관점이 함께 나와서 한쪽으로 정하지 않아요."),
+        "initiative": "새 모임을 먼저 제안하기",
+        "structure": "늘 만나던 요일을 잡기",
+        "connection": "친구가 원하는 날짜를 묻기",
+        "reflection": "지난 대화를 다시 읽고 답하기",
+        "adaptation": "친구의 일정에 맞춰 만날 곳을 바꾸기",
     },
     "work": {
-        "initiative": ("혹시 요즘 해야 할 일은 많은데 시작이 자꾸 밀리나요? "
-                       "새 일을 먼저 시작해야 추진력이 붙는 편이면, 첫걸음을 작게 떼는 쪽이 도움이 될 수 있어요."),
-        "structure": ("혹시 요즘 일을 벌여 놓고 마무리에서 지치나요? "
-                      "정한 절차대로 끝까지 마무리할 때 성과가 남는 편이면, 벌여 둔 일이 많을수록 더 지칠 수 있어요."),
-        "connection": ("혹시 요즘 혼자 결정하다 보니 확신이 서지 않았나요? "
-                       "함께 일하고 의견을 주고받을 때 더 나아지는 편이라서일 수 있어요."),
-        "reflection": ("혹시 요즘 회의가 많은 주에 집중이 흐트러졌나요? "
-                       "혼자 몰입하는 시간이 있어야 일이 깊어지는 편이라서일 수 있어요."),
-        "adaptation": ("혹시 요즘 맡은 일이 바뀌어서 다시 익히느라 시간이 걸렸나요? "
-                       "일이 바뀌어도 빨리 익혀 자리를 잡는 편인지, 지난번 변화를 떠올려 보세요."),
-        "tie": ("혹시 요즘 일이 풀리는 날과 막히는 날의 차이를 설명하기 어렵나요? "
-                "이 주제도 {count} 관점이 함께 나와서 한쪽으로 정하지 않아요."),
+        "initiative": "첫 장부터 만들어 보기",
+        "structure": "지난 발표의 순서대로 목차 쓰기",
+        "connection": "동료와 발표 주제 나누기",
+        "reflection": "발표에 쓸 자료의 출처 확인하기",
+        "adaptation": "발표 시간에 맞춰 구성을 바꾸기",
     },
     "resources": {
-        "initiative": ("혹시 요즘 새로운 시도에 쓴 시간은 아깝지 않았나요? "
-                       "새로운 일에 시간을 쓸 때 덜 지치는 편이라서일 수 있어요."),
-        "structure": ("혹시 요즘 계획 없이 쓴 돈 때문에 마음이 불편했나요? "
-                      "미리 정한 계획 안에서 쓸 때 마음이 놓이는 편이라서일 수 있어요."),
-        "connection": ("혹시 요즘 사람과 보낸 시간은 기억나는데 혼자 쓴 시간은 잘 기억나지 않나요? "
-                       "사람과 나누는 데 쓰는 시간이 아깝지 않은 편이라서일 수 있어요."),
-        "reflection": ("혹시 요즘 쉬는 날에도 해야 할 일이 머리를 떠나지 않아 지출까지 늘었나요? "
-                       "혼자 회복하는 시간과 쓰는 돈이 어떻게 이어지는지 한번 돌아봐도 좋아요."),
-        "adaptation": ("혹시 요즘 갑자기 생긴 지출 때문에 계획을 몇 번이나 다시 세웠나요? "
-                       "상황에 따라 계획을 바꾸는 게 답답하지 않은 편이면, 그런 날도 크게 흔들리지 않았을 수 있어요."),
-        "tie": ("혹시 요즘 쓴 돈과 시간이 어디로 갔는지 한 가지로 설명하기 어렵나요? "
-                "이 주제의 계산 결과도 {count} 방향으로 나뉘어요."),
+        "initiative": "새로 나온 체험 수업에 비용 배정하기",
+        "structure": "매주 쓰는 생활비부터 따로 두기",
+        "connection": "함께 갈 사람과 비용 나누기",
+        "reflection": "지난 주말 지출과 비교하기",
+        "adaptation": "남은 예산에 맞춰 일정을 바꾸기",
     },
 }
 
-# Plain reading for each theme and pole. Everyday words, no jargon first, and each
-# sentence describes a habit or a scene instead of asserting the reader's character.
-# Endings vary (~편이에요 is one choice among many) so consecutive cards don't chime.
+
+def _scene(theme_id, summary):
+    poles = [summary["top_pole"]] if summary.get("top_pole") else [o["pole"] for o in summary["tie_options"]]
+    if not poles:
+        return ""
+    situation = CHAPTERS[theme_id]["scene"]
+    actions = [f"‘{SCENES[theme_id][p]}’" for p in poles]
+    if len(actions) == 1:
+        return f"{situation} {actions[0]}부터 했나요?"
+    return f"{situation} {', '.join(actions)} 중 어떤 행동을 먼저 했나요?"
+
+
+# Shared examples for a missing system-specific reading. Each describes an action
+# a reader can check against a recent choice, message, task or expense.
 POLE_READING = {
     "temperament": {
-        "initiative": "새로운 자리나 처음 해 보는 일에서 기운이 살아나요.",
-        "structure": "한 번 정한 규칙을 지키며 오래 해 온 일에서 안정감을 얻어요.",
-        "connection": "사람과 이야기를 나누고 맞춰 가는 자리에서 마음이 편해져요.",
-        "reflection": "혼자 정리하는 시간이 있어야 다음 걸음이 가벼워져요.",
-        "adaptation": "상황이 바뀌어도 배우면서 자리를 잡아 가는 편이에요.",
+        "initiative": "처음 보는 물건은 설명을 듣기 전에 직접 써 보는 쪽이에요.",
+        "structure": "아침에 집을 나설 준비를 늘 같은 순서로 해요.",
+        "connection": "선택지가 둘이면 주변에 어느 쪽을 고를지 먼저 물어요.",
+        "reflection": "결정하기 전에 두 선택의 장단점을 적어 둬요.",
+        "adaptation": "비가 오기 시작하면 산책을 미루고 실내 운동으로 바꿔요.",
     },
     "relationships": {
-        "initiative": "마음이 있으면 먼저 말을 꺼낼 때 관계가 쉽게 풀려요.",
-        "structure": "약속과 반복되는 만남이 관계를 오래 붙잡아 줘요.",
-        "connection": "상대의 말을 듣고 맞춰 주는 데서 관계의 만족을 얻는 편이에요.",
-        "reflection": "가까운 사이에서도 혼자 정리할 시간이 필요해요.",
-        "adaptation": "상대에 맞춰 대화 방식을 바꾸는 게 어렵지 않아요.",
+        "initiative": "새로 만난 사람에게 다음 만남을 먼저 제안해요.",
+        "structure": "친구와 매달 같은 날에 만나기로 정해요.",
+        "connection": "의견이 갈리면 상대가 한 말을 내 말로 다시 확인해요.",
+        "reflection": "요청을 받으면 답을 보내기 전에 할 수 있는 범위를 적어요.",
+        "adaptation": "상대가 통화하기 힘든 시간에는 문자로 안부를 남겨요.",
     },
     "work": {
-        "initiative": "새로운 일을 먼저 시작할 때 추진력이 붙어요.",
-        "structure": "정해진 절차를 지키며 끝까지 마무리할 때 성과가 남아요.",
-        "connection": "함께 일하고 의견을 주고받을 때 결과가 더 나아지는 편이에요.",
-        "reflection": "혼자 몰입하는 시간이 있어야 일이 깊어져요.",
-        "adaptation": "일이 바뀌어도 빨리 익혀 자리를 잡아요.",
+        "initiative": "과제를 받자마자 초안부터 만들어요.",
+        "structure": "제출 전에 지난번과 같은 순서로 내용을 확인해요.",
+        "connection": "초안을 팀에 보내 의견부터 받아요.",
+        "reflection": "자료의 출처를 대조한 뒤 결론을 써요.",
+        "adaptation": "마감이 당겨지면 과제를 작은 단위로 나눠 먼저 제출해요.",
     },
     "resources": {
-        "initiative": "새로운 시도에 시간을 쓸 때 덜 지쳐요.",
-        "structure": "미리 정한 계획 안에서 쓸 때 마음이 놓이는 편이에요.",
-        "connection": "사람과 나누는 데 쓰는 시간이 아깝지 않아요.",
-        "reflection": "혼자 회복하는 시간과 소비가 어떤 관계인지, 최근 경험을 한번 돌아봐도 좋아요.",
-        "adaptation": "상황에 따라 계획을 바꾸는 게 답답하지 않은 편이에요.",
+        "initiative": "처음 배우는 운동에 이번 달 여가 비용을 배정해요.",
+        "structure": "수입이 들어오는 날마다 정해 둔 금액을 따로 떼어 둬요.",
+        "connection": "모임 비용은 참가자들과 먼저 의논해요.",
+        "reflection": "물건을 사기 전에 지난 구매 기록부터 찾아요.",
+        "adaptation": "교통비가 늘어난 달에는 외식비를 줄여요.",
     },
 }
 
-# Each system's own voice for the same theme and pole. ``POLE_READING`` above stays
-# the shared wording for sentences where several systems agree; a paragraph written
-# by one system uses its own row here, so two systems never print the same sentence
-# with only the name swapped. Each row starts from the value that system computed
-# (사주: 일간·일지·월지·팔자 오행, 자미두수: 명궁의 별·화권·화과·화록,
-# 서양 점성술: 열대황도의 태양·금성·수성·토성, 베딕 점성술: 항성황도 라시의
-# 달·금성·수성·토성, 기문둔갑: 출생국의 팔문·팔신·직부성·직사문).
-# Endings: within one theme an ending (its last word, e.g. "편이에요.") belongs to
-# at most two systems, and to at most two poles of one system, because any three
-# systems can sit next to each other in a chapter and a multi-pole card prints a
-# system's readings back to back. Never end on 봐요/보여요, the landing and head words.
+# A system card names its computed position and translates the interpretation
+# into one observable example. Vary the last word within and across systems so
+# that adjacent readings keep their own voice, including on multi-pole cards.
 METHOD_POLE_READING = {
     "bazi": {
         "temperament": {
-            "initiative": "일간에 앞으로 나아가는 기운이 있어서, 하고 싶은 일이 생기면 그날 안에 손을 대 보는 편이에요.",
-            "structure": "일간이 단단히 버티는 기운이라, 아침 루틴이나 식사 시간처럼 생활의 박자가 일정한 날 몸과 마음이 한결 편해요.",
-            "connection": "일간의 기운이 다른 기운과 섞일 때 살아나는 쪽이라, 누군가와 함께하는 일정이 있는 날 컨디션이 좋아요.",
-            "reflection": "일간의 기운이 안으로 깊어지는 쪽이라, 큰 결정을 앞두면 하룻밤 자고 나서 정하는 습관이 몸에 배어 있어요.",
-            "adaptation": "일간에 뻗어 자라는 기운이 있어서, 낯선 환경에서도 처음의 어색함이 지나면 그 자리의 방식을 금세 익혀 가요.",
+            "initiative": "일간이 첫 시도를 가리켜, 처음 접한 운동을 그날 바로 해 보는지 살펴요.",
+            "structure": "일간이 반복을 뜻해, 쉬는 날에도 평일과 같은 시각에 일어나는지 짚어요.",
+            "connection": "일간이 대화를 가리켜, 두 가지 중 하나를 고르기 전에 다른 사람 의견을 묻는지 확인해요.",
+            "reflection": "일간이 숙고를 뜻해, 결정을 하루 미루고 이유를 글로 남기는 행동을 예로 들어요.",
+            "adaptation": "일간이 변화를 가리켜, 비 오는 날에는 출근길을 바꾸는 모습에 빗대요.",
         },
         "relationships": {
-            "initiative": "일지의 기운이 가까운 사람에게 먼저 다가가는 쪽이라, 보고 싶은 사람이 있으면 약속을 먼저 잡아야 마음이 놓여요.",
-            "structure": "일지의 기운이 곁을 단단히 지키는 쪽이라, 자주 바뀌는 만남보다 오래 알고 지낸 몇 사람과의 꾸준한 연락에서 힘을 얻는 편이에요.",
-            "connection": "일지의 기운이 서로 주고받는 쪽이라, 대화를 시작하면 내 이야기보다 상대의 하루가 어땠는지 먼저 묻게 돼요.",
-            "reflection": "일지의 기운이 고요하게 머무는 쪽이라, 아무리 가까운 사이여도 혼자 있는 저녁이 있어야 다음 만남이 더 반가워요.",
-            "adaptation": "일지의 기운이 유연하게 뻗는 쪽이라, 만나는 사람에 따라 대화 주제와 말투를 자연스럽게 바꿔 가요.",
+            "initiative": "일지의 오행을 첫 연락과 연결해, 모임이 끝난 뒤 먼저 안부를 보내는지 짚어요.",
+            "structure": "일지의 오행을 반복되는 만남으로 풀어, 같은 요일에 친구와 식사하는지 살펴요.",
+            "connection": "일지의 오행으로 대화 순서를 볼 때, 내 소식보다 상대의 하루를 먼저 묻는 쪽에 무게를 둬요.",
+            "reflection": "일지의 오행을 대화 뒤의 행동과 연결해, 답장 전에 서로 다른 의견을 적는지 확인해요.",
+            "adaptation": "일지의 오행을 거리 조절로 풀 때는, 상대의 답이 늦어지면 연락 간격을 늘리는 행동을 예로 들어요.",
         },
         "work": {
-            "initiative": "월지의 계절 기운이 뜨겁게 움직이는 쪽이라, 일을 받으면 계획서보다 시안 하나를 먼저 만들어 보면서 속도가 붙어요.",
-            "structure": "월지의 계절 기운이 단단히 다지는 쪽이라, 같은 업무를 반복하면서 나만의 순서와 체크리스트를 만들어 가요.",
-            "connection": "월지의 계절 기운이 서로 통하는 쪽이라, 혼자 끙끙대기보다 옆자리 동료와 짧게 의견을 나누면 일이 풀리는 편이에요.",
-            "reflection": "월지의 계절 기운이 안으로 모이는 쪽이라, 마감이 촉박해도 조용한 시간대를 골라 한 번에 몰아서 끝내요.",
-            "adaptation": "월지의 계절 기운이 새로 돋아나는 쪽이라, 업무 도구나 담당이 바뀌어도 하나씩 시험해 보다 보면 금세 손에 익어요.",
+            "initiative": "월지의 오행으로 과제의 시작을 짚을 때, 계획서보다 시안을 먼저 내는 쪽에 주목해요.",
+            "structure": "월지의 오행을 반복 작업과 연결해, 지난 과제의 점검표를 이번에도 쓰는지 확인해요.",
+            "connection": "월지의 오행을 협업으로 풀어, 과제를 받자마자 동료와 역할부터 나누는지 살펴요.",
+            "reflection": "월지의 오행으로 공부 방식을 볼 때, 틀린 문제의 풀이를 다시 적는 행동을 예로 들어요.",
+            "adaptation": "월지의 오행을 일정 조정과 연결해, 마감이 당겨지면 검토와 작성을 나눠 맡는지 짚어요.",
         },
         "resources": {
-            "initiative": "팔자 오행에 뜨겁게 움직이는 기운이 많아, 배우고 싶은 것이 생기면 수강료나 장비에 먼저 돈을 쓰는 편이에요.",
-            "structure": "팔자 오행에 단단히 쌓는 기운이 많아, 월급날 저축부터 떼어 두는 식의 정해진 순서가 있을 때 마음이 놓여요.",
-            "connection": "팔자 오행에 서로 어울리는 기운이 많아, 혼자 쓰는 돈보다 함께 밥을 사거나 선물을 고를 때 쓰는 돈은 덜 아까워요.",
-            "reflection": "팔자 오행에 차분히 가라앉는 기운이 많아, 사고 싶은 물건도 장바구니에 담아 두고 며칠 묵힌 뒤에 골라요.",
-            "adaptation": "팔자 오행에 뻗어 자라는 기운이 많아, 수입이나 일정이 바뀌면 계획을 새로 짜는 일이 크게 부담스럽지 않아요.",
+            "initiative": "팔자 오행 중 최다 항목을 새 지출과 연결해, 처음 듣는 강좌에 예산을 따로 잡는지 살펴요.",
+            "structure": "팔자 오행 중 최다 항목을 정기 저축으로 풀어, 월급날마다 같은 금액을 떼는지 확인해요.",
+            "connection": "팔자 오행 중 최다 항목을 공동 지출로 풀 때, 모임 전에 각자 낼 금액을 의논하는 행동을 예로 들어요.",
+            "reflection": "팔자 오행 중 최다 항목을 지출 검토와 연결해, 장바구니에 담은 뒤 다음 날 가격을 다시 비교하는지 짚어요.",
+            "adaptation": "팔자 오행 중 최다 항목을 예산 조정으로 풀 때는, 수입이 줄어든 달에 여행비부터 줄이는 모습에 빗대요.",
         },
     },
     "ziwei": {
         "temperament": {
-            "initiative": "명궁의 별이 앞에 서는 태도를 보여 줘서, 모임에서 첫마디를 꺼내는 역할을 자주 맡게 돼요.",
-            "structure": "명궁의 별이 자리를 지키는 태도를 보여 줘서, 맡은 역할을 끝까지 책임지는 사람으로 기억되는 일이 많아요.",
-            "connection": "명궁의 별이 사람을 모으는 태도를 보여 줘서, 처음 만난 자리에서도 분위기를 부드럽게 만드는 쪽에 서 있어요.",
-            "reflection": "명궁의 별이 속을 다 드러내지 않는 태도를 보여 줘서, 겉으로는 담담해 보여도 속으로는 여러 경우를 따져 보는 편이에요.",
-            "adaptation": "명궁의 별이 판을 새로 짜는 태도를 보여 줘서, 계획이 흔들려도 다른 방법을 찾아내는 쪽에 마음이 가요.",
+            "initiative": "명궁의 별이 앞장서는 역할을 뜻해, 모임의 진행자를 정할 때 먼저 손을 드는지 짚어요.",
+            "structure": "명궁의 별이 반복을 가리켜, 장소가 달라져도 늘 하던 순서대로 준비하는지 살펴요.",
+            "connection": "명궁의 별이 사람을 모으는 태도를 가리켜, 결정을 앞두고 여럿이 이야기할 자리를 마련하는지 확인해요.",
+            "reflection": "명궁의 별이 검토를 뜻해, 다수가 고른 안에도 동의하기 전에 근거를 묻는지 짚어요.",
+            "adaptation": "명궁의 별이 역할 변화를 가리켜, 모임마다 진행과 기록을 바꿔 맡는 모습에 빗대요.",
         },
         "relationships": {
-            "initiative": "명궁의 별이 관계를 앞장서 이끄는 태도라, 친구들 사이에서 여행이나 모임 계획을 먼저 꺼내는 일이 많아요.",
-            "structure": "명궁의 별이 신의를 중시하는 태도라, 한 번 한 약속을 지키는 사람에게 마음이 열려요.",
-            "connection": "명궁의 별이 사람 사이를 잇는 태도라, 서로 모르는 친구들을 소개해 주거나 다툼을 중재하는 일을 자주 맡아요.",
-            "reflection": "명궁의 별이 말을 아끼는 태도라, 친해지기까지 시간이 걸려도 한번 마음을 열면 깊은 이야기를 나누는 사이로 남아요.",
-            "adaptation": "명궁의 별이 관계의 틀을 새로 짜는 태도라, 오래된 사이에서도 만나는 방식이 바뀌면 그에 맞춰 거리를 다시 잡아요.",
+            "initiative": "명궁의 별이 첫 만남을 여는 역할을 뜻해, 새로 온 사람을 먼저 식사에 초대하는지 살펴요.",
+            "structure": "명궁의 별이 약속의 반복을 가리켜, 만남이 끝나기 전에 다음 모임 날짜를 정하는지 확인해요.",
+            "connection": "명궁의 별이 중재를 뜻해, 두 사람의 의견이 갈릴 때 공통점을 찾아 전하는지 짚어요.",
+            "reflection": "명궁의 별이 거리를 두는 태도를 가리켜, 다음 약속을 정하기 전에 혼자 보낼 날부터 남겨 두는 모습에 빗대요.",
+            "adaptation": "명궁의 별이 만남의 변화를 뜻해, 단체 모임에 못 온 친구와 따로 만나는 행동을 예로 들어요.",
         },
         "work": {
-            "initiative": "화권이나 화과가 붙은 별이 앞장서는 태도라, 누가 맡을지 애매한 일을 먼저 가져가요.",
-            "structure": "화권이나 화과가 붙은 별이 책임을 지키는 태도라, 화려한 기획보다 마감과 품질을 챙기는 일에서 인정받아요.",
-            "connection": "화권이나 화과가 붙은 별이 사람을 돕는 태도라, 내 몫을 끝낸 뒤 동료의 일을 거들면서 팀 안에서 자리를 넓혀 가요.",
-            "reflection": "화권이나 화과가 붙은 별이 깊이 따지는 태도라, 남들이 넘어간 세부를 다시 살펴 문제를 미리 찾아내는 일이 많아요.",
-            "adaptation": "화권이나 화과가 붙은 별이 배우고 넓히는 태도라, 맡은 일 밖의 새 기술도 필요하면 따로 시간을 내서 익혀 둬요.",
+            "initiative": "화권이나 화과가 붙은 별이 시작을 뜻해, 담당자가 없는 새 과제에 먼저 지원하는지 짚어요.",
+            "structure": "화권이나 화과가 붙은 별이 관리를 가리켜, 제출할 항목마다 마감일을 붙이는지 살펴요.",
+            "connection": "화권이나 화과가 붙은 별이 협력을 뜻해, 동료와 서로의 초안을 검토하는 행동을 예로 들어요.",
+            "reflection": "화권이나 화과가 붙은 별이 분석을 가리켜, 보고서 수치를 원자료와 대조하는지 확인해요.",
+            "adaptation": "화권이나 화과가 붙은 별이 역할 변경을 뜻해, 팀원이 빠진 날 과제를 다시 나누는 모습에 빗대요.",
         },
         "resources": {
-            "initiative": "화록이 붙은 별이 새 일을 여는 성격이라, 처음 해 보는 경험에 쓰는 돈과 시간은 아깝다는 생각이 덜 들어요.",
-            "structure": "화록이 붙은 별이 지키고 모으는 성격이라, 고정 지출과 비상금을 따로 나눠 관리하는 방식이 잘 맞아요.",
-            "connection": "화록이 붙은 별이 사람과 어울리는 성격이라, 모임이나 관계에 쓴 시간이 다른 기회로 이어질 때가 많아요.",
-            "reflection": "화록이 붙은 별이 안을 돌보는 성격이라, 남에게 보이는 소비보다 혼자 쉬는 공간이나 취미에 쓰는 돈을 아끼지 않아요.",
-            "adaptation": "화록이 붙은 별이 흐름을 바꾸는 성격이라, 돈과 시간이 한곳에 오래 머물기보다 여러 곳을 돌며 쓰여요.",
+            "initiative": "화록이 붙은 별이 첫 경험을 가리켜, 남은 휴가를 처음 가는 곳에 쓰는지 짚어요.",
+            "structure": "화록이 붙은 별이 비축을 뜻해, 고정 지출과 비상금을 별도 계좌로 관리하는지 살펴요.",
+            "connection": "화록이 붙은 별이 공동 지출을 가리켜, 함께 쓸 물건을 살 때 비용을 나눠 내는 행동을 예로 들어요.",
+            "reflection": "화록이 붙은 별이 점검을 뜻해, 정기 결제 전에 지난달 사용 횟수를 세는지 확인해요.",
+            "adaptation": "화록이 붙은 별이 배분의 변화를 가리켜, 취소된 모임의 회비를 다음 행사비로 돌리는 모습에 빗대요.",
         },
     },
     "western": {
         "temperament": {
-            "initiative": "태양 별자리가 적극적인 표현에 힘을 실어 줘서, 좋아하는 것을 숨기기보다 먼저 말하고 보여 줄 때 마음이 편해요.",
-            "structure": "태양 별자리가 차분하게 중심을 잡아 줘서, 말을 아끼더라도 약속한 것은 행동으로 지켜 내요.",
-            "connection": "태양 별자리가 비추는 건 대화를 즐기는 모습이라, 내 생각도 누군가에게 이야기할 때 더 또렷해져요.",
-            "reflection": "태양 별자리가 한 가지를 깊이 파고드는 쪽에 힘을 보태서, 관심 있는 주제가 생기면 넓게 훑기보다 하나를 오래 붙들어요.",
-            "adaptation": "태양 별자리가 가리키는 호기심은 한곳에 머무르지 않아, 재미있는 소식을 들으면 주변에도 얼른 전해 주고 싶어요.",
+            "initiative": "태양 별자리가 뜻하는 첫 행동을 모임에 가서 먼저 인사를 건네는 모습으로 풀어요.",
+            "structure": "태양 별자리가 가리키는 선택은 후보가 늘어도 처음 정한 조건을 지키는 쪽이에요.",
+            "connection": "태양 별자리가 뜻하는 의견 교환은 결정 전에 다른 사람에게 추천을 받는 행동에 해당해요.",
+            "reflection": "태양 별자리가 뜻하는 판단 방식은 새 소식을 듣고 원문부터 찾아보는 쪽에 가까워요.",
+            "adaptation": "태양 별자리가 가리키는 변화의 예로, 대화 중에 새 근거를 듣고 처음 낸 의견을 고치는 행동을 꼽아요.",
         },
         "relationships": {
-            "initiative": "금성 별자리가 솔직한 표현을 북돋아서, 마음이 가는 사람에게 좋다고 먼저 말할 때 관계가 편하게 풀려요.",
-            "structure": "금성 별자리가 보여 주는 친밀감은 천천히 자라서, 처음엔 조금 거리를 두다가 믿음이 쌓일수록 애정 표현이 늘어요.",
-            "connection": "금성 별자리가 관계의 균형에 무게를 둬서, 의견이 엇갈리면 한쪽만 서운하지 않게 말을 고르는 편이에요.",
-            "reflection": "금성 별자리가 가리키는 애정 표현은 조심스러워서, 좋아하는 마음도 말보다 글이나 작은 행동으로 먼저 전해요.",
-            "adaptation": "금성 별자리가 낯선 만남에도 마음을 열어 줘서, 여러 모임을 오가며 서로 다른 사람들과 어울릴 때 즐거움이 커요.",
+            "initiative": "금성 별자리를 첫 표현과 연결하면, 상대가 연락하기 전에 먼저 만날 날짜를 제안하는 쪽이에요.",
+            "structure": "금성 별자리로 보는 연락 습관은 멀리 사는 친구와 매주 같은 시간에 통화하는 모습에 가까워요.",
+            "connection": "금성 별자리를 대화에 적용하면, 의견이 달라도 반박하기 전에 상대의 뜻을 다시 물어요.",
+            "reflection": "금성 별자리로 표현 방식을 짚을 때, 직접 말하기 전에 편지로 생각을 정리하는 쪽에 주목해요.",
+            "adaptation": "금성 별자리로 만남의 변화를 짚을 때, 여행 중인 친구와 영상 통화로 식사를 함께하는 예를 꼽아요.",
         },
         "work": {
-            "initiative": "수성 별자리가 생각을 곧장 말로 옮기게 해서, 아이디어가 떠오르면 메모하기 전에 동료에게 먼저 들려줘요.",
-            "structure": "수성 별자리가 생각을 차근차근 정리하는 습관을 비춰서, 회의 내용을 표나 목록으로 옮겨 두면 다음 일로 마음 편히 넘어가요.",
-            "connection": "수성 별자리가 대화를 거치며 생각을 다듬어 줘서, 초안을 혼자 붙들기보다 누군가에게 설명하면서 빈 곳을 찾아요.",
-            "reflection": "수성 별자리가 비추는 신중함 덕에, 회의 중에 떠오른 생각도 한 번 더 정리한 뒤 글로 전할 때가 많아요.",
-            "adaptation": "수성 별자리가 생각의 갈래를 여러 개 열어 둬서, 두세 가지 일을 번갈아 할 때 오히려 지루함이 덜해요.",
+            "initiative": "수성 별자리로 과제의 시작을 짚으면, 회의 전에 직접 만든 예시부터 공유하는 쪽이에요.",
+            "structure": "수성 별자리를 업무 정리와 연결하면, 회의가 끝날 때마다 같은 양식에 할 일을 옮겨요.",
+            "connection": "수성 별자리를 설명 방식에 적용하면, 초안을 고치기 전에 동료에게 먼저 설명하고 질문을 받아요.",
+            "reflection": "수성 별자리로 답변 과정을 짚을 때, 회의 중 나온 질문에 자료를 찾아 글로 답하는 행동을 꼽아요.",
+            "adaptation": "수성 별자리를 학습과 연결하면, 글로 배운 내용을 그림으로 바꿔 표현해요.",
         },
         "resources": {
-            "initiative": "토성 별자리가 가리키는 지출 기준은 예산을 미리 짤 때보다 직접 돈을 써 본 뒤에 한결 또렷해져요.",
-            "structure": "토성 별자리가 기준과 한도를 분명히 세워 줘서, 이번 달 쓸 돈의 상한을 정해 두면 오히려 마음이 가벼워요.",
-            "connection": "토성 별자리가 책임을 함께 나누는 쪽에 무게를 둬서, 여럿이 함께 쓰는 돈은 각자 얼마씩 낼지 미리 정하면 편해요.",
-            "reflection": "토성 별자리가 스스로의 한계를 조용히 비춰 줘서, 유난히 피곤한 날 돈을 더 썼다면 다음 달 예산을 짤 때 그 점도 생각해요.",
-            "adaptation": "토성 별자리가 강조하는 기준에도 고칠 여지가 있어, 지난달 가계부를 보고 이번 달 규칙을 조금씩 바꿔요.",
+            "initiative": "토성 별자리로 지출 순서를 짚으면, 새 취미에 먼저 돈을 써 보고 예산을 정하는 쪽이에요.",
+            "structure": "토성 별자리를 지출 관리에 적용하면, 미리 정한 식비 한도에 닿은 날부터 외식을 멈춰요.",
+            "connection": "토성 별자리로 공동 비용을 볼 때, 함께 살 사람과 관리비를 어떻게 나눌지 먼저 정해요.",
+            "reflection": "토성 별자리를 소비에 연결하면, 가격표의 금액을 사용 횟수로 나눠 한 번에 드는 비용을 따져요.",
+            "adaptation": "토성 별자리로 예산을 조정하는 예를 들면, 지난달 가계부를 보고 이번 달 교통비 한도를 바꿔요.",
         },
     },
     "vedic": {
         "temperament": {
-            "initiative": "달의 라시가 새로운 일을 반기는 마음을 비춰서, 하루가 지루할 때도 새 계획을 세우다 보면 기분이 살아나요.",
-            "structure": "달의 라시가 가리키는 편안함은 단골 카페에 들러 늘 앉던 자리를 찾았을 때의 안도감과 닮았어요.",
-            "connection": "달의 라시가 가까운 사람과 나누는 정에 무게를 둬서, 하루 끝에 짧게라도 안부를 주고받으면 마음의 짐이 한결 줄어요.",
-            "reflection": "달의 라시가 비추는 감정은 오래 남아서, 서운한 일이 있으면 바로 말하기보다 혼자 마음을 정리할 시간을 찾아요.",
-            "adaptation": "달의 라시가 변화에 적응하는 힘을 보여 줘서, 이사하거나 직장을 옮긴 뒤에도 며칠 지나면 마음이 제자리를 잡아요.",
+            "initiative": "달의 라시로 첫 선택을 짚으면, 단골 식당에 새 메뉴가 나온 날 바로 주문해요.",
+            "structure": "달의 라시로 평소 습관을 풀면, 빈자리가 많아도 늘 앉던 자리를 찾아요.",
+            "connection": "달의 라시를 일상에 적용하면, 하루 계획을 짜기 전에 가족과 일정을 나눠요.",
+            "reflection": "달의 라시로 판단 과정을 풀면, 지난 결정의 기록을 꺼내 이번 조건과 대조해요.",
+            "adaptation": "달의 라시로 낯선 장소의 행동을 짚으면, 주변 사람이 하는 방식을 보고 평소 순서를 바꿔요.",
         },
         "relationships": {
-            "initiative": "금성의 라시가 마음을 표현하는 데 힘을 보태서, 관심 가는 사람에게는 작은 선물을 건네거나 먼저 메시지를 보내요.",
-            "structure": "금성의 라시가 가리키는 애정은 매년 생일을 기억하고 기념일을 함께 챙기는 사이에 차곡차곡 쌓여요.",
-            "connection": "금성의 라시가 함께 있는 시간에 무게를 실어서, 특별한 이벤트보다 같이 밥 먹고 걷는 평범한 시간에 정이 깊어져요.",
-            "reflection": "금성의 라시가 비추는 정은 천천히 깊어져서, 넓은 인맥보다 속 이야기를 나눌 한두 사람이 더 소중해요.",
-            "adaptation": "금성의 라시가 상대의 속도에 맞추는 여유를 보여 줘서, 친구에게서 연락이 뜸해져도 크게 서운해하지 않아요.",
+            "initiative": "금성의 라시를 첫 연락에 적용하면, 새로 알게 된 사람에게 먼저 관심사를 물어봐요.",
+            "structure": "금성의 라시로 만남을 이어 가는 방식을 풀면, 해마다 같은 기념일에 친구를 만나요.",
+            "connection": "금성의 라시로 대화를 이어 가는 예를 들면, 친구가 추천한 책을 읽고 감상을 전해요.",
+            "reflection": "금성의 라시로 친해지는 과정을 풀면, 큰 모임에 나가기 전에 한 사람과 따로 대화를 나눠요.",
+            "adaptation": "금성의 라시로 연락 방식을 풀면, 상대가 짧게 답할 때 긴 글 대신 짧은 질문을 보내요.",
         },
         "work": {
-            "initiative": "수성의 라시가 손으로 먼저 익히는 습관을 비춰서, 새 도구를 받으면 설명서를 다 읽기 전에 몇 군데 직접 눌러 보며 감을 잡아요.",
-            "structure": "수성의 라시가 꾸준한 반복에 힘을 실어 줘서, 한 분야를 오래 붙잡고 기본기를 다지는 데 시간을 아끼지 않아요.",
-            "connection": "수성의 라시가 가리키는 배움은 서로 묻고 답할 때 깊어져서, 짝을 지어 복습하면 혼자 공부할 때보다 집중이 오래가요.",
-            "reflection": "수성의 라시가 혼자 되새기는 시간에 무게를 둬서, 새로 배운 내용을 노트에 다시 적어 보며 내 것으로 만들어요.",
-            "adaptation": "수성의 라시가 상황에 맞춰 배우는 습관을 비춰서, 처음 맡은 일은 앞사람이 하던 대로 따라 해 본 뒤 내 방식으로 고치는 편이에요.",
+            "initiative": "수성의 라시로 새 기술을 배우는 예를 들면, 설명서를 다 읽기 전에 새 기능을 직접 써요.",
+            "structure": "수성의 라시로 복습 습관을 짚으면, 새 단원을 시작하기 전에 지난 단원의 문제부터 풀어요.",
+            "connection": "수성의 라시를 공부에 적용하면, 혼자 외우기보다 짝을 지어 서로 문제를 내고 맞혀요.",
+            "reflection": "수성의 라시를 이해 과정에 적용하면, 책을 덮고 배운 내용을 자기 말로 다시 적어요.",
+            "adaptation": "수성의 라시로 연습 방법을 풀면, 한 번 틀린 문제는 풀이 순서부터 바꿔요.",
         },
         "resources": {
-            "initiative": "토성의 라시가 돈 쓸 때의 망설임을 덜어 줘서, 돈을 모아 둘 때보다 필요한 곳에 제때 쓸 때 마음이 개운해요.",
-            "structure": "토성의 라시가 꾸준히 아끼는 습관을 비춰서, 매일 조금씩 저축하고 그 기록을 들여다볼 때 안심이 돼요.",
-            "connection": "토성의 라시가 가리키는 우선순위에는 가까운 사람이 있어서, 바쁜 주에도 가족이나 친구를 만날 시간만큼은 남겨 둬요.",
-            "reflection": "토성의 라시가 비추는 건 덜어 내는 습관이라, 새 물건을 들일 때보다 안 쓰는 물건을 정리할 때 여유가 생겨요.",
-            "adaptation": "토성의 라시가 가리키는 살림 방식엔 융통성이 있어, 갑자기 지출이 생겨도 다른 항목을 덜어 내며 균형을 맞춰 가요.",
+            "initiative": "토성의 라시로 여가 시간을 짚으면, 주말 첫 일정을 새로 배우는 취미에 배정해요.",
+            "structure": "토성의 라시로 저축 습관을 풀면, 매주 정한 날에 생활비의 일부를 따로 남겨요.",
+            "connection": "토성의 라시로 시간 배분을 풀면, 개인 일정보다 가족과 함께할 시간을 먼저 비워 둬요.",
+            "reflection": "토성의 라시를 구매 결정에 연결하면, 비슷한 물건이 집에 몇 개 있는지 먼저 세요.",
+            "adaptation": "토성의 라시로 시간 관리를 짚으면, 야근한 날에는 저녁 공부를 다음 날 아침으로 옮겨요.",
         },
     },
     "qimen": {
         "temperament": {
-            "initiative": "출생국 팔문이 문을 열고 나서는 쪽이라, 고민이 길어질 때 일단 밖으로 나가 움직이면서 답을 찾아요.",
-            "structure": "출생국 팔문이 지키고 다지는 쪽이라, 낯선 일이 생겨도 먼저 할 일 목록부터 세우고 하나씩 처리해 나가요.",
-            "connection": "출생국 팔문이 쉬어 가며 어울리는 쪽이라, 막힌 일이 있을 때 사람을 만나 숨을 돌리고 나면 대응할 방법이 떠올라요.",
-            "reflection": "출생국 팔문이 닫아 두고 살피는 쪽이라, 상황이 어수선할 때는 바로 나서기보다 한발 물러서서 흐름이 가라앉기를 기다려요.",
-            "adaptation": "출생국 팔문이 변화에 빠르게 반응하는 쪽이라, 예상 밖의 일이 생기면 계획을 붙들기보다 그 자리에서 대응 방법을 바꿔요.",
+            "initiative": "출생국 팔문으로 첫 대응을 짚을 때, 새 길을 직접 걸어 본 뒤 경로를 정하는 쪽에 주목해요.",
+            "structure": "출생국 팔문을 기준으로 새 요청이 와도 목록의 첫 항목부터 마치는지 따져요.",
+            "connection": "출생국 팔문을 길 찾기에 적용하면, 지도를 보기 전에 사람에게 길을 물어요.",
+            "reflection": "출생국 팔문으로 판단 순서를 볼 때, 새 안내문과 이전 안내문을 나란히 놓고 차이를 찾는 행동을 꼽아요.",
+            "adaptation": "출생국 팔문으로 장소 선택을 예로 들면, 식당 앞에 줄이 길 때 바로 다른 곳을 골라요.",
         },
         "relationships": {
-            "initiative": "출생국 팔신이 앞에 나서 길을 트는 쪽이라, 어색한 자리에서 먼저 인사를 건네 분위기를 바꾸는 역할을 맡을 때가 있어요.",
-            "structure": "출생국 팔신이 받치고 지키는 쪽이라, 관계에서 눈에 띄는 역할보다 뒤에서 필요한 것을 챙겨 주는 자리가 더 편해요.",
-            "connection": "출생국 팔신이 어울려 화합하는 쪽이라, 의견이 갈릴 때 양쪽 이야기를 모아 함께 갈 수 있는 방법을 찾아요.",
-            "reflection": "출생국 팔신이 감추고 살피는 쪽이라, 새로운 사람을 만나면 바로 가까워지기보다 상대가 어떤 사람인지 천천히 알아 가요.",
-            "adaptation": "출생국 팔신이 변화에 따라 모양을 바꾸는 쪽이라, 상대의 반응이 달라지면 다가가는 방식도 곧바로 고쳐요.",
+            "initiative": "출생국 팔신으로 첫 만남을 풀면, 처음 보는 이에게 다가가 먼저 이름을 밝혀요.",
+            "structure": "출생국 팔신으로 약속을 정하는 예를 들면, 모임 때마다 돌아가며 식사 장소를 골라요.",
+            "connection": "출생국 팔신으로 의견 조율을 짚으면, 각자 원하는 장소를 물어 양쪽이 모두 고른 곳을 제안해요.",
+            "reflection": "출생국 팔신을 기준으로, 대화가 끝난 뒤 다음에 할 질문을 적어 두는지 따져요.",
+            "adaptation": "출생국 팔신을 약속 변경에 적용하면, 상대가 늦는 날에는 만날 곳을 상대 쪽으로 옮겨요.",
         },
         "work": {
-            "initiative": "출생국 직부성이 앞으로 밀고 나가는 쪽이라, 일이 막혀 있을 때 새 길을 내는 첫 시도를 자주 맡아요.",
-            "structure": "출생국 직부성이 기반을 받치는 쪽이라, 팀에서 흔들리는 일정을 붙잡고 기준을 세우는 역할이 손에 맞아요.",
-            "connection": "출생국 직부성이 협력을 여는 쪽이라, 부서나 팀 사이에서 필요한 사람을 이어 주는 일이 자연스럽게 돌아와요.",
-            "reflection": "출생국 직부성이 숨을 고르고 살피는 쪽이라, 일의 판이 커질수록 한 걸음 떨어져 전체 그림부터 그려요.",
-            "adaptation": "출생국 직부성이 흐름을 바꾸는 쪽이라, 계획이 틀어지면 원래 안을 고집하기보다 다른 방법을 빠르게 찾아 나가요.",
+            "initiative": "출생국 직부성으로 팀의 역할 분담을 풀면, 새 과제의 첫 발표를 자청해요.",
+            "structure": "출생국 직부성으로 일정 관리의 예를 들면, 팀 과제의 진행 상황을 매일 같은 시간에 기록해요.",
+            "connection": "출생국 직부성을 협업에 적용하면, 과제가 막힌 동료에게 같은 일을 해 본 사람을 연결해요.",
+            "reflection": "출생국 직부성을 기준으로 작업 전에 이전 과제의 오류부터 분류하는지 따져요.",
+            "adaptation": "출생국 직부성으로 일정 조정을 짚으면, 자료가 늦어질 때 발표 준비부터 시작해요.",
         },
         "resources": {
-            "initiative": "출생국 직사문이 문을 여는 쪽이라, 시간과 돈을 쓸 때 새로운 기회가 보이는 곳에 먼저 발을 들이는 편이에요.",
-            "structure": "출생국 직사문이 지키고 거두는 쪽이라, 무언가를 시작하기 전에 들어갈 시간과 비용을 미리 계산해 둬요.",
-            "connection": "출생국 직사문이 사람과 쉬어 가는 쪽이라, 바쁜 주간일수록 누군가와 쉬는 시간에 돈과 시간을 쓰면 다시 힘이 나요.",
-            "reflection": "출생국 직사문이 안으로 거두어 두는 쪽이라, 돈과 시간을 쓰기 전에 꼭 필요한지 한 번 더 따지고 나서 움직여요.",
-            "adaptation": "출생국 직사문이 갑작스러운 변화에 반응하는 쪽이라, 예정에 없던 일정이 생기면 쓸 시간과 돈의 순서를 그 자리에서 다시 짜요.",
+            "initiative": "출생국 직사문으로 시간 사용을 풀면, 비어 있는 오후에 처음 듣는 수업을 예약해요.",
+            "structure": "출생국 직사문으로 지출 계획의 예를 들면, 한 주에 쓸 돈을 항목별로 미리 나눠요.",
+            "connection": "출생국 직사문으로 공동 지출을 풀면, 여행 경비를 쓰기 전에 일행과 예산표를 함께 짜요.",
+            "reflection": "출생국 직사문을 기준으로 새 일을 맡기 전에 지난번에 걸린 시간을 계산하는지 따져요.",
+            "adaptation": "출생국 직사문으로 지출 조정을 짚으면, 예상 밖의 수리비가 생긴 달에는 취미 예산을 줄여요.",
         },
     },
 }
 
-# One system reading two or more poles in a chapter is not a contradiction. It
-# comes from the calculation itself, so the paragraph says which anchor produced it:
-# tied element counts, several stars in the 명궁, or 화권 and 화과 on different stars.
-# Each reason follows "{system}에서는 ", so none of them opens with a second 에서.
+# One system can have several poles when counts tie or different stars apply.
+# Each reason follows "{system}에서는 ", avoiding a second locative.
 MULTI_POLE_REASON = {
-    ("bazi", "resources"): "팔자 오행 가운데 여러 기운이 나란히 가장 많아",
+    ("bazi", "resources"): "팔자에 가장 많이 나온 오행이 여럿이라",
     ("ziwei", "temperament"): "명궁에 놓인 별이 여럿이라",
     ("ziwei", "relationships"): "명궁에 놓인 별이 여럿이라",
     ("ziwei", "work"): "화권과 화과가 서로 다른 별에 붙어",
 }
-# Per system, so two systems with several readings in one chapter never open
-# their cards with the same clause.
 MULTI_POLE_REASON_FALLBACK = {
-    "bazi": "여러 기운이 나란히 잡혀",
+    "bazi": "기준이 된 오행이 여럿이라",
     "ziwei": "근거가 된 별이 여럿이라",
     "western": "행성마다 놓인 별자리가 달라",
     "vedic": "행성마다 놓인 라시가 달라",
     "qimen": "판 위의 근거가 여럿이라",
 }
-# Verb closing each system's multi-pole head, so three multi-pole cards in a row
-# never open on the same ending. None of these ends a METHOD_POLE_READING row.
 MULTI_HEAD_VERB = {
     "bazi": "함께 잡혀요.",
     "ziwei": "함께 보여요.",
@@ -412,63 +322,55 @@ MULTI_HEAD_VERB = {
     "vedic": "함께 드러나요.",
     "qimen": "겹쳐요.",
 }
-# Closing line of a system's multi-pole paragraph, in that system's own terms and
-# for that chapter, so two chapters never end a multi-pole card the same way.
+
+# Give readers a record or a specific decision to check against both examples.
 METHOD_MULTI_SYNTHESIS = {
-    ("bazi", "temperament"): "기운이 여럿 겹친 만큼, 쉬는 날과 바쁜 날에 앞에 서는 쪽이 바뀔 수 있어요.",
-    ("bazi", "relationships"): "가까운 사이에서도 만나는 사람에 따라 먼저 드러나는 기운이 달라질 수 있어요.",
-    ("bazi", "work"): "맡은 일의 성격에 따라 어느 기운이 앞에 서는지 달라질 수 있어요.",
-    ("bazi", "resources"): "어느 기운이 앞에 서는지는 그 주의 생활 리듬에 따라 달라질 수 있어요.",
-    ("ziwei", "temperament"): "별마다 드러나는 태도가 달라서, 자리에 따라 어느 태도가 먼저 나오는지 견줘 볼 수 있어요.",
-    ("ziwei", "relationships"): "누구와 함께 있느냐에 따라 어느 별의 태도가 먼저 나오는지 달라질 수 있어요.",
-    ("ziwei", "work"): "일의 무게가 클 때와 가벼울 때 앞에 서는 별이 바뀌는지 지켜볼 만해요.",
-    ("ziwei", "resources"): "돈과 시간을 쓰는 자리마다 어느 별의 성격이 먼저 움직이는지 견줘 볼 수 있어요.",
-    ("western", "temperament"): "행성마다 표현하는 결이 겹쳐 있어서, 말할 때와 행동할 때 다른 쪽이 드러날 수 있어요.",
-    ("western", "relationships"): "처음 만난 사이와 오래된 사이에서 다른 결이 먼저 나올 수 있어요.",
-    ("western", "work"): "혼자 하는 일과 함께 하는 일에서 앞에 서는 결이 달라질 수 있어요.",
-    ("western", "resources"): "큰 지출과 일상 지출에서 기준이 다르게 작동할 수 있어요.",
-    ("vedic", "temperament"): "마음의 습관이 한쪽으로만 흐르지 않아서, 편한 날과 지친 날에 다른 쪽이 나올 수 있어요.",
-    ("vedic", "relationships"): "마음을 쓰는 방식이 여러 갈래라서, 가까운 정도에 따라 다른 모습이 나올 수 있어요.",
-    ("vedic", "work"): "배우는 내용이 낯선지 익숙한지에 따라 손이 가는 습관이 바뀔 수 있어요.",
-    ("vedic", "resources"): "형편이 넉넉한 달과 빠듯한 달에 다른 습관이 앞에 설 수 있어요.",
-    ("qimen", "temperament"): "판 위의 움직임이 한 방향이 아니라서, 급할 때와 여유 있을 때 대응이 달라질 수 있어요.",
-    ("qimen", "relationships"): "팔신이 가리키는 결이 여럿이라, 자리의 분위기에 따라 다가가는 방식이 달라질 수 있어요.",
-    ("qimen", "work"): "판의 흐름이 바뀌면 일에서 맡는 역할도 함께 바뀔 수 있어요.",
-    ("qimen", "resources"): "일정이 빡빡한 주와 한가한 주에 시간과 돈을 쓰는 순서가 달라질 수 있어요.",
+    ("bazi", "temperament"): "어제 아침에 집을 나서기 전 가장 먼저 한 행동과 비교해 보세요.",
+    ("bazi", "relationships"): "친구와 마지막으로 나눈 문자에서 누가 먼저 연락했는지 확인해 보세요.",
+    ("bazi", "work"): "지난 과제의 첫 메모에 어떤 내용이 남았는지 찾아보세요.",
+    ("bazi", "resources"): "이번 달 지출 내역에 실제로 남은 행동만 표시해 보세요.",
+    ("ziwei", "temperament"): "지난 모임에서 결정을 내리기 직전에 한 행동과 견줘 보세요.",
+    ("ziwei", "relationships"): "최근 약속을 잡을 때 주고받은 말과 비교해 보세요.",
+    ("ziwei", "work"): "최근에 맡은 과제에서 직접 한 일만 골라 보세요.",
+    ("ziwei", "resources"): "지난달 일정표와 결제 기록에 나온 사례만 남겨 보세요.",
+    ("western", "temperament"): "마지막으로 의견을 낸 자리에서 처음 했던 말을 적어 보세요.",
+    ("western", "relationships"): "최근 만남을 제안한 메시지와 대조해 보세요.",
+    ("western", "work"): "지난 회의가 끝난 뒤 처음 보낸 문서를 살펴보세요.",
+    ("western", "resources"): "지난달 예산과 실제 지출의 차이를 항목별로 표시해 보세요.",
+    ("vedic", "temperament"): "어제 고른 음식이나 자리를 예로 들어 비교해 보세요.",
+    ("vedic", "relationships"): "마지막으로 안부를 주고받은 대화에서 실제로 한 말을 찾아보세요.",
+    ("vedic", "work"): "지난번 복습을 시작할 때 펼친 자료부터 확인해 보세요.",
+    ("vedic", "resources"): "지난 주말에 시간을 가장 많이 쓴 일과 대조해 보세요.",
+    ("qimen", "temperament"): "최근 길을 잘못 들었을 때 처음 취한 행동을 떠올려 보세요.",
+    ("qimen", "relationships"): "가장 최근에 만날 장소를 정한 대화를 다시 확인해 보세요.",
+    ("qimen", "work"): "마지막 팀 과제에서 맡았던 역할과 견줘 보세요.",
+    ("qimen", "resources"): "지난주에 쓴 시간과 비용을 달력에 함께 적어 보세요.",
 }
-# Used only when a caller passes a theme outside the four chapters.
 METHOD_MULTI_SYNTHESIS_FALLBACK = {
-    "bazi": "어느 기운이 앞에 서는지는 생활 리듬에 따라 달라질 수 있어요.",
-    "ziwei": "별마다 드러나는 태도가 달라서, 자리에 따라 먼저 나오는 쪽이 바뀔 수 있어요.",
-    "western": "행성마다 결이 겹쳐 있어서, 장면에 따라 다른 쪽이 드러날 수 있어요.",
-    "vedic": "마음의 습관이 한쪽으로만 흐르지 않아서, 날에 따라 다른 쪽이 나올 수 있어요.",
-    "qimen": "판 위의 움직임이 한 방향이 아니라서, 때에 따라 대응이 달라질 수 있어요.",
+    "bazi": "어제 기록에 남은 행동과 비교해 보세요.",
+    "ziwei": "지난 모임에서 맡은 역할과 견줘 보세요.",
+    "western": "마지막으로 의견을 낸 자리에서 한 말을 확인해 보세요.",
+    "vedic": "최근에 한 선택을 하나 적고 대조해 보세요.",
+    "qimen": "계획이 바뀌었을 때 가장 먼저 한 행동을 떠올려 보세요.",
 }
 
-# Inside one multi-pole card every reading would otherwise open with the same anchor
-# (명궁의 별이 … 명궁의 별이 …). The card head already names the anchor, so each
-# reading after it opens with an ordinal instead: 한쪽 별은 / 다른 별은 / 또 다른 별은.
+# The card head already names the anchor. Give the examples ordinal subjects,
+# preserving the case particle that each construction requires.
 MULTI_POLE_ORDINALS = ("한쪽", "다른", "또 다른", "그다음")
 MULTI_POLE_LAST = "마지막"
 MULTI_POLE_ANCHORS = {
     "bazi": (
-        (r"^일간에 (.+?) 기운이 있어서, ", r"{o} 기운은 \1 쪽이라, "),
-        (r"^일간이 (.+?) 기운이라, ", r"{o} 기운은 \1 쪽이라, "),
-        (r"^팔자 오행에 (.+?) 기운이 많아, ", r"{o} 기운은 \1 쪽이라, "),
-        (r"^(?:일간의|일지의|월지의 계절) 기운이 ", "{o} 기운은 "),
+        (r"^일간이 ", "{o} 오행은 "),
+        (r"^(?:(?:일지|월지)의 오행|팔자 오행 중 최다 항목)(을|으로) ", r"{o} 오행\1 "),
     ),
     "ziwei": ((r"^(?:명궁의|빌려 본|화권이나 화과가 붙은|화록이 붙은) 별이 ", "{o} 별은 "),),
-    "western": ((r"^(?:태양|금성|수성|토성) 별자리가 ", "{o} 별자리가 "),),
-    "vedic": (
-        (r"^(?:달|금성|수성|토성)의 라시가 ", "{o} 라시가 "),
-    ),
-    "qimen": ((r"^출생국 (팔문|팔신|직부성|직사문)이 ", r"{o} \1은 "),),
+    "western": ((r"^(?:태양|금성|수성|토성) 별자리", "{o} 별자리"),),
+    "vedic": ((r"^(?:달|금성|수성|토성)의 라시", "{o} 라시"),),
+    "qimen": ((r"^출생국 ", "{o} "),),
 }
 
-# The caveat is explained once per report, on the first single-pole card that reads
-# a theme another way than the leading side. A multi-pole card already closes with
-# its own synthesis line, so the caveat never rides on one.
-CAVEAT = "둘 중 하나만 맞는 건 아니에요. 상황마다 어느 쪽이 더 편한지 살펴보세요."
+# The caveat appears only on the first contrasting single-pole card.
+CAVEAT = "최근에 한 행동과 다르면 이 해석은 넘기세요."
 # A single-system card opens with what that system saw ("{system}에서는 …") and
 # closes with the pole it lands on. The first card to land on a pole in a chapter
 # says so plainly; the lead word rotates so consecutive contrasting cards do not
@@ -515,17 +417,17 @@ BOUNDARY = (
 GLOSSARY = (
     {"term": "원국", "one_line": "태어난 순간의 사주 네 기둥, 여덟 글자를 펼쳐 놓은 표예요.",
      "detail": "년·월·일·시 기둥을 위아래 두 글자로 적은 표예요. 이 리포트는 원국에서 계산된 값만 근거로 써요."},
-    {"term": "천간", "one_line": "각 기둥의 위쪽 글자로, 하늘의 기운을 나타내요.",
+    {"term": "천간", "one_line": "년·월·일·시 각 기둥의 위쪽 글자예요.",
      "detail": "갑·을·병·정·무·기·경·신·임·계 열 글자예요. 일간은 이 가운데 일주 위 글자예요."},
-    {"term": "지지", "one_line": "각 기둥의 아래쪽 글자로, 계절과 땅의 기운을 나타내요.",
+    {"term": "지지", "one_line": "년·월·일·시 각 기둥의 아래쪽 글자예요.",
      "detail": "자·축·인·묘·진·사·오·미·신·유·술·해 열두 글자예요. 일지·월지는 이 가운데 각각 일주와 월주 아래 글자예요."},
     {"term": "일간", "one_line": "일주 위 글자로, 성향 해석의 중심이 되는 값이에요.",
      "detail": "이 리포트는 일간의 오행을 기질 장의 근거로 읽어요. 일간 하나로 사람 전체를 설명하지는 않아요."},
     {"term": "일지", "one_line": "일주 아래 글자로, 관계 장면에서 주로 봐요.",
      "detail": "일지의 오행에 따라 관계에서의 제안 문구가 달라져요. 실제 관계가 어떨지는 이 글자만으로 알 수 없어요."},
     {"term": "월지", "one_line": "월주 아래 글자로, 일과 배움의 리듬을 읽는 자리예요.",
-     "detail": "태어난 달의 계절 기운을 담고 있어, 일·학습 장의 근거로 써요."},
-    {"term": "오행", "one_line": "목·화·토·금·수 다섯 기운과 그 개수예요.",
+     "detail": "태어난 달의 지지를 오행으로 나눠 일·학습 장의 근거로 써요."},
+    {"term": "오행", "one_line": "각 글자를 목·화·토·금·수로 나눈 다섯 가지 분류예요.",
      "detail": "이 리포트의 개수는 천간 네 글자와 지지 네 글자, 모두 여덟 글자를 센 값이에요. 지지 안에 숨은 글자(지장간)는 넣지 않아요."},
     {"term": "지장간", "one_line": "지지 안에 숨어 있는 천간이에요.",
      "detail": "전통 해석에서는 지장간까지 세기도 하지만, 이 리포트의 오행 개수와 최다 항목 판정에는 넣지 않아요."},
@@ -535,15 +437,15 @@ GLOSSARY = (
      "detail": "명궁에 배치된 별을 기질과 관계 장의 근거로 읽어요. 별 이름은 성격 점수가 아니에요."},
     {"term": "사화", "one_line": "자미두수의 화록·화권·화과·화기 네 별의 작용이에요.",
      "detail": "이 리포트는 화록(자원), 화권·화과(일·학습)만 근거로 써요. 화기는 해석에 넣지 않아요."},
-    {"term": "대운", "one_line": "10년 단위로 바뀌는 큰 흐름이에요.",
+    {"term": "대운", "one_line": "전통 사주에서 인생을 10년 단위로 나눈 시기예요.",
      "detail": "이 리포트는 출생 성향만 다루므로 대운·세운을 계산하거나 해석하지 않아요. 시기를 살피려면 별도 풀이가 필요해요."},
     {"term": "기문국", "one_line": "출생 시각의 절기와 간지로 아홉 궁에 팔문·구성·팔신을 배치한 기문둔갑 판이에요.",
      "detail": "아홉 자리를 각각 궁이라고 해요. 태어난 날의 천간이 놓인 궁을 찾아 그곳의 문은 기질, 신은 관계를 읽는 데 써요."},
-    {"term": "직부·직사", "one_line": "기문국에서 일의 방향을 이끄는 직부성(별)과 실행 흐름을 맡는 직사문(문)이에요.",
+    {"term": "직부·직사", "one_line": "기문국에서 기준이 되는 별(직부성)과 문(직사문)이에요.",
      "detail": "일하고 배울 때의 성향은 직부성에서, 돈과 시간을 쓰는 습관은 직사문에서 살펴봐요."},
 )
 
-LIMIT_CLOSING = "읽고 나서 {whose}마음에 남는 문장 하나만 가져가세요. 나머지는 {whose}판단에 맡길게요."
+LIMIT_CLOSING = "{whose}실제 행동과 다른 해석은 판단 근거에서 빼세요."
 
 
 def method_label(method: str, labels) -> str:
@@ -664,55 +566,65 @@ def glossary_for(bazi_pillars=None, *, time_known=False) -> list:
     return entries
 
 
-def _pole_weights(claims):
-    weights, order = {}, []
-    for claim in claims:
-        pole = claim.get("pole")
-        if pole not in POLE_LABELS:
-            continue
-        if pole not in weights:
-            weights[pole] = 0
-            order.append(pole)
-        weights[pole] += 1
-    return weights, order
+def build_lead(chapters, reader_name=None) -> dict:
+    """At least three outright wins across chapters 02–05 earn an overall pole.
 
-
-def dominant_poles(claims) -> list:
-    """Every pole with the highest number of claims, in first-seen order.
-
-    A claim is one sentence, not one vote on how strong a trait is, so equal
-    counts are reported together instead of letting input order pick a winner.
+    Read the same verdicts the reader sees. A tie or an unavailable chapter
+    never contributes a win or lowers the threshold.
     """
-    weights, order = _pole_weights(claims)
-    if not weights:
-        return []
-    peak = max(weights.values())
-    return [pole for pole in order if weights[pole] == peak]
+    wins, ties, missing = {}, {}, []
+    for chapter in chapters:
+        theme = chapter["id"]
+        if theme not in CHAPTERS:
+            continue
+        summary = chapter["paragraph_blocks"][0]
+        if summary.get("top_pole"):
+            wins.setdefault(summary["top_pole"], []).append(theme)
+        elif summary["tie_options"]:
+            tied = tuple(option["pole"] for option in summary["tie_options"])
+            ties.setdefault(tied, []).append(theme)
+        else:
+            missing.append(theme)
 
+    def titles(themes):
+        return _list_names(CHAPTERS[t]["title"] for t in themes)
 
-def dominant_pole(claims) -> str | None:
-    leaders = dominant_poles(claims)
-    return leaders[0] if len(leaders) == 1 else None
-
-
-def build_lead(claims, reader_name=None) -> dict:
-    """Lead conclusion and analogy. ``reader_name`` is an already cleaned display name or None."""
-    leaders = dominant_poles(claims)
-    pole = None
-    if not leaders:
-        story = neutral_copy(reader_name)
-    elif len(leaders) > 1:
-        count = count_word(len(leaders))
-        listed = ", ".join(f"‘{POLE_WORDS[pole]}’" for pole in leaders)
-        opening = f"{reader_name}님의 " if reader_name else ""
-        whom = f"{reader_name}님께" if reader_name else "내게"
-        story = {"conclusion": TIE_LEAD["conclusion"].format(opening=opening, listed=listed, count=count),
-                 "analogy": TIE_LEAD["analogy"].format(count=count, whom=whom)}
+    pole = next((p for p in wins if len(wins[p]) >= 3), None)
+    opening = f"{reader_name}님의 " if reader_name else ""
+    sentences = []
+    if pole:
+        count = len(wins[pole])
+        label = POLE_LABELS[pole]
+        sentences.append(f"{opening}네 장 중 {count}개 장({titles(wins[pole])})에서 "
+                         f"‘{label}’{_subject_particle(label)} 앞서요.")
+    elif len(wins) + len(ties) > 1:
+        sentences.append(f"{opening}네 장을 비교하면 앞서는 성향이 장마다 달라요.")
+    elif wins:
+        sentences.append(f"{opening}성향을 한 가지로 정하기에는 계산된 장이 부족해요.")
+    elif ties:
+        sentences.append(f"{opening}성향은 계산된 장마다 동률이에요.")
     else:
-        pole = leaders[0]
-        story = lead_copy(pole, reader_name) if pole in POLE_LEAD else neutral_copy(reader_name)
-    return {"pole": pole, "poles": leaders, "conclusion": story["conclusion"], "analogy": story["analogy"],
-            "boundary": [dict(item) for item in BOUNDARY]}
+        sentences.append(f"{opening}성향을 비교할 수 있는 장이 없어요.")
+
+    groups = [f"{titles(ids)}({len(ids)}개 장)에서는 ‘{POLE_LABELS[p]}’"
+              for p, ids in wins.items() if p != pole]
+    if groups:
+        sentences.append(", ".join(groups) + _subject_particle(groups[-1]) + " 앞서요.")
+    for tied, ids in ties.items():
+        labels = _list_poles(tied)
+        sentences.append(f"{_with_topic_particle(titles(ids))} {labels}{_subject_particle(labels)} 동률이에요.")
+    if missing and (wins or ties):
+        sentences.append(f"{_with_topic_particle(titles(missing))} 계산 근거가 없어 제외했어요.")
+
+    address = f"{reader_name}님, " if reader_name else ""
+    if pole:
+        check = address + CHAPTERS[wins[pole][0]]["check"]
+    elif wins or ties:
+        check = address + "최근 같은 상황에서 처음 한 행동을 각 장의 예시와 비교해 보세요."
+    else:
+        check = "아래에서 체계별로 계산이 빠진 이유를 확인해 보세요."
+    return {"pole": pole, "poles": [pole] if pole else [], "conclusion": " ".join(sentences),
+            "analogy": check, "boundary": [dict(item) for item in BOUNDARY]}
 
 
 def method_reading(method, theme_id, pole, *, borrowed_ming=False) -> str:
@@ -742,7 +654,7 @@ def _ordinal(index, total) -> str:
 
 
 def _vary_anchor(method, text, index, total) -> str:
-    """Swap the reading's anchor subject for an ordinal (한쪽 별은, 다른 기운은 ...)."""
+    """Swap the anchor for an ordinal (한쪽 별은, 다른 오행을 ...)."""
     for pattern, template in MULTI_POLE_ANCHORS.get(method, ()):
         if re.match(pattern, text):
             return re.sub(pattern, template.replace("{o}", _ordinal(index, total)), text, count=1)
@@ -813,8 +725,7 @@ def _evidence_for(theme, evidence_by_id):
     return rows
 
 
-def _basis_sentence(theme, evidence_by_id, labels, scopes) -> str:
-    facts = _evidence_for(theme, evidence_by_id)
+def _basis_sentence(facts, labels, scopes) -> str:
     if not facts:
         return ""
     parts, seen = [], set()
@@ -838,8 +749,7 @@ def _basis_sentence(theme, evidence_by_id, labels, scopes) -> str:
     return text + (f". 계산 범위: {scope}." if scope else ".")
 
 
-def _why(theme, evidence_by_id, labels, scopes) -> dict:
-    facts = _evidence_for(theme, evidence_by_id)
+def _why(theme, facts, labels, scopes) -> dict:
     positions = []
     for fact in facts:
         poles = list(dict.fromkeys(claim.get("pole") for claim in theme.get("claims", [])
@@ -1005,126 +915,387 @@ def _has_multi_synthesis(text) -> bool:
                                          *METHOD_MULTI_SYNTHESIS_FALLBACK.values()))
 
 
+# Solo chapters contrast the leader with a less represented alternative.
+# Pairs compare the top two in order. A tied option uses the same comparison
+# from its own side, so reversing the poles changes both observation and action.
 SOLO_COPY = {
-    ("initiative", "structure"): (
-        "준비를 다 끝내기 전에 착수부터 해요. 시작만 해 두고 끝내지 않은 일이 여러 개 남아요.",
-        "벌여 둔 일 가운데 하나를 골라 끝내는 날짜를 정해 보세요.",
-    ),
-    ("structure", "initiative"): (
-        "정해 둔 순서를 끝까지 지켜요. 비효율을 발견해도 새 방법을 먼저 제안하는 일은 드물어요.",
-        "매주 반복하는 작업 하나만 골라 단계를 하나 줄여 보세요.",
-    ),
-    ("structure", "adaptation"): (
-        "중간에 조건이 바뀌어도 처음 정한 절차대로 마쳐요. 도구를 바꿔야 할 때에도 쓰던 것을 오래 붙잡아요.",
-        "매주 반복하는 작업 하나만 골라 단계를 하나 줄여 보세요.",
-    ),
-    ("connection", "reflection"): (
-        "혼자 자료를 읽기 전에 상대에게 의견부터 물어요. 결론을 낼 때도 내 메모보다 대화에서 나온 제안을 먼저 꺼내요.",
-        "누군가와 상의하기 전에 내가 정한 조건 한 줄을 먼저 적어 두세요.",
-    ),
-    ("reflection", "connection"): (
-        "의견을 묻기 전에 혼자 자료를 대조해요. 확인을 마친 뒤에야 다른 사람에게 결론을 들려줘요.",
-        "알아보는 자료의 범위를 먼저 정하고, 다 읽은 뒤에는 바로 질문이나 실행으로 옮겨 보세요.",
-    ),
-    ("reflection", "initiative"): (
-        "시작할 조건을 먼저 조사해요. 손으로 시험해 볼 수 있는 일도 자료 확인이 끝날 때까지 미뤄요.",
-        "알아보는 자료의 범위를 먼저 정하고, 다 읽은 뒤에는 바로 질문이나 실행으로 옮겨 보세요.",
-    ),
-    ("adaptation", "structure"): (
-        "조건이 달라지면 쓰던 도구부터 바꿔요. 도중에 방식을 여러 번 틀어 결과물이 서로 다른 형태로 남아요.",
-        "이번 주에 바꾸지 않고 지킬 기준 하나를 먼저 못박아 두세요.",
-    ),
+    "temperament": {
+        ("initiative", "structure"): (
+            "새 선택지가 보이면 평소 방식을 되풀이하기 전에 한 번 시험해요.",
+            "새로 시도한 방식에서 다음에도 쓸 부분을 하나 적어 보세요."),
+        ("structure", "initiative"): (
+            "새 방법을 시험하기 전에 지난번에 쓴 기준으로 먼저 골라요.",
+            "다음 결정을 내릴 때 원래 기준과 다른 선택지도 하나 남겨 보세요."),
+        ("structure", "adaptation"): (
+            "조건이 바뀌어도 처음 세운 기준을 그대로 적용해요.",
+            "다음 결정을 내릴 때 원래 기준과 다른 선택지도 하나 남겨 보세요."),
+        ("connection", "reflection"): (
+            "혼자 판단을 적기 전에 주변에 어떻게 할지 물어요.",
+            "의견을 듣기 전에 내 선택을 한 줄로 남겨 보세요."),
+        ("reflection", "connection"): (
+            "의견을 묻기 전에 선택지마다 근거를 찾아 적어요.",
+            "마지막으로 확인할 자료를 정하고 읽은 뒤 선택을 적어 보세요."),
+        ("reflection", "initiative"): (
+            "직접 시험해 볼 수 있는 선택지도 먼저 사례를 찾아 비교해요.",
+            "마지막으로 확인할 자료를 정하고 읽은 뒤 선택을 적어 보세요."),
+        ("adaptation", "structure"): (
+            "조건이 하나만 달라져도 처음 정한 순서를 다시 짜요.",
+            "결정을 바꾼 날에는 어떤 조건이 달라졌는지 적어 보세요."),
+    },
+    "relationships": {
+        ("initiative", "structure"): (
+            "정기 모임을 기다리지 않고 먼저 새 만남을 제안해요.",
+            "먼저 연락한 친구에게 다음에 다시 만날 날짜도 물어보세요."),
+        ("structure", "initiative"): (
+            "새 만남을 제안하기 전에 늘 연락하던 사람의 안부부터 물어요.",
+            "평소 연락하는 친구에게 다른 방식의 만남도 제안해 보세요."),
+        ("structure", "adaptation"): (
+            "상대의 일정이 바뀌어도 약속은 늘 만나던 요일에 다시 잡아요.",
+            "평소 연락하는 친구에게 다른 방식의 만남도 제안해 보세요."),
+        ("connection", "reflection"): (
+            "혼자 답을 정하기 전에 상대에게 얼마나 자주 만날지 물어요.",
+            "연락을 얼마나 자주 주고받을지 내 쪽의 기준도 말해 보세요."),
+        ("reflection", "connection"): (
+            "바로 되묻기 전에 지난 대화에서 상대가 한 말을 찾아봐요.",
+            "지난 대화에서 짚은 내용을 질문 하나로 바꿔 보내 보세요."),
+        ("reflection", "initiative"): (
+            "먼저 연락을 시작하기 전에 지난번 대화가 어떻게 끝났는지 살펴요.",
+            "지난 대화에서 짚은 내용을 질문 하나로 바꿔 보내 보세요."),
+        ("adaptation", "structure"): (
+            "친구마다 연락하는 간격과 만남의 길이를 다르게 잡아요.",
+            "가장 최근에 바꾼 약속의 시간과 장소를 다시 알려 주세요."),
+    },
+    "work": {
+        ("initiative", "structure"): (
+            "지난 과제의 순서를 따르기 전에 새 풀이부터 시험해요.",
+            "처음 쓴 풀이를 다른 문제에도 적용해 결과를 적어 보세요."),
+        ("structure", "initiative"): (
+            "새 방법을 고르기보다 지난 과제에서 쓴 순서대로 시작해요.",
+            "이번 과제에서 한 단계만 다른 방식으로 풀어 보세요."),
+        ("structure", "adaptation"): (
+            "제출 조건이 바뀌어도 원래 정한 순서대로 과제를 이어 가요.",
+            "이번 과제에서 한 단계만 다른 방식으로 풀어 보세요."),
+        ("connection", "reflection"): (
+            "혼자 자료를 읽기 전에 동료와 과제의 범위를 나눠요.",
+            "역할을 나누기 전에 내가 맡을 부분을 한 줄로 써 보세요."),
+        ("reflection", "connection"): (
+            "동료에게 의견을 묻기 전에 자료의 출처부터 확인해요.",
+            "확인한 근거 하나를 골라 초안에 넣어 보세요."),
+        ("reflection", "initiative"): (
+            "초안을 시험해 보기 전에 앞선 연구와 사례를 대조해요.",
+            "확인한 근거 하나를 골라 초안에 넣어 보세요."),
+        ("adaptation", "structure"): (
+            "마감이 달라지면 정해 둔 학습 순서도 바로 바꿔요.",
+            "마감 전까지 끝낼 분량을 정해 첫 계획과 비교해 보세요."),
+    },
+    "resources": {
+        ("initiative", "structure"): (
+            "매달 같은 곳에 쓰던 돈을 새 활동에 먼저 배정해요.",
+            "이번 달 처음 쓴 비용을 따로 표시하고 다음 달 예산과 비교해 보세요."),
+        ("structure", "initiative"): (
+            "새 지출을 정하기 전에 매달 나가는 돈부터 따로 둬요.",
+            "이번 주에 정해 둔 금액과 실제로 쓴 돈을 나란히 적어 보세요."),
+        ("structure", "adaptation"): (
+            "예정에 없던 지출이 생겨도 정해 둔 생활비 한도를 지켜요.",
+            "이번 주에 정해 둔 금액과 실제로 쓴 돈을 나란히 적어 보세요."),
+        ("connection", "reflection"): (
+            "지난 지출을 혼자 검토하기 전에 함께 쓸 사람과 금액을 정해요.",
+            "함께 정한 금액과 각자 낸 비용을 항목별로 적어 보세요."),
+        ("reflection", "connection"): (
+            "다른 사람과 예산을 나누기 전에 지난달 지출을 항목별로 확인해요.",
+            "최근에 가장 많이 쓴 항목을 골라 다음 달 한도를 적어 보세요."),
+        ("reflection", "initiative"): (
+            "새로 결제하기 전에 지난번에 쓴 금액과 이용 횟수를 대조해요.",
+            "최근에 가장 많이 쓴 항목을 골라 다음 달 한도를 적어 보세요."),
+        ("adaptation", "structure"): (
+            "수입이 달라지면 고정해 둔 항목별 예산부터 바꿔요.",
+            "예산을 옮긴 항목에 처음 금액과 바꾼 금액을 함께 적어 보세요."),
+    },
 }
 
 
 DIRECTIONAL_COPY = {
-    ("initiative", "structure"): (
-        "새 일을 빨리 시작하지만 같은 절차를 반복하는 단계에서 진도가 떨어져요.",
-        "새 일을 시작할 때 시험 기간의 종료일을 먼저 정해 두세요.",
-    ),
-    ("structure", "initiative"): (
-        "기존 방식 전체를 바꾸기보다 익숙한 절차에서 한 단계만 고쳐 써요.",
-        "유지 중인 방식 전체를 갈지 말고, 한 단계만 새 방법으로 시험해 보세요.",
-    ),
-    ("initiative", "connection"): (
-        "먼저 안건을 정한 뒤 관련자에게 알려요. 상대가 의견을 낼 때는 이미 실행을 시작한 경우가 많아요.",
-        "실행으로 넘기기 전에 관련자 한 사람에게만 먼저 의견을 물어보세요.",
-    ),
-    ("connection", "initiative"): (
-        "제안을 꺼내기 전에 사람들의 의견부터 모아요. 모두의 동의를 기다리다 시작 시점을 놓쳐요.",
-        "의견을 다 모으지 못했더라도 합의된 범위부터 먼저 시작해 보세요.",
-    ),
-    ("initiative", "reflection"): (
-        "손으로 먼저 시험한 뒤 원인을 살펴요. 뒤늦게 찾은 조건 때문에 같은 부분을 다시 고치는 일이 잦아요.",
-        "바로 시작하되, 첫 결과만 보고 빠져 있던 조건 하나를 기록해 두세요.",
-    ),
-    ("reflection", "initiative"): (
-        "실행보다 조사에 시간을 더 쓰는 편이라 착수가 늦게 나와요.",
-        "자료 조사를 마칠 마감 시각을 정해 두고, 그 시각이 되면 바로 첫 단계를 실행하세요.",
-    ),
-    ("initiative", "adaptation"): (
-        "먼저 시작한 일을 끝내기 전에 다음 주제를 열어 마무리가 밀려요.",
-        "진행 중인 일 가운데 이번 주에 끝낼 하나만 남기고 나머지는 보류로 표시하세요.",
-    ),
-    ("adaptation", "initiative"): (
-        "새 일을 벌이기보다 하던 일의 계획을 고쳐요. 외부 조건이 바뀌면 작업을 멈추고 순서부터 다시 짜요.",
-        "계획을 수정하더라도 이번 주에 끝낼 목표 하나는 바꾸지 말고 유지해 보세요.",
-    ),
-    ("structure", "connection"): (
-        "일정을 먼저 확정하고 남은 시간 안에서 약속을 잡아요. 예외 요청에는 짧게 거절하는 편이에요.",
-        "거절이 필요할 때는 안 되는 이유 대신 가능한 날짜를 바로 제안해 보세요.",
-    ),
-    ("connection", "structure"): (
-        "요청이 들어오면 거절보다 수락을 먼저 해서 원래 잡아 둔 작업 시간이 줄어요.",
-        "새 요청을 수락하기 전에 지금 잡힌 일정표부터 확인하고 답해 보세요.",
-    ),
-    ("structure", "reflection"): (
-        "평소 작업 순서대로 세부 수정을 이어 가요. 결과가 제출 기준에 맞는지는 마지막에 확인해요.",
-        "작업을 이어 가기 전에 최종 제출 기준을 다시 한 번 확인해 보세요.",
-    ),
-    ("reflection", "structure"): (
-        "초안을 넘기기 전에 기준을 계속 올려서 공유 날짜가 뒤로 밀려요.",
-        "완벽히 다듬기 전에 초안 상태에서 먼저 공유할 날짜를 정해 두세요.",
-    ),
-    ("structure", "adaptation"): (
-        "절차가 막혀도 다른 도구로 바꾸기 전에 원래 방식으로 다시 해 봐요.",
-        "최근에 막혔던 절차 하나만 골라 다른 도구나 순서로 바꿔 써 보세요.",
-    ),
-    ("adaptation", "structure"): (
-        "예외가 생기면 기본 규칙도 바로 고쳐요. 주말에 펼쳐 본 일정표가 처음 계획과 자주 달라요.",
-        "예외를 두지 않고 지킬 규칙 하나만 종이에 적어 고정해 두세요.",
-    ),
-    ("connection", "reflection"): (
-        "막힌 문제를 말로 설명하며 답을 찾아요. 혼자 결론을 써야 하는 과제는 뒤로 미뤄요.",
-        "막힌 주제는 혼자 적기 전에 동료나 지인에게 한 번 설명해 보세요.",
-    ),
-    ("reflection", "connection"): (
-        "사람과 대화는 무리 없이 해내지만, 결정은 혼자 정리한 뒤에 내리는 편이에요.",
-        "중요한 결정이 있는 주에는 약속 다음 날에 혼자 정리할 시간을 따로 비워 두세요.",
-    ),
-    ("connection", "adaptation"): (
-        "조건을 새로 제안하기보다 상대가 꺼낸 안에 먼저 동의해요. 미리 적어 둔 요구 사항도 말하지 않고 넘어가요.",
-        "대화 전에 내가 꼭 확인할 조건 한 가지를 메모해 두고 먼저 물어보세요.",
-    ),
-    ("adaptation", "connection"): (
-        "상대가 달라지면 설명 방식부터 바꿔요. 같은 합의를 두고도 사람마다 다른 안내를 받는 일이 생겨요.",
-        "합의한 내용은 대화가 끝난 뒤 같은 문장으로 짧게 공유해 두세요.",
-    ),
-    ("reflection", "adaptation"): (
-        "한 주제를 파면서 관련 자료를 계속 덧붙이다 보니 결론을 닫는 시점이 늦어져요.",
-        "자료를 더 찾기 전에 지금 모은 근거만으로 결론 한 줄을 먼저 써 보세요.",
-    ),
-    ("adaptation", "reflection"): (
-        "여러 분야의 자료를 훑고 당장 쓸 방법부터 골라요. 예외 조건을 확인하기 전에 다음 주제로 넘어가요.",
-        "새로 도입할 방법 하나를 골랐다면, 실제로 적용하기 전에 예외 조건을 한 번 확인해 보세요.",
-    ),
+    "temperament": {
+        ("initiative", "structure"): (
+            "늘 하던 방법을 다시 쓰기 전에 새 방법부터 시험해요.",
+            "처음 해 본 방식에서 다음에도 반복할 행동을 표시해 보세요."),
+        ("structure", "initiative"): (
+            "처음 보는 선택지도 지난번에 정한 순서대로 검토해요.",
+            "늘 마지막에 두던 선택지를 한 번 먼저 골라 보세요."),
+        ("initiative", "connection"): (
+            "주변에 묻기 전에 새 선택지를 직접 시도해요.",
+            "새 방식을 두 번째로 쓰기 전에 다른 사람의 첫 선택도 물어보세요."),
+        ("connection", "initiative"): (
+            "새로 시도할 일이 생기면 먼저 다른 사람의 의견을 들어요.",
+            "조언 하나를 골라 오늘 직접 해 볼 행동으로 옮겨 보세요."),
+        ("initiative", "reflection"): (
+            "사례를 읽기 전에 직접 해 보고 결과를 확인해요.",
+            "첫 시도에서 나온 결과를 예상과 나란히 적어 보세요."),
+        ("reflection", "initiative"): (
+            "처음 접한 방법은 직접 해 보기 전에 이전 사례부터 찾아요.",
+            "찾은 사례 중 하나를 골라 같은 방법으로 시험해 보세요."),
+        ("initiative", "adaptation"): (
+            "조건이 달라지면 기존 안을 고치는 대신 새 안을 먼저 내요.",
+            "새 안을 고른 이유가 된 조건 하나를 표시해 보세요."),
+        ("adaptation", "initiative"): (
+            "낯선 조건이 생기면 새로 시작하기 전에 원래 선택을 고쳐요.",
+            "기존 안을 고친 뒤 처음부터 다시 고른 안과 비교해 보세요."),
+        ("structure", "connection"): (
+            "다른 의견을 듣기 전에 정해 둔 기준으로 선택을 좁혀요.",
+            "마지막에 남긴 두 선택지를 보여 주고 상대의 기준도 들어 보세요."),
+        ("connection", "structure"): (
+            "평소 쓰던 기준보다 옆 사람이 권한 쪽을 먼저 택해요.",
+            "추천받은 선택지에 원래 기준을 적용해 보세요."),
+        ("structure", "reflection"): (
+            "지난번에 내린 결정을 그대로 따르고 이유는 나중에 확인해요.",
+            "되풀이한 선택 하나를 골라 처음 정한 이유를 찾아보세요."),
+        ("reflection", "structure"): (
+            "같은 선택을 되풀이하기 전에 지난 결과를 먼저 살펴요.",
+            "최근 결과를 바탕으로 다음에도 쓸 기준 한 줄을 써 보세요."),
+        ("structure", "adaptation"): (
+            "상황이 달라져도 원래 정한 순서대로 먼저 해 봐요.",
+            "처음 순서를 따른 날과 바꾼 날의 결과를 비교해 보세요."),
+        ("adaptation", "structure"): (
+            "예외가 생기면 평소 기준보다 눈앞의 조건에 맞춰 다시 골라요.",
+            "선택을 바꾸기 전에 그대로 지킬 기준도 하나 정해 보세요."),
+        ("connection", "reflection"): (
+            "결정을 앞두면 혼자 자료를 찾기 전에 아는 사람에게 먼저 물어요.",
+            "들은 의견 중 직접 확인할 내용을 하나 골라 보세요."),
+        ("reflection", "connection"): (
+            "주변에 조언을 구하기 전에 근거를 모아 혼자 결론을 적어요.",
+            "메모를 보여 주고 빠진 근거가 있는지 물어보세요."),
+        ("connection", "adaptation"): (
+            "조건이 바뀌면 선택을 바꾸기 전에 다른 사람의 반응부터 물어요.",
+            "받은 답을 반영해 바꾼 선택을 한 줄로 적어 보세요."),
+        ("adaptation", "connection"): (
+            "달라진 조건에 맞춰 결정을 먼저 바꾸고 그 뒤에 의견을 구해요.",
+            "바꾼 안을 보여 주고 상대가 다르게 고른 부분을 확인해 보세요."),
+        ("reflection", "adaptation"): (
+            "새 정보가 들어오면 결정을 고치기 전에 출처를 확인해요.",
+            "확인한 사실 가운데 선택을 바꿀 만한 것에 표시해 보세요."),
+        ("adaptation", "reflection"): (
+            "새 정보가 들어오면 사실을 다 확인하기 전에 선택부터 바꿔요.",
+            "결정을 바꾼 근거를 원래 기록과 대조해 보세요."),
+    },
+    "relationships": {
+        ("initiative", "structure"): (
+            "늘 만나던 날을 기다리기 전에 다른 날에 보자고 먼저 연락해요.",
+            "새로 잡은 만남 뒤에 다시 연락할 날도 정해 보세요."),
+        ("structure", "initiative"): (
+            "새 약속을 잡기 전에 정기 모임 날짜부터 비워 둬요.",
+            "정기 모임에서 다음에 처음 가 볼 곳을 제안해 보세요."),
+        ("initiative", "connection"): (
+            "상대의 답을 기다리기 전에 만날 곳을 먼저 제안해요.",
+            "만날 곳을 제안한 뒤 상대가 가고 싶은 곳도 물어보세요."),
+        ("connection", "initiative"): (
+            "만날 곳을 꺼내기 전에 상대가 어디에 가고 싶은지 물어요.",
+            "상대의 답을 듣고 내가 고른 장소도 하나 보내 보세요."),
+        ("initiative", "reflection"): (
+            "지난 대화를 다시 읽기 전에 새 이야기를 먼저 꺼내요.",
+            "먼저 인사를 보낸 뒤 지난번에 못 나눈 이야기를 짚어 보세요."),
+        ("reflection", "initiative"): (
+            "먼저 말을 걸기 전에 지난 대화에서 답하지 않은 질문을 찾아요.",
+            "남아 있던 질문에 먼저 답하며 연락을 시작해 보세요."),
+        ("initiative", "adaptation"): (
+            "친구가 약속을 미루면 원래 만남을 조정하기 전에 다른 모임을 제안해요.",
+            "다른 모임을 제안할 때 원래 약속을 옮길 날짜도 물어보세요."),
+        ("adaptation", "initiative"): (
+            "약속이 어긋나면 새 만남을 잡기 전에 시간이나 장소부터 바꿔요.",
+            "약속을 바꿀 때 내가 가능한 시간을 먼저 알려 주세요."),
+        ("structure", "connection"): (
+            "친구의 가능한 날짜를 묻기 전에 늘 만나던 요일을 먼저 알려요.",
+            "정해 둔 요일 외에 상대가 가능한 날도 물어보세요."),
+        ("connection", "structure"): (
+            "정기 모임도 날짜를 잡기 전에 참석할 사람들의 의견을 모아요.",
+            "모인 의견에서 다음에도 만날 수 있는 요일을 골라 보세요."),
+        ("structure", "reflection"): (
+            "지난 대화 내용을 다시 보기 전에 정해 둔 날에 안부를 전해요.",
+            "다음 안부 메시지에 지난 대화에서 나온 질문을 하나 넣어 보세요."),
+        ("reflection", "structure"): (
+            "정기적으로 안부를 묻기 전에 지난번에 나눈 이야기를 다시 읽어요.",
+            "지난 대화에서 다시 물어볼 내용을 다음 연락 날짜와 함께 적어 보세요."),
+        ("structure", "adaptation"): (
+            "약속 시간이 맞지 않으면 다음 주 같은 요일로 옮겨요.",
+            "같은 요일에 만나기 어렵다면 다른 요일도 하나 제안해 보세요."),
+        ("adaptation", "structure"): (
+            "늘 만나는 요일도 상대의 사정에 따라 다른 날로 옮겨요.",
+            "옮긴 약속이 끝나면 원래 요일에 다시 만날지 확인해 보세요."),
+        ("connection", "reflection"): (
+            "상대의 말뜻을 혼자 짚기 전에 그 자리에서 다시 물어요.",
+            "직접 들은 답을 내 말로 정리해 상대에게 확인해 보세요."),
+        ("reflection", "connection"): (
+            "바로 묻기 전에 대화 내용을 다시 읽고 질문할 부분을 골라요.",
+            "혼자 고른 질문 하나를 상대에게 그대로 전해 보세요."),
+        ("connection", "adaptation"): (
+            "연락이 뜸해지면 횟수를 바꾸기 전에 상대에게 이유를 물어요.",
+            "상대와 이야기한 뒤 다음 연락 시점을 함께 정해 보세요."),
+        ("adaptation", "connection"): (
+            "친구의 답이 짧아지면 이유를 묻기 전에 나도 메시지를 줄여요.",
+            "연락 방식을 바꿀 때 상대가 원하는 방법도 물어보세요."),
+        ("reflection", "adaptation"): (
+            "만날 곳을 바꾸기 전에 지난 약속에서 정한 조건부터 살펴요.",
+            "처음 정한 조건을 지킬 수 있는 다른 장소를 한 곳 찾아보세요."),
+        ("adaptation", "reflection"): (
+            "친구의 일정이 달라지면 지난 대화를 다시 보기 전에 새 시간을 잡아요.",
+            "바꾼 약속과 처음 주고받은 날짜를 대조해 보세요."),
+    },
+    "work": {
+        ("initiative", "structure"): (
+            "지난 과제의 목차를 따르기 전에 새 초안부터 써요.",
+            "새 초안을 마치면 다음 과제에도 쓸 순서를 남겨 보세요."),
+        ("structure", "initiative"): (
+            "새 풀이를 시도하기 전에 수업에서 익힌 순서대로 문제를 풀어요.",
+            "같은 문제를 다른 풀이로 한 번 더 풀어 보세요."),
+        ("initiative", "connection"): (
+            "동료와 역할을 나누기 전에 과제의 첫 장부터 만들어요.",
+            "첫 장을 보여 주고 동료가 맡을 부분을 물어보세요."),
+        ("connection", "initiative"): (
+            "초안을 쓰기 전에 팀원에게 먼저 주제를 제안받아요.",
+            "팀에서 나온 주제 하나로 첫 문장을 써 보세요."),
+        ("initiative", "reflection"): (
+            "자료 조사를 마치기 전에 시험 삼아 답부터 적어요.",
+            "첫 답 옆에 확인할 근거를 하나 적어 보세요."),
+        ("reflection", "initiative"): (
+            "답을 쓰기 전에 같은 문제의 다른 풀이를 읽어요.",
+            "조사한 내용에서 하나를 골라 첫 답을 써 보세요."),
+        ("initiative", "adaptation"): (
+            "과제 조건이 달라지면 기존 초안을 고치기 전에 새 글부터 써요.",
+            "새 글과 원래 초안에서 같이 쓸 문장을 찾아보세요."),
+        ("adaptation", "initiative"): (
+            "마감이 바뀌면 새 과제를 시작하기 전에 하던 일의 분량을 조정해요.",
+            "줄인 분량으로 새 초안을 작성해 보세요."),
+        ("structure", "connection"): (
+            "팀의 의견을 모으기 전에 정해 둔 목차대로 작업해요.",
+            "목차 한 줄을 골라 팀원에게 수정 의견을 물어보세요."),
+        ("connection", "structure"): (
+            "기존 작업 순서를 적용하기 전에 동료들과 역할을 정해요.",
+            "역할을 나눈 뒤 제출 전까지의 작업 순서를 함께 적어 보세요."),
+        ("structure", "reflection"): (
+            "근거를 새로 찾기 전에 배운 공식을 순서대로 적용해요.",
+            "공식이 맞지 않는 문제를 하나 골라 조건을 살펴보세요."),
+        ("reflection", "structure"): (
+            "반복 문제를 풀기 전에 지난 오답의 원인을 찾아요.",
+            "오답 하나를 고르고 같은 순서로 다시 풀어 보세요."),
+        ("structure", "adaptation"): (
+            "마감이 앞당겨져도 원래 순서를 지키며 한 과제씩 끝내요.",
+            "남은 과제 중 순서를 바꿔도 되는 항목을 표시해 보세요."),
+        ("adaptation", "structure"): (
+            "제출 기준이 바뀌면 하던 작업을 멈추고 순서를 다시 정해요.",
+            "다시 정한 순서에서도 유지할 검토 단계를 하나 남겨 보세요."),
+        ("connection", "reflection"): (
+            "풀이가 막히면 자료를 다시 읽기 전에 동료와 문제를 나눠 풀어요.",
+            "함께 만든 답에서 혼자 확인할 근거를 표시해 보세요."),
+        ("reflection", "connection"): (
+            "답을 공유하기 전에 혼자 다른 풀이와 대조해요.",
+            "두 풀이가 갈리는 지점을 동료에게 설명해 보세요."),
+        ("connection", "adaptation"): (
+            "일정이 바뀌면 과제 분량을 줄이기 전에 팀원들과 상의해요.",
+            "의견을 모은 뒤 마감까지 맡을 분량을 다시 적어 보세요."),
+        ("adaptation", "connection"): (
+            "마감이 바뀌면 동료와 상의하기 전에 작업 순서부터 고쳐요.",
+            "고친 순서를 팀에 알리고 제출일을 함께 확인해 보세요."),
+        ("reflection", "adaptation"): (
+            "새 자료가 나오면 초안을 고치기 전에 기존 근거와 대조해요.",
+            "달라진 근거가 있는 문장만 골라 고쳐 보세요."),
+        ("adaptation", "reflection"): (
+            "과제 조건이 달라지면 추가 조사보다 초안 수정을 먼저 해요.",
+            "바꾼 문장 하나를 원래 자료와 대조해 보세요."),
+    },
+    "resources": {
+        ("initiative", "structure"): (
+            "늘 하던 활동의 비용을 정하기 전에 새 수업에 쓸 돈을 남겨요.",
+            "새 수업료를 다음 달에도 낼 경우의 생활비를 적어 보세요."),
+        ("structure", "initiative"): (
+            "새 활동에 돈을 쓰기 전에 정기 지출부터 따로 떼어 둬요.",
+            "고정 지출을 제외한 금액 안에서 처음 써 볼 항목을 골라 보세요."),
+        ("initiative", "connection"): (
+            "함께 쓸 예산을 정하기 전에 새로 할 활동의 비용부터 알아봐요.",
+            "처음 가는 곳의 비용을 같이 갈 사람에게 알려 주세요."),
+        ("connection", "initiative"): (
+            "새 수업을 고르기 전에 같이 배울 사람과 비용을 나눠 정해요.",
+            "함께 정한 예산으로 해 볼 새 활동을 하나 골라 보세요."),
+        ("initiative", "reflection"): (
+            "지난달 지출을 따지기 전에 처음 해 볼 일에 돈을 배정해요.",
+            "새로 잡은 비용을 지난달 같은 항목과 비교해 보세요."),
+        ("reflection", "initiative"): (
+            "새 이용권을 사기 전에 지난 이용 기록으로 한 번에 든 비용을 계산해요.",
+            "처음 써 볼 이용권의 금액과 예상 횟수도 나란히 적어 보세요."),
+        ("initiative", "adaptation"): (
+            "시간이 남으면 기존 일정을 조정하기 전에 새 활동부터 넣어요.",
+            "새 활동에 쓴 시간만큼 줄어든 항목을 확인해 보세요."),
+        ("adaptation", "initiative"): (
+            "시간이 비면 새 활동을 넣기 전에 원래 잡은 일의 시간을 늘려요.",
+            "늘어난 시간 일부를 새로 해 볼 일에 배정해 보세요."),
+        ("structure", "connection"): (
+            "함께 쓸 돈을 정하기 전에 매달 정해 둔 생활비를 따로 남겨요.",
+            "생활비를 제외하고 함께 쓸 수 있는 금액을 알려 주세요."),
+        ("connection", "structure"): (
+            "매달 쓰던 항목보다 이번 모임의 공동 비용을 먼저 정해요.",
+            "모임 비용을 나눈 뒤 정기 지출에 남은 금액을 확인해 보세요."),
+        ("structure", "reflection"): (
+            "지난달 내역을 확인하기 전에 같은 금액을 항목별로 배정해요.",
+            "정해 둔 금액을 넘긴 항목이 있는지 지난달 내역을 찾아보세요."),
+        ("reflection", "structure"): (
+            "매달 같은 금액을 넣기 전에 실제 지출 기록을 항목별로 대조해요.",
+            "기록에서 매달 같은 금액이 나간 항목을 표시해 보세요."),
+        ("structure", "adaptation"): (
+            "추가 지출이 생겨도 항목별 한도를 바꾸지 않고 다음 달로 미뤄요.",
+            "다음 달로 넘긴 지출 하나를 이번 달에 넣으면 줄일 항목을 적어 보세요."),
+        ("adaptation", "structure"): (
+            "추가 비용이 생기면 다른 항목에서 예산을 바로 옮겨요.",
+            "이번 달에 예산을 옮기지 않을 항목을 하나 정해 보세요."),
+        ("connection", "reflection"): (
+            "공동 지출은 내역을 혼자 따지기 전에 각자 낼 금액부터 의논해요.",
+            "나눈 금액의 합을 실제 결제 내역과 비교해 보세요."),
+        ("reflection", "connection"): (
+            "모임 비용을 나누기 전에 결제 내역부터 확인해요.",
+            "확인한 내역을 보여 주고 각자 낼 금액을 맞춰 보세요."),
+        ("connection", "adaptation"): (
+            "예정에 없던 지출이 생기면 예산을 바꾸기 전에 함께 쓰는 사람과 상의해요.",
+            "의논한 뒤 달라진 금액을 공동 지출 기록에 남겨 보세요."),
+        ("adaptation", "connection"): (
+            "모임 비용이 늘면 다른 사람과 상의하기 전에 내 예산을 고쳐요.",
+            "바꾼 예산 안에서 각자 낼 금액을 함께 정해 보세요."),
+        ("reflection", "adaptation"): (
+            "예산을 옮기기 전에 예상과 달랐던 지출을 찾아 금액을 더해요.",
+            "차이가 가장 큰 항목부터 다음 주 예산을 다시 잡아 보세요."),
+        ("adaptation", "reflection"): (
+            "추가 지출이 생기면 내역을 다 확인하기 전에 다른 항목을 줄여요.",
+            "줄인 금액과 실제로 더 쓴 금액을 비교해 보세요."),
+    },
 }
 
 
-def _chapter_summary(claims, labels):
+# Keep the full evidence and values in the disclosure. The visible line names
+# each position once, including only stars/planets that actually yielded claims.
+_SHORT_METHODS = {"western": "서양", "vedic": "베딕", "qimen": "기문"}
+_SHORT_ANCHORS = {
+    "일간 오행": "일간", "일지 오행": "일지", "월지 오행": "월지",
+    "팔자 오행 개수의 최다 항목": "최다 오행",
+    "명궁에 배치된 별": "명궁", "명궁 공궁 · 천이궁 차성": "명궁(천이궁 차성)",
+    "화권의 별": "화권", "화과의 별": "화과", "화록의 별": "화록",
+    "출생국 일간 낙궁의 팔문": "일간 팔문", "출생국 일간 낙궁의 팔신": "일간 팔신",
+    "출생국 직부성": "직부성", "출생국 직사문": "직사문",
+}
+
+
+def _anchor_sentence(theme, facts, labels):
+    positions = {}
+    for fact in facts:
+        name = fact["label"]
+        short = _SHORT_ANCHORS.get(name, name.removesuffix("의 별자리"))
+        positions.setdefault(fact["method"], {})[short] = None
+    parts = [f"{_SHORT_METHODS.get(m, method_label(m, labels))} {'·'.join(positions[m])}"
+             for m in SYSTEM_IDS if m in positions]
+    if not parts:
+        return ""
+    return f"{CHAPTERS[theme]['title']} 장은 {'·'.join(parts)}{_particle(parts[-1], '을', '를')} 기준으로 봤어요. "
+
+
+def _chapter_summary(theme_id, claims, labels, facts):
     methods = _system_keys(claims)
     systems = {p: _system_keys(claims, p) for p in POLE_LABELS}
-    weights, _ = _pole_weights(claims)
+    weights = Counter(c.get("pole") for c in claims)
     # Stable sorting retains canonical POLE_LABELS order when both counts match.
     ranked = sorted((p for p in POLE_LABELS if systems[p]),
                     key=lambda p: (-len(systems[p]), -weights[p]))
@@ -1150,34 +1321,33 @@ def _chapter_summary(claims, labels):
         mode, label = "tie", "동률 비교"
         headline = _list_poles(leaders)
         parts = ", ".join(f"{names(p)}({peak}개)의 ‘{POLE_LABELS[p]}’" for p in leaders)
-        basis = (f"{parts}{_subject_particle(POLE_LABELS[leaders[-1]])} 같은 수로 나와 어느 한쪽을 앞서 두지 않았어요. "
-                 "최근 한 주 동안 내가 먼저 택한 행동이 아래 기준 중 어느 쪽에 가까웠는지 확인해 보세요.")
+        basis = f"{parts}{_subject_particle(POLE_LABELS[leaders[-1]])} 동률이에요."
         for index, p in enumerate(leaders):
             # In a multi-way tie each card checks one concrete comparison.
             other = leaders[(index + 1) % len(leaders)]
-            check, action = DIRECTIONAL_COPY[p, other]
+            check, action = DIRECTIONAL_COPY[theme_id][p, other]
             options.append(dict(pole=p, label=POLE_LABELS[p], systems=[SYSTEM_IDS[m] for m in systems[p]],
                                 reading=check, practice=action))
-        practice = f"지난주 결정 하나를 골라 {_list_poles(leaders)} 중 어느 행동을 먼저 했는지 적어 보세요."
+        practice = CHAPTERS[theme_id]["tie"].format(poles=_list_poles(leaders))
         badges = [m for m in methods if any(m in systems[p] for p in leaders)]
     elif peak >= solo_min and (len(ranked) == 1 or len(systems[ranked[1]]) <= 1):
         mode, label = "solo", "큰 줄기"
-        low = min((b for a, b in SOLO_COPY if a == top), key=lambda p: len(systems[p]))
-        reading, practice = SOLO_COPY[top, low]
+        low = min((b for a, b in SOLO_COPY[theme_id] if a == top), key=lambda p: len(systems[p]))
+        reading, practice = SOLO_COPY[theme_id][top, low]
         headline = f"‘{POLE_LABELS[top]}’ 우세"
         basis = f"{total}개 체계 중 {peak}개({names(top)})가 {object_label(top)} 1순위로 꼽았어요. "
-        contrast = f"{len(systems[low])}개({names(low)})로 적었어요." if systems[low] else "없었어요."
+        contrast = f"{names(low)} {len(systems[low])}개예요." if systems[low] else "없었어요."
         basis += f"{object_label(low)} 1순위로 꼽은 체계는 {contrast}"
         badges = systems[top]
     else:
         second = ranked[1]
         mode, label = "pair", "두 방향 비교"
         headline = f"‘{POLE_LABELS[top]}’ 우세"
-        reading, practice = DIRECTIONAL_COPY[top, second]
+        reading, practice = DIRECTIONAL_COPY[theme_id][top, second]
         basis = (f"{names(top)}({peak}개)에서는 ‘{POLE_LABELS[top]}’, "
-                 f"{names(second)}({len(systems[second])}개)에서는 {object_label(second)} 1순위로 꼽았어요. "
-                 f"‘{POLE_LABELS[top]}’ 쪽 체계가 더 많아요.")
+                 f"{names(second)}({len(systems[second])}개)에서는 {object_label(second)} 1순위로 꼽았어요.")
         badges = [m for m in methods if m in systems[top] or m in systems[second]]
+    basis = _anchor_sentence(theme_id, facts, labels) + basis
     checks = [f"‘{o['label']}’에 가까울 때: {o['reading']} {o['practice']}" for o in options]
     text = " ".join([basis, reading] if reading else [basis, *checks])
     return dict(system_block(text, badges), system=CROSS, role="summary", mode=mode, label=label,
@@ -1185,7 +1355,7 @@ def _chapter_summary(claims, labels):
                 basis_line=basis, reading=reading, practice=practice, tie_options=options), leaders
 
 
-def _theme_blocks(theme, claims, labels, *, caveat_shown=False) -> list:
+def _theme_blocks(theme, claims, labels, *, facts=(), caveat_shown=False) -> list:
     """Same paragraphs as _theme_paragraphs, each tagged with the systems that wrote it.
 
     A chapter never shows two single-system paragraphs for the same system: when a
@@ -1194,9 +1364,9 @@ def _theme_blocks(theme, claims, labels, *, caveat_shown=False) -> list:
     Systems follow the canonical order and each speaks in its own voice.
     """
     theme_id = theme.get("id", "")
-    summary, leaders = _chapter_summary(claims, labels)
+    summary, leaders = _chapter_summary(theme_id, claims, labels, facts)
     if not leaders:
-        empty = system_block("이 주제는 지금 계산된 근거가 없어서 풀이하지 않았어요. 결론을 지어내지 않고 비워 둘게요.")
+        empty = system_block("이 장은 계산된 근거가 없어 풀이에서 제외했어요.")
         return [dict(empty, role="summary", mode=None, label="큰 줄기", headline="아직 계산된 근거가 없어요",
                      basis_line=empty["text"], reading="", practice="", tie_options=[])]
     methods = _system_keys(claims)
@@ -1233,26 +1403,25 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
     for theme in themes:
         copy = CHAPTERS.get(theme["id"], {})
         claims = theme.get("claims", [])
-        blocks = _theme_blocks(theme, claims, labels, caveat_shown=caveat_shown)
+        facts = _evidence_for(theme, evidence_by_id)
+        basis = _basis_sentence(facts, labels, scopes)
+        blocks = _theme_blocks(theme, claims, labels, facts=facts, caveat_shown=caveat_shown)
         summary = blocks[0]
         caveat_shown = caveat_shown or any(CAVEAT in block["text"] for block in blocks)
-        key = summary.get("top_pole") or "tie"
-        count = count_word(len(summary.get("tie_options", [])))
         practice = summary.get("practice", "")
         chapters.append({
             "id": theme["id"], "group": "themes", "number": number,
             "title": copy.get("title", theme["title"]),
             "question": copy.get("question", theme["title"]),
-            "basis": _basis_sentence(theme, evidence_by_id, labels, scopes),
-            "basis_block": system_block(_basis_sentence(theme, evidence_by_id, labels, scopes),
-                                        [fact["method"] for fact in _evidence_for(theme, evidence_by_id)]),
+            "basis": basis,
+            "basis_block": system_block(basis, [fact["method"] for fact in facts]),
             "paragraphs": [block["text"] for block in blocks],
             "paragraph_blocks": blocks,
-            "scene": SCENES.get(theme["id"], {}).get(key, "").format(count=count) if claims else "",
+            "scene": _scene(theme["id"], summary),
             "practice": practice,
             "closing": copy.get("closing", "") if claims else "",
             "claim_ids": [claim["id"] for claim in claims],
-            "why": _why(theme, evidence_by_id, labels, scopes),
+            "why": _why(theme, facts, labels, scopes),
         })
         number += 1
     return chapters
@@ -1277,19 +1446,19 @@ def _instrument_particle(word: str) -> str:
 
 def build_intro_chapter(used_methods, excluded_methods, reader_name=None) -> dict:
     used = _list_names(used_methods)
-    paragraph_text = (f"{used}{_instrument_particle(used)} 계산한 값을 기질·관계·일·자원 관리 네 장의 성향 안내로 풀어 볼게요." if used
+    paragraph_text = (f"{used}{_instrument_particle(used)} 계산한 값을 기질, 관계, 일·학습, 자원 관리 네 장의 성향 안내로 풀어 볼게요." if used
                       else "이 리포트는 계산된 체계가 없어서 성향을 단정하지 않아요.")
     if excluded_methods:
         names = _list_names(excluded_methods)
         paragraph_text += (f" {names}{_topic_particle(names)} 계산에서 빠져서 "
                            "결론에 넣지 않았어요.")
     paragraph_text += " 직접 입력한 정보, 그것으로 계산한 결과, 그 결과를 풀어 쓴 안내는 입력·계산·해석 세 줄로 나눠 두었어요."
-    whose = f"{reader_name}님의" if reader_name else "내"
+    whose = f"{reader_name}님의" if reader_name else "실제"
     intro = {
         "id": "intro", "group": "start", "number": 1, "title": "한 줄 결론",
         "question": "이 리포트, 어디서부터 읽으면 좋을까요",
         "basis": "", "paragraphs": [paragraph_text],
-        "scene": "", "practice": "", "closing": f"결론이 {whose} 경험과 맞지 않는다고 느껴져도 괜찮아요. 그 어긋남이 각 장에서 직접 확인해 볼 단서가 돼요.",
+        "scene": "", "practice": "", "closing": f"전통 해석은 참고용이라 {whose} 경험과 다를 수 있어요. 맞지 않는 장은 넘겨도 돼요.",
         "claim_ids": [], "why": {"positions": [], "rules": [], "period": PERIOD_NOTE,
                                  "scope": "이 장은 요약이고, 계산 범위는 각 장의 근거에 적어 두었어요."},
     }
@@ -1315,7 +1484,7 @@ def build_basis_chapter(methods, number) -> dict:
 
 
 def build_limit_chapter(limitations, number, reader_name=None) -> dict:
-    whose = f"{reader_name}님 " if reader_name else ""
+    whose = f"{reader_name}님의 " if reader_name else ""
     return {
         "id": "limits", "group": "close", "number": number, "title": "성향 분석의 한계",
         "question": "어디까지 참고하고, 어디부터 내 판단일까요",
@@ -1351,9 +1520,9 @@ def build_chapters(themes, methods, evidence, limitations, labels, scopes=None, 
 
 
 def build_cross_summary(themes, methods, evidence):
-    """Compare the requested systems on the theme with the most shared evidence."""
+    """Compare only temperament here. The adjacent lead covers all four themes."""
     used = {row["method"] for row in methods if row["used_in_reading"]}
-    theme = max(themes, key=lambda t: len({c["method"] for c in t["claims"]} & used))
+    theme = next(t for t in themes if t["id"] == "temperament")
     readings = []
     other_topics = []
     exclusions = {}
@@ -1366,20 +1535,15 @@ def build_cross_summary(themes, methods, evidence):
         if claims:
             poles = list(dict.fromkeys(c["pole"] for c in claims))
             anchors = "·".join(dict.fromkeys(evidence[key]["label"] for c in claims for key in c["evidence_ids"]))
-            quoted = [f"‘{POLE_LABELS[pole]}’" for pole in poles if pole in POLE_LABELS]
-            angle = quoted[0] if len(quoted) == 1 else f"{', '.join(quoted)} {count_word(len(quoted))}"
-            readings.append(f"{_with_topic_particle(label)} {anchors}에서 {angle} 흐름을")
+            readings.append(f"{_with_topic_particle(label)} {anchors}에서 {_list_poles(poles)}")
         else:
             other_topics.append(label)
     sentences = []
-    title = theme["title"]
-    if len(readings) > 1:
-        sentences.append(f"같은 {title}{_particle(title, '을', '를')} 두고도 체계마다 보는 자리가 달라요. "
-                         + ", ".join(readings) + " 봐요.")
-    elif readings:
-        sentences.append(f"{title} 풀이에서 {readings[0]} 봐요.")
+    if readings:
+        scope = f"기질 장에서 {count_word(len(readings))} 체계가 본 결과예요."
+        sentences.append(f"{scope} {', '.join(readings)}{_particle(readings[-1], '을', '를')} 짚었어요.")
     if other_topics:
-        sentences.append(f"{_with_topic_particle('·'.join(other_topics))} 이 주제 대신 다른 장의 근거로 써요.")
+        sentences.append(f"{_with_topic_particle('·'.join(other_topics))} 기질 외 다른 장의 근거로 써요.")
     for reason, labels in exclusions.items():
         # The named systems replace the generic topic in the standalone reason.
         detail = reason_haeyo(reason).removeprefix("이 체계는 ")

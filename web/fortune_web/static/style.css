@@ -870,6 +870,7 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 .term-wrap { display: inline; }
 .term { display: inline; padding: 0 2px; border: 0; border-bottom: 1px dotted currentColor; background: none; font-size: inherit; font-weight: 650; color: var(--green); }
 .term-mark { display: inline-grid; place-items: center; inline-size: 15px; block-size: 15px; margin-left: 3px; border: 1px solid currentColor; border-radius: 50%; font-size: 10px; font-weight: 700; vertical-align: 2px; }
+.term-mark::before { content: "?"; }
 .term[aria-expanded="true"] { background: var(--soft); }
 .term-note { display: block; margin: 6px 0 10px; padding: 8px 10px; border-left: 2px solid var(--green); background: var(--paper); font-size: 14px; font-weight: 400; color: var(--muted); }
 

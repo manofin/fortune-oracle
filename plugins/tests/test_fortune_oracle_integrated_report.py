@@ -496,7 +496,7 @@ def test_bazi_unknown_time_keeps_only_calculated_natal_parts():
 
 @pytest.mark.parametrize("day,element,pole,opening", [
     ("丁卯", "목", "adaptation", "의견이 다르다면,"),
-    ("甲午", "화", "initiative", "마음을 전할 일이 있다면,"),
+    ("甲午", "화", "initiative", "먼저 연락할 때는"),
     ("甲辰", "토", "structure", "함께 약속을 정한다면,"),
     ("甲申", "금", "structure", "서로 원하는 것이 다르다면,"),
     ("甲子", "수", "reflection", "바로 답하기 어렵다면,"),

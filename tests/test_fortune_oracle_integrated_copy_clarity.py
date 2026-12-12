@@ -17,7 +17,9 @@ import re
 import pytest
 
 from hermes_ext.fortune_oracle import integrated_report, reading_narrative as story
+from _fo_copy import check_narrative
 from integrated_invariants import (
+    narrative_strings,
     CERTAINTY, CERTAINTY_EXTRA, SLOP, STIFF_ENDINGS,
     assert_no_consecutive_gyeolira, assert_unique_practice_sentences,
 )
@@ -71,19 +73,54 @@ def test_generated_report_prose_has_no_slop_dash_or_certainty(monkeypatch, profi
         assert "—" not in text, text
 
 
-def test_every_lead_and_scene_is_present_tense_and_concrete():
-    assert set(story.POLE_LEAD) == set(story.POLE_LABELS)
-    for pole in story.POLE_LEAD:
-        copy = story.lead_copy(pole)
-        assert copy["conclusion"].startswith("생년월일로 풀어 보니 ‘"), pole
-        assert f"‘{story.POLE_LABELS[pole]}’" in copy["conclusion"], pole
-        assert "가장 먼저 보여요." in copy["conclusion"], pole
-        assert copy["conclusion"].endswith("분인 것 같아요."), pole
-        assert copy["analogy"].endswith("편에 가까워요."), pole
+@pytest.mark.parametrize("day,clock,gender", [
+    ("1996-04-18", "09:30", "female"),
+    ("2002-09-14", "04:30", "female"),  # borrowed stars and tied element counts
+    ("1990-05-17", "12:30", "male"),
+    ("2026-02-04", "23:30", "male"),
+    ("1996-04-18", "", "unknown"),
+])
+def test_all_rendered_narratives(monkeypatch, day, clock, gender):
+    """Include every nested string, even the folded panels and individual tie actions."""
+    from datetime import datetime, timezone
+    monkeypatch.syspath_prepend(str(ROOT / "web"))
+    from fortune_web import service
+
+    profile = dict(birth_date=day, birth_time=clock, gender=gender, timezone="Asia/Seoul")
+    report = service.integrated(profile)
+    chart = service.chart(profile, now=datetime(2026, 10, 28, tzinfo=timezone.utc))
+    summary = chart["natal_summary"]
+    markers = chart["natal_marker_reading"]
+    assert [line["id"] for line in summary["lines"]] == ["strength", "tension", "balance"]
+    assert markers["summary"]["text"] and markers["groups"]
+    assert report["cross_summary"] and len(report["chapters"]) == 7
+    assert "안정감" not in str(report["lead"])
+    for value in (report, summary, markers):
+        for text in set(narrative_strings(value)):
+            check_narrative(text)
+
+
+@pytest.mark.parametrize("phrase", [
+    "앞으로 나아가는 기운", "소식을 전해 주고 싶어요.", "마음이 놓이는 사람", "불안해져요.",
+    "부담이 쌓여요.", "안정감", "거리가 가까워질수록", "하다 보면", "한마디로 말하기 어려운 날",
+    "그 어긋남이 직접 확인해 볼 단서가 돼요.", "한 박자 늦을 수 있어요.", "15분씩 연습하세요.",
+])
+def test_narrative_linter_rejects_reported_copy(phrase):
+    with pytest.raises(AssertionError):
+        check_narrative(phrase)
+
+
+def test_leads_only_quote_calculated_poles_and_scenes_use_their_own_domain():
+    for key, lead in _lead_variants(None):
+        quoted = re.findall("‘([^’]+)’", lead["conclusion"])
+        assert set(quoted) <= set(story.POLE_LABELS.values())
+        if key in story.POLE_LABELS:
+            assert quoted == [story.POLE_LABELS[key]]
+        assert "안정감" not in str(lead)
     for theme, scenes in story.SCENES.items():
-        for pole, scene in scenes.items():
-            assert scene.startswith("혹시 요즘"), (theme, pole)
-            assert "이 장은" not in scene, (theme, pole)
+        assert set(scenes) == set(story.POLE_LABELS)
+        assert len(set(scenes.values())) == 5
+        assert "이 장은" not in story.CHAPTERS[theme]["scene"]
 
 
 def test_boundary_lines_are_plain_and_mark_interpretation_as_reference():
@@ -97,10 +134,10 @@ def test_boundary_lines_are_plain_and_mark_interpretation_as_reference():
 def test_cross_summary_stays_first_and_keeps_its_structured_block(monkeypatch):
     result = build(monkeypatch, complete_cards())
     summary = result["cross_summary"]
-    assert summary.startswith("같은 기질을 두고도 체계마다 보는 자리가 달라요.")
+    assert summary.startswith("기질 장에서 다섯 체계가 본 결과예요.")
     for name in ("사주", "자미두수", "서양 점성술", "베딕 점성술", "기문둔갑은"):
         assert name in summary
-    assert summary.endswith("흐름을 봐요.")
+    assert summary.endswith("‘새 시도’를 짚었어요.")
     assert "읽습니다" not in summary and "습니다" not in summary
     block = result["cross_summary_block"]
     assert set(block) == {"text", "system", "systems"}
@@ -130,7 +167,8 @@ def test_free_paid_note_contrasts_what_is_free_with_what_paid_adds():
     assert match
     note = re.sub(r"<[^>]+>", " ", match.group(1))
     free, _, paid = note.partition("정밀 풀이")
-    assert "전 장 무료" in free and "타고난 성향" in free
+    assert "전 장 무료" in free and "출생 정보로 풀이한 성향" in free
+    assert all(title in free for title in integrated_report.THEMES.values())
     for added in ("대운", "월운", "12개월"):
         assert added in paid and added not in free
     assert "유료" in paid and "준비 중" in paid
@@ -144,20 +182,24 @@ NAME = "다온"  # fictional
 ALL_POLES = tuple(story.POLE_LABELS)
 
 
+def _lead_with_votes(poles, name):
+    themes = [{"id": key, "title": title, "claims": [
+        {"id": method, "method": method, "pole": pole} for method, pole in zip(METHODS, poles)
+    ]} for key, title in integrated_report.THEMES.items()]
+    return story.build_lead(story.build_theme_chapters(themes, [], story.METHOD_LABELS), name)
+
+
 def _lead_variants(reader_name):
-    """Every lead the page can show: five poles, a tie and the neutral fallback."""
     for pole in ALL_POLES:
-        yield pole, story.build_lead([{"id": pole, "method": "bazi", "pole": pole}], reader_name)
-    tie = [{"id": "a", "method": "bazi", "pole": "structure"}, {"id": "b", "method": "ziwei", "pole": "connection"}]
-    yield "tie", story.build_lead(tie, reader_name)
-    yield "neutral", story.build_lead([], reader_name)
+        yield pole, _lead_with_votes([pole], reader_name)
+    yield "tie", _lead_with_votes(["structure", "connection"], reader_name)
+    yield "neutral", _lead_with_votes([], reader_name)
 
 
 @pytest.mark.parametrize("reader_name", [None, "합성"])
-def test_lead_sentences_end_with_distinct_words(reader_name):
+def test_lead_and_action_end_with_distinct_words(reader_name):
     for pole, lead in _lead_variants(reader_name):
-        first, second = lead["conclusion"].rstrip(".").split(". ")
-        assert first.split()[-1] != second.split()[-1], pole
+        assert lead["conclusion"].split()[-1] != lead["analogy"].split()[-1], pole
 
 
 def test_report_and_web_copy_omit_template_fillers(monkeypatch):
@@ -172,9 +214,9 @@ def test_report_and_web_copy_omit_template_fillers(monkeypatch):
 
 @pytest.mark.parametrize("pole", ALL_POLES)
 def test_named_lead_addresses_the_reader_warmly(pole):
-    lead = story.build_lead([{"id": "x", "method": "bazi", "pole": pole}], NAME)
-    assert lead["conclusion"].startswith(f"{NAME}님의 생년월일로 풀어 보니 ‘")
-    assert lead["analogy"].endswith(f"사람이 바로 {NAME}님 같은 분이에요.")
+    lead = _lead_with_votes([pole], NAME)
+    assert lead["conclusion"].startswith(f"{NAME}님의 네 장 중 4개 장")
+    assert lead["analogy"].startswith(f"{NAME}님, ") and "비교해 보세요." in lead["analogy"]
     assert lead["conclusion"].count(NAME) == 1 and lead["analogy"].count(NAME) == 1
 
 
@@ -183,11 +225,11 @@ def test_named_adaptation_lead_matches_the_requested_voice(monkeypatch):
     result = build(monkeypatch, complete_cards(), {**PROFILE, "display_name": NAME})
     lead = result["lead"]
     assert lead["pole"] == "adaptation"
-    assert lead["conclusion"] == (f"{NAME}님의 생년월일로 풀어 보니 ‘학습’과 ‘유연함’이 가장 먼저 보여요. "
-                                  "상황에 따라 새로 배우고 적용하는 데 큰 어려움이 없는 분인 것 같아요.")
-    assert lead["analogy"] == (f"회사에서 쓰던 업무 도구가 바뀌어도 며칠 만에 금세 익숙해지는 사람이 바로 {NAME}님 같은 분이에요.")
+    assert lead["conclusion"] == (f"{NAME}님의 네 장 중 3개 장(기질, 관계와 일·학습)에서 ‘유연함’이 앞서요. "
+                                  "자원 관리는 ‘꾸준함’과 ‘유연함’이 동률이에요.")
+    assert lead["analogy"] == f"{NAME}님, {story.CHAPTERS['temperament']['check']}"
     closings = {c["id"]: c["closing"] for c in result["chapters"]}
-    assert f"{NAME}님의 경험" in closings["intro"] and f"{NAME}님 마음" in closings["limits"]
+    assert f"{NAME}님의 경험" in closings["intro"] and f"{NAME}님의 실제 행동" in closings["limits"]
     # Sparingly: the theme chapters do not repeat the name in every sentence.
     for chapter in result["chapters"]:
         if chapter["id"] not in {"intro", "limits"}:
@@ -204,8 +246,8 @@ def test_missing_name_falls_back_to_warm_copy_without_empty_honorific(monkeypatc
         profile["display_name"] = display_name
     result = build(monkeypatch, complete_cards(), profile)
     lead = result["lead"]
-    assert lead["conclusion"].startswith("생년월일로 풀어 보니 ‘학습’과 ‘유연함’이 가장 먼저 보여요.")
-    assert lead["analogy"] == "회사에서 쓰던 업무 도구가 바뀌어도 며칠 만에 금세 익숙해지는 편에 가까워요."
+    assert lead["conclusion"].startswith("네 장 중 3개 장(기질, 관계와 일·학습)에서 ‘유연함’이 앞서요.")
+    assert lead["analogy"] == story.CHAPTERS["temperament"]["check"]
     for text in _reader_prose(result):
         assert "님" not in text, text
         assert not re.search(r"(^|\s)(의|은|는|께) ", text), text
@@ -404,6 +446,7 @@ def test_combined_multi_pole_paragraphs_pass_every_guard():
     outputs = list(_combined_outputs())
     assert len(outputs) > 500
     for text in outputs:
+        check_narrative(text)
         assert _guard_hits(text) == [], text
         assert [w for w in WRONG_PARTICLES if w in text] == [], text
 
@@ -480,7 +523,8 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
     systems = [block["system"] for block in singles]
     assert len(systems) == len(set(systems)), (case, chapter["paragraphs"])
     summary = chapter["paragraph_blocks"][0]
-    leaders = story.dominant_poles(claims)
+    support = {p: {c["method"] for c in claims if c["pole"] == p} for p in POLES}
+    leaders = [p for p in POLES if len(support[p]) == max(map(len, support.values()))]
     assert summary["role"] == "summary" and summary["system"] == "cross"
     assert all(story.POLE_LABELS[p] in summary["headline"] for p in leaders)
     supporting = {c["method"] for c in claims if c["pole"] in leaders}

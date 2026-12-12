@@ -381,9 +381,9 @@ def test_cross_summary_compares_evidence_for_three_calculated_systems(monkeypatc
     cards[2].facts["planet_positions"][0]["longitude"] = 35.0
     result = build(monkeypatch, cards)
     summary = first_body_paragraph(result)
-    assert summary == ("같은 기질을 두고도 체계마다 보는 자리가 달라요. 사주는 일간 오행에서 ‘유연함’ 흐름을, "
-                       "자미두수는 명궁에 배치된 별에서 ‘유연함’ 흐름을, "
-                       "서양 점성술은 태양의 별자리에서 ‘꾸준함’ 흐름을 봐요. "
+    assert summary == ("기질 장에서 세 체계가 본 결과예요. 사주는 일간 오행에서 ‘유연함’, "
+                       "자미두수는 명궁에 배치된 별에서 ‘유연함’, "
+                       "서양 점성술은 태양의 별자리에서 ‘꾸준함’을 짚었어요. "
                        "베딕 점성술·기문둔갑은 지금 계산하지 못했어요.")
     assert_links_and_usage(result)
 
@@ -391,7 +391,7 @@ def test_cross_summary_compares_evidence_for_three_calculated_systems(monkeypatc
 def test_unknown_time_summary_names_only_bazi_as_used(monkeypatch):
     result = build(monkeypatch, complete_cards(), {**PROFILE, "birth_time": ""})
     summary = first_body_paragraph(result)
-    assert summary.startswith("기질 풀이에서 사주는 일간 오행에서 ‘유연함’ 흐름을 봐요.")
+    assert summary.startswith("기질 장에서 한 체계가 본 결과예요. 사주는 일간 오행에서 ‘유연함’을 짚었어요.")
     assert "자미두수·서양 점성술·베딕 점성술·기문둔갑은 출생시각을 몰라서" in summary
     assert {row["method"] for row in result["evidence"]} == {"bazi"}
     assert_links_and_usage(result)
@@ -410,3 +410,40 @@ def test_missing_kernel_summary_and_method_status_report_actual_blocker(monkeypa
     assert method(result, "qimen")["reason"] == method(result, "western")["reason"]
     assert {row["method"] for row in result["evidence"]} == {"bazi", "ziwei"}
     assert_links_and_usage(result)
+
+
+def test_visible_anchors_follow_the_claims_including_borrowed_stars_and_partial_sihua(monkeypatch):
+    cards = complete_cards()
+    cards[1].facts.update(stars={"0": [], "6": ["太陽", "巨門"]},
+                          sihua={"科": {"star": "文昌"}, "祿": {"star": "武曲"}})
+    for planet in ("Venus", "Mercury", "Saturn"):
+        cards[2].facts["planet_positions"].append({"name": planet, "longitude": 65.0})
+        cards[3].facts["graha_positions"].append({"name": planet, "rashi": "Mithuna", "degree": 5.0})
+    report_data = build(monkeypatch, cards)
+    expected = [
+        "기질 장은 사주 일간·자미두수 명궁(천이궁 차성)·서양 태양·베딕 달·기문 일간 팔문을",
+        "관계 장은 사주 일지·자미두수 명궁(천이궁 차성)·서양 금성·베딕 금성·기문 일간 팔신을",
+        "일·학습 장은 사주 월지·자미두수 화과·서양 수성·베딕 수성·기문 직부성을",
+        "자원 관리 장은 사주 최다 오행·자미두수 화록·서양 토성·베딕 토성·기문 직사문을",
+    ]
+    for chapter, anchor in zip(report_data["chapters"][1:5], expected, strict=True):
+        summary = chapter["paragraph_blocks"][0]
+        assert summary["basis_line"].startswith(anchor + " 기준으로 봤어요.")
+        assert chapter["paragraphs"][0].startswith(summary["basis_line"])
+    # Missing placements are not filled in from a chapter-wide list.
+    limited = build(monkeypatch, complete_cards(), {**PROFILE, "birth_time": ""})
+    for chapter, anchor in zip(limited["chapters"][1:4], ("일간을", "일지를", "월지를"), strict=True):
+        line = chapter["paragraph_blocks"][0]["basis_line"]
+        assert f"사주 {anchor} 기준" in line
+        assert not any(name in line for name in ("자미", "서양", "베딕", "기문"))
+    assert limited["chapters"][4]["paragraph_blocks"][0]["mode"] is None
+
+
+def test_cross_summary_keeps_temperament_when_more_systems_cover_work(monkeypatch):
+    cards = complete_cards()
+    cards[2].facts["planet_positions"] = [{"name": "Mercury", "longitude": 65.0}]
+    result = build(monkeypatch, cards)
+    assert result["cross_summary"].startswith("기질 장에서 네 체계")
+    assert "서양 점성술은 기질 외 다른 장의 근거로 써요." in result["cross_summary"]
+    assert "서양 수성" in result["chapters"][3]["paragraph_blocks"][0]["basis_line"]
+    assert "서양" not in result["chapters"][1]["paragraph_blocks"][0]["basis_line"]
