@@ -40,7 +40,7 @@ LEGACY_DISCLAIMER = (
 # Freeze the personalized copy alongside the original score and cycle evidence.
 REVIEWED_LINES = [*LEGACY_LINES]
 REVIEWED_LINES[1:5] = [
-    "이날의 해석: 급한 요청이 들어온다면 쓸 시간과 비용부터 가늠해 봐요.",
+    "이날의 해석: 급한 요청이 몰릴수록 먼저 할 일을 가려야 해요. 시간과 비용의 한도를 정해 두면 선택이 쉬워요.",
     "실천 제안: 급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요. 들일 시간·비용의 한도도 정해 두세요.",
     # The 편관 caution stays; the money safety line is appended, never substituted.
     "주의할 점: 급해 보여도 마감 시각을 짐작해서 움직이지 마세요. "
