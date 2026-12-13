@@ -1,4 +1,5 @@
 """G1 invite conversion and privacy checks in Chromium on an isolated loopback app."""
+from datetime import datetime, timezone
 import json
 from urllib.parse import urlsplit
 
@@ -243,6 +244,44 @@ def test_invite_card_position(context, preview):
         offset = measurement["card"] - measurement["result"]
         print(f"{view}: card={measurement['card']}px result={measurement['result']}px offset={offset}px")
         assert 0 < offset <= measurement["height"] == 844
+
+
+@pytest.mark.parametrize("width,height", [(390, 844), (360, 740)])
+@pytest.mark.parametrize("view,result", [("integrated", "#integrated-result"), ("today", "#daily-result")])
+def test_invite_button_position(context, preview, width, height, view, result):
+    base, app = preview
+    # Pin the daily text and seed a profile without the form's automatic scroll.
+    app.config["NOW"] = datetime(2026, 12, 13, 3, tzinfo=timezone.utc)
+    csrf = context.request.get(base + "/api/session").json()["csrf"]
+    saved = context.request.put(
+        base + "/api/profile", headers={"Origin": base, "X-CSRF-Token": csrf},
+        data={"birth_date": SENDER, "timezone": "Asia/Seoul"},
+    )
+    assert saved.ok
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": height})
+    page.goto(f"{base}/#view-{view}")
+    expect(page.locator(result)).to_be_visible(timeout=25000)
+    card = page.locator("#invite-controls")
+    button = card.locator("#invite-create")
+    expect(button).to_be_visible()
+    expect(button).to_be_enabled()
+    page.evaluate("document.fonts.ready")
+    assert page.evaluate("[scrollX, scrollY, innerWidth, innerHeight]") == [0, 0, width, height]
+    box = button.bounding_box()
+    bounds = card.bounding_box()
+    title = card.locator("legend").bounding_box()
+    bottom = box["y"] + box["height"]
+    print(f"{view} {width}x{height}: button={box['y']:.2f}..{bottom:.2f}px clearance={height - bottom:.2f}px")
+    assert 0 <= bounds["x"] <= box["x"]
+    assert box["x"] + box["width"] <= bounds["x"] + bounds["width"] <= width
+    assert title["y"] + title["height"] <= box["y"]
+    assert bottom <= bounds["y"] + bounds["height"]
+    assert bottom <= card.locator(".field-note:visible").first.bounding_box()["y"]
+    # The smaller screen is measured even when the card starts below the fold.
+    if width == 390:
+        assert 0 <= box["y"] and bottom <= height
+        expect(button).to_be_in_viewport(ratio=1)
 
 
 @pytest.mark.parametrize("failure", [429, 503, "network"])
