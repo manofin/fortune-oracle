@@ -315,7 +315,7 @@ summary::marker { color: var(--green); }
 .compat-result, .reading-note { padding-block: 1rem; }
 .invite-controls { margin-block: 1rem 1.25rem; padding: 0 1rem 1rem; background: var(--soft); border-radius: .35rem; }
 .invite-controls legend { float: left; width: 100%; padding: 1rem 0 .25rem; font-weight: 700; }
-.invite-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+.invite-actions { clear: both; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 .invite-actions button { width: auto; }
 .invite-page { width: min(100%, 40rem); margin: 0 auto; padding: clamp(1.5rem, 5vw, 4rem) var(--side); }
 .invite-page h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); }
