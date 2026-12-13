@@ -269,6 +269,7 @@ def open_reading_at_top(context, preview, width, height, view, *, now=datetime(2
 @pytest.mark.parametrize("width,height", [(390, 844), (360, 740)])
 @pytest.mark.parametrize("view", ["integrated", "today"])
 def test_invite_button_position(context, preview, width, height, view):
+    preview[1].config["TODAY_INVITE_FIRST"] = True
     page = open_reading_at_top(context, preview, width, height, view)
     card = page.locator("#invite-controls")
     button = card.locator("#invite-create")
@@ -289,6 +290,7 @@ def test_invite_button_position(context, preview, width, height, view):
 
 
 def test_compact_today_keeps_long_guidance_before_invite(context, preview):
+    preview[1].config["TODAY_INVITE_FIRST"] = True
     # This real reading includes an extended caution and the low-score explanation.
     page = open_reading_at_top(context, preview, 360, 740, "today", now=datetime(2027, 2, 6, 3, tzinfo=timezone.utc))
     card = page.locator("#invite-controls")
@@ -311,6 +313,7 @@ def test_compact_today_keeps_long_guidance_before_invite(context, preview):
 
 
 def test_compact_today_resize_preserves_invite_and_tab_order(context, preview):
+    preview[1].config["TODAY_INVITE_FIRST"] = True
     page = open_reading_at_top(context, preview, 360, 740, "today")
     page.locator("#invite-create").tap()
     copy = page.locator("#invite-copy")
@@ -335,6 +338,11 @@ def test_compact_today_resize_preserves_invite_and_tab_order(context, preview):
 
 
 def test_compact_today_keeps_legacy_reading_ahead_of_invite(context, preview):
+    preview[1].config["TODAY_INVITE_FIRST"] = True
+    events = []
+    context.on("request", lambda r: events.append(r.post_data_json["event"])
+               if r.url.endswith("/api/events") else None)
+
     def without_sections(route):
         response = route.fetch()
         data = response.json()
@@ -347,6 +355,109 @@ def test_compact_today_keeps_legacy_reading_ahead_of_invite(context, preview):
     expect(page.locator("#daily-result + #invite-controls")).to_be_visible()
     page.locator("#daily-details-summary").tap()
     expect(page.locator("#full-text")).to_be_visible()
+    assert "reading_viewed" in events and not any(name.startswith("today_") for name in events)
+    assert layout_counts(preview) == {}
+
+
+def layout_counts(preview):
+    with preview[1].extensions["fortune_store"].connect() as db:
+        return {(r["event"], r["view"]): r["count"] for r in db.execute(
+            "SELECT event, view, count FROM metric_counts WHERE event LIKE 'today_%'")}
+
+
+def open_measured_today(context, preview, width, height, layout):
+    def is_view(response):
+        return response.url.endswith("/api/events") and response.request.post_data_json == {
+            "event": "today_layout_viewed", "view": layout}
+
+    with context.expect_event("response", predicate=is_view, timeout=25000) as viewed:
+        page = open_reading_at_top(context, preview, width, height, "today")
+    assert viewed.value.status == 202
+    return page
+
+
+@pytest.mark.parametrize("enabled,width,height,layout", [
+    (False, 360, 740, "narrow_evidence_first"),
+    (True, 360, 740, "narrow_invite_first"),
+    (False, 390, 844, "wide_evidence_first"),
+    (True, 390, 844, "wide_evidence_first"),
+])
+def test_today_layout_counts_real_opens_and_successful_invites(context, preview, enabled, width, height, layout):
+    preview[1].config["TODAY_INVITE_FIRST"] = enabled
+    events, markers = [], []
+
+    def record(req):
+        if req.url.endswith("/api/events") and req.post_data_json["event"].startswith("today_"):
+            events.append(req.post_data_json)
+        if req.url.endswith("/api/compat/invite"):
+            markers.append((req.method, req.headers.get("x-fortune-today-layout")))
+
+    context.on("request", record)
+    page = open_measured_today(context, preview, width, height, layout)
+    summary, button = page.locator("#daily-details-summary"), page.locator("#invite-create")
+    assert page.evaluate("scrollY") == 0
+    assert events == [{"event": "today_layout_viewed", "view": layout}]
+    assert layout_counts(preview) == {("today_layout_viewed", layout): 1}
+    first = summary.bounding_box()["y"] < button.bounding_box()["y"]
+    assert first == (layout != "narrow_invite_first")
+    if width == 360:
+        expect(summary if first else button).to_be_in_viewport(ratio=1)
+        expect(button if first else summary).not_to_be_in_viewport()
+    print(f"layout={layout} width={width} summary={summary.bounding_box()['y']:.2f} "
+          f"invite={button.bounding_box()['y']:.2f}")
+    opened = {"event": "today_evidence_opened", "view": layout}
+    for interaction in ("tap", "keyboard"):
+        with page.expect_response(lambda r: r.url.endswith("/api/events") and
+                                 r.request.post_data_json == opened) as response:
+            if interaction == "tap":
+                summary.tap()
+            else:
+                summary.focus()
+                page.keyboard.press("Enter")
+        assert response.value.status == 202
+        expect(page.locator("#daily-evidence")).to_be_visible()
+        summary.tap()
+        expect(page.locator("#daily-evidence")).to_be_hidden()
+    for _ in range(2):
+        with page.expect_response(lambda r: r.url.endswith("/api/compat/invite")
+                                  and r.request.method == "POST") as result:
+            button.tap()
+        assert result.value.status == 201
+        expect(page.locator("#invite-copy")).to_be_visible()
+        expect(button).to_be_enabled()
+    page.locator("#invite-revoke").tap()
+    expect(page.locator("#invite-link")).to_be_hidden()
+    assert markers == [("GET", None), ("POST", layout), ("POST", layout), ("DELETE", None)]
+    assert events[1:] == [opened, opened]
+    assert layout_counts(preview) == {(event, layout): 1 for event in (
+        "today_layout_viewed", "today_evidence_opened", "today_invite_created")}
+
+
+def test_today_metrics_follow_orientation_without_leaking_into_other_readings(context, preview):
+    preview[1].config["TODAY_INVITE_FIRST"] = False
+    page = open_measured_today(context, preview, 360, 740, "narrow_evidence_first")
+    with page.expect_response(lambda r: r.url.endswith("/api/events") and r.request.post_data_json ==
+                              {"event": "today_layout_viewed", "view": "wide_evidence_first"}):
+        page.set_viewport_size({"width": 740, "height": 360})
+    with page.expect_response(lambda r: r.url.endswith("/api/events") and
+                              r.request.post_data_json["event"] == "today_evidence_opened"):
+        page.locator("#daily-details-summary").tap()
+    expected = {("today_layout_viewed", "narrow_evidence_first"): 1,
+                ("today_layout_viewed", "wide_evidence_first"): 1,
+                ("today_evidence_opened", "wide_evidence_first"): 1}
+    assert layout_counts(preview) == expected
+    for view in ("tomorrow", "integrated"):
+        page.locator(f'[data-view="{view}"]').tap()
+        if view == "tomorrow":
+            page.locator("#daily-details-summary").tap()
+            expect(page.locator("#daily-evidence")).to_be_visible()
+        else:
+            expect(page.locator("#integrated-result")).to_be_visible()
+        with page.expect_request(lambda r: r.url.endswith("/api/compat/invite") and r.method == "POST") as post:
+            page.locator("#invite-create").tap()
+        assert "x-fortune-today-layout" not in post.value.headers
+        expect(page.locator("#invite-copy")).to_be_visible()
+    assert layout_counts(preview) == expected
 
 
 @pytest.mark.parametrize("failure", [429, 503, "network"])

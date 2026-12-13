@@ -100,6 +100,8 @@ curl -sS "$ORIGIN/privacy" | grep -c '미기재'                                
 
 ## 7. 운영 중
 
+공개 이관 뒤 첫 일주일은 `FORTUNE_WEB_TODAY_INVITE_FIRST`를 설정하지 않거나 `0`으로 둔다. 좁은 화면의 오늘 풀이에서 근거가 초대보다 먼저 보이는지 확인하고, 공개 후 첫 온전한 한국 날짜를 기록한다. 내부망 점검일을 제외하고 7일을 채운 후에만 초대 우선 배치로 전환한다. [두 기간의 근거 펼침률과 초대 생성률 비교 절차](../web/README.md#오늘-풀이의-근거-펼침과-초대-생성-비교)를 따른다.
+
 - 업데이트: `git -C "$RUNTIME/current" pull`, 의존성이 바뀌었으면 2단계 반복, `FORTUNE_WEB_VERSION` 갱신 후 `systemctl --user restart fortune-oracle-web`.
 - 백업: [백업·복구 도구](WEB_RECOVERY.md)로 비공개 사본을 만들고 30일 안에 폐기한다.
 - 이용 합계: [web/README.md](../web/README.md)의 읽기 전용 명령으로 확인한다.

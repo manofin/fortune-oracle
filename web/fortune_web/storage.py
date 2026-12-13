@@ -9,7 +9,7 @@ import secrets
 import sqlite3
 import time
 
-from .metrics import INVITE_FRIEND_READ, INVITE_READ
+from .metrics import INVITE_FRIEND_READ, INVITE_READ, TODAY_ACTIONS, TODAY_VIEW
 
 
 INVITE_LIFETIME = 72 * 60 * 60
@@ -214,12 +214,26 @@ class WebStore:
         counts, with no identifier or arbitrary properties, survive deletion.
         """
         with self.connect() as db:
+            key = self.key(token)
             inserted = db.execute("""INSERT OR IGNORE INTO metric_receipts
                 SELECT id, ?, ?, ? FROM web_sessions WHERE id = ? AND expires > ?""",
-                (day, event, view, self.key(token), int(time.time()))).rowcount
-            if inserted:
+                (day, event, view, key, int(time.time()))).rowcount
+            if not inserted:
+                return False
+            if event == TODAY_VIEW or event in TODAY_ACTIONS:
+                # Rendering and a quick action can reach the server in either
+                # order. Count the pair when its second receipt is inserted,
+                # under the same SQLite writer lock. Never invent a view.
+                paired = TODAY_ACTIONS if event == TODAY_VIEW else (TODAY_VIEW,)
+                for other in paired:
+                    if db.execute("""SELECT 1 FROM metric_receipts
+                            WHERE session_id = ? AND day = ? AND event = ? AND view = ?""",
+                            (key, day, other, view)).fetchone():
+                        action = other if event == TODAY_VIEW else event
+                        self._increment_count(db, day, action, view)
+            if event not in TODAY_ACTIONS:
                 self._increment_count(db, day, event, view)
-        return bool(inserted)
+        return True
 
     def record_sample_event(self, token, day, event, view):
         """Return inserted/duplicate, session_expired, or sample_not_viewed atomically.

@@ -6,6 +6,16 @@ from zoneinfo import ZoneInfo
 READING_VIEWS = {"today", "tomorrow", "month", "dday", "compat", "integrated"}
 ENTRY_CHANNELS = {"naver", "kakao", "insta", "friend", "x", "threads"}
 SHARE_VIEWS = {"today", "tomorrow", "dday"}
+# The two narrow layouts are compared separately from the unchanged wider view.
+# Store only the layout shown, never a device identifier or pixel dimensions.
+EVIDENCE_FIRST = "narrow_evidence_first"
+INVITE_FIRST = "narrow_invite_first"
+WIDE = "wide_evidence_first"
+TODAY_LAYOUTS = {EVIDENCE_FIRST, INVITE_FIRST, WIDE}
+TODAY_VIEW = "today_layout_viewed"
+TODAY_EVIDENCE = "today_evidence_opened"
+TODAY_INVITE = "today_invite_created"
+TODAY_ACTIONS = (TODAY_EVIDENCE, TODAY_INVITE)
 # The five single-topic products (3,900원 each); "question" is the free-choice one.
 # 자미두수 12궁 and 서양 점성술 are not separate interest topics (issue #20).
 PREMIUM_THEMES = {"relationships", "resources", "career", "study", "question"}
@@ -26,6 +36,7 @@ INVITE_PROFILE_SAVED = ("invite_profile_saved", "invite")
 SERVER_EVENTS = {event: {view} for event, view in (
     VISIT, PROFILE_SAVED, INVITE_CREATED, INVITE_FRIEND_READ, INVITE_READ, INVITE_PROFILE_SAVED,
 )}
+SERVER_EVENTS[TODAY_INVITE] = TODAY_LAYOUTS
 
 CLIENT_EVENTS = {
     "form_started": {"entry"},
@@ -34,6 +45,8 @@ CLIENT_EVENTS = {
     "shared_link_visit": {"card"},
     "channel_visit": ENTRY_CHANNELS,
     "reading_viewed": READING_VIEWS,
+    TODAY_VIEW: TODAY_LAYOUTS,
+    TODAY_EVIDENCE: TODAY_LAYOUTS,
     # Theme interest only: no contact details or promise of a launch notification.
     "premium_interest": PREMIUM_THEMES,
     **{event: PRODUCT_SAMPLES for event in PRODUCT_SAMPLE_EVENTS},

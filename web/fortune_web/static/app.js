@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const integratedEnabled = document.body.dataset.integratedEnabled === "true";
 const birthLocationEnabled = document.body.dataset.birthLocationEnabled === "true";
+const todayInviteFirst = document.body.dataset.todayInviteFirst === "true";
 // Representative city centers, rounded to 0.01°. Preserve legacy coordinates for saved profiles.
 // Sources and licenses are listed in THIRD_PARTY_NOTICES.md.
 const CITY_PRESETS = {
@@ -55,6 +56,7 @@ let csrf = "", profile = null, generation = 0, pending = new AbortController(), 
 let sessionReady = false, sessionInitialization = null, saving = false, busyState = false;
 let sessionController = null, sessionGeneration = 0, saveOperation = null, browserStateChannel = null;
 let inviteRequest = null;
+let todayLayout = null;
 let inviteReadingBirth = null;
 let shareSource = null, shareFile = null, shareVersion = 0, dateAvailable = false, formStartedDay = "";
 let birthTimePrecision = "exact";
@@ -759,6 +761,7 @@ function validDailySections(sections) {
   return ["relation", "score", "cycle", "limitations"].every(id => ids.has(id));
 }
 function clearDailySections() {
+  todayLayout = null;
   if ($("daily-result").contains($("invite-controls"))) {
     $("daily-result").after($("invite-controls"));
     document.body.classList.remove("compact-today");
@@ -1677,7 +1680,8 @@ function drawMonth(data) {
 const narrowReading = window.matchMedia("(max-width: 24rem)");
 function placeReadingInvite(view) {
   const controls = $("invite-controls"), focused = document.activeElement;
-  const compact = view === "today" && narrowReading.matches && !$("daily-guidance").hidden;
+  const eligible = view === "today" && !$("daily-guidance").hidden;
+  const compact = eligible && narrowReading.matches && todayInviteFirst;
   document.body.classList.toggle("compact-today", compact);
   if (compact) {
     // Keep the guidance and score together. DOM order is also keyboard order.
@@ -1689,7 +1693,17 @@ function placeReadingInvite(view) {
     anchor.after(controls);
   }
   if (controls.contains(focused)) focused.focus({preventScroll:true});
+  if (eligible) {
+    todayLayout = !narrowReading.matches ? "wide_evidence_first"
+      : compact ? "narrow_invite_first" : "narrow_evidence_first";
+    measure("today_layout_viewed", todayLayout);
+  }
 }
+$("daily-details").addEventListener("toggle", event => {
+  if (event.currentTarget.open && todayLayout && !$("daily-evidence").hidden) {
+    measure("today_evidence_opened", todayLayout);
+  }
+});
 narrowReading.addEventListener("change", () => {
   if (shareSource?.view === "today") placeReadingInvite("today");
 });
@@ -2096,7 +2110,8 @@ async function updateInvite(method) {
   controls.disabled = true;
   status.textContent = "";
   try {
-    const data = await api("/api/compat/invite", {method, signal:controller.signal});
+    const headers = method === "POST" && todayLayout ? {"X-Fortune-Today-Layout":todayLayout} : {};
+    const data = await api("/api/compat/invite", {method, headers, signal:controller.signal});
     if (controller !== inviteRequest) return;
     if (method === "GET") {
       displayInvite(data.active, data.active ? $("invite-url").value : "");

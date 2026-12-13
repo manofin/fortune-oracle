@@ -35,6 +35,7 @@ def create_app(config=None):
         INTEGRATED_ENABLED=os.environ.get("FORTUNE_WEB_INTEGRATED_ENABLED", "") == "1",
         BIRTH_LOCATION_ENABLED=os.environ.get("FORTUNE_WEB_BIRTH_LOCATION_ENABLED", "") == "1",
         QIMEN_ENABLED=os.environ.get("FORTUNE_WEB_QIMEN_ENABLED", "") == "1",
+        TODAY_INVITE_FIRST=os.environ.get("FORTUNE_WEB_TODAY_INVITE_FIRST", "") == "1",
     )
     privacy_keys = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
                     "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
@@ -48,7 +49,7 @@ def create_app(config=None):
         app.config["PRIVACY_EFFECTIVE_DATE"] = ""
     # Environment opt-in is exactly "1"; Python callers must supply actual True.
     # A non-empty string such as "false" must never publish a reserved feature.
-    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED"):
+    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "TODAY_INVITE_FIRST"):
         app.config[flag] = app.config[flag] is True
     if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
         raise RuntimeError("Set FORTUNE_WEB_SECRET (at least 32 characters) and a separate FORTUNE_WEB_STORE path")
@@ -122,6 +123,10 @@ def create_app(config=None):
         except Exception:
             # Measurement must not break registration or expose the input in logs.
             app.logger.warning("fortune-web: measurement unavailable")
+
+    def current_today_layout(view):
+        narrow = metrics.INVITE_FIRST if app.config["TODAY_INVITE_FIRST"] else metrics.EVIDENCE_FIRST
+        return view in (narrow, metrics.WIDE)
 
     def todays_interest(token):
         day = metrics.metric_day(app.config["NOW"])
@@ -282,6 +287,7 @@ def create_app(config=None):
             "index.html", public_origin=public_origin or request.host_url.rstrip("/"),
             integrated_enabled=app.config["INTEGRATED_ENABLED"],
             birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
+            today_invite_first=app.config["TODAY_INVITE_FIRST"],
         )
 
     @app.get("/invite/")
@@ -372,11 +378,14 @@ def create_app(config=None):
             return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
         if view == "integrated" and not app.config["INTEGRATED_ENABLED"]:
             return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
-        if name in metrics.PRODUCT_SAMPLE_EVENTS:
+        if name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE) and not current_today_layout(view):
+            return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
+        if name in metrics.PRODUCT_SAMPLE_EVENTS or name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE):
             # These new actions require an explicit same-origin browser request.
             expected_origin = public_origin or request.host_url.rstrip("/")
             if request.headers.get("Origin", "").rstrip("/") != expected_origin:
                 return error("origin_invalid", "요청한 화면의 주소를 확인해 주세요.", 403)
+        if name in metrics.PRODUCT_SAMPLE_EVENTS:
             try:
                 result = store.record_sample_event(g.token, metrics.metric_day(app.config["NOW"]), name, view)
             except Exception:
@@ -501,6 +510,11 @@ def create_app(config=None):
         if token is None:
             return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
         measure(g.token, *metrics.INVITE_CREATED)
+        # Only a successful creation from this layout belongs in the comparison.
+        # A stale tab or missing marker must never prevent creating a link.
+        layout = request.headers.get("X-Fortune-Today-Layout")
+        if current_today_layout(layout) and request.headers.get("Origin"):
+            measure(g.token, metrics.TODAY_INVITE, layout)
         return jsonify(ok=True, url="/invite/#" + token), 201
 
     @app.post("/api/compat/invite/preview")

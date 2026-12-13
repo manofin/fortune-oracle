@@ -293,6 +293,7 @@ def test_restore_allowlist_covers_every_current_metric_label():
     assert SERVER_EVENTS == {
         "visit": {"entry"}, "profile_saved": {"entry"}, "invite_created": {"invite"},
         "invite_friend_read": {"invite"}, "invite_read": {"invite"}, "invite_profile_saved": {"invite"},
+        "today_invite_created": {"narrow_evidence_first", "narrow_invite_first", "wide_evidence_first"},
     }
     for event, views in (CLIENT_EVENTS | SERVER_EVENTS).items():
         assert views <= snapshots.EVENTS[event]

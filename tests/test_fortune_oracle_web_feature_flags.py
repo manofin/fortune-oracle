@@ -15,7 +15,7 @@ from test_fortune_oracle_web import PROFILE, session
 from fortune_web import create_app, service
 
 
-FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED")
+FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "TODAY_INVITE_FIRST")
 LOCATION = {"birthplace_text": "가상 저장 도시", "latitude": 37.5665, "longitude": 126.978}
 
 
@@ -53,12 +53,14 @@ def test_only_literal_environment_one_enables_each_feature(make_app, monkeypatch
         monkeypatch.setenv("FORTUNE_WEB_" + flag, value)
     app = make_app()
     assert app.config[flag] is (value == "1")
-    assert app.config[next(other for other in FLAGS if other != flag)] is False
+    assert all(app.config[other] is False for other in FLAGS if other != flag)
+    layout = "true" if app.config["TODAY_INVITE_FIRST"] else "false"
+    assert f'data-today-invite-first="{layout}"' in app.test_client().get("/").text
 
 
 @pytest.mark.parametrize("value", [None, False, 0, 1, "", "0", "false", "true", "1", True])
 def test_python_configuration_requires_actual_true(make_app, value):
-    app = make_app(INTEGRATED_ENABLED=value, BIRTH_LOCATION_ENABLED=value)
+    app = make_app(**{flag: value for flag in FLAGS})
     assert all(app.config[flag] is (value is True) for flag in FLAGS)
 
 

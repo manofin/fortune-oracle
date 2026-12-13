@@ -78,6 +78,9 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 | 이벤트 | 의미와 한계 |
 | --- | --- |
 | `visit` | 서버 세션 조회/생성. 최초 유입 코호트가 아니다. |
+| `today_layout_viewed` | 해석 근거가 있는 오늘 풀이를 해당 배치로 표시한 세션. 오늘 이외의 탭이나 구조화된 근거가 없는 구형 응답은 제외한다. |
+| `today_evidence_opened` | 해당 배치에서 ‘해석 근거와 한계 읽기’를 한 번 이상 펼친 세션. 접기와 다른 풀이의 펼침은 제외한다. |
+| `today_invite_created` | 해당 배치에서 초대 링크 생성에 성공한 세션. 서버에서만 기록하며 전체 화면의 `invite_created`는 별도로 유지한다. |
 | `invite_created`, `invite_friend_read` | 초대 링크를 만들거나 친구가 궁합을 본 초대자 세션 수를 각각 센다. |
 | `invite_read` | 수신자가 본 궁합의 일별 완료 건수. 수신자 식별자가 없어 중복을 제거하지 않는다. |
 | `invite_reading_viewed`, `invite_profile_saved` | 수신자가 저장 없이 첫 풀이를 본 세션 수와 별도 저장에 성공한 세션 수를 각각 센다. |
@@ -99,6 +102,29 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 ```bash
 .venv/bin/python web/metrics_report.py --database /path/to/approved-copy.sqlite3
 ```
+
+### 오늘 풀이의 근거 펼침과 초대 생성 비교
+
+좁은 화면(24rem 이하)에서 #134는 근거를 먼저, #135는 초대를 먼저 보여 준다. 기본값은 #134다. `FORTUNE_WEB_TODAY_INVITE_FIRST=1`일 때만 #135를 켠다. 배치별 집계는 두 경우 모두 켜져 있다.
+
+1. 내부망과 공개 전 점검은 기준 기간에서 제외한다. 공개 이관 뒤 첫 온전한 한국 날짜부터 #134 순서로 7일을 채운다. 그 주에는 설정을 비워 두거나 `0`으로 유지한다.
+2. 기준 주가 끝나면 아래 첫 명령으로 조회 수와 두 비율을 보관한다. 이후 설정을 `1`로 바꾸고 앱을 재시작한다. 360×740 오늘 풀이에서 초대가 근거보다 먼저 나오는지 확인한다.
+3. 배치가 섞인 전환일은 제외한다. #135 순서가 적용된 첫 온전한 한국 날짜부터 7일이 지난 뒤 두 번째 명령으로 비교한다. 환경변수의 두 시작일은 운영 기록에서 확인한 `YYYY-MM-DD` 값이다.
+
+```bash
+.venv/bin/python web/today_layout_report.py --database /path/to/approved-copy.sqlite3 \
+  --baseline-start "$BASELINE_START"
+.venv/bin/python web/today_layout_report.py --database /path/to/approved-copy.sqlite3 \
+  --baseline-start "$BASELINE_START" --invite-start "$INVITE_START"
+```
+
+배치 라벨은 `narrow_evidence_first`, `narrow_invite_first`, `wide_evidence_first` 세 가지다. 화면을 돌려 다른 배치가 표시되면 해당 배치로 따로 센다. 실제 픽셀 수는 보내지 않는다. 초대 생성 요청의 `X-Fortune-Today-Layout`은 화면 구분용 표식이고 조작할 수 있다. 서버는 현재 설정과 일치하는 라벨만 사용한다. 표식이 누락되어도 링크 생성은 동작한다.
+
+두 비율의 분모는 각 기간에 좁은 화면에서 오늘 풀이를 본 일별 세션 수의 합이다. 분자는 같은 날 같은 배치를 본 세션 중 근거를 펼쳤거나 초대를 생성한 일별 세션 수를 각각 더한다. 요청 순서는 상관없다. 해당 날짜에 조회가 빠진 행동은 합계에 넣지 않는다. 주간 고유 인원과 다르며 다른 화면에서 생성한 초대나 넓은 화면은 비교에서 제외한다.
+
+보고서는 `metric_counts`만 읽는다. 비율은 0~1, 변화는 퍼센트포인트로 표시한다. 조회가 없는 주의 비율은 `null`이다. 두 주의 유입 차이, 조회 수와 조회가 없는 날도 확인한다. 공개 초기의 전후 차이만으로 원인을 단정할 수 없다. 사용자가 해석을 검토할 수 있도록 근거 펼침률이 눈에 띄게 낮아지면 순서를 재검토한다.
+
+### D7 재방문율
 
 D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_report.py --database /path/to/approved-copy.sqlite3`로 확인한다. 첫 방문일 D의 유효 세션 중 D+7부터 D+13까지 한 번 이상 재방문한 비율을 계산한다. 관찰 기간이 끝난 날짜만 출력하며 삭제·만료 세션을 제외한다. `--source invite`는 첫 방문일에 `invite_reading_viewed`가 찍힌 세션, `--source entry`는 나머지 세션이다. 날짜는 한국 시간 기준이다.
 
