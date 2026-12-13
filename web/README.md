@@ -71,13 +71,16 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 
 `POST /api/events`는 유효한 세션·CSRF·Origin 검사를 거치고 허용된 `event`/`view` 라벨만 받는다. 자유 문자열·URL·목표 날짜·이름·출생정보·풀이·궁합 본문을 받지 않는다. 서버 이벤트는 클라이언트가 보낼 수 없다. 집계 오류가 계산·등록을 막지 않는 best-effort 방식이다.
 
-집계 단위는 **KST 날짜 × 브라우저 세션 × 이벤트 × 화면당 최대 1회**다. 사람 수·클릭 수가 아니다. 쿠키 삭제·다른 기기는 다른 세션이다. 중복 제거 영수증에는 세션 연결 해시 키가 있으며 삭제·만료 시 제거한다. 식별자 없는 날짜별 합계는 남는다. 해시를 익명화 보장으로 표현하지 않는다.
+세션이 있는 이벤트는 **KST 날짜 × 브라우저 세션 × 이벤트 × 화면당 최대 1회** 집계한다. 쿠키 삭제·다른 기기는 다른 세션이다. 중복 제거 영수증에는 세션 연결 해시 키가 있으며 삭제·만료 시 제거한다. 식별자 없는 날짜별 합계는 남는다. 초대 수신자가 세션 없이 궁합을 본 경우 `invite_read`에는 계산에 성공한 횟수를 모두 더한다. 같은 사람이 두 번 보면 2건이다.
 
 `GET /api/session`의 `interest`는 요청한 브라우저 세션의 **오늘(KST)** `premium_interest`·`product_sample_interest` 영수증 라벨과 그 날짜만 돌려준다(`Cache-Control: no-store`). 세션 해시·시각·다른 세션 기록은 응답에 없다. 화면의 관심 완료 표시와 이미 완료된 라벨의 재전송 방지에만 쓰며 새 테이블·브라우저 저장소·URL 상태를 만들지 않는다. 삭제·만료 시 영수증이 함께 지워지므로 표시도 사라진다. 샘플 페이지는 로드 시 API를 호출하지 않으므로 샘플을 다시 연 뒤에 표시한다. D-day 날짜·상황은 개인 일정 노출 위험 때문에 주소·브라우저 저장소·서버 DB에 기억하지 않는다(서버에는 화면 라벨 `dday` 집계만 남는다, #29).
 
 | 이벤트 | 의미와 한계 |
 | --- | --- |
 | `visit` | 서버 세션 조회/생성. 최초 유입 코호트가 아니다. |
+| `invite_created`, `invite_friend_read` | 초대 링크를 만들거나 친구가 궁합을 본 초대자 세션 수를 각각 센다. |
+| `invite_read` | 수신자가 본 궁합의 일별 완료 건수. 수신자 식별자가 없어 중복을 제거하지 않는다. |
+| `invite_reading_viewed`, `invite_profile_saved` | 수신자가 저장 없이 첫 풀이를 본 세션 수와 별도 저장에 성공한 세션 수를 각각 센다. |
 | `channel_visit` / `naver·kakao·insta·friend·x·threads` | 채널 표식(`?c=`) 유입. Threads의 키는 `threads`다. `friend`는 지인에게 직접 보낸 링크라 가격 클릭 시험(#22) 집계에서 분리해 무효로 처리한다. 실제 유입처를 보장하지 않으며 URL·referrer·다른 매개변수는 저장하지 않는다. 허용 목록은 `metrics.ENTRY_CHANNELS`에서 관리하며 클라이언트에도 반영한다. |
 | `shared_link_visit` / `card` | 고정 표식 링크로 방문한 세션. 게시·발신자·SNS·이미지 열람은 알 수 없다. |
 | `form_started`, `profile_saved` | 입력 첫 변경과 저장 성공. 계산 성공과 구분한다. |
@@ -87,7 +90,7 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 | `share_cancelled`, `share_failed` | 취소/실패. 같은 세션의 성공과 함께 집계될 수 있다. |
 | `share_download_requested`, `share_link_copied` | 다운로드 요청과 링크 복사. 저장·붙여넣기·유입 완료는 알 수 없다. |
 
-입력 완료 비율 `profile_saved / form_started`와 같은 화면의 카드 진입 비율 `share_card_opened / reading_viewed`는 일별 세션 비율이다. 분모 0이면 산출하지 않는다. 동일 유입 코호트의 전환율이 아니며 여러 공유 동작을 더해 공유율로 표시하지 않는다. D1/D7 유지율·공개 게시율·추천인 전환·바이럴 계수·결제 전환은 산출하지 않는다.
+입력 완료 비율 `profile_saved / form_started`와 같은 화면의 카드 진입 비율 `share_card_opened / reading_viewed`는 일별 세션 비율이다. 분모 0이면 산출하지 않는다. 동일 유입 코호트의 전환율이 아니며 여러 공유 동작을 더해 공유율로 표시하지 않는다. 일별 합계만으로는 같은 세션의 재방문을 판별할 수 없다.
 
 `?from=card`는 메모리에서 판별 후 주소창에서 제거한다. 알 수 없는 표식이나 중복 `from`은 무시하고 원문 URL·referrer·발신자 ID를 통계 API에 보내지 않는다. 처리 전 페이지 오류로 집계가 누락될 수 있고 표식은 위조 가능하다. PNG만 전달하면 링크 유입으로 추적되지 않는다. 별도 localStorage/sessionStorage는 사용하지 않는다.
 
@@ -96,6 +99,8 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 ```bash
 .venv/bin/python web/metrics_report.py --database /path/to/approved-copy.sqlite3
 ```
+
+D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_report.py --database /path/to/approved-copy.sqlite3`로 확인한다. 첫 방문일 D의 유효 세션 중 D+7부터 D+13까지 한 번 이상 재방문한 비율을 계산한다. 관찰 기간이 끝난 날짜만 출력하며 삭제·만료 세션을 제외한다. `--source invite`는 첫 방문일에 `invite_reading_viewed`가 찍힌 세션, `--source entry`는 나머지 세션이다. 날짜는 한국 시간 기준이다.
 
 ### 클릭 시험 보고
 
