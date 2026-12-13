@@ -463,10 +463,12 @@ def main():
             passed.append("scrolling another tab keeps the stored chapter and leaves no bar or progress behind")
 
             # --- bottom choice bar must not cover the last line ------------------
-            turn_to(page, ids[-1])
-            page.locator("#read-cta").wait_for(state="visible", timeout=10000)
             for width, height, name in ((320, 640, "320"), (390, 844, "390")):
                 page.set_viewport_size({"width": width, "height": height})
+                # Reflow can put the chapter above the viewport and hide the bar.
+                # Enter it at each width so the measurement uses a visible bar.
+                turn_to(page, ids[-1])
+                page.locator("#read-cta").wait_for(state="visible", timeout=10000)
                 # Park the report's last line just above the fixed bar, the position where
                 # a fixed CTA would hide it, and keep the bottom padding as the escape hatch.
                 page.evaluate("""() => {

@@ -67,11 +67,23 @@
           <li><strong>해석 근거와 한계</strong><p>상세를 펼쳐 어떤 계산이 풀이로 이어졌는지 살펴봐요.</p></li>
         </ol>
       </div>
+      <article id="invite-reading" class="result-card" aria-labelledby="invite-reading-title" hidden>
+        <h2 id="invite-reading-title" tabindex="-1">내 풀이</h2>
+        <button id="invite-more-readings" class="text-button" type="button">다른 풀이 보기</button>
+        <p id="invite-reading-text" class="preserve-lines"></p>
+        <div>
+          <p id="invite-save-guidance" role="status" hidden>다른 풀이를 보려면 이 정보를 먼저 저장해 주세요.</p>
+          <button id="invite-save-profile" class="primary" type="button" aria-describedby="invite-save-note">이 정보 저장하기</button>
+          <p id="invite-save-note" class="field-note">저장하면 이 브라우저에서 최대 90일 다시 볼 수 있어요</p>
+          <p id="invite-save-error" class="error" role="alert" hidden></p>
+        </div>
+      </article>
       <div id="reading-panel" hidden>
         <div class="reading-heading"><div><h1 id="reading-title" tabindex="-1">나의 하루</h1></div><div class="profile-actions"><a href="#form-card">정보 수정</a><button class="text-button" id="delete-button" type="button">정보 삭제</button></div></div>
         <nav class="tabs" aria-label="풀이 선택">{% if integrated_enabled %}<button type="button" data-view="integrated" aria-pressed="true">통합 성향</button>{% endif %}<button type="button" data-view="today" aria-pressed="{{ 'false' if integrated_enabled else 'true' }}">오늘</button><button type="button" data-view="tomorrow" aria-pressed="false">내일</button><button type="button" data-view="month" aria-pressed="false">이번 달 흐름</button></nav>
         <p id="loading" class="loading" role="status" hidden>계산 근거를 확인하고 있습니다…</p>
         <p id="reading-error" class="error prominent" role="alert" hidden></p>
+        <p id="invite-profile-notice" class="status" role="status" hidden></p>
         <article id="daily-result" class="result-card" hidden>
           <div class="result-top"><span class="badge">사주·일진 기반 해석</span><span class="daily-date-context"><span id="reading-date-label" class="date-label" aria-hidden="true"></span><time id="reading-date" class="sr-only"></time><span id="reading-timezone"></span></span></div>
           <div class="reading-lead">
@@ -169,6 +181,19 @@
           <nav id="chart-pager" class="page-turn is-compact" aria-label="나의 팔자 넘기기" hidden><button id="chart-prev" class="page-turn-prev" type="button"></button><span id="chart-count" class="page-turn-count" aria-live="polite"></span><button id="chart-next" class="page-turn-next" type="button"></button></nav>
         </section>
         <nav id="view-pager" class="view-pager" aria-label="다음 풀이로 넘기기" hidden><p class="view-pager-label"><span id="view-count"></span> 이 풀이를 다 읽었다면</p><button id="view-next" class="view-pager-next" type="button" data-goto-view=""></button><button id="view-prev" class="text-button" type="button" data-goto-view=""></button></nav>
+        <fieldset id="invite-controls" class="invite-controls input-group">
+          <legend>우리 둘이 여행 가면 잘 맞을까?</legend>
+          <p class="field-note">내 생년월일·출생시각·팔자 원문은 공개되지 않아요. 상대가 직접 입력하면 두 사람의 합·충과 오행을 바탕으로 여행 준비에서 해 볼 행동을 보여 줘요.</p>
+          <p class="field-note">궁합 조회 5회를 모두 쓰거나 링크를 만든 지 72시간이 지나면 자동으로 만료돼요. 내 정보를 삭제하면 링크도 바로 취소돼요.</p>
+          <div id="invite-link" hidden><label for="invite-url">공유할 초대 링크</label><input id="invite-url" type="text" readonly autocomplete="off"></div>
+          <div class="invite-actions">
+            <button type="button" id="invite-copy" class="primary" hidden>링크 복사</button>
+            <button type="button" id="invite-create" class="secondary">친구와 여행 궁합 보기</button>
+            <button type="button" id="invite-revoke" class="text-button" hidden>링크 취소</button>
+          </div>
+          <p id="invite-replace-note" class="field-note" hidden>새로 만들면 이전 링크는 바로 취소돼요.</p>
+          <p id="invite-owner-status" class="status" role="status"></p>
+        </fieldset>
         <section class="special-readings" aria-labelledby="more-title">
           <h3 id="more-title" class="more-title">더 살펴보기</h3>
           <details id="dday-details" data-icon="日"><summary>중요한 날을 앞두고 있다면 <span>D-day</span></summary>
@@ -181,19 +206,6 @@
             </form>
           </details>
           <details id="compat-details" data-icon="合"><summary>우리의 닮은 점과 다른 점 <span>두 사람 궁합</span></summary>
-            <fieldset id="invite-controls" class="invite-controls input-group">
-              <legend>상대가 직접 입력하도록 초대하기</legend>
-              <p class="field-note">내 생년월일·출생시각·팔자 원문은 공개되지 않아요. 상대는 두 사람의 사주에 합·충이 있는지를 바탕으로 한 관계 성향 요약만 볼 수 있어요.</p>
-              <p class="field-note">궁합 조회 5회를 모두 쓰거나 링크를 만든 지 72시간이 지나면 자동으로 만료돼요. 내 정보를 삭제하면 링크도 바로 취소돼요.</p>
-              <div id="invite-link" hidden><label for="invite-url">공유할 초대 링크</label><input id="invite-url" type="text" readonly autocomplete="off"></div>
-              <div class="invite-actions">
-                <button type="button" id="invite-copy" class="primary" hidden>링크 복사</button>
-                <button type="button" id="invite-create" class="secondary">초대 링크 만들기</button>
-                <button type="button" id="invite-revoke" class="text-button" hidden>링크 취소</button>
-              </div>
-              <p id="invite-replace-note" class="field-note" hidden>새로 만들면 이전 링크는 바로 취소돼요.</p>
-              <p id="invite-owner-status" class="status" role="status"></p>
-            </fieldset>
             <p class="field-note">내 정보와 상대의 사주를 비교합니다. 상대에게 동의를 받은 정보만 입력해 주세요. 이름은 받지 않고, 상대의 입력과 결과는 저장하지 않습니다.</p>
             <form id="compat-form" autocomplete="off">
               <label for="partner-calendar">상대 생년월일 달력</label>

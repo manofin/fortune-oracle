@@ -1,7 +1,9 @@
 """Compatibility invitations. All birth data and labels are fictional fixtures."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
 import json
+import logging
 from pathlib import Path
 import re
 import secrets
@@ -11,6 +13,7 @@ from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 import pytest
+from flask import got_request_exception, request
 
 from test_fortune_oracle_web import PROFILE, app, session
 from fortune_web import create_app, service, storage
@@ -67,7 +70,7 @@ def assert_inactive(client, token):
         assert response.json["text"] == INVALID_MESSAGE
 
 
-def test_anonymous_reading_exposes_no_raw_sender_data_and_writes_only_counter(app, monkeypatch):
+def test_anonymous_reading_exposes_no_raw_sender_data_and_counts_reads_without_saving_recipient(app, monkeypatch):
     sender, headers = owner(app)
     before = sender.get("/api/session").json["profile"]
     # Keep the opaque URL deterministic in this PII substring test. Randomness
@@ -78,12 +81,8 @@ def test_anonymous_reading_exposes_no_raw_sender_data_and_writes_only_counter(ap
     assert token == fixed_token
     store = app.extensions["fortune_store"]
     with store.connect() as db:
-        # Model exactly the one allowed change without committing it. Compare
-        # every table after handling both preview and read.
-        assert db.execute("UPDATE compat_invites SET read_count = 1 WHERE read_count = 0").rowcount == 1
-        expected_dump = list(db.iterdump())
-        db.rollback()
-    assert token not in "\n".join(expected_dump)
+        assert token not in "\n".join(db.iterdump())
+        before_sessions = list(db.execute("SELECT * FROM web_sessions"))
 
     original = service.build_compatibility
     charts = []
@@ -130,7 +129,12 @@ def test_anonymous_reading_exposes_no_raw_sender_data_and_writes_only_counter(ap
         assert private not in responses
     assert sender.get("/api/session").json["profile"] == before
     with store.connect() as db:
-        assert list(db.iterdump()) == expected_dump
+        assert list(db.execute("SELECT * FROM web_sessions")) == before_sessions
+        assert db.execute("SELECT read_count FROM compat_invites").fetchone()[0] == 1
+        assert [row["event"] for row in db.execute(
+            "SELECT event FROM metric_receipts WHERE view = 'invite' ORDER BY event"
+        )] == ["invite_created", "invite_friend_read"]
+        assert db.execute("SELECT count FROM metric_counts WHERE event = 'invite_read'").fetchone()[0] == 1
     raw = Path(app.config["WEB_STORE"]).read_bytes()
     for value in PARTNER.values():
         assert value.encode() not in raw
@@ -240,6 +244,11 @@ def test_five_read_limit_survives_restart_and_resets_only_on_reissue(app, monkey
         assert preview(guest, token).status_code == 200
         result = read(guest, token)
         assert result.status_code == 200 and result.json["computed"] is True
+
+    with app.extensions["fortune_store"].connect() as db:
+        assert {row["event"]: row["count"] for row in db.execute(
+            "SELECT event, count FROM metric_counts WHERE view = 'invite'"
+        )} == {"invite_created": 1, "invite_friend_read": 1, "invite_read": 5}
 
     with monkeypatch.context() as patch:
         patch.setattr(service, "build_compatibility", forbid_comparison)
@@ -373,3 +382,199 @@ def test_engine_failure_exposes_no_internal_details(monkeypatch):
     assert data["computed"] is False
     assert data["error"] == "calculation_unavailable"
     assert SENDER["birthplace_text"] not in json.dumps(data, ensure_ascii=False)
+
+
+def test_handoff_cannot_overwrite_a_profile_saved_during_request(app, monkeypatch):
+    client = app.test_client()
+    auth = session(client)
+    store = app.extensions["fortune_store"]
+    save = store.save
+
+    def concurrent_save(token, profile, *, only_if_empty=False):
+        assert only_if_empty
+        assert save(token, service.validate_birth(PROFILE))
+        return save(token, profile, only_if_empty=only_if_empty)
+
+    monkeypatch.setattr(store, "save", concurrent_save)
+    response = client.put("/api/profile", json=PARTNER,
+                          headers={**auth, "X-Fortune-Profile-Source": "invite_recipient"})
+    assert response.status_code == 409
+    assert client.get("/api/session").json["profile"]["birth_date"] == PROFILE["birth_date"]
+    with store.connect() as db:
+        assert db.execute("SELECT count(*) FROM metric_receipts WHERE event = 'invite_profile_saved'").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("sender, recipient, matches", [
+    ("申子辰", "申", False),
+    ("申子", "子辰", True),
+    ("申子辰", "申子辰", False),
+    ("申", "子", False),
+])
+def test_invite_triple_harmony_requires_distinct_contributions(monkeypatch, sender, recipient, matches):
+    keys = ("year", "month", "day")
+    charts = [{"pillars": {key: "甲" + branch for key, branch in zip(keys, branches)}}
+              for branches in (sender, recipient)]
+    monkeypatch.setattr(service, "build_compatibility", lambda *_: {
+        "ok": True, "charts": charts, "cross_relations": [], "day_master_relation": "same",
+    })
+    text = service.invite_compatibility(SENDER, PARTNER)["text"]
+    assert ("삼합이 보였어요" in text) is matches
+    assert "일간이 같은 오행이에요" in text
+    assert "甲" not in text
+
+
+def test_invite_partial_comparison_explains_omissions_without_exposing_pillars():
+    recipient = service.validate_birth({"birth_date": "2023-02-04", "timezone": "Asia/Seoul"})
+    result = service.invite_compatibility(service.validate_birth(SENDER, allow_location=True), recipient)
+    assert result["ok"]
+    assert "태어난 시각" in result["text"]
+    assert "태어난 해" in result["text"]
+    assert "태어난 달" in result["text"]
+    assert "확인된 부분만 비교했어요" in result["text"]
+    assert "관계의 미래를 예측하지 않아요" in result["text"]
+    assert SENDER["birth_date"] not in result["text"]
+
+
+@pytest.mark.parametrize("enabled, kind", [(False, "today"), (True, "integrated")])
+def test_unsaved_invite_reading_uses_default_service_and_requires_session_csrf_origin(app, monkeypatch, enabled, kind):
+    app.config["INTEGRATED_ENABLED"] = enabled
+    daily = Mock(return_value={"ok": True, "computed": True, "text": "오늘 풀이"})
+    integrated = Mock(return_value={"ok": True, "computed": True, "text": "통합 풀이"})
+    monkeypatch.setattr(service, "daily", daily)
+    monkeypatch.setattr(service, "integrated", integrated)
+    endpoint = "/api/readings/invite"
+    client = app.test_client()
+    origin = {"Origin": "http://localhost"}
+    assert client.post(endpoint, json=PARTNER, headers=origin).status_code == 401
+    auth = session(client)
+    assert client.post(endpoint, json=PARTNER, headers=origin).status_code == 403
+    assert client.post(endpoint, json=PARTNER, headers=auth).status_code == 403
+    assert client.post(endpoint, json=PARTNER, headers={**auth, "Origin": "https://foreign.test"}).status_code == 403
+    daily.assert_not_called()
+    integrated.assert_not_called()
+    response = client.post(endpoint, json=PARTNER, headers={**auth, **origin})
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.json == {"ok": True, "computed": True, "kind": kind,
+                             "text": "통합 풀이" if enabled else "오늘 풀이"}
+    validated = service.validate_birth(PARTNER)
+    if enabled:
+        integrated.assert_called_once_with(validated)
+        daily.assert_not_called()
+    else:
+        daily.assert_called_once_with(validated, "today", app.config["NOW"])
+        integrated.assert_not_called()
+    with app.extensions["fortune_store"].connect() as db:
+        assert tuple(db.execute("SELECT profile FROM web_sessions").fetchone()) == (None,)
+        assert [tuple(row) for row in db.execute("SELECT event, view FROM metric_receipts")] == [("visit", "entry")]
+
+    viewed = {"event": "invite_reading_viewed", "view": "invite"}
+    assert client.post("/api/events", json={**viewed, "birth_date": PARTNER["birth_date"]},
+                       headers={**auth, **origin}).status_code == 400
+    assert client.post("/api/events", json=viewed, headers={**auth, **origin}).status_code == 202
+    with app.extensions["fortune_store"].connect() as db:
+        assert [tuple(row) for row in db.execute("SELECT event, view FROM metric_receipts ORDER BY event")] == [
+            ("invite_reading_viewed", "invite"), ("visit", "entry"),
+        ]
+
+
+def test_invite_handoff_endpoints_reject_an_existing_profile(app, monkeypatch):
+    client, auth = owner(app)
+    monkeypatch.setattr(service, "integrated", forbid_comparison)
+    monkeypatch.setattr(service, "daily", forbid_comparison)
+    response = client.put("/api/profile", json=PARTNER, headers={**auth, "X-Fortune-Profile-Source": "invite_recipient"})
+    assert (response.status_code, response.json["error"]) == (409, "profile_exists")
+    response = client.post("/api/readings/invite", json=PARTNER, headers={**auth, "Origin": "http://localhost"})
+    assert (response.status_code, response.json["error"]) == (409, "profile_exists")
+    assert client.get("/api/session").json["profile"]["birth_date"] == SENDER["birth_date"]
+
+
+def test_unsaved_invite_reading_respects_calculation_slot(app, monkeypatch):
+    client = app.test_client()
+    auth = session(client)
+    slots = app.extensions["fortune_calculations"]
+    monkeypatch.setitem(app.config, "CALCULATION_WAIT_SECONDS", 0)
+    monkeypatch.setattr(service, "daily", forbid_comparison)
+    for _ in range(4):
+        assert slots.acquire(blocking=False)
+    try:
+        response = client.post("/api/readings/invite", json=PARTNER, headers={**auth, "Origin": "http://localhost"})
+    finally:
+        for _ in range(4):
+            slots.release()
+    assert (response.status_code, response.json["error"]) == (503, "busy")
+
+
+@pytest.fixture
+def post_private_reading(app, caplog, capfd):
+    """Observe the same failures a log handler or Flask exception listener could see."""
+    app.config.update(TESTING=False, DEBUG=False)
+    caplog.set_level(logging.DEBUG)
+
+    def post(birth=PARTNER):
+        errors, exceptions = StringIO(), Mock()
+        with app.test_client() as client, got_request_exception.connected_to(exceptions, app):
+            auth = {**session(client), "Origin": "http://localhost"}
+            response = client.post("/api/readings/invite", json=birth, headers=auth,
+                                   environ_overrides={"wsgi.errors": errors})
+            # A later error reporter must not find Flask's cached raw or parsed body.
+            assert request.get_data(cache=False) == b""
+            assert request.get_json(silent=True) is None
+        exceptions.assert_not_called()
+        assert response.headers["Cache-Control"] == "no-store"
+        stdout, stderr = capfd.readouterr()
+        with app.extensions["fortune_store"].connect() as db:
+            assert db.execute("SELECT profile FROM web_sessions").fetchone()[0] is None
+            database = "\n".join(db.iterdump())
+        # Structured handlers may export arguments or extra fields absent from formatted text.
+        records = repr([vars(record) for record in caplog.records])
+        for output in (caplog.text, records, stdout, stderr, errors.getvalue(), response.text, database):
+            for private in (birth["birth_date"], birth.get("birth_time"), birth["timezone"], "PRIVATE_ENGINE_DETAIL"):
+                if private:
+                    assert private not in output
+        return response
+
+    return post
+
+
+def test_unsaved_reading_validation_keeps_input_private(post_private_reading):
+    response = post_private_reading({**PARTNER, "birth_date": "1997-02-30"})
+    assert (response.status_code, response.json["error"]) == (400, "invalid_profile")
+
+
+@pytest.mark.parametrize("engine", ["daily", "integrated"])
+@pytest.mark.parametrize("failure, status", [("raised", 500), ("returned", 503)])
+def test_unsaved_reading_hides_engine_failure(app, monkeypatch, post_private_reading, engine, failure, status):
+    app.config["INTEGRATED_ENABLED"] = engine == "integrated"
+    detail = "PRIVATE_ENGINE_DETAIL " + json.dumps(PARTNER)
+    calculate = Mock(side_effect=RuntimeError(detail)) if failure == "raised" else Mock(
+        return_value={"ok": False, "computed": False, "text": detail})
+    monkeypatch.setattr(service, engine, calculate)
+    response = post_private_reading()
+    calculate.assert_called_once()
+    assert response.status_code == status and response.json["computed"] is False
+
+
+@pytest.mark.parametrize("target, status", [
+    ("bazi_runtime.run", 503),
+    ("bazi_bridge.calculate_bazi", 503),
+    ("western_bridge.calculate_western_method_card", 200),
+    ("vedic_bridge.calculate_vedic_method_card", 200),
+    ("ziwei_bridge.calculate_ziwei_chart", 200),
+    ("ziwei_bridge.calculate_ziwei_daxian", 200),
+    ("ziwei_interpreter.generate_ziwei_note", 200),
+])
+def test_unsaved_reading_hides_nested_failures_even_on_partial_success(
+        app, monkeypatch, post_private_reading, target, status):
+    app.config["INTEGRATED_ENABLED"] = target != "bazi_runtime.run"
+    birth = dict(PARTNER)
+    if target == "bazi_bridge.calculate_bazi":
+        birth["birth_time"] = ""  # No other chart can produce a reading.
+    if target.startswith("ziwei"):
+        birth["gender"] = "female"
+    broken = Mock(side_effect=OSError("PRIVATE_ENGINE_DETAIL " + json.dumps(birth)))
+    monkeypatch.setattr("hermes_ext.fortune_oracle." + target, broken)
+    response = post_private_reading(birth)
+    broken.assert_called_once()
+    assert response.status_code == status
+    assert response.json["computed"] is (status == 200)

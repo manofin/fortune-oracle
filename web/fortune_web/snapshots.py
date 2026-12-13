@@ -9,7 +9,7 @@ import stat
 import tempfile
 import time
 
-from .metrics import CLIENT_EVENTS, RETIRED_EVENT_VIEWS
+from .metrics import CLIENT_EVENTS, RETIRED_EVENT_VIEWS, SERVER_EVENTS
 from .storage import WebStore
 
 
@@ -25,7 +25,7 @@ COLUMNS = {
                       ("view", "TEXT", 1, None, 3), ("count", "INTEGER", 1, None, 0)),
     "compat_invites": (*INVITE_COLUMNS_BEFORE_READ_CAP, ("read_count", "INTEGER", 1, "0", 0)),
 }
-EVENTS = {**CLIENT_EVENTS, "visit": {"entry"}, "profile_saved": {"entry"}}
+EVENTS = {**CLIENT_EVENTS, **SERVER_EVENTS}
 # A backup taken before a label was retired must stay restorable.
 EVENTS = {event: views | RETIRED_EVENT_VIEWS.get(event, set()) for event, views in EVENTS.items()}
 SOURCE_ROOT = Path(__file__).resolve().parents[2]

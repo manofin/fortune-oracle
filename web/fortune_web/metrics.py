@@ -17,8 +17,19 @@ PRODUCT_SAMPLE_EVENTS = {"product_sample_viewed", "product_sample_interest"}
 # Only aggregate restore reads these; /api/events rejects them.
 RETIRED_EVENT_VIEWS = {"premium_interest": {"western", "ziwei"},
                        **{event: RETIRED_PRODUCT_SAMPLES for event in PRODUCT_SAMPLE_EVENTS}}
+VISIT = ("visit", "entry")
+PROFILE_SAVED = ("profile_saved", "entry")
+INVITE_CREATED = ("invite_created", "invite")
+INVITE_FRIEND_READ = ("invite_friend_read", "invite")
+INVITE_READ = ("invite_read", "invite")
+INVITE_PROFILE_SAVED = ("invite_profile_saved", "invite")
+SERVER_EVENTS = {event: {view} for event, view in (
+    VISIT, PROFILE_SAVED, INVITE_CREATED, INVITE_FRIEND_READ, INVITE_READ, INVITE_PROFILE_SAVED,
+)}
+
 CLIENT_EVENTS = {
     "form_started": {"entry"},
+    "invite_reading_viewed": {"invite"},
     # A fixed link marker, not a sender ID or proof of a social-network share.
     "shared_link_visit": {"card"},
     "channel_visit": ENTRY_CHANNELS,

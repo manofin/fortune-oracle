@@ -216,6 +216,18 @@ def test_experiment_report_rejects_invalid_window(experiment_db, window):
         read_experiment(experiment_db, *window)
 
 
+def test_report_distinguishes_sessionless_invite_reads_from_unique_sessions(experiment_db):
+    with sqlite3.connect(experiment_db) as db:
+        db.executemany("INSERT INTO metric_counts VALUES (?, ?, ?, ?)", [
+            ("2026-10-28", "invite_friend_read", "invite", 1),
+            ("2026-10-28", "invite_read", "invite", 2),
+        ])
+    output = subprocess.check_output([sys.executable, "-B", metrics_report.__file__, "--database", str(experiment_db)])
+    report = json.loads(output)
+    assert "except invite_read, which counts completed compatibility readings per day" in report["unit"]
+    assert report["counts"] == read_counts(experiment_db)
+
+
 def test_report_cli_preserves_legacy_json_and_requires_complete_experiment_window(experiment_db):
     command = [sys.executable, "-B", metrics_report.__file__, "--database", str(experiment_db)]
     legacy = subprocess.run(command, capture_output=True, text=True, check=True)

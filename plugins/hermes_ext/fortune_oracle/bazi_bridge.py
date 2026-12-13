@@ -391,9 +391,9 @@ def calculate_bazi(bazi_input: BaziInput, reference_date: Optional[str] = None) 
     except FileNotFoundError:
         logger.warning("node not found at %s", _NODE_BIN)
         return BaziResult.error("DEPENDENCY_MISSING", "Node.js 실행 파일을 찾을 수 없습니다.")
-    except OSError as e:
-        logger.warning("bazi bridge OSError: %s", e)
-        return BaziResult.error("ENGINE_ERROR", f"시스템 오류: {e}")
+    except OSError:
+        logger.warning("bazi bridge OSError")
+        return BaziResult.error("ENGINE_ERROR", "팔자 계산 중 시스템 오류가 발생했습니다.")
 
     # 6. stderr — debug용으로만 보관
     if proc.stderr:

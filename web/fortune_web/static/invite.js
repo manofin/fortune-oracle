@@ -2,7 +2,14 @@
 const $ = id => document.getElementById(id);
 const form = $("invite-form"), statusLine = $("invite-status"), result = $("invite-result");
 const invalidMessage = "만료되었거나 취소된 초대 링크예요.";
+const handoffKey = "fortune.invite_handoff.v1";
 let request = null;
+let recipientBirth = null;
+
+function clearHandoff() {
+  try { sessionStorage.removeItem(handoffKey); } catch (_) { /* storage can be disabled */ }
+}
+clearHandoff();
 
 function syncCalendar() {
   const lunar = $("invite-calendar").value === "lunar", date = $("invite-date");
@@ -23,6 +30,8 @@ function resetForm() {
 }
 function clearPage() {
   request?.abort(); request = null;
+  recipientBirth = null;
+  $("invite-handoff").hidden = true;
   resetForm();
   form.hidden = result.hidden = $("invite-intro").hidden = true;
   $("invite-start").hidden = $("invite-retry").hidden = true;
@@ -61,7 +70,8 @@ async function checkInvite(partner = null) {
     if (partner) {
       resetForm(); form.hidden = $("invite-intro").hidden = true;
       $("invite-text").textContent = data.text;
-      result.hidden = $("invite-start").hidden = false;
+      recipientBirth = {...partner, birth_time:partner.birth_time || null};
+      result.hidden = $("invite-handoff").hidden = $("invite-start").hidden = false;
       $("invite-result-title").focus();
     } else {
       const label = data.label === "초대한 분" ? data.label : data.label + "님";
@@ -88,10 +98,22 @@ form.addEventListener("submit", event => {
 $("invite-calendar").addEventListener("change", syncCalendar);
 $("invite-unknown-time").addEventListener("change", syncTime);
 $("invite-retry").addEventListener("click", () => checkInvite());
+$("invite-convert").addEventListener("click", event => {
+  if (!recipientBirth || result.hidden || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  try {
+    sessionStorage.setItem(handoffKey, JSON.stringify({
+      v:1, source:"invite_recipient", created:Date.now(), birth:recipientBirth,
+    }));
+  } catch (_) {
+    return; // The link still opens the regular entry form.
+  }
+  event.preventDefault();
+  location.assign("/");
+});
 addEventListener("hashchange", () => { clearPage(); checkInvite(); });
 addEventListener("pagehide", clearPage);
 addEventListener("pageshow", event => {
-  if (event.persisted) { clearPage(); checkInvite(); }
+  if (event.persisted) { clearHandoff(); clearPage(); checkInvite(); }
   else if (performance.getEntriesByType("navigation")[0]?.type === "back_forward") resetForm();
 });
 document.addEventListener("visibilitychange", () => {

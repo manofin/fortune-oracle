@@ -9,6 +9,8 @@ import secrets
 import sqlite3
 import time
 
+from .metrics import INVITE_FRIEND_READ, INVITE_READ
+
 
 INVITE_LIFETIME = 72 * 60 * 60
 INVITE_READ_LIMIT = 5
@@ -94,10 +96,13 @@ class WebStore:
                 return None
         return None if row is None else {"profile": json.loads(row["profile"]) if row["profile"] else None}
 
-    def save(self, token, profile):
+    def save(self, token, profile, *, only_if_empty=False):
+        query = "UPDATE web_sessions SET profile = ? WHERE id = ? AND expires > ?"
+        if only_if_empty:
+            query += " AND profile IS NULL"
         with self.connect() as db:
-            changed = db.execute("UPDATE web_sessions SET profile = ? WHERE id = ? AND expires > ?",
-                                 (json.dumps(profile, ensure_ascii=False), self.key(token), int(time.time()))).rowcount
+            changed = db.execute(query, (json.dumps(profile, ensure_ascii=False),
+                                         self.key(token), int(time.time()))).rowcount
         return bool(changed)
 
     def delete(self, token):
@@ -169,6 +174,29 @@ class WebStore:
                 JOIN compat_invites i ON s.id = i.session_id WHERE i.token_hash = ?""", (key,)).fetchone()
             return json.loads(row["profile"])
 
+    def record_invite_read(self, token, day):
+        """Validate a reserved read and record the two counters in one transaction."""
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            owner = db.execute("""SELECT i.session_id FROM compat_invites i
+                JOIN web_sessions s ON s.id = i.session_id
+                WHERE i.token_hash = ? AND i.expires_at > ? AND s.expires > ?""",
+                (self._invite_key(token), now, now)).fetchone()
+            if owner is None:
+                return False
+            inserted = db.execute("INSERT OR IGNORE INTO metric_receipts VALUES (?, ?, ?, ?)",
+                                  (owner["session_id"], day, *INVITE_FRIEND_READ)).rowcount
+            if inserted:
+                self._increment_count(db, day, *INVITE_FRIEND_READ)
+            self._increment_count(db, day, *INVITE_READ)
+            return True
+
+    @staticmethod
+    def _increment_count(db, day, event, view):
+        db.execute("""INSERT INTO metric_counts VALUES (?, ?, ?, 1)
+            ON CONFLICT(day, event, view) DO UPDATE SET count = count + 1""", (day, event, view))
+
     def interests(self, token, day):
         """This live session's explicit interest receipts for one KST day (read only)."""
         with self.connect() as db:
@@ -190,8 +218,7 @@ class WebStore:
                 SELECT id, ?, ?, ? FROM web_sessions WHERE id = ? AND expires > ?""",
                 (day, event, view, self.key(token), int(time.time()))).rowcount
             if inserted:
-                db.execute("""INSERT INTO metric_counts VALUES (?, ?, ?, 1)
-                    ON CONFLICT(day, event, view) DO UPDATE SET count = count + 1""", (day, event, view))
+                self._increment_count(db, day, event, view)
         return bool(inserted)
 
     def record_sample_event(self, token, day, event, view):

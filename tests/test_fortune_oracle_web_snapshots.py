@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 from random import Random
+import secrets
 import sqlite3
 import subprocess
 import sys
@@ -284,3 +285,44 @@ def test_cleanup_failure_after_publication_is_reported_as_uncertain(state, tmp_p
             backup(store.path, destination)
     assert read(destination, "PRAGMA integrity_check") == [("ok",)]
     assert destination.stat().st_mode & 0o777 == 0o600
+
+
+def test_restore_allowlist_covers_every_current_metric_label():
+    from fortune_web.metrics import CLIENT_EVENTS, SERVER_EVENTS
+
+    assert SERVER_EVENTS == {
+        "visit": {"entry"}, "profile_saved": {"entry"}, "invite_created": {"invite"},
+        "invite_friend_read": {"invite"}, "invite_read": {"invite"}, "invite_profile_saved": {"invite"},
+    }
+    for event, views in (CLIENT_EVENTS | SERVER_EVENTS).items():
+        assert views <= snapshots.EVENTS[event]
+
+
+def test_invite_funnel_counts_survive_backup_and_aggregate_restore(tmp_path):
+    from test_fortune_oracle_web import PROFILE, session
+
+    live, snapshot, restored = [tmp_path / (name + ".sqlite3") for name in ("live", "snapshot", "restored")]
+    app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32), "WEB_STORE": str(live),
+                      "COOKIE_SECURE": False, "START_CLEANUP": False})
+    owner, recipient = app.test_client(), app.test_client()
+    owner_auth, recipient_auth = session(owner), session(recipient)
+    assert owner.put("/api/profile", json=PROFILE, headers=owner_auth).status_code == 200
+    creation = owner.post("/api/compat/invite", json={}, headers=owner_auth)
+    assert creation.status_code == 201
+    token = creation.json["url"].split("#")[1]
+    birth = {"birth_date": "1998-07-24", "timezone": "Asia/Seoul"}
+    for _ in range(2):
+        assert recipient.post("/api/compat/invite/read", json={"token": token, "partner": birth}).status_code == 200
+    assert recipient.post("/api/events", json={"event": "invite_reading_viewed", "view": "invite"},
+                          headers=recipient_auth).status_code == 202
+    assert recipient.put("/api/profile", json=birth, headers={
+        **recipient_auth, "X-Fortune-Profile-Source": "invite_recipient",
+    }).status_code == 200
+    backup(live, snapshot)
+    restore_aggregates(snapshot, restored)
+    counts = "SELECT event, count FROM metric_counts WHERE view = 'invite' ORDER BY event"
+    assert read(restored, counts) == read(live, counts) == [
+        ("invite_created", 1), ("invite_friend_read", 1), ("invite_profile_saved", 1),
+        ("invite_read", 2), ("invite_reading_viewed", 1),
+    ]
+    assert read(restored, "SELECT * FROM metric_receipts") == []

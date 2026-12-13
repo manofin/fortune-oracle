@@ -100,8 +100,11 @@ def main():
         except ValueError as error:
             parser.error(str(error))
     else:
-        report = {"timezone": "Asia/Seoul", "unit": "unique browser sessions per day/event/view",
-                  "counts": read_counts(args.database)}
+        counts = read_counts(args.database)
+        unit = "unique browser sessions per day/event/view"
+        if any(row["event"] == "invite_read" for row in counts):
+            unit += " except invite_read, which counts completed compatibility readings per day"
+        report = {"timezone": "Asia/Seoul", "unit": unit, "counts": counts}
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
