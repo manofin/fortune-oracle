@@ -759,6 +759,10 @@ function validDailySections(sections) {
   return ["relation", "score", "cycle", "limitations"].every(id => ids.has(id));
 }
 function clearDailySections() {
+  if ($("daily-result").contains($("invite-controls"))) {
+    $("daily-result").after($("invite-controls"));
+    document.body.classList.remove("compact-today");
+  }
   ["daily-theme-title", "day-relation", "daily-theme-qualifier", "daily-action-title", "daily-action",
    "daily-caution-title", "daily-caution", "daily-practice-qualifiers", "daily-evidence", "full-text"].forEach(id => $(id).replaceChildren());
   ["daily-guidance", "daily-theme-qualifier", "daily-practice-qualifiers", "daily-evidence"].forEach(id => $(id).hidden = true);
@@ -1670,6 +1674,26 @@ function drawMonth(data) {
   monthResizeObserver.observe(container);
 }
 
+const narrowReading = window.matchMedia("(max-width: 24rem)");
+function placeReadingInvite(view) {
+  const controls = $("invite-controls"), focused = document.activeElement;
+  const compact = view === "today" && narrowReading.matches && !$("daily-guidance").hidden;
+  document.body.classList.toggle("compact-today", compact);
+  if (compact) {
+    // Keep the guidance and score together. DOM order is also keyboard order.
+    $("daily-details").before(controls);
+  } else {
+    const anchor = view === "integrated"
+      ? $("reading-lead").firstElementChild || document.querySelector(".integrated-intro")
+      : $(view === "month" ? "month-result" : "daily-result");
+    anchor.after(controls);
+  }
+  if (controls.contains(focused)) focused.focus({preventScroll:true});
+}
+narrowReading.addEventListener("change", () => {
+  if (shareSource?.view === "today") placeReadingInvite("today");
+});
+
 async function loadView(view) {
   if (!profile || deleting || (view === "integrated" && !integratedEnabled)) return;
   const mine = cancelPending(); busy(true); showError("reading-error", "");
@@ -1705,10 +1729,7 @@ async function loadView(view) {
       if (view === "month") { drawMonth(result); measure("reading_viewed", view); showPremiumInterest(); }
       else drawDaily(result, view);
     }
-    const inviteAnchor = view === "integrated"
-      ? $("reading-lead").firstElementChild || document.querySelector(".integrated-intro")
-      : $(view === "month" ? "month-result" : "daily-result");
-    inviteAnchor.after($("invite-controls"));
+    placeReadingInvite(view);
     updateInvite("GET");
     drawViewPager(view);
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }

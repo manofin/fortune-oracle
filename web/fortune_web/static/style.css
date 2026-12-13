@@ -446,6 +446,24 @@ dialog h2 { font-size: 1.4rem; margin-bottom: .75rem; }
   .reading-heading { margin-bottom: .5rem; }
   footer { display: grid; }
 }
+/* Narrow today view. Keep the text sizes, tap targets and all guidance visible. */
+.compact-today .topbar { min-height: 2.875rem; }
+.compact-today .layout { padding-block-start: .5rem; }
+.compact-today .reading-heading { margin-bottom: 0; }
+.compact-today .tabs, .compact-today .daily-theme { margin-bottom: .5rem; }
+.compact-today #daily-result { padding-block: .375rem; }
+.compact-today .result-top, .compact-today .daily-date-context { column-gap: .25rem; letter-spacing: -.02em; }
+.compact-today #daily-result .reading-lead { margin-block: .25rem .5rem; }
+.compact-today #daily-guidance, .compact-today #daily-guidance p { line-height: 1.5; }
+.compact-today .daily-practice { padding: .5rem; gap: .375rem; }
+.compact-today #daily-result .interpretation-index {
+  margin-top: .5rem;
+  padding-block: 0;
+  column-gap: .4rem;
+  letter-spacing: -.02em;
+}
+.compact-today .score-row { gap: .2rem; }
+.compact-today .invite-controls { margin: .5rem; }
 /* Secondary reading surfaces and share flows. Uses the main light/dark tokens. */
 #share-dialog,
 #integrated-share-dialog {
