@@ -370,12 +370,12 @@ def invite_compatibility(profile, partner):
     if not result.get("ok"):
         return _comparison_unavailable()
     # Use the same two calculated charts and their known pillars. A full 삼합
-    # must span both charts, with at least one branch supplied by each person.
+    # must span both charts, with each person supplying at least one missing branch.
     relations = {match["relation"] for match in result["cross_relations"]}
     charts = result.get("charts", ())
     if len(charts) == 2:
         first, second = ({pillar[1] for pillar in chart["pillars"].values()} for chart in charts)
-        if any(group <= (first | second) and group & first and group & second
+        if any(group <= (first | second) and (group & first) - second and (group & second) - first
                for group in SAN_HE):
             relations.add("삼합")
 
@@ -398,4 +398,14 @@ def invite_compatibility(profile, partner):
     }.get(result.get("day_master_relation"))
     if element_action:
         lines.append(element_action)
+    parts = {"year": "태어난 해", "month": "태어난 달", "time": "태어난 시각"}
+    if len(charts) == 2:
+        omitted = [{key for key in parts if key not in chart["pillars"] or key in chart.get("uncertain_pillars", ())}
+                   for chart in charts]
+        if omitted[1]:
+            missing = "·".join(label for key, label in parts.items() if key in omitted[1])
+            lines.append(f"내 출생정보에서 확인하기 어려운 {missing}에 해당하는 부분을 빼고, 확인된 부분만 비교했어요.")
+        elif omitted[0]:
+            lines.append("태어난 시각이나 절기가 바뀌는 시점에 따라 달라지는 부분은 빼고, 확인된 부분만 비교했어요.")
+    lines.append("이 풀이는 관계의 미래를 예측하지 않아요.")
     return {"ok": True, "computed": True, "text": "\n\n".join(lines)}

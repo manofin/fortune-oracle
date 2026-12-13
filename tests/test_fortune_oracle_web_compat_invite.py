@@ -402,12 +402,14 @@ def test_handoff_cannot_overwrite_a_profile_saved_during_request(app, monkeypatc
 
 
 @pytest.mark.parametrize("sender, recipient, matches", [
-    (["申", "子"], ["辰"], True),
-    (["申", "子", "辰"], ["酉"], False),
-    (["申"], ["子"], False),
+    ("申子辰", "申", False),
+    ("申子", "子辰", True),
+    ("申子辰", "申子辰", False),
+    ("申", "子", False),
 ])
-def test_invite_triple_harmony_uses_known_branches_from_both_charts(monkeypatch, sender, recipient, matches):
-    charts = [{"pillars": {str(i): "甲" + branch for i, branch in enumerate(branches)}}
+def test_invite_triple_harmony_requires_distinct_contributions(monkeypatch, sender, recipient, matches):
+    keys = ("year", "month", "day")
+    charts = [{"pillars": {key: "甲" + branch for key, branch in zip(keys, branches)}}
               for branches in (sender, recipient)]
     monkeypatch.setattr(service, "build_compatibility", lambda *_: {
         "ok": True, "charts": charts, "cross_relations": [], "day_master_relation": "same",
@@ -416,6 +418,18 @@ def test_invite_triple_harmony_uses_known_branches_from_both_charts(monkeypatch,
     assert ("삼합이 보였어요" in text) is matches
     assert "일간이 같은 오행이에요" in text
     assert "甲" not in text
+
+
+def test_invite_partial_comparison_explains_omissions_without_exposing_pillars():
+    recipient = service.validate_birth({"birth_date": "2023-02-04", "timezone": "Asia/Seoul"})
+    result = service.invite_compatibility(service.validate_birth(SENDER, allow_location=True), recipient)
+    assert result["ok"]
+    assert "태어난 시각" in result["text"]
+    assert "태어난 해" in result["text"]
+    assert "태어난 달" in result["text"]
+    assert "확인된 부분만 비교했어요" in result["text"]
+    assert "관계의 미래를 예측하지 않아요" in result["text"]
+    assert SENDER["birth_date"] not in result["text"]
 
 
 @pytest.mark.parametrize("enabled, kind", [(False, "today"), (True, "integrated")])
@@ -459,3 +473,30 @@ def test_unsaved_invite_reading_uses_default_service_and_requires_session_csrf_o
         assert [tuple(row) for row in db.execute("SELECT event, view FROM metric_receipts ORDER BY event")] == [
             ("invite_reading_viewed", "invite"), ("visit", "entry"),
         ]
+
+
+def test_invite_handoff_endpoints_reject_an_existing_profile(app, monkeypatch):
+    client, auth = owner(app)
+    monkeypatch.setattr(service, "integrated", forbid_comparison)
+    monkeypatch.setattr(service, "daily", forbid_comparison)
+    response = client.put("/api/profile", json=PARTNER, headers={**auth, "X-Fortune-Profile-Source": "invite_recipient"})
+    assert (response.status_code, response.json["error"]) == (409, "profile_exists")
+    response = client.post("/api/readings/invite", json=PARTNER, headers={**auth, "Origin": "http://localhost"})
+    assert (response.status_code, response.json["error"]) == (409, "profile_exists")
+    assert client.get("/api/session").json["profile"]["birth_date"] == SENDER["birth_date"]
+
+
+def test_unsaved_invite_reading_respects_calculation_slot(app, monkeypatch):
+    client = app.test_client()
+    auth = session(client)
+    slots = app.extensions["fortune_calculations"]
+    monkeypatch.setitem(app.config, "CALCULATION_WAIT_SECONDS", 0)
+    monkeypatch.setattr(service, "daily", forbid_comparison)
+    for _ in range(4):
+        assert slots.acquire(blocking=False)
+    try:
+        response = client.post("/api/readings/invite", json=PARTNER, headers={**auth, "Origin": "http://localhost"})
+    finally:
+        for _ in range(4):
+            slots.release()
+    assert (response.status_code, response.json["error"]) == (503, "busy")

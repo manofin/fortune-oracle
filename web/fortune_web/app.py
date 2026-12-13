@@ -326,7 +326,7 @@ def create_app(config=None):
             # Older stored profiles were solar-only; do not mutate storage on read.
             profile = {"birth_calendar": "solar", "birth_leap_month": False,
                        "birth_date_input": profile["birth_date"], **profile}
-        measure(token, "visit", "entry")
+        measure(token, *metrics.VISIT)
         response = jsonify(ok=True, profile=profile, csrf=csrf(token), storage="this_browser", retention_days=90,
                            reading_window=service.reading_window(profile, app.config["NOW"]),
                            interest=todays_interest(g.token if g.record is not None else None))
@@ -359,9 +359,9 @@ def create_app(config=None):
             if from_invite and store.find(g.token):
                 return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
             return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
-        measure(g.token, "profile_saved", "entry")
+        measure(g.token, *metrics.PROFILE_SAVED)
         if from_invite:
-            measure(g.token, "invite_profile_saved", "invite")
+            measure(g.token, *metrics.INVITE_PROFILE_SAVED)
         return jsonify(ok=True, profile=profile, reading_window=service.reading_window(profile, app.config["NOW"]))
 
     @app.post("/api/events")
@@ -499,7 +499,7 @@ def create_app(config=None):
         token = store.create_invite(g.token)
         if token is None:
             return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
-        measure(g.token, "invite_created", "invite")
+        measure(g.token, *metrics.INVITE_CREATED)
         return jsonify(ok=True, url="/invite/#" + token), 201
 
     @app.post("/api/compat/invite/preview")

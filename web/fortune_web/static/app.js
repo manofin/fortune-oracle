@@ -368,13 +368,14 @@ async function api(path, options = {}) {
     }
     if (!response.ok) {
       const error = new Error(data.text || "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-      error.field = data.field; error.status = response.status; throw error;
+      error.field = data.field; error.status = response.status; error.code = data.error; throw error;
     }
     return data;
   }, signal);
 }
 function empty() {
   clearInviteReading();
+  showError("invite-profile-notice", "");
   savedCityChoice = "";
   resetInviteControls();
   $("profile-card").hidden = true;
@@ -561,6 +562,12 @@ function clearInviteReading() {
   $("invite-save-profile").disabled = false;
   showError("invite-save-error", "");
 }
+function prefillInviteForm(birth, error) {
+  if ($("entry-wizard").open) $("entry-wizard").close();
+  fillForm({...birth, gender:"unknown"});
+  showProfileError(error);
+  $("profile-card").scrollIntoView({block:"start"});
+}
 function showInviteReading(birth, reading) {
   inviteReadingBirth = birth;
   if ($("entry-wizard").open) $("entry-wizard").close();
@@ -581,36 +588,62 @@ $("invite-save-profile").addEventListener("click", async event => {
   if (!birth || profile || button.disabled) return;
   button.disabled = true;
   showError("invite-save-error", "");
+  const save = () => api("/api/profile", {
+    method:"PUT", body:JSON.stringify(birth), signal:null,
+    headers:{"X-Fortune-Profile-Source":"invite_recipient"},
+  });
+  let refreshed = null, saved = null, recovering = false, existing = false;
   try {
-    await api("/api/profile", {
-      method:"PUT", body:JSON.stringify(birth), signal:null,
-      headers:{"X-Fortune-Profile-Source":"invite_recipient"},
-    });
-    notifyBrowserState();
-    if (inviteReadingBirth !== birth) return;
-    window.FortuneReadingFlow?.forget();
-    forgetView();
+    try {
+      saved = await save();
+    } catch (err) {
+      if (inviteReadingBirth !== birth) return;
+      if (err.status !== 401 && !(err.status === 403 && err.code === "csrf_invalid")) throw err;
+      recovering = true;
+      refreshed = await api("/api/session");
+      if (inviteReadingBirth !== birth) return;
+      csrf = refreshed.csrf;
+      existing = !!refreshed.profile;
+      if (!existing) saved = await save();
+    }
   } catch (err) {
     if (inviteReadingBirth !== birth) return;
-    if (err.status !== 409) {
+    if (err.status === 409 && err.code === "profile_exists") {
+      existing = true;
+      refreshed = null; // Resolve the profile that won the race.
+    } else if (recovering) {
+      clearInviteReading();
+      $("empty-state").hidden = false;
+      document.body.dataset.state = "empty";
+      csrf = ""; sessionReady = false;
+      prefillInviteForm(birth, err);
+      return;
+    } else {
       showError("invite-save-error", err.message);
       button.disabled = false;
       return;
     }
   }
+  if (saved) notifyBrowserState();
+  if (inviteReadingBirth !== birth) return;
+  if (saved) {
+    window.FortuneReadingFlow?.forget();
+    forgetView();
+  }
   clearInviteReading();
   $("empty-state").hidden = false;
   document.body.dataset.state = "empty";
-  await bootstrap().catch(err => showError("form-error", err.message));
+  const data = refreshed && {...refreshed, ...saved};
+  await bootstrap({data, existingInviteProfile:existing}).catch(err => prefillInviteForm(birth, err));
   if (profile) $("reading-title").focus();
 });
-async function bootstrap(handoff = null) {
+async function bootstrap({handoff = null, data = null, existingInviteProfile = false} = {}) {
   if (sessionInitialization) return sessionInitialization;
   sessionReady = false;
   const controller = new AbortController(), epoch = sessionGeneration;
   sessionController = controller;
   const initialization = (async () => {
-    let data = await api("/api/session", {signal:controller.signal});
+    data ??= await api("/api/session", {signal:controller.signal});
     if (epoch !== sessionGeneration || controller.signal.aborted) return;
     csrf = data.csrf;
     if (handoff && !data.profile) {
@@ -628,12 +661,12 @@ async function bootstrap(handoff = null) {
         return;
       } catch (err) {
         if (epoch !== sessionGeneration || controller.signal.aborted) return;
-        if (err.status === 409) {
+        if (err.status === 409 && err.code === "profile_exists") {
           data = await api("/api/session", {signal:controller.signal});
           if (epoch !== sessionGeneration || controller.signal.aborted) return;
           csrf = data.csrf;
         }
-        if (!data.profile) showError("form-error", err.message);
+        if (!data.profile) prefillInviteForm(birth, err);
       }
     }
     profile = data.profile;
@@ -648,6 +681,9 @@ async function bootstrap(handoff = null) {
       fillForm(profile);
       restorePremiumInterest(data.interest);
       if (!integratedEnabled && viewFromAddress() === "integrated") forgetView();
+      if (handoff || existingInviteProfile) {
+        showError("invite-profile-notice", "이 브라우저에 이미 저장된 출생정보로 풀이를 보여 드려요.");
+      }
       await loadView(viewFromAddress() || defaultView);
     } else {
       // A slow session response can arrive after the user has opened the form.
@@ -2376,7 +2412,7 @@ $("cancel-profile").addEventListener("click", () => {
   (profile ? document.querySelector(".profile-actions a") : entryCta).focus();
 });
 connectBrowserState();
-bootstrap(takeInviteHandoff()).catch(err => showError("form-error", err.name === "TimeoutError"
+bootstrap({handoff:takeInviteHandoff()}).catch(err => showError("form-error", err.name === "TimeoutError"
   ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));
 
 $("birth-zone").addEventListener("change", () => {

@@ -9,6 +9,8 @@ import secrets
 import sqlite3
 import time
 
+from .metrics import INVITE_FRIEND_READ, INVITE_READ
+
 
 INVITE_LIFETIME = 72 * 60 * 60
 INVITE_READ_LIMIT = 5
@@ -183,11 +185,11 @@ class WebStore:
                 (self._invite_key(token), now, now)).fetchone()
             if owner is None:
                 return False
-            inserted = db.execute("INSERT OR IGNORE INTO metric_receipts VALUES (?, ?, 'invite_friend_read', 'invite')",
-                                  (owner["session_id"], day)).rowcount
+            inserted = db.execute("INSERT OR IGNORE INTO metric_receipts VALUES (?, ?, ?, ?)",
+                                  (owner["session_id"], day, *INVITE_FRIEND_READ)).rowcount
             if inserted:
-                self._increment_count(db, day, "invite_friend_read", "invite")
-            self._increment_count(db, day, "invite_read", "invite")
+                self._increment_count(db, day, *INVITE_FRIEND_READ)
+            self._increment_count(db, day, *INVITE_READ)
             return True
 
     @staticmethod

@@ -169,11 +169,15 @@ def test_existing_profile_wins_and_main_comparison_never_writes_handoff(context,
     page.locator("#invite-convert").tap()
     expect(page.locator("#integrated-result")).to_be_visible(timeout=25000)
     expect(page.locator("#birth-date")).to_have_value(SENDER)
+    expect(page.locator("#invite-profile-notice")).to_contain_text("이미 저장된 출생정보")
     assert page.evaluate("sessionStorage.length") == 0
     assert not profile_writes
 
 
-@pytest.mark.parametrize("outcome", ["expired", "malformed", "storage-blocked", "save-failed", "manual"])
+@pytest.mark.parametrize("outcome", [
+    "expired", "malformed", "version", "source", "future", "date-format", "invalid-json",
+    "storage-blocked", "save-failed", "manual",
+])
 def test_handoff_fallback_paths(context, browser, preview, outcome):
     base, _ = preview
     _, link = owner_invite(context, base)
@@ -181,12 +185,17 @@ def test_handoff_fallback_paths(context, browser, preview, outcome):
     try:
         page = guest.new_page()
         read_invite(page, link)
-        if outcome in {"expired", "malformed", "storage-blocked"}:
-            actions = {
-                "expired": "data.created -= 10*60*1000",
-                "malformed": "data.birth.extra = true",
-                "storage-blocked": "throw new DOMException('blocked', 'SecurityError')",
-            }
+        actions = {
+            "expired": "data.created -= 10*60*1000",
+            "malformed": "data.birth.extra = true",
+            "version": "data.v = 2",
+            "source": "data.source = 'unknown'",
+            "future": "data.created += 60*1000",
+            "date-format": "data.birth.birth_date = '19980724'",
+            "invalid-json": "return write.call(this, key, 'non-json')",
+            "storage-blocked": "throw new DOMException('blocked', 'SecurityError')",
+        }
+        if outcome in actions:
             page.evaluate(f"""() => {{
                 const write = Storage.prototype.setItem;
                 Storage.prototype.setItem = function(key, value) {{
@@ -212,6 +221,7 @@ def test_handoff_fallback_paths(context, browser, preview, outcome):
             expect(page.locator("#empty-state")).to_be_visible()
             expect(page.locator("#save-button")).to_be_enabled()
             expect(page.locator("#birth-date")).to_have_value("")
+            expect(page.locator("#invite-reading")).to_be_hidden()
         assert page.evaluate("sessionStorage.length") == 0
         assert page.request.get(base + "/api/session").json()["profile"] is None
     finally:
@@ -233,3 +243,84 @@ def test_invite_card_position(context, preview):
         offset = measurement["card"] - measurement["result"]
         print(f"{view}: card={measurement['card']}px result={measurement['result']}px offset={offset}px")
         assert 0 < offset <= measurement["height"] == 844
+
+
+@pytest.mark.parametrize("failure", [429, 503, "network"])
+def test_unsaved_calculation_failure_prefills_birth_form(context, browser, preview, failure):
+    base, _ = preview
+    _, link = owner_invite(context, base)
+    with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as guest:
+        page = guest.new_page()
+        date = "2023-02-01"
+        read_invite(page, link, date=date, lunar=True)
+
+        def fail(route):
+            if failure == "network":
+                route.abort("failed")
+            else:
+                route.fulfill(status=failure, json={"text": "풀이를 잠시 이용할 수 없어요."})
+
+        page.route("**/api/readings/invite", fail)
+        page.locator("#invite-convert").tap()
+        expect(page.locator("#profile-card")).to_be_visible()
+        expect(page.locator("#form-error")).to_contain_text("연결" if failure == "network" else "풀이를 잠시")
+        expect(page.locator("#birth-date")).to_have_value(date)
+        expect(page.locator("#birth-calendar")).to_have_value("lunar")
+        expect(page.locator("#birth-leap-month")).to_be_checked()
+        assert page.evaluate("sessionStorage.length") == 0
+        assert page.request.get(base + "/api/session").json()["profile"] is None
+
+
+@pytest.mark.parametrize(("first_failure", "outcome"), [
+    (401, "saved"), (403, "saved"), (401, "failed"), (403, "existing"), (409, "existing"),
+])
+def test_invite_save_recovers_once_or_preserves_existing_profile(context, browser, preview, first_failure, outcome):
+    base, app = preview
+    _, link = owner_invite(context, base)
+    with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as guest:
+        page = guest.new_page()
+        read_invite(page, link)
+        page.locator("#invite-convert").tap()
+        expect(page.locator("#invite-reading")).to_be_visible()
+        requests, session_requests = [], []
+        token = next(cookie["value"] for cookie in guest.cookies() if cookie["name"] == "fortune_session")
+        page.on("request", lambda request: session_requests.append(request)
+                if request.url.endswith("/api/session") else None)
+
+        def save(route):
+            requests.append(route.request.post_data_json)
+            if outcome == "existing":
+                store = app.extensions["fortune_store"]
+                assert store.save(token, {"birth_date": SENDER, "birth_time": "", "timezone": "Asia/Seoul",
+                                          "display_name": "", "gender": "unknown"})
+            if first_failure == 409 or (len(requests) == 2 and outcome == "saved"):
+                route.continue_()
+            elif outcome == "saved" and first_failure == 401:
+                app.extensions["fortune_store"].delete(token)
+                route.continue_()
+            elif outcome == "saved" and first_failure == 403:
+                headers = route.request.headers
+                headers.pop("x-csrf-token", None)
+                route.continue_(headers=headers)
+            else:
+                code = "csrf_invalid" if first_failure == 403 else "session_required"
+                route.fulfill(status=first_failure, json={"error": code, "text": "저장 세션을 확인해 주세요."})
+
+        page.route("**/api/profile", save)
+        page.locator("#invite-save-profile").tap()
+        if outcome == "failed":
+            expect(page.locator("#form-error")).to_contain_text("저장 세션")
+            expect(page.locator("#birth-date")).to_have_value(RECIPIENT)
+            assert app.extensions["fortune_store"].find(token)["profile"] is None
+        else:
+            expect(page.locator("#integrated-result")).to_be_visible(timeout=25000)
+            expect(page.locator("#birth-date")).to_have_value(SENDER if outcome == "existing" else RECIPIENT)
+            if outcome == "existing":
+                expect(page.locator("#invite-profile-notice")).to_contain_text("이미 저장된 출생정보")
+        if outcome == "saved" and first_failure == 401:
+            new_token = next(cookie["value"] for cookie in guest.cookies() if cookie["name"] == "fortune_session")
+            assert new_token != token
+        assert len(session_requests) == 1
+        assert len(requests) == (1 if outcome == "existing" else 2)
+        assert all(payload == requests[0] and payload["birth_date"] == RECIPIENT for payload in requests)
+        assert page.evaluate("sessionStorage.length") == 0

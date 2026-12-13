@@ -58,3 +58,23 @@ def test_d7_source_uses_reading_receipt_on_first_visit_day(tmp_path):
     assert read_retention(store.path, source="entry", **options) == [
         {"day": "2026-10-01", "sessions": 1, "returned": 0, "rate": 0.0},
     ]
+
+
+def test_retention_cli_outputs_only_aggregate_counts(tmp_path, capsys, monkeypatch):
+    import json
+    import sys
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from retention_report import main
+
+    store = WebStore(tmp_path / "retention.sqlite3")
+    token = store.create(86400)
+    first = datetime.now(ZoneInfo("Asia/Seoul")).date() - timedelta(days=14)
+    store.record_event(token, first.isoformat(), "visit", "entry")
+    store.record_event(token, (first + timedelta(days=7)).isoformat(), "visit", "entry")
+    monkeypatch.setattr(sys, "argv", ["retention_report.py", "--database", str(store.path)])
+    main()
+    output = capsys.readouterr().out
+    assert token not in output and store.key(token) not in output
+    assert json.loads(output) == [{"day": first.isoformat(), "sessions": 1, "returned": 1, "rate": 1.0}]
