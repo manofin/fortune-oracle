@@ -1,7 +1,9 @@
 """Compatibility invitations. All birth data and labels are fictional fixtures."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
 import json
+import logging
 from pathlib import Path
 import re
 import secrets
@@ -11,6 +13,7 @@ from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 import pytest
+from flask import got_request_exception, request
 
 from test_fortune_oracle_web import PROFILE, app, session
 from fortune_web import create_app, service, storage
@@ -500,3 +503,78 @@ def test_unsaved_invite_reading_respects_calculation_slot(app, monkeypatch):
         for _ in range(4):
             slots.release()
     assert (response.status_code, response.json["error"]) == (503, "busy")
+
+
+@pytest.fixture
+def post_private_reading(app, caplog, capfd):
+    """Observe the same failures a log handler or Flask exception listener could see."""
+    app.config.update(TESTING=False, DEBUG=False)
+    caplog.set_level(logging.DEBUG)
+
+    def post(birth=PARTNER):
+        errors, exceptions = StringIO(), Mock()
+        with app.test_client() as client, got_request_exception.connected_to(exceptions, app):
+            auth = {**session(client), "Origin": "http://localhost"}
+            response = client.post("/api/readings/invite", json=birth, headers=auth,
+                                   environ_overrides={"wsgi.errors": errors})
+            # A later error reporter must not find Flask's cached raw or parsed body.
+            assert request.get_data(cache=False) == b""
+            assert request.get_json(silent=True) is None
+        exceptions.assert_not_called()
+        assert response.headers["Cache-Control"] == "no-store"
+        stdout, stderr = capfd.readouterr()
+        with app.extensions["fortune_store"].connect() as db:
+            assert db.execute("SELECT profile FROM web_sessions").fetchone()[0] is None
+            database = "\n".join(db.iterdump())
+        # Structured handlers may export arguments or extra fields absent from formatted text.
+        records = repr([vars(record) for record in caplog.records])
+        for output in (caplog.text, records, stdout, stderr, errors.getvalue(), response.text, database):
+            for private in (birth["birth_date"], birth.get("birth_time"), birth["timezone"], "PRIVATE_ENGINE_DETAIL"):
+                if private:
+                    assert private not in output
+        return response
+
+    return post
+
+
+def test_unsaved_reading_validation_keeps_input_private(post_private_reading):
+    response = post_private_reading({**PARTNER, "birth_date": "1997-02-30"})
+    assert (response.status_code, response.json["error"]) == (400, "invalid_profile")
+
+
+@pytest.mark.parametrize("engine", ["daily", "integrated"])
+@pytest.mark.parametrize("failure, status", [("raised", 500), ("returned", 503)])
+def test_unsaved_reading_hides_engine_failure(app, monkeypatch, post_private_reading, engine, failure, status):
+    app.config["INTEGRATED_ENABLED"] = engine == "integrated"
+    detail = "PRIVATE_ENGINE_DETAIL " + json.dumps(PARTNER)
+    calculate = Mock(side_effect=RuntimeError(detail)) if failure == "raised" else Mock(
+        return_value={"ok": False, "computed": False, "text": detail})
+    monkeypatch.setattr(service, engine, calculate)
+    response = post_private_reading()
+    calculate.assert_called_once()
+    assert response.status_code == status and response.json["computed"] is False
+
+
+@pytest.mark.parametrize("target, status", [
+    ("bazi_runtime.run", 503),
+    ("bazi_bridge.calculate_bazi", 503),
+    ("western_bridge.calculate_western_method_card", 200),
+    ("vedic_bridge.calculate_vedic_method_card", 200),
+    ("ziwei_bridge.calculate_ziwei_chart", 200),
+    ("ziwei_bridge.calculate_ziwei_daxian", 200),
+    ("ziwei_interpreter.generate_ziwei_note", 200),
+])
+def test_unsaved_reading_hides_nested_failures_even_on_partial_success(
+        app, monkeypatch, post_private_reading, target, status):
+    app.config["INTEGRATED_ENABLED"] = target != "bazi_runtime.run"
+    birth = dict(PARTNER)
+    if target == "bazi_bridge.calculate_bazi":
+        birth["birth_time"] = ""  # No other chart can produce a reading.
+    if target.startswith("ziwei"):
+        birth["gender"] = "female"
+    broken = Mock(side_effect=OSError("PRIVATE_ENGINE_DETAIL " + json.dumps(birth)))
+    monkeypatch.setattr("hermes_ext.fortune_oracle." + target, broken)
+    response = post_private_reading(birth)
+    broken.assert_called_once()
+    assert response.status_code == status
+    assert response.json["computed"] is (status == 200)

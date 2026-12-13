@@ -271,6 +271,43 @@ def test_unsaved_calculation_failure_prefills_birth_form(context, browser, previ
         assert page.request.get(base + "/api/session").json()["profile"] is None
 
 
+def test_unsaved_exception_stays_out_of_browser_diagnostics(context, browser, preview, monkeypatch):
+    base, _ = preview
+    _, link = owner_invite(context, base)
+    with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as guest:
+        page = guest.new_page()
+        read_invite(page, link)
+        diagnostics, requests, attempted = [], [], []
+        page.on("console", lambda message: diagnostics.append(message.text))
+        page.on("pageerror", lambda error: diagnostics.append(str(error)))
+        page.on("request", lambda request: requests.append(request))
+
+        def fail(profile):
+            attempted.append(profile["birth_date"])
+            raise RuntimeError("PRIVATE_ENGINE_DETAIL " + json.dumps(profile))
+
+        monkeypatch.setattr("fortune_web.service.integrated", fail)
+        with page.expect_response("**/api/readings/invite") as result:
+            page.locator("#invite-convert").tap()
+        assert result.value.status == 500
+        assert attempted == [RECIPIENT]
+        diagnostics.append(result.value.text())
+        expect(page.locator("#form-error")).to_contain_text("요청을 처리하지 못했습니다")
+        expect(page.locator("#birth-date")).to_have_value(RECIPIENT)
+        assert page.evaluate("sessionStorage.length") == 0
+        assert RECIPIENT not in page.evaluate("JSON.stringify(localStorage)")
+        page.reload()
+        expect(page.locator("#save-button")).to_be_enabled()
+        expect(page.locator("#birth-date")).to_have_value("")
+        assert page.request.get(base + "/api/session").json()["profile"] is None
+        for request in requests:
+            assert urlsplit(request.url).netloc == urlsplit(base).netloc
+            diagnostics.append(request.url)
+            if request != result.value.request:
+                diagnostics.append(request.post_data or "")
+        assert all(RECIPIENT not in text and "PRIVATE_ENGINE_DETAIL" not in text for text in diagnostics)
+
+
 @pytest.mark.parametrize(("first_failure", "outcome"), [
     (401, "saved"), (403, "saved"), (401, "failed"), (403, "existing"), (409, "existing"),
 ])

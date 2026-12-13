@@ -46,6 +46,8 @@ from .oracle_method_card import (
     STATUS_RUNNABLE,
 )
 
+# Engine exceptions can include the entire birth input. Keep diagnostics fixed
+# even when other methods succeed and the HTTP response is a partial reading.
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -70,8 +72,8 @@ def adapt_bazi(inp: UnifiedOracleInput) -> OracleMethodCard:
         bazi_input = inp.to_bazi_input()
         from .bazi_bridge import calculate_bazi
         bazi = calculate_bazi(bazi_input)
-    except Exception as e:
-        logger.warning("Bazi calculation failed: %s", e)
+    except Exception:
+        logger.warning("Bazi calculation failed")
         return OracleMethodCard.blocked(
             method="bazi",
             error_code=ERR_CALCULATION_FAILED,
@@ -203,8 +205,8 @@ def adapt_western(
             card.add_evidence("기준 좌표: 지구 중심 겉보기 열대황도(계산 날짜 기준), 출생지 IANA 시각을 UTC로 변환")
             card.add_evidence("역행: 전후 1시간 황경 차분 · 외행성은 계의 질량중심")
         return card
-    except Exception as e:
-        logger.warning("Western calculation failed: %s", e)
+    except Exception:
+        logger.warning("Western calculation failed")
         return OracleMethodCard.blocked(
             method="western",
             error_code=ERR_CALCULATION_FAILED,
@@ -251,8 +253,8 @@ def adapt_vedic(
         card = OracleMethodCard.from_astro_method_card(astro_card)
         card.precision_notes = inp.precision_notes[:5]
         return card
-    except Exception as e:
-        logger.warning("Vedic calculation failed: %s", e)
+    except Exception:
+        logger.warning("Vedic calculation failed")
         return OracleMethodCard.blocked(
             method="vedic",
             error_code=ERR_CALCULATION_FAILED,
@@ -310,8 +312,8 @@ def adapt_ziwei(inp: UnifiedOracleInput) -> OracleMethodCard:
             # Do not manufacture Seoul coordinates when location is unknown.
             longitude=inp.longitude,
         )
-    except Exception as e:
-        logger.warning("Ziwei calculation failed: %s", e)
+    except Exception:
+        logger.warning("Ziwei calculation failed")
         return OracleMethodCard.blocked(
             method="ziwei",
             error_code=ERR_CALCULATION_FAILED,
@@ -397,8 +399,8 @@ def adapt_ziwei(inp: UnifiedOracleInput) -> OracleMethodCard:
         if daxian_res.get("ok") and daxian_res.get("daxian"):
             daxian = daxian_res["daxian"]
             current_daxian = daxian_res.get("current_daxian")
-    except Exception as e:
-        logger.warning("Ziwei daxian extras non-fatal: %s", e)
+    except Exception:
+        logger.warning("Ziwei daxian extras unavailable")
 
     # facts 구성 — 실제 계산 결과만 사용 (filtered 기반)
     # Z5-1: 정통 mjs 출력(27성 + 오행국 + 명궁간지 + aux 13성) 전체 facts에 반영
@@ -461,8 +463,8 @@ def adapt_ziwei(inp: UnifiedOracleInput) -> OracleMethodCard:
             aux_stars=facts.get("aux_stars"),
             ziwei_info=facts.get("ziwei_info"),
         )
-    except Exception as interp_err:
-        logger.warning("Ziwei interpretation failed: %s", interp_err)
+    except Exception:
+        logger.warning("Ziwei interpretation failed")
 
     # Z5-1: precision_notes 업데이트 (간이 문구 제거, 정통 기반으로)
     precision_notes = [

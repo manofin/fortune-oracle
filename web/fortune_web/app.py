@@ -418,7 +418,8 @@ def create_app(config=None):
         if g.record["profile"]:
             return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
         try:
-            profile = service.validate_birth(request.get_json(silent=True))
+            # Avoid retaining raw or decoded birth data for later request hooks.
+            profile = service.validate_birth(request.get_json(silent=True, cache=False))
         except service.InvalidProfile as exc:
             return error("invalid_profile", str(exc), 400, exc.field)
         if app.config["INTEGRATED_ENABLED"]:
@@ -426,7 +427,7 @@ def create_app(config=None):
         else:
             kind, result = "today", service.daily(profile, "today", app.config["NOW"])
         if not result.get("ok") or not result.get("computed"):
-            return error("calculation_unavailable", result["text"], 503)
+            return error("calculation_unavailable", "계산 결과가 아님\n풀이를 계산하지 못했어요. 잠시 후 다시 시도해 주세요.", 503)
         return jsonify(ok=True, computed=True, kind=kind, text=result["text"])
 
     @app.get("/api/readings/integrated")
