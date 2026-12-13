@@ -246,12 +246,10 @@ def test_invite_card_position(context, preview):
         assert 0 < offset <= measurement["height"] == 844
 
 
-@pytest.mark.parametrize("width,height", [(390, 844), (360, 740)])
-@pytest.mark.parametrize("view,result", [("integrated", "#integrated-result"), ("today", "#daily-result")])
-def test_invite_button_position(context, preview, width, height, view, result):
+def open_reading_at_top(context, preview, width, height, view, *, now=datetime(2026, 12, 13, 3, tzinfo=timezone.utc)):
     base, app = preview
     # Pin the daily text and seed a profile without the form's automatic scroll.
-    app.config["NOW"] = datetime(2026, 12, 13, 3, tzinfo=timezone.utc)
+    app.config["NOW"] = now
     csrf = context.request.get(base + "/api/session").json()["csrf"]
     saved = context.request.put(
         base + "/api/profile", headers={"Origin": base, "X-CSRF-Token": csrf},
@@ -261,12 +259,20 @@ def test_invite_button_position(context, preview, width, height, view, result):
     page = context.new_page()
     page.set_viewport_size({"width": width, "height": height})
     page.goto(f"{base}/#view-{view}")
+    result = "#integrated-result" if view == "integrated" else "#daily-result"
     expect(page.locator(result)).to_be_visible(timeout=25000)
+    expect(page.locator("#invite-create")).to_be_enabled()
+    page.evaluate("document.fonts.ready")
+    return page
+
+
+@pytest.mark.parametrize("width,height", [(390, 844), (360, 740)])
+@pytest.mark.parametrize("view", ["integrated", "today"])
+def test_invite_button_position(context, preview, width, height, view):
+    page = open_reading_at_top(context, preview, width, height, view)
     card = page.locator("#invite-controls")
     button = card.locator("#invite-create")
     expect(button).to_be_visible()
-    expect(button).to_be_enabled()
-    page.evaluate("document.fonts.ready")
     assert page.evaluate("[scrollX, scrollY, innerWidth, innerHeight]") == [0, 0, width, height]
     box = button.bounding_box()
     bounds = card.bounding_box()
@@ -278,10 +284,69 @@ def test_invite_button_position(context, preview, width, height, view, result):
     assert title["y"] + title["height"] <= box["y"]
     assert bottom <= bounds["y"] + bounds["height"]
     assert bottom <= card.locator(".field-note:visible").first.bounding_box()["y"]
-    # The smaller screen is measured even when the card starts below the fold.
-    if width == 390:
-        assert 0 <= box["y"] and bottom <= height
-        expect(button).to_be_in_viewport(ratio=1)
+    assert 0 <= box["y"] and bottom <= height
+    expect(button).to_be_in_viewport(ratio=1)
+
+
+def test_compact_today_keeps_long_guidance_before_invite(context, preview):
+    # This real reading includes an extended caution and the low-score explanation.
+    page = open_reading_at_top(context, preview, 360, 740, "today", now=datetime(2027, 2, 6, 3, tzinfo=timezone.utc))
+    card = page.locator("#invite-controls")
+    button = card.locator("#invite-create")
+    bounds = card.bounding_box()
+    assert page.evaluate("[scrollY, innerWidth, innerHeight]") == [0, 360, 740]
+    for selector in ("#day-relation", "#daily-action", "#daily-caution", "#score", "#low-score-guidance"):
+        item = page.locator(selector)
+        expect(item).to_be_visible()
+        assert item.evaluate("el => el.getBoundingClientRect().bottom") <= bounds["y"]
+    expect(button).to_be_in_viewport(ratio=1)
+    for selector in ("#daily-details-summary", "#open-share"):
+        item = page.locator(selector)
+        expect(item).to_be_visible()
+        assert item.bounding_box()["y"] >= bounds["y"] + bounds["height"]
+    page.locator("#daily-details-summary").tap()
+    expect(page.locator("#daily-evidence")).to_be_visible()
+    page.locator("#open-share").tap()
+    expect(page.locator("#share-dialog")).to_be_visible()
+
+
+def test_compact_today_resize_preserves_invite_and_tab_order(context, preview):
+    page = open_reading_at_top(context, preview, 360, 740, "today")
+    page.locator("#invite-create").tap()
+    copy = page.locator("#invite-copy")
+    expect(copy).to_be_focused()
+    link = page.locator("#invite-url").input_value()
+    for width, height, nested in ((740, 360, 0), (360, 740, 1)):
+        page.set_viewport_size({"width": width, "height": height})
+        expect(page.locator("#daily-result #invite-controls")).to_have_count(nested)
+        expect(copy).to_be_focused()
+        assert page.locator("#invite-url").input_value() == link
+    for view, placement in (
+        ("tomorrow", "#daily-result + #invite-controls"),
+        ("integrated", "#reading-lead > #invite-controls"),
+        ("today", "#daily-result > #invite-controls"),
+    ):
+        page.locator(f'[data-view="{view}"]').tap()
+        expect(page.locator(placement)).to_be_visible()
+        expect(page.locator("#invite-controls")).to_have_count(1)
+        expect(page.locator("#invite-create")).to_be_enabled()
+        expect(page.locator("#invite-revoke")).to_be_visible()
+        assert page.locator("#invite-url").input_value() == link
+
+
+def test_compact_today_keeps_legacy_reading_ahead_of_invite(context, preview):
+    def without_sections(route):
+        response = route.fetch()
+        data = response.json()
+        del data["sections"]
+        route.fulfill(response=response, json=data)
+
+    context.route(preview[0] + "/api/readings/today", without_sections)
+    page = open_reading_at_top(context, preview, 360, 740, "today")
+    expect(page.locator("#daily-guidance")).to_be_hidden()
+    expect(page.locator("#daily-result + #invite-controls")).to_be_visible()
+    page.locator("#daily-details-summary").tap()
+    expect(page.locator("#full-text")).to_be_visible()
 
 
 @pytest.mark.parametrize("failure", [429, 503, "network"])
