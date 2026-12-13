@@ -55,6 +55,7 @@ let csrf = "", profile = null, generation = 0, pending = new AbortController(), 
 let sessionReady = false, sessionInitialization = null, saving = false, busyState = false;
 let sessionController = null, sessionGeneration = 0, saveOperation = null, browserStateChannel = null;
 let inviteRequest = null;
+let inviteReadingBirth = null;
 let shareSource = null, shareFile = null, shareVersion = 0, dateAvailable = false, formStartedDay = "";
 let birthTimePrecision = "exact";
 const cityPreset = $("city-preset");
@@ -233,6 +234,9 @@ function clearIntegrated(resetReport = true) {
   $("integrated-page-number").textContent = ""; $("integrated-share-status").textContent = "";
   integratedUrls.forEach(url => URL.revokeObjectURL(url)); integratedUrls.clear();
   if (resetReport) {
+    if ($("reading-lead").contains($("invite-controls"))) {
+      document.querySelector(".special-readings").before($("invite-controls"));
+    }
     integratedReport = null; $("integrated-result").hidden = true;
     window.FortuneReadingFlow?.detach();
     ["integrated-methods-section", "integrated-facts", "integrated-original"].forEach(id => resetDisclosure($(id)));
@@ -283,7 +287,7 @@ function connectBrowserState() {
         invalidateBrowserState("다른 탭에서 출생정보가 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.");
       } else if (event.data === "compat-invite-changed") {
         resetInviteControls();
-        if ($("compat-details").open) updateInvite("GET");
+        updateInvite("GET");
       }
     };
   } catch (_) { /* Browsers that block channels still revalidate restored pages. */ }
@@ -370,6 +374,7 @@ async function api(path, options = {}) {
   }, signal);
 }
 function empty() {
+  clearInviteReading();
   savedCityChoice = "";
   resetInviteControls();
   $("profile-card").hidden = true;
@@ -526,15 +531,112 @@ function fillForm(value) {
   restoreSolarFields(value);
   $("gender").value = value.gender;
 }
-async function bootstrap() {
+function takeInviteHandoff() {
+  const key = "fortune.invite_handoff.v1";
+  try {
+    const raw = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    if (!raw) return null;
+    const {v, source, created, birth, ...extra} = JSON.parse(raw);
+    const age = Date.now() - created;
+    if (v !== 1 || source !== "invite_recipient" || Object.keys(extra).length ||
+        !Number.isSafeInteger(created) || age < 0 || age >= 10 * 60 * 1000 ||
+        !birth || Object.keys(birth).length !== 5) return null;
+    const {birth_date, birth_time, timezone, birth_calendar, birth_leap_month} = birth;
+    if (typeof birth_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(birth_date) ||
+        (birth_time !== null && (typeof birth_time !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(birth_time))) ||
+        typeof timezone !== "string" || timezone.length > 64 ||
+        !["solar", "lunar"].includes(birth_calendar) || typeof birth_leap_month !== "boolean" ||
+        (birth_calendar === "solar" && birth_leap_month)) return null;
+    return birth;
+  } catch (_) {
+    return null;
+  }
+}
+function clearInviteReading() {
+  inviteReadingBirth = null;
+  $("invite-reading").hidden = true;
+  $("invite-reading-text").textContent = "";
+  $("invite-save-guidance").hidden = true;
+  $("invite-save-profile").disabled = false;
+  showError("invite-save-error", "");
+}
+function showInviteReading(birth, reading) {
+  inviteReadingBirth = birth;
+  if ($("entry-wizard").open) $("entry-wizard").close();
+  $("profile-card").hidden = $("empty-state").hidden = true;
+  document.body.dataset.state = "invite-reading";
+  $("invite-reading-title").textContent = reading.kind === "integrated" ? "여러 관점으로 읽는 나" : "오늘의 풀이";
+  $("invite-reading-text").textContent = reading.text;
+  $("invite-reading").hidden = false;
+  $("invite-reading-title").focus();
+  measure("invite_reading_viewed", "invite");
+}
+$("invite-more-readings").addEventListener("click", () => {
+  $("invite-save-guidance").hidden = false;
+  $("invite-save-profile").focus();
+});
+$("invite-save-profile").addEventListener("click", async event => {
+  const birth = inviteReadingBirth, button = event.currentTarget;
+  if (!birth || profile || button.disabled) return;
+  button.disabled = true;
+  showError("invite-save-error", "");
+  try {
+    await api("/api/profile", {
+      method:"PUT", body:JSON.stringify(birth), signal:null,
+      headers:{"X-Fortune-Profile-Source":"invite_recipient"},
+    });
+    notifyBrowserState();
+    if (inviteReadingBirth !== birth) return;
+    window.FortuneReadingFlow?.forget();
+    forgetView();
+  } catch (err) {
+    if (inviteReadingBirth !== birth) return;
+    if (err.status !== 409) {
+      showError("invite-save-error", err.message);
+      button.disabled = false;
+      return;
+    }
+  }
+  clearInviteReading();
+  $("empty-state").hidden = false;
+  document.body.dataset.state = "empty";
+  await bootstrap().catch(err => showError("form-error", err.message));
+  if (profile) $("reading-title").focus();
+});
+async function bootstrap(handoff = null) {
   if (sessionInitialization) return sessionInitialization;
   sessionReady = false;
   const controller = new AbortController(), epoch = sessionGeneration;
   sessionController = controller;
   const initialization = (async () => {
-    const data = await api("/api/session", {signal:controller.signal});
+    let data = await api("/api/session", {signal:controller.signal});
     if (epoch !== sessionGeneration || controller.signal.aborted) return;
-    csrf = data.csrf; profile = data.profile;
+    csrf = data.csrf;
+    if (handoff && !data.profile) {
+      const birth = {...handoff, birth_time:handoff.birth_time || ""};
+      try {
+        const reading = await api("/api/readings/invite", {
+          method:"POST", body:JSON.stringify(birth), signal:controller.signal,
+        });
+        if (epoch !== sessionGeneration || controller.signal.aborted) return;
+        if (!reading.computed || typeof reading.text !== "string" || !reading.text.trim()) {
+          throw new Error("풀이를 표시하지 못했어요. 출생정보를 다시 입력해 주세요.");
+        }
+        sessionReady = true;
+        showInviteReading(birth, reading);
+        return;
+      } catch (err) {
+        if (epoch !== sessionGeneration || controller.signal.aborted) return;
+        if (err.status === 409) {
+          data = await api("/api/session", {signal:controller.signal});
+          if (epoch !== sessionGeneration || controller.signal.aborted) return;
+          csrf = data.csrf;
+        }
+        if (!data.profile) showError("form-error", err.message);
+      }
+    }
+    profile = data.profile;
     sessionReady = true;
     const startReading = location.hash === "#start-reading" || location.hash === "#birth-form";
     if (startReading) history.replaceState(history.state, "", location.pathname);
@@ -1541,6 +1643,8 @@ async function loadView(view) {
   clearResults();
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
   if (view === "dday" || view === "compat") {
+    document.querySelector(".special-readings").before($("invite-controls"));
+    updateInvite("GET");
     const details = $(view + "-details");
     details.open = true;
     details.scrollIntoView({block:"start"});
@@ -1565,6 +1669,11 @@ async function loadView(view) {
       if (view === "month") { drawMonth(result); measure("reading_viewed", view); showPremiumInterest(); }
       else drawDaily(result, view);
     }
+    const inviteAnchor = view === "integrated"
+      ? $("reading-lead").firstElementChild || document.querySelector(".integrated-intro")
+      : $(view === "month" ? "month-result" : "daily-result");
+    inviteAnchor.after($("invite-controls"));
+    updateInvite("GET");
     drawViewPager(view);
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }
   finally { if (mine === generation) busy(false); }
@@ -1654,7 +1763,6 @@ $("birth-form").addEventListener("submit", async event => {
     savedCityChoice = birthLocationEnabled ? "" : cityChoice;
     fillForm(profile);
     resetInviteControls();
-    if ($("compat-details").open) updateInvite("GET");
     $("profile-card").hidden = true;
     // A saved profile starts a new report: the previous report's chapter must not be restored.
     window.FortuneReadingFlow?.forget();
@@ -1915,7 +2023,7 @@ function displayInvite(active, url = "") {
   $("invite-url").value = url;
   $("invite-link").hidden = $("invite-copy").hidden = !url;
   $("invite-revoke").hidden = $("invite-replace-note").hidden = !active;
-  $("invite-create").textContent = active ? "초대 링크 새로 만들기" : "초대 링크 만들기";
+  $("invite-create").textContent = active ? "초대 링크 새로 만들기" : "친구와 여행 궁합 보기";
 }
 function resetInviteControls() {
   inviteRequest?.abort(); inviteRequest = null;
@@ -1952,7 +2060,6 @@ async function updateInvite(method) {
     if (controller === inviteRequest) { inviteRequest = null; controls.disabled = false; }
   }
 }
-$("compat-details").addEventListener("toggle", () => { if ($("compat-details").open) updateInvite("GET"); });
 $("invite-create").addEventListener("click", () => updateInvite("POST"));
 $("invite-revoke").addEventListener("click", () => updateInvite("DELETE"));
 $("invite-copy").addEventListener("click", async () => {
@@ -2269,7 +2376,7 @@ $("cancel-profile").addEventListener("click", () => {
   (profile ? document.querySelector(".profile-actions a") : entryCta).focus();
 });
 connectBrowserState();
-bootstrap().catch(err => showError("form-error", err.name === "TimeoutError"
+bootstrap(takeInviteHandoff()).catch(err => showError("form-error", err.name === "TimeoutError"
   ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));
 
 $("birth-zone").addEventListener("change", () => {

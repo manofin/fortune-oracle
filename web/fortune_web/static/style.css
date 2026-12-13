@@ -122,7 +122,9 @@ body:not([data-state=reading]) .skip-reading, body[data-state=reading] .skip-inp
 .sample .fire { color: #f7b399; }
 .sample .earth { color: #e8c281; }
 .missing { display: grid !important; place-items: center; min-height: 8rem; border-block: 1px dashed var(--control); font: 500 .875rem/1.5 Pretendard, sans-serif !important; color: var(--muted); }
-body[data-state=reading] .hero-body { display: none; }
+body:is([data-state=reading], [data-state=invite-reading]) .hero-body { display: none; }
+body[data-state=invite-reading] .skip-input { display: none; }
+#invite-reading-text { overflow-wrap: anywhere; }
 
 /* One column for entering a profile, one for the reading guide. The result takes the wider column once available. */
 .layout { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(15rem, .88fr); align-items: start; gap: clamp(2rem, 5vw, 6rem); padding-block: clamp(2rem, 4vw, 3.5rem) 4rem; }

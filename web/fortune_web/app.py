@@ -179,7 +179,7 @@ def create_app(config=None):
                     return error("csrf_invalid", "요청을 확인하지 못했습니다. 화면을 새로고침해 주세요.", 403)
             origin = request.headers.get("Origin")
             expected_origin = public_origin or request.host_url.rstrip("/")
-            if origin and origin.rstrip("/") != expected_origin:
+            if (origin or request.endpoint == "invite_reading") and (origin or "").rstrip("/") != expected_origin:
                 return error("origin_invalid", "요청한 화면의 주소를 확인해 주세요.", 403)
 
     def accepts_gzip():
@@ -337,6 +337,9 @@ def create_app(config=None):
 
     @app.put("/api/profile")
     def save_profile():
+        from_invite = request.headers.get("X-Fortune-Profile-Source") == "invite_recipient"
+        if from_invite and g.record["profile"]:
+            return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
         try:
             profile = service.validate_birth(
                 request.get_json(silent=True), allow_location=app.config["BIRTH_LOCATION_ENABLED"],
@@ -348,9 +351,17 @@ def create_app(config=None):
             # earlier values until the owner explicitly deletes their profile.
             profile.update({key: value for key, value in g.record["profile"].items()
                             if key in service.LOCATION_FIELDS})
-        if not store.save(g.token, profile):
+        if from_invite:
+            saved = store.save(g.token, profile, only_if_empty=True)
+        else:
+            saved = store.save(g.token, profile)
+        if not saved:
+            if from_invite and store.find(g.token):
+                return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
             return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
         measure(g.token, "profile_saved", "entry")
+        if from_invite:
+            measure(g.token, "invite_profile_saved", "invite")
         return jsonify(ok=True, profile=profile, reading_window=service.reading_window(profile, app.config["NOW"]))
 
     @app.post("/api/events")
@@ -378,7 +389,7 @@ def create_app(config=None):
             if result not in {"inserted", "duplicate"}:
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
             return jsonify(ok=True), 202
-        if name not in {"form_started", "shared_link_visit", "channel_visit"} and not g.record["profile"]:
+        if name not in {"form_started", "shared_link_visit", "channel_visit", "invite_reading_viewed"} and not g.record["profile"]:
             return error("profile_required", "출생정보를 먼저 등록해 주세요.", 409)
         if name == "premium_interest":
             # This explicit user action needs an honest acknowledgement. Other
@@ -400,6 +411,23 @@ def create_app(config=None):
         response = jsonify(ok=True, text="출생정보와 이 브라우저의 이용 기록을 삭제했습니다.")
         response.delete_cookie(app.config["COOKIE_NAME"], path="/", secure=app.config["COOKIE_SECURE"], httponly=True, samesite="Lax")
         return response
+
+    @app.post("/api/readings/invite")
+    @calculation_slot
+    def invite_reading():
+        if g.record["profile"]:
+            return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
+        try:
+            profile = service.validate_birth(request.get_json(silent=True))
+        except service.InvalidProfile as exc:
+            return error("invalid_profile", str(exc), 400, exc.field)
+        if app.config["INTEGRATED_ENABLED"]:
+            kind, result = "integrated", service.integrated(profile)
+        else:
+            kind, result = "today", service.daily(profile, "today", app.config["NOW"])
+        if not result.get("ok") or not result.get("computed"):
+            return error("calculation_unavailable", result["text"], 503)
+        return jsonify(ok=True, computed=True, kind=kind, text=result["text"])
 
     @app.get("/api/readings/integrated")
     @require_integrated
@@ -471,6 +499,7 @@ def create_app(config=None):
         token = store.create_invite(g.token)
         if token is None:
             return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+        measure(g.token, "invite_created", "invite")
         return jsonify(ok=True, url="/invite/#" + token), 201
 
     @app.post("/api/compat/invite/preview")
@@ -489,7 +518,13 @@ def create_app(config=None):
             return invalid_invite()
         result = service.invite_compatibility(profile, partner)
         # A reserved read may finish at the cap, but never after revocation or TTL expiry.
-        if not store.invite_available(token, reserved=True):
+        try:
+            active = (store.record_invite_read(token, metrics.metric_day(app.config["NOW"]))
+                      if result["ok"] else store.invite_available(token, reserved=True))
+        except Exception:
+            app.logger.warning("fortune-web: invite measurement unavailable")
+            active = store.invite_available(token, reserved=True)
+        if not active:
             return invalid_invite()
         return jsonify(result), 200 if result["ok"] else 503
 

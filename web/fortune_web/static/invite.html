@@ -17,7 +17,7 @@
   </header>
   <main class="invite-page">
     <h1 id="invite-title">두 사람의 궁합</h1>
-    <p id="invite-intro" class="intro-copy" hidden>내 출생정보를 입력하면 두 사람의 사주에 합·충이 있는지를 바탕으로 한 관계 성향 요약만 볼 수 있어요. 초대한 분의 생년월일·출생시각·팔자 원문은 공개되지 않아요.</p>
+    <p id="invite-intro" class="intro-copy" hidden>내 출생정보를 입력하면 두 사람의 사주에서 확인한 합·충과 오행을 바탕으로 여행 준비에서 해 볼 행동을 볼 수 있어요. 초대한 분의 생년월일·출생시각·팔자 원문은 공개되지 않아요.</p>
     <noscript><p>초대 링크를 확인하려면 자바스크립트를 켜 주세요.</p></noscript>
     <form id="invite-form" class="form-card" method="post" autocomplete="off" hidden>
       <fieldset id="invite-fields" class="input-group">
@@ -32,7 +32,7 @@
         <label for="invite-zone">출생지 시간대</label>
         <input id="invite-zone" value="한국 시간" list="invite-zones" maxlength="64" required>
         <datalist id="invite-zones"><option value="한국 시간"></option><option value="일본 시간"></option><option value="미국 동부 시간"></option><option value="미국 서부 시간"></option><option value="영국 시간"></option></datalist>
-        <p class="privacy-note">입력한 정보는 이 궁합을 계산할 때만 사용하고 저장하지 않아요. 궁합 조회 5회를 모두 쓰거나 링크를 만든 지 72시간이 지나면 링크가 자동으로 만료돼요.</p>
+        <p class="privacy-note">이 궁합을 볼 때 입력한 정보는 저장하지 않아요. 궁합 조회 5회를 모두 쓰거나 링크를 만든 지 72시간이 지나면 링크가 자동으로 만료돼요.</p>
         <button id="invite-submit" class="primary" type="submit">두 사람의 궁합 보기</button>
       </fieldset>
     </form>
@@ -42,7 +42,10 @@
     </article>
     <p id="invite-status" class="status" role="status"></p>
     <button id="invite-retry" class="text-button" type="button" hidden>다시 확인하기</button>
-    <a id="invite-start" class="cta" href="/#start-reading" hidden>내 사주로 오늘 보기 <span aria-hidden="true">→</span></a>
+    <div id="invite-handoff" hidden>
+      <a id="invite-convert" class="cta" href="/#start-reading">방금 입력한 내 정보로 내 풀이 보기</a>
+    </div>
+    <a id="invite-start" href="/#start-reading" hidden>다른 정보로 새로 입력</a>
   </main>
   <footer><span>FORTUNE ORACLE</span><p><a href="/privacy">개인정보 처리방침</a></p></footer>
 </body>

@@ -7,6 +7,7 @@ from hermes_ext.fortune_oracle.daily_reading import prepare_daily_reading, prepa
 from hermes_ext.fortune_oracle.daily_fortune_engine import (
     build_personalized_daily, daily_display_lines, daily_display_sections,
 )
+from hermes_ext.fortune_oracle.bazi_relations import SAN_HE
 from hermes_ext.fortune_oracle.compatibility import build_compatibility
 from hermes_ext.fortune_oracle.dayun_report import build_dayun_report
 from hermes_ext.fortune_oracle.localization import local_today, reading_zone
@@ -368,18 +369,33 @@ def invite_compatibility(profile, partner):
     result = _compare_profiles(profile, partner)
     if not result.get("ok"):
         return _comparison_unavailable()
-    # Engine prose, charts and individual matches contain private natal data.
-    # Only the presence of each cross-chart relation selects the public reading.
+    # Use the same two calculated charts and their known pillars. A full 삼합
+    # must span both charts, with at least one branch supplied by each person.
     relations = {match["relation"] for match in result["cross_relations"]}
+    charts = result.get("charts", ())
+    if len(charts) == 2:
+        first, second = ({pillar[1] for pillar in chart["pillars"].values()} for chart in charts)
+        if any(group <= (first | second) and group & first and group & second
+               for group in SAN_HE):
+            relations.add("삼합")
+
     lines = []
     if "육합" in relations:
-        lines.append("두 사람의 지지를 비교했을 때 육합이 보였어요. 전통적으로 서로 어울리는 조합으로 읽어요. "
-                     "함께할 때 자연스럽게 손발이 맞았던 순간을 하나씩 떠올려 보세요.")
+        lines.append("두 사람의 지지에서 육합이 보였어요. 각자 가고 싶은 장소를 한 곳씩 적고, 같은 장소가 있으면 첫날 일정에 넣어 보세요.")
+    if "삼합" in relations:
+        lines.append("두 사람의 지지를 합쳐 보니 삼합이 보였어요. 숙소 예약, 교통편 확인, 식당 찾기를 나눠 맡고 출발 전에 한 목록으로 모아 보세요.")
     if "육충" in relations:
-        lines.append("두 사람의 지지를 비교했을 때 육충이 보였어요. 전통적으로 서로 다른 방향이 만나는 조합으로 읽어요. "
-                     "의견이 다를 때 각자 생각할 시간이 얼마나 필요한지 이야기해 보세요.")
+        lines.append("두 사람의 지지에서 육충이 보였어요. 출발 시각을 각자 적어 비교하고, 다르면 함께 출발할 시각을 정해 보세요.")
     if not lines:
-        lines.append("비교한 두 사람의 지지에서는 육합이나 육충이 보이지 않았어요. "
-                     "서로 편안함을 느끼는 일상의 습관을 하나씩 나눠 보세요.")
-    lines.append("육합과 육충은 사주에서 두 사람을 비교하는 한 가지 기준이에요. 관계의 미래를 예측하는 풀이는 아니에요.")
+        lines.append("비교한 지지에서 육합·삼합·육충이 보이지 않았어요. 각자 고른 장소의 영업시간과 이동 시간을 지도에서 확인해 보세요.")
+
+    element_action = {
+        "same": "일간이 같은 오행이에요. 각자 짠 동선에서 겹치는 구간을 표시해 보세요.",
+        "output": "초대한 분의 일간 오행이 내 일간 오행을 생하는 관계예요. 초대한 분이 후보를 적으면, 내가 이동 시간을 확인해 보세요.",
+        "input": "내 일간 오행이 초대한 분의 일간 오행을 생하는 관계예요. 내가 후보를 적고, 초대한 분에게 이동 시간을 확인해 달라고 해 보세요.",
+        "wealth": "초대한 분의 일간 오행이 내 일간 오행을 극하는 관계예요. 내가 일정을 제안하고, 초대한 분에게 예산 상한과 맞는지 확인해 달라고 해 보세요.",
+        "pressure": "내 일간 오행이 초대한 분의 일간 오행을 극하는 관계예요. 초대한 분이 제안한 일정이 예산 상한과 맞는지 확인해 보세요.",
+    }.get(result.get("day_master_relation"))
+    if element_action:
+        lines.append(element_action)
     return {"ok": True, "computed": True, "text": "\n\n".join(lines)}

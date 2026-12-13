@@ -19,6 +19,7 @@ RETIRED_EVENT_VIEWS = {"premium_interest": {"western", "ziwei"},
                        **{event: RETIRED_PRODUCT_SAMPLES for event in PRODUCT_SAMPLE_EVENTS}}
 CLIENT_EVENTS = {
     "form_started": {"entry"},
+    "invite_reading_viewed": {"invite"},
     # A fixed link marker, not a sender ID or proof of a social-network share.
     "shared_link_visit": {"card"},
     "channel_visit": ENTRY_CHANNELS,
