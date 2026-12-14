@@ -26,6 +26,7 @@ from .chart_boundary import (
     free_solar_time_correction, free_ziwei,
 )
 from . import premium_intro
+from .concern_preview import build_concern_preview
 
 
 ZONE_LABELS = {"Asia/Seoul": "한국 시간", "Asia/Tokyo": "일본 시간",
@@ -230,6 +231,13 @@ def daily(profile, day, now=None):
     if not profile:
         result["text"] = "계산 결과가 아님\n출생정보를 먼저 등록해 주세요."
     return result
+
+
+def concern_preview(profile, payload, now=None):
+    try:
+        return build_concern_preview(profile, payload, now=now)
+    except ValueError as exc:
+        raise InvalidProfile(str(exc)) from exc
 
 
 def chart(profile, now=None):
