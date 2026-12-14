@@ -7,6 +7,7 @@ import hmac
 from io import BytesIO
 import os
 from pathlib import Path
+import posixpath
 import threading
 from urllib.parse import urlsplit
 
@@ -35,6 +36,7 @@ def create_app(config=None):
         INTEGRATED_ENABLED=os.environ.get("HARUJIDO_WEB_INTEGRATED_ENABLED", "") == "1",
         BIRTH_LOCATION_ENABLED=os.environ.get("HARUJIDO_WEB_BIRTH_LOCATION_ENABLED", "") == "1",
         QIMEN_ENABLED=os.environ.get("HARUJIDO_WEB_QIMEN_ENABLED", "") == "1",
+        CONCERN_PREVIEW_ENABLED=os.environ.get("HARUJIDO_WEB_CONCERN_PREVIEW_ENABLED", "") == "1",
     )
     privacy_keys = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
                     "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
@@ -48,7 +50,7 @@ def create_app(config=None):
         app.config["PRIVACY_EFFECTIVE_DATE"] = ""
     # Environment opt-in is exactly "1"; Python callers must supply actual True.
     # A non-empty string such as "false" must never publish a reserved feature.
-    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED"):
+    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED"):
         app.config[flag] = app.config[flag] is True
     if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
         raise RuntimeError("Set HARUJIDO_WEB_SECRET (at least 32 characters) and a separate HARUJIDO_WEB_STORE path")
@@ -147,6 +149,8 @@ def create_app(config=None):
             raise request.routing_exception
         if request.endpoint == "qimen_now" and not app.config["QIMEN_ENABLED"]:
             return error("feature_unavailable", "아직 제공하지 않는 풀이입니다.", 404)
+        if request.endpoint == "concern_reading" and not app.config["CONCERN_PREVIEW_ENABLED"]:
+            return error("feature_unavailable", "아직 제공하지 않는 프리뷰입니다.", 404)
         # A separate, higher transport ceiling bounds database lookups, including
         # forged cookies. Normal sessions behind one proxy have distinct budgets.
         peer = ("peer", request.remote_addr or "unknown")
@@ -192,7 +196,9 @@ def create_app(config=None):
     def private_response(response):
         # These first-screen bodies contain public markup or the calculated
         # reading. The session bootstrap has its own response with a CSRF token.
-        if request.endpoint in {"index", "chart", "reading", "integrated_reading"} and response.status_code == 200 and response.content_length:
+        if (request.endpoint in {"index", "chart", "reading", "integrated_reading",
+                                 "concern_preview_page", "concern_reading"}
+                and response.status_code == 200 and response.content_length):
             response.vary.add("Accept-Encoding")
             if accepts_gzip():
                 response.set_data(gzip.compress(response.get_data(), compresslevel=6, mtime=0))
@@ -264,6 +270,8 @@ def create_app(config=None):
 
     @app.get("/assets/<path:filename>", endpoint="static")
     def asset(filename):
+        if posixpath.normpath(filename) == "concern-preview.html":
+            return error("feature_unavailable", "아직 제공하지 않는 프리뷰입니다.", 404)
         if filename not in text_assets:
             return send_from_directory(static, filename)
         if accepts_gzip():
@@ -290,6 +298,13 @@ def create_app(config=None):
             integrated_enabled=app.config["INTEGRATED_ENABLED"],
             birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
         )
+
+    @app.get("/preview/concern")
+    @app.get("/preview/concern/")
+    def concern_preview_page():
+        if not app.config["CONCERN_PREVIEW_ENABLED"]:
+            return error("feature_unavailable", "아직 제공하지 않는 프리뷰입니다.", 404)
+        return render_template("concern-preview.html")
 
     @app.get("/invite/")
     def invite_page():
@@ -446,6 +461,15 @@ def create_app(config=None):
     def integrated_reading():
         result = service.integrated(g.record["profile"])
         return jsonify(result), 200 if result["computed"] else 503
+
+    @app.post("/api/readings/concern")
+    @require_profile
+    def concern_reading():
+        try:
+            result = service.concern_preview(g.record["profile"], request.get_json(silent=True), app.config["NOW"])
+        except service.InvalidProfile as exc:
+            return error("invalid_concern", str(exc), 400)
+        return jsonify(result), 200 if result["ok"] else 503
 
     @app.get("/api/readings/<day>")
     @require_profile

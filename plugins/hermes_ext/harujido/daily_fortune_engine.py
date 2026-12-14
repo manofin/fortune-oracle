@@ -303,6 +303,18 @@ class _Practice(NamedTuple):
     natal_relation: str
 
 
+def natal_branch_relation(natal_branch: str, daily_branch: str, hour_branch: str = "") -> str:
+    """Match the daily reading's branch interactions using Korean branch names."""
+    pair = frozenset({_BRANCH_HANZI.get(natal_branch), _BRANCH_HANZI[daily_branch]})
+    if (pair | {_BRANCH_HANZI.get(hour_branch)}) in SAN_HE:
+        return "삼합"
+    if pair in LIU_CHONG:
+        return "육충"
+    if pair in LIU_HE:
+        return "육합"
+    return ""
+
+
 def _daily_practice(natal_day: str, daily_pillar: str, relation: str, *,
                     hour: str = "", dayun: str = "", favorable: bool = False) -> _Practice:
     """Compose the stem task with day-branch context and the available natal rhythm."""
@@ -315,11 +327,8 @@ def _daily_practice(natal_day: str, daily_pillar: str, relation: str, *,
     evidence = [f"일진 천간 {stem}의 십신({ten_god})과"]
 
     natal_branch = _to_korean_branch(natal_day[1:2])
-    branch_pair = frozenset({_BRANCH_HANZI.get(natal_branch), _BRANCH_HANZI[branch]})
-    natal_relation = "육충" if branch_pair in LIU_CHONG else "육합" if branch_pair in LIU_HE else ""
     hour_branch = _to_korean_branch(hour[1:2])
-    if (branch_pair | {_BRANCH_HANZI.get(hour_branch)}) in SAN_HE:
-        natal_relation = "삼합"
+    natal_relation = natal_branch_relation(natal_branch, branch, hour_branch)
     key = natal_relation or relation
     polarity = _BRANCHES.index(branch) % 2
     keyword, focus_variants = _BRANCH_FOCUS[key]
