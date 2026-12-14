@@ -1,5 +1,5 @@
-# Fortune Oracle public HTTPS front for the loopback Gunicorn backend.
-# Replace fortune.example.com with the exact host in FORTUNE_WEB_PUBLIC_ORIGIN.
+# Harujido public HTTPS front for the loopback Gunicorn backend.
+# Replace harujido.example.com with the exact host in HARUJIDO_WEB_PUBLIC_ORIGIN.
 # Caddy obtains and renews the TLS certificate automatically once DNS points here
 # and ports 80/443 are open.
 #
@@ -9,6 +9,6 @@
 #
 # No `encode` directive: the app already gzips its first-screen and text assets.
 
-fortune.example.com {
+harujido.example.com {
 	reverse_proxy 127.0.0.1:8766
 }

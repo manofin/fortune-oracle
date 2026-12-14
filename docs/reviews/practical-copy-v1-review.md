@@ -10,8 +10,8 @@
 
 | 생성 소스 | SHA-256 |
 | --- | --- |
-| `plugins/hermes_ext/fortune_oracle/daily_fortune_engine.py` | `f51264af4efd4d67766abe3d457c676d813ffd5968fb8ba23b414676c843f830` |
-| `plugins/hermes_ext/fortune_oracle/integrated_report.py` | `fc69e49e1df1ec10f31676627acad409e7c9d53cc493412930842bdf5f79ae1f` |
+| `plugins/hermes_ext/harujido/daily_fortune_engine.py` | `f51264af4efd4d67766abe3d457c676d813ffd5968fb8ba23b414676c843f830` |
+| `plugins/hermes_ext/harujido/integrated_report.py` | `fc69e49e1df1ec10f31676627acad409e7c9d53cc493412930842bdf5f79ae1f` |
 
 ## 검증 및 범위
 

@@ -1,6 +1,6 @@
-# Fortune Oracle
+# 하루지도
 
-사주 계산과 풀이를 제공하는 Python/Node.js 프로젝트입니다. 모바일 웹을 제공합니다. 웹 상용화를 위해 Hermes/Telegram 플러그인 어댑터(`plugins/fortune_oracle_plugin/`)는 제거했고, 계산 엔진(`plugins/hermes_ext/fortune_oracle/`)만 웹이 사용합니다. 계산값, 경험적 해석, 계산하지 못한 결과를 구분하며 외부 모델 해석은 기본 비활성입니다.
+사주 계산과 풀이를 제공하는 Python/Node.js 프로젝트입니다. 모바일 웹을 제공합니다. 이전 Hermes/Telegram 플러그인 어댑터는 제거했고, 계산 엔진(`plugins/hermes_ext/harujido/`)만 웹이 사용합니다. 계산값, 경험적 해석, 계산하지 못한 결과를 구분하며 외부 모델 해석은 기본 비활성입니다.
 
 현재 개발 저장소는 **[manofin/fortune-oracle](https://github.com/manofin/fortune-oracle)**이며 기본 브랜치는 `main`입니다. 운영 데이터·비밀 설정·과거 비공개 Git 이력을 분리한 공개 소스입니다. 개인 기준 연구 fixture와 그에 의존하는 회귀 테스트를 제외했으므로 비공개 원본 전체 테스트 범위와 동일하지 않습니다. 웹 서비스 배포는 소스 공개와 별도로 진행합니다.
 
@@ -11,7 +11,7 @@ Linux/Unix 환경에서 Python 3.14, Node.js와 npm이 필요합니다. Windows�
 ```bash
 python3.14 -m venv .venv
 .venv/bin/python -m pip install -r web/requirements.txt
-npm ci --prefix plugins/hermes_ext/fortune_oracle/scripts
+npm ci --prefix plugins/hermes_ext/harujido/scripts
 .venv/bin/python web/preview.py
 ```
 
@@ -21,7 +21,7 @@ npm ci --prefix plugins/hermes_ext/fortune_oracle/scripts
 - [모바일 웹 공개 출시 절차](docs/WEB_LAUNCH.md)
 - [웹 기능과 개인정보 경계](web/README.md)
 - [시각 디자인 정본](DESIGN.md)
-- [제품·명령 계약](docs/FORTUNE_ORACLE_PRODUCT_SPEC.md)
+- [제품·명령 계약](docs/HARUJIDO_PRODUCT_SPEC.md)
 - [비밀 설정과 공개 경계](docs/SECURITY.md)
 - [제3자 자료 고지](THIRD_PARTY_NOTICES.md)
 

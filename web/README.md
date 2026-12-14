@@ -1,4 +1,4 @@
-# Fortune Oracle 모바일 웹
+# 하루지도 모바일 웹
 
 기존 사주 계산 엔진을 사용하는 Python/Node 웹이다. 특정 운영 서비스의 배포 상태를 전제로 하지 않는다. [설치·검증·배포 준비](../docs/PUBLIC_SETUP.md)와 [개인정보·비밀 설정](../docs/SECURITY.md)을 함께 확인한다.
 
@@ -11,7 +11,7 @@ Python 3.14, Node.js와 npm이 필요하다. 저장소 루트에서 실행한다
 ```bash
 python3.14 -m venv .venv
 .venv/bin/python -m pip install -r web/requirements.txt
-npm ci --prefix plugins/hermes_ext/fortune_oracle/scripts
+npm ci --prefix plugins/hermes_ext/harujido/scripts
 .venv/bin/python web/preview.py
 ```
 
@@ -23,14 +23,14 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 
 | 환경변수 | 용도 |
 | --- | --- |
-| `FORTUNE_WEB_STORE` | 웹 전용 SQLite의 절대 경로. 기존 Telegram store와 분리한다. |
-| `FORTUNE_WEB_SECRET` | 32자 이상 무작위 비밀값. 테스트·다른 앱과 공유하지 않는다. |
-| `FORTUNE_WEB_VERSION` | 배포 소스 식별자. |
-| `FORTUNE_WEB_PUBLIC_ORIGIN` | 정확한 HTTPS origin. 경로·사용자정보는 허용하지 않는다. |
+| `HARUJIDO_WEB_STORE` | 웹 전용 SQLite의 절대 경로. 기존 Telegram store와 분리한다. |
+| `HARUJIDO_WEB_SECRET` | 32자 이상 무작위 비밀값. 테스트·다른 앱과 공유하지 않는다. |
+| `HARUJIDO_WEB_VERSION` | 배포 소스 식별자. |
+| `HARUJIDO_WEB_PUBLIC_ORIGIN` | 정확한 HTTPS origin. 경로·사용자정보는 허용하지 않는다. |
 
 실제 값은 소스 밖의 private `runtime.env`에 두며 비밀값을 Git·명령 인자·셸 기록·로그에 넣지 않는다. `.env.example`은 값 없는 목록이며 자동 로드되지 않는다. [생성 예시](../docs/PUBLIC_SETUP.md)는 값을 화면에 출력하지 않는다.
 
-`web/deploy/fortune-oracle-web.service`는 별도 user systemd 서비스의 템플릿이다. `@RUNTIME@`, `@NODE_DIR@`, `EnvironmentFile`, DB 쓰기 허용 경로를 자신의 설치에 맞춰야 한다. 기존 gateway 환경을 복사하거나 상속하지 않는다. 템플릿을 제공한다는 사실은 서비스 설치·재시작·외부 노출을 수행했다는 뜻이 아니다.
+`web/deploy/harujido-web.service`는 별도 user systemd 서비스의 템플릿이다. `@RUNTIME@`, `@NODE_DIR@`, `EnvironmentFile`, DB 쓰기 허용 경로를 자신의 설치에 맞춰야 한다. 기존 gateway 환경을 복사하거나 상속하지 않는다. 템플릿을 제공한다는 사실은 서비스 설치·재시작·외부 노출을 수행했다는 뜻이 아니다.
 
 운영은 HTTPS 앞단과 loopback backend를 사용한다. 기본 쿠키는 Secure/HttpOnly/SameSite=Lax다. CSRF Origin을 설정한 public origin과 비교하며 클라이언트 X-Forwarded-*는 신뢰하지 않는다. Gunicorn은 1 worker와 여러 threads로 실행하고 `--preload`는 사용하지 않는다. 앱 시작 이후 만료 정리 스레드가 실행되어야 한다. 계산 동시 실행은 최대 4개다.
 
@@ -55,7 +55,7 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 - 궁합에서 초대 링크를 만들면 상대가 자기 출생정보를 직접 입력할 수 있다. 주소 `/invite/#<token>`의 무작위 토큰은 서버 요청 경로에 포함되지 않는다. 서버는 토큰 해시와 발신 세션 해시, 만료 시각, 누적 조회 횟수를 초대 기록에 저장한다. 세션당 활성 링크는 하나이며, 궁합 조회 5회를 모두 사용하거나 발급 후 72시간이 지나면 자동 만료된다. 재발급·취소·프로필 삭제 시 기존 링크는 즉시 무효가 된다. 초대 화면은 세션 등록 없이 ‘초대한 분’과 두 사람의 합·충 여부에 따른 관계 성향 요약만 보여 준다. 발신자의 생년월일·출생시각·팔자 원문은 공개하지 않는다.
 - D-day는 내 시간대의 오늘부터 365일 뒤까지다. 기존 일일 산식을 사용하고 general/exam/meeting 선택은 성찰 질문만 바꾼다. 시험·발표·만남의 성공률을 제공하지 않는다.
 - 개인정보 응답은 no-store, 공개 정적 파일은 ETag 재검증을 허용한다. 외부 폰트·분석 SDK·모델 호출은 없다.
-- 공개 페이지는 `/assets/manifest.webmanifest`와 192·512px 아이콘(마스커블 포함), iOS용 180px `apple-touch-icon`을 연결해 휴대폰 홈 화면에 앱처럼 설치할 수 있다. 매니페스트와 아이콘은 세션·쿠키를 만들지 않는 공개 정적 파일이다. 서비스 워커와 오프라인 캐시는 두지 않으므로 개인정보 응답의 no-store 계약은 그대로다. 아이콘은 `scripts/build_fortune_web_icons.py`로 저장소 글꼴에서 다시 만든다. 홈 화면 설치는 HTTPS 공개 origin에서만 동작한다.
+- 공개 페이지는 `/assets/manifest.webmanifest`와 192·512px 아이콘(마스커블 포함), iOS용 180px `apple-touch-icon`을 연결해 휴대폰 홈 화면에 앱처럼 설치할 수 있다. 매니페스트와 아이콘은 세션·쿠키를 만들지 않는 공개 정적 파일이다. 서비스 워커와 오프라인 캐시는 두지 않으므로 개인정보 응답의 no-store 계약은 그대로다. 아이콘은 `scripts/build_harujido_web_icons.py`로 저장소 글꼴에서 다시 만든다. 홈 화면 설치는 HTTPS 공개 origin에서만 동작한다.
 
 ## 공유
 
@@ -63,7 +63,7 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 
 미리보기에서 앱 공유·PNG 다운로드·홈 링크 복사를 제공한다. 파일 공유가 없는 브라우저에서는 저장을 주 동작으로 올린다. 공유 내용도 출생정보에서 파생된 해석이므로 익명 정보라고 부르지 않는다. 파일 공유를 누르면 선택한 앱에 PNG가 전달될 수 있음을 안내한다.
 
-공통 OG 소개 이미지와 canonical은 `FORTUNE_WEB_PUBLIC_ORIGIN`의 절대 URL을 사용한다. JavaScript 없는 크롤러도 제목·설명·1200×630 PNG를 읽을 수 있다. 개인 이름·출생정보·개인 결과는 넣지 않으며 HTML/이미지 조회 자체로 쿠키·프로필·계측 행을 만들지 않는다. PNG는 체크인된 정적 파일이고 운영 요청마다 생성하지 않는다.
+공통 OG 소개 이미지와 canonical은 `HARUJIDO_WEB_PUBLIC_ORIGIN`의 절대 URL을 사용한다. JavaScript 없는 크롤러도 제목·설명·1200×630 PNG를 읽을 수 있다. 개인 이름·출생정보·개인 결과는 넣지 않으며 HTML/이미지 조회 자체로 쿠키·프로필·계측 행을 만들지 않는다. PNG는 체크인된 정적 파일이고 운영 요청마다 생성하지 않는다.
 
 카드의 홈 링크 복사는 `/?from=card` 고정 표식만 만든다. 기존 query/hash·개인정보를 복사하지 않는다. 궁합 초대 링크는 궁합 화면에서 별도로 발급한다. 이미지 공유와 별도 링크 복사는 독립 동작이다. 실제 모바일 OS의 앱 전달·게시 여부·공유 앱의 OG 캐시는 플랫폼별로 별도 확인해야 한다.
 
@@ -103,51 +103,13 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 .venv/bin/python web/metrics_report.py --database /path/to/approved-copy.sqlite3
 ```
 
-### 오늘 풀이의 근거 펼침과 초대 생성 비교
+### 오늘 풀이의 근거 펼침과 초대 생성
 
-좁은 화면(24rem 이하)에서 #134는 근거를 먼저, #135는 초대를 먼저 보여 준다. 기본값은 #134다. `FORTUNE_WEB_TODAY_INVITE_FIRST=1`일 때만 #135를 켠다. 배치별 집계는 두 경우 모두 켜져 있다.
+45rem 이하의 풀이 화면에는 `오늘 · 내 성향 · 궁합 · 더보기` 하단 메뉴가 있다. 내 성향을 끈 환경에서는 해당 탭을 숨긴다. 더보기 하단 시트에서 내일 풀이, 이번 달 흐름, 중요한 날, 나의 팔자와 출생정보 수정·삭제를 열 수 있다. iOS의 `safe-area-inset-bottom`만큼 하단 메뉴와 시트에 여백을 둔다. 입력에 초점이 있거나 가상 키보드, 입력 카드 또는 대화상자가 열리면 하단 메뉴를 숨긴다. 모바일의 `#read-cta`는 장 넘기기 아래 본문에 놓인다.
 
-**구간마다 최소 7일간 수집하고 좁은 화면의 오늘 풀이 조회가 누적 200세션 이상이어야 한다.** 두 배치의 표본은 합산하지 않는다.
+오늘 풀이의 표시 순서는 근거, 공유, 초대다. 집계는 24rem 이하를 `narrow_evidence_first`, 그보다 넓은 화면을 `wide_evidence_first`로 구분한다. 해당하는 한국 날짜와 화면 구분의 `today_layout_viewed` 세션 합계를 분모로 삼고, `today_evidence_opened`와 `today_invite_created`의 합계를 각각 나눈다. `web/today_layout_report.py`는 기존 기록의 첫 7일을 확인하는 데도 쓸 수 있다. 화면 크기 수치와 풀이 내용은 집계에 포함되지 않는다.
 
-| 구간 | 집계할 배치 (`view`) | 조건을 채우기 전 | 두 조건을 채운 뒤 |
-| --- | --- | --- | --- |
-| 기준 #134 | `narrow_evidence_first` | 근거 우선 순서를 유지한다. | 기준값을 확정하고 #135로 전환한다. |
-| 비교 #135 | `narrow_invite_first` | 초대 우선 순서를 유지하고 비교를 보류한다. | 두 구간의 근거 펼침률과 초대 생성률을 함께 비교한다. |
-
-1. 공개 이관 또는 배치 전환 후 해당 순서를 하루 종일 보여 준 첫날부터 한국 시간(KST)으로 센다. 내부망 점검일, 배치가 섞인 전환일, 아직 끝나지 않은 오늘은 제외한다.
-   - **지인 유입 제외** — 지인 20~30명에게는 `?c=friend`를 붙인 링크를 보내고 배포 기간(KST)을 기록한다. 겹친 날은 유효 일수와 두 비율의 분자·분모에서 모두 빼고 날짜별 합계로 계산한다.
-2. 표본은 해당 배치의 `today_layout_viewed` 일별 세션 수의 합이다. 같은 브라우저 세션은 하루에 한 번만 세고 다른 날 다시 방문하면 그날에도 센다. 따라서 200세션이 고유 사용자 200명을 뜻하지는 않는다. 넓은 화면(`wide_evidence_first`)과 다른 풀이는 제외한다.
-3. 7일째에 200세션 미만이면 **시작일을 그대로 두고 하루씩 연장**한다. 매일 마감 후 누적 세션 수를 확인하고 두 조건을 처음 채운 날까지 전부 포함한다. 비율에 따라 종료일을 바꾸지 않는다.
-   - **연장 상한** — 구간마다 제외일을 포함해 시작일부터 최대 4주(28일)까지 수집한다. 28일째 마감해도 유효 일수가 7일 미만이거나 누적 200세션에 못 미치면 수치 비교를 접고 사용자 인터뷰로 판단한다.
-4. 기준 구간을 확정한 뒤에만 설정을 `1`로 바꾸고 앱을 재시작한다. 360×740 오늘 풀이에서 초대가 근거보다 먼저 나오는지 확인한 뒤 비교 구간의 표본을 새로 센다.
-
-7일째 199건이고 8일째 6건이 추가됐다면 8일간의 205건을 모두 쓴다. 6일째에 200건을 넘겨도 7일은 채운다.
-
-#### 전체 구간 집계
-
-위의 `web/metrics_report.py --database` 출력 중 `counts`에서 해당 구간의 날짜(`day`)와 표의 배치(`view`)가 일치하는 행을 고른다. 시작일과 종료일을 포함해 이벤트(`event`)별로 `count`를 더한다. 두 비율의 분모는 모두 `today_layout_viewed` 합계다.
-
-- 근거 펼침률 = `today_evidence_opened` 합계 ÷ 분모
-- 초대 생성률 = `today_invite_created` 합계 ÷ 분모
-
-구간별로 시작일·종료일, 일수, 분모와 두 분자를 함께 남긴다. 각 구간의 합계로 구한 두 비율의 변화는 퍼센트포인트로 표시한다.
-
-#### 처음 7일의 확인
-
-`web/today_layout_report.py`는 **첫 7일만** 읽으며 최소 표본을 자동으로 검사하지 않는다. 첫 명령의 `baseline.views`로 기준 구간의 7일째 표본을 확인한다. 두 번째 명령은 두 구간 모두 첫 7일에 200세션 이상임을 확인한 뒤에만 쓴다. 한 구간이라도 연장했다면 위의 날짜별 합계로 두 구간을 계산한다. 시작일은 운영 기록의 `YYYY-MM-DD` 값이다.
-
-```bash
-.venv/bin/python web/today_layout_report.py --database /path/to/approved-copy.sqlite3 \
-  --baseline-start "$BASELINE_START"
-.venv/bin/python web/today_layout_report.py --database /path/to/approved-copy.sqlite3 \
-  --baseline-start "$BASELINE_START" --invite-start "$INVITE_START"
-```
-
-#### 해석할 때 주의할 점
-
-화면을 돌려 다른 배치가 표시되면 해당 배치로 따로 센다. 실제 픽셀 수는 보내지 않는다. 초대 생성 요청의 `X-Fortune-Today-Layout`은 화면 구분용 표식이고 조작할 수 있다. 서버는 현재 설정과 일치하는 라벨만 사용한다. 표식이 누락되어도 링크 생성은 동작한다. 두 행동은 요청 순서와 관계없이 같은 날 같은 배치의 조회가 확인된 세션만 집계한다.
-
-두 보고서는 `metric_counts`만 읽는다. 7일 보고서의 비율은 0~1이며 조회가 없으면 `null`이다. 200세션은 비교를 시작하기 위한 운영 기준이다. 두 구간의 길이와 요일 구성, 유입 경로, 조회가 없는 날을 함께 확인한다. 공개 초기의 전후 차이만으로 원인을 단정할 수 없다. 사용자가 해석을 검토할 수 있도록 근거 펼침률이 눈에 띄게 낮아지면 순서를 재검토한다.
+실제 iPhone에서 홈 표시줄과 하단 메뉴의 여백을 확인한다. 가상 키보드를 열고 닫으며 입력창과 하단 메뉴가 겹치지 않는지 확인한다.
 
 ### D7 재방문율
 
@@ -166,9 +128,9 @@ D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_re
 
 ## 상품 샘플·관심 표시
 
-`/samples`는 가치 → 가격 → 근거 순서다. 먼저 같은 고민을 가진 가상 인물 두 사람의 해석·실천·멈출 지점을 나란히 보여 주고, 두 상품 카드(가설 가격과 샘플)를 둔 뒤, 계산값 16개 항목 표와 두 사람의 5장 예시를 둔다. 비교 영역은 `scripts/build_fortune_web_sample_comparison.py`가 `sample-comparison-lead`(상단)와 `sample-comparison-proof`(하단) 두 블록으로 만든다(`--check` / `--write`).
+`/samples`는 가치 → 가격 → 근거 순서다. 먼저 같은 고민을 가진 가상 인물 두 사람의 해석·실천·멈출 지점을 나란히 보여 주고, 두 상품 카드(가설 가격과 샘플)를 둔 뒤, 계산값 16개 항목 표와 두 사람의 5장 예시를 둔다. 비교 영역은 `scripts/build_harujido_web_sample_comparison.py`가 `sample-comparison-lead`(상단)와 `sample-comparison-proof`(하단) 두 블록으로 만든다(`--check` / `--write`).
 
-종합 정밀 풀이는 5장 목차와 1장(서장)을 보여 준다. 서장은 가상 성인 인물 ‘하루’의 가상 출생정보(1992-03-08 09:15 양력·여성·한국 시간, 기준일 2026-12-07)로 `premium_intro`를 계산한 결과를 정적 HTML에 옮긴 것이며, `tests/test_fortune_oracle_web_paywall_boundary.py`가 문단과 근거가 엔진 출력과 같은지 검사한다. 한 주제 정밀 풀이(#22)는 다섯 주제(연애운·금전운·일·진로·공부·준비·질문 하나)와 공통 5장 목차를 보여 주고, 일·진로 질문 하나로 쓴 2장 미리보기를 둔다. 페이지 조회는 사주·자미두수·서양·베딕·외부 모델을 호출하지 않는다. 샘플 열람에 출생정보나 연락처는 필요하지 않다.
+종합 정밀 풀이는 5장 목차와 1장(서장)을 보여 준다. 서장은 가상 성인 인물 ‘하루’의 가상 출생정보(1992-03-08 09:15 양력·여성·한국 시간, 기준일 2026-12-07)로 `premium_intro`를 계산한 결과를 정적 HTML에 옮긴 것이며, `tests/test_harujido_web_paywall_boundary.py`가 문단과 근거가 엔진 출력과 같은지 검사한다. 한 주제 정밀 풀이(#22)는 다섯 주제(연애운·금전운·일·진로·공부·준비·질문 하나)와 공통 5장 목차를 보여 주고, 일·진로 질문 하나로 쓴 2장 미리보기를 둔다. 페이지 조회는 사주·자미두수·서양·베딕·외부 모델을 호출하지 않는다. 샘플 열람에 출생정보나 연락처는 필요하지 않다.
 
 | 버전 라벨 | 상품 | 가설 가격 |
 | --- | --- | --- |
@@ -202,8 +164,8 @@ D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_re
 
 | 환경변수 | 정확히 `1`일 때 허용하는 기능 |
 | --- | --- |
-| `FORTUNE_WEB_INTEGRATED_ENABLED` | 통합 탭·결과 이미지·`GET /api/readings/integrated` |
-| `FORTUNE_WEB_BIRTH_LOCATION_ENABLED` | 위치 기반 점성술 풀이에 쓰는 출생 도시·위도·경도 쌍 입력·저장 |
+| `HARUJIDO_WEB_INTEGRATED_ENABLED` | 통합 탭·결과 이미지·`GET /api/readings/integrated` |
+| `HARUJIDO_WEB_BIRTH_LOCATION_ENABLED` | 위치 기반 점성술 풀이에 쓰는 출생 도시·위도·경도 쌍 입력·저장 |
 
 설정은 앱 생성 시 읽고 서로 독립적이다. 빈 값·`0`·`false`는 활성화하지 않는다. Python 앱 설정 주입 시 각각 `INTEGRATED_ENABLED=True`, `BIRTH_LOCATION_ENABLED=True`를 명시한다. 켜면 해당 앱의 등록 사용자에게 제공되며 결제·유료 권한 검사가 아니다.
 
@@ -211,7 +173,7 @@ D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_re
 
 위치 수집을 켠 경우 목록에서 도시를 한 번 고르면 도시명과 대표 좌표를 상승점 계산에 사용하고, 진태양시를 켰으면 같은 경도로 일·시주를 보정한다. 직접 입력에서는 도시명을 80자 이내로 적을 수 있다. 상승점 계산에는 위도(-90~90)와 경도(-180~180)를 함께 입력한다. 보정용 경도만 입력할 수도 있다. 도시 선택을 비우고 저장하면 기존 위치를 지운다. 시간대는 도시 목록에 연결된 IANA 식별자를 사용하거나 직접 지정할 수 있다.
 
-통합 성향은 사주·자미두수·서양 점성술·베딕 점성술·기문둔갑을 함께 읽고 문장별 계산 근거를 제공한다. 기문둔갑은 출생 시각의 절기와 현지 민간시로 본명국을 계산한다. 질문 시각의 기문국은 별도 API인 `GET /api/qimen`에서 제공하며 `FORTUNE_WEB_QIMEN_ENABLED=1`일 때만 열린다. 계산 불가·부분 계산·실제 사용 여부를 구분하고 기간별 예측이나 적중률을 만들지 않는다. 파생 자료를 익명 정보라고 부르지 않는다. 외부 모델 호출은 없다.
+통합 성향은 사주·자미두수·서양 점성술·베딕 점성술·기문둔갑을 함께 읽고 문장별 계산 근거를 제공한다. 기문둔갑은 출생 시각의 절기와 현지 민간시로 본명국을 계산한다. 질문 시각의 기문국은 별도 API인 `GET /api/qimen`에서 제공하며 `HARUJIDO_WEB_QIMEN_ENABLED=1`일 때만 열린다. 계산 불가·부분 계산·실제 사용 여부를 구분하고 기간별 예측이나 적중률을 만들지 않는다. 파생 자료를 익명 정보라고 부르지 않는다. 외부 모델 호출은 없다.
 
 통합 탭의 한 줄 결론 아래에서 원하는 체계를 하나씩 펼쳐 읽을 수 있다. 각 체계의 요약은 어떤 주제를 읽었는지 밝히고, 펼친 본문은 그 체계가 사용한 계산값과 해석을 주제별로 짝짓는다. 출생시각 미상 등으로 풀이에서 빠진 체계에는 제외 사유를 표시한다. 목차에서 관심 있는 장으로 바로 가면 같은 주제를 여러 체계가 어떻게 읽었는지 비교하고 생활에 맞는 실천 제안을 확인할 수 있다.
 
@@ -220,7 +182,7 @@ D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_re
 로컬 임시 미리보기에서 선택 기능을 시험하는 예시다. 운영 활성화 지시가 아니다.
 
 ```bash
-FORTUNE_WEB_INTEGRATED_ENABLED=1 FORTUNE_WEB_BIRTH_LOCATION_ENABLED=1 \
+HARUJIDO_WEB_INTEGRATED_ENABLED=1 HARUJIDO_WEB_BIRTH_LOCATION_ENABLED=1 \
   .venv/bin/python -B web/preview.py --port 8767
 ```
 
@@ -231,27 +193,27 @@ FORTUNE_WEB_INTEGRATED_ENABLED=1 FORTUNE_WEB_BIRTH_LOCATION_ENABLED=1 \
 기본 HTTP·계측·궁합/D-day 검증 예시:
 
 ```bash
-.venv/bin/python scripts/run_fortune_tests.py tests/test_fortune_oracle_web.py \
-  tests/test_fortune_oracle_web_metrics.py tests/test_fortune_oracle_web_situations.py
+.venv/bin/python scripts/run_harujido_tests.py tests/test_harujido_web.py \
+  tests/test_harujido_web_metrics.py tests/test_harujido_web_situations.py
 ```
 
-브라우저 검사는 실행 중인 로컬 임시 preview와 가상 프로필만 사용한다. Playwright/Chromium이 필요하다. 기본·공유·샘플·관심·기능 스위치·통합 검사 스크립트가 `scripts/check_fortune_web_*browser.py`에 있다. 각 스크립트의 `--help`로 인자를 확인하고 `--output`은 소스 밖의 임시 산출물 디렉터리로 지정한다. 기능 스위치 기본 검사는 비활성 preview, 통합 검사는 위 선택적 preview에 연결한다.
+브라우저 검사는 실행 중인 로컬 임시 preview와 가상 프로필만 사용한다. Playwright/Chromium이 필요하다. 기본·공유·샘플·관심·기능 스위치·통합 검사 스크립트가 `scripts/check_harujido_web_*browser.py`에 있다. 각 스크립트의 `--help`로 인자를 확인하고 `--output`은 소스 밖의 임시 산출물 디렉터리로 지정한다. 기능 스위치 기본 검사는 비활성 preview, 통합 검사는 위 선택적 preview에 연결한다.
 
 등록·재방문·삭제 격리, 응답 유실·늦은 응답, PNG 형식·한글 표시와 계측 입력 경계를 검증한다. 네이티브 공유·클립보드는 대역이므로 실제 모바일 앱 게시나 공개 배포까지 검증했다는 뜻은 아니다.
 
-웹 글꼴은 Pretendard Variable과 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. 재생성에 필요한 원본과 fonttools·brotli 버전은 `scripts/build_fortune_web_font.py`에서 확인한다. 첫 화면의 실제 전송량은 `python scripts/check_fortune_web_font_budget_browser.py`로 측정한다. 공통 OG 이미지 재생성은 `scripts/build_fortune_web_og_image.py`와 Playwright를 사용한다. 제3자 고지·출처를 유지한다. 프로젝트 자체 자료에는 루트 [LICENSE](../LICENSE)가 적용된다.
+웹 글꼴은 Pretendard Variable과 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. 재생성에 필요한 원본과 fonttools·brotli 버전은 `scripts/build_harujido_web_font.py`에서 확인한다. 첫 화면의 실제 전송량은 `python scripts/check_harujido_web_font_budget_browser.py`로 측정한다. 공통 OG 이미지 재생성은 `scripts/build_harujido_web_og_image.py`와 Playwright를 사용한다. 제3자 고지·출처를 유지한다. 프로젝트 자체 자료에는 루트 [LICENSE](../LICENSE)가 적용된다.
 
 ## 개인정보 처리방침과 운영자 정보
 
 공개 페이지 `/privacy`, `/privacy/`는 세션이나 이용 계측 없이 표시합니다.
-`FORTUNE_WEB_PUBLIC_ORIGIN`을 설정하면 시작 시 아래 환경변수 6개에 모두 유효한 값이 필요합니다. 누락되거나 공백뿐인 값이 있거나 시행일이 유효하지 않으면 앱 시작이 실패합니다. 공개 origin을 설정하지 않은 환경에서는 빈 값을 “미기재 — 운영 전 입력 예정”으로 표시합니다. 입력값은 HTML에서 이스케이프합니다.
+`HARUJIDO_WEB_PUBLIC_ORIGIN`을 설정하면 시작 시 아래 환경변수 6개에 모두 유효한 값이 필요합니다. 누락되거나 공백뿐인 값이 있거나 시행일이 유효하지 않으면 앱 시작이 실패합니다. 공개 origin을 설정하지 않은 환경에서는 빈 값을 “미기재 — 운영 전 입력 예정”으로 표시합니다. 입력값은 HTML에서 이스케이프합니다.
 
-- `FORTUNE_WEB_OPERATOR_NAME`: 운영자 이름
-- `FORTUNE_WEB_OPERATOR_BUSINESS_INFO`: 상호·대표자·사업자등록번호·주소 (하나의 자유 형식 문자열)
-- `FORTUNE_WEB_PRIVACY_OFFICER`: 개인정보 보호책임자
-- `FORTUNE_WEB_PRIVACY_CONTACT`: 권리 요청·문의 연락처
-- `FORTUNE_WEB_HOSTING_INFO`: 호스팅·CDN 업체와 서버 국가
-- `FORTUNE_WEB_PRIVACY_EFFECTIVE_DATE`: 시행일 (실제 날짜인 YYYY-MM-DD만 허용)
+- `HARUJIDO_WEB_OPERATOR_NAME`: 운영자 이름
+- `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`: 상호·대표자·사업자등록번호·주소 (하나의 자유 형식 문자열)
+- `HARUJIDO_WEB_PRIVACY_OFFICER`: 개인정보 보호책임자
+- `HARUJIDO_WEB_PRIVACY_CONTACT`: 권리 요청·문의 연락처
+- `HARUJIDO_WEB_HOSTING_INFO`: 호스팅·CDN 업체와 서버 국가
+- `HARUJIDO_WEB_PRIVACY_EFFECTIVE_DATE`: 시행일 (실제 날짜인 YYYY-MM-DD만 허용)
 
 공개 전 법률 검토와 운영 정보 입력, 구제 기관 연락처 재확인이 필요합니다.
 판매 전 환불 조건과 구매 복구 설계, 런타임 라이선스는 [판매 전 신뢰 정책](../docs/TRUST_AND_REFUND_POLICY.md)에서 확인합니다.

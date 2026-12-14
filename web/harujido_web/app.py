@@ -1,0 +1,559 @@
+"""Same-origin mobile web API. All user data lives outside the Telegram store."""
+from datetime import date
+from functools import lru_cache, wraps
+import gzip
+import hashlib
+import hmac
+from io import BytesIO
+import os
+from pathlib import Path
+import threading
+from urllib.parse import urlsplit
+
+from flask import Flask, g, jsonify, request, render_template, send_file, send_from_directory
+from werkzeug.exceptions import HTTPException
+
+from . import metrics, service
+from .storage import WebStore
+from .rate_limit import FixedWindowLimiter
+
+
+def create_app(config=None):
+    static = Path(__file__).parent / "static"
+    app = Flask(__name__, static_folder=None, template_folder="static")
+    app.config.update(
+        SECRET_KEY=os.environ.get("HARUJIDO_WEB_SECRET", ""),
+        WEB_STORE=os.environ.get("HARUJIDO_WEB_STORE", ""),
+        COOKIE_SECURE=True, COOKIE_NAME="harujido_session", SESSION_LIFETIME=90 * 86400,
+        MAX_CONTENT_LENGTH=8192, MAX_FORM_PARTS=20,
+        NOW=None, VERSION=os.environ.get("HARUJIDO_WEB_VERSION", "development"),
+        CLEANUP_INTERVAL=60,
+        CALCULATION_WAIT_SECONDS=5.0,
+        RATE_LIMIT_REQUESTS=120, RATE_LIMIT_WINDOW=60, RATE_LIMIT_CAPACITY=4096,
+        RATE_LIMIT_INGRESS_REQUESTS=3600,
+        PUBLIC_ORIGIN=os.environ.get("HARUJIDO_WEB_PUBLIC_ORIGIN", ""),
+        INTEGRATED_ENABLED=os.environ.get("HARUJIDO_WEB_INTEGRATED_ENABLED", "") == "1",
+        BIRTH_LOCATION_ENABLED=os.environ.get("HARUJIDO_WEB_BIRTH_LOCATION_ENABLED", "") == "1",
+        QIMEN_ENABLED=os.environ.get("HARUJIDO_WEB_QIMEN_ENABLED", "") == "1",
+    )
+    privacy_keys = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
+                    "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
+    app.config.update({key: os.environ.get("HARUJIDO_WEB_" + key, "") for key in privacy_keys})
+    app.config.update(config or {})
+    effective = app.config["PRIVACY_EFFECTIVE_DATE"]
+    try:
+        if date.fromisoformat(effective).isoformat() != effective:
+            raise ValueError
+    except (ValueError, TypeError):
+        app.config["PRIVACY_EFFECTIVE_DATE"] = ""
+    # Environment opt-in is exactly "1"; Python callers must supply actual True.
+    # A non-empty string such as "false" must never publish a reserved feature.
+    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED"):
+        app.config[flag] = app.config[flag] is True
+    if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
+        raise RuntimeError("Set HARUJIDO_WEB_SECRET (at least 32 characters) and a separate HARUJIDO_WEB_STORE path")
+    public_origin = app.config["PUBLIC_ORIGIN"].rstrip("/")
+    if public_origin:
+        parsed = urlsplit(public_origin)
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+                or parsed.path or parsed.query or parsed.fragment):
+            raise RuntimeError("HARUJIDO_WEB_PUBLIC_ORIGIN must be an HTTPS origin without a path")
+        # Configure the public address explicitly; never trust client-supplied proxy headers.
+        app.config["TRUSTED_HOSTS"] = [parsed.hostname, "127.0.0.1", "localhost"]
+        if not app.config["COOKIE_SECURE"]:
+            raise RuntimeError("Public hosting requires secure session cookies")
+        missing_privacy = [
+            f"HARUJIDO_WEB_{key}" for key in privacy_keys
+            if not isinstance(app.config[key], str) or not app.config[key].strip()
+        ]
+        if missing_privacy:
+            raise RuntimeError(
+                "HARUJIDO_WEB_PUBLIC_ORIGIN requires valid, non-empty privacy settings: "
+                + ", ".join(missing_privacy)
+            )
+    limiter = FixedWindowLimiter(
+        app.config["RATE_LIMIT_REQUESTS"], app.config["RATE_LIMIT_WINDOW"],
+        app.config["RATE_LIMIT_CAPACITY"],
+    )
+    app.extensions["harujido_rate_limiter"] = limiter
+    ingress = FixedWindowLimiter(
+        app.config["RATE_LIMIT_INGRESS_REQUESTS"], app.config["RATE_LIMIT_WINDOW"],
+        app.config["RATE_LIMIT_CAPACITY"],
+    )
+    app.extensions["harujido_ingress_limiter"] = ingress
+    store = WebStore(app.config["WEB_STORE"])
+    store.purge_expired()
+    app.extensions["harujido_store"] = store
+    if app.config.get("START_CLEANUP", not app.testing):
+        stop = threading.Event()
+        def cleanup():
+            while not stop.wait(app.config["CLEANUP_INTERVAL"]):
+                try:
+                    store.purge_expired()
+                except Exception:
+                    app.logger.error("harujido-web: expired session cleanup failed")
+        worker = threading.Thread(target=cleanup, name="harujido-web-cleanup", daemon=True)
+        worker.start()
+        app.extensions["harujido_cleanup"] = (stop, worker)
+    calculations = threading.BoundedSemaphore(4)
+    # A browser that switches views cancels its request, but the calculation it
+    # started still finishes here and holds a slot. Waiting briefly for a slot
+    # turns that overlap into a slower answer instead of a "busy" failure that
+    # would replace the visitor's reading. The wait stays bounded so overload is
+    # still refused rather than queued without end.
+    app.extensions["harujido_calculations"] = calculations
+
+    def error(code, text, status, field=None):
+        return jsonify(ok=False, computed=False, error=code, text=text, **({"field": field} if field else {})), status
+
+    def csrf(token):
+        return hmac.new(app.config["SECRET_KEY"].encode(), token.encode(), hashlib.sha256).hexdigest()
+
+    def limited_response(decision):
+        response = jsonify(ok=False, computed=False, error=decision.error,
+                           text="요청이 많습니다. 잠시 후 다시 시도해 주세요.")
+        response.status_code = 429
+        response.headers["Retry-After"] = str(decision.retry_after)
+        return response
+
+    def measure(token, event, view):
+        try:
+            store.record_event(token, metrics.metric_day(app.config["NOW"]), event, view)
+        except Exception:
+            # Measurement must not break registration or expose the input in logs.
+            app.logger.warning("harujido-web: measurement unavailable")
+
+    def current_today_layout(view):
+        return view in (metrics.EVIDENCE_FIRST, metrics.WIDE)
+
+    def todays_interest(token):
+        day = metrics.metric_day(app.config["NOW"])
+        found = {"day": day, "premium_interest": [], "product_sample_interest": []}
+        try:
+            for event, view in store.interests(token, day) if token else ():
+                # Retired labels stay in old receipts; never offer them to the page.
+                if view in metrics.CLIENT_EVENTS[event]:
+                    found[event].append(view)
+        except Exception:
+            # Display only: an unknown state must not block the session.
+            app.logger.warning("harujido-web: interest state unavailable")
+        return found
+
+    @app.before_request
+    def boundaries():
+        if not request.path.startswith("/api/"):
+            return
+        if isinstance(request.routing_exception, HTTPException):
+            raise request.routing_exception
+        if request.endpoint == "qimen_now" and not app.config["QIMEN_ENABLED"]:
+            return error("feature_unavailable", "아직 제공하지 않는 풀이입니다.", 404)
+        # A separate, higher transport ceiling bounds database lookups, including
+        # forged cookies. Normal sessions behind one proxy have distinct budgets.
+        peer = ("peer", request.remote_addr or "unknown")
+        ingress_decision = ingress.consume(peer)
+        if ingress_decision.error:
+            return limited_response(ingress_decision)
+        # The current board and recipient invite lookups use the peer budget
+        # and need no session data, even when the browser sends its cookie.
+        invite_lookup = request.endpoint in {"preview_compat_invite", "read_compat_invite"}
+        session_free = invite_lookup or request.endpoint == "qimen_now"
+        token = "" if session_free else request.cookies.get(app.config["COOKIE_NAME"], "")
+        try:
+            g.token, g.record = token, None if session_free else store.find(token)
+        except Exception:
+            if request.path == "/api/events" and request.method == "POST":
+                return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
+            raise
+        # Only a live server-side session earns its own budget. Forged/expired
+        # cookies stay in the transport-peer bucket, regardless of proxy headers.
+        identity = ("session", store.key(token)) if g.record is not None else peer
+        decision = limiter.consume(identity)
+        if decision.error:
+            return limited_response(decision)
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            if invite_lookup:
+                if not request.is_json:
+                    return error("invalid_request", "요청 형식을 확인해 주세요.", 415)
+            else:
+                if g.record is None:
+                    return error("session_required", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+                supplied_csrf = request.headers.get("X-CSRF-Token", "")
+                if not supplied_csrf.isascii() or not hmac.compare_digest(supplied_csrf, csrf(token)):
+                    return error("csrf_invalid", "요청을 확인하지 못했습니다. 화면을 새로고침해 주세요.", 403)
+            origin = request.headers.get("Origin")
+            expected_origin = public_origin or request.host_url.rstrip("/")
+            if (origin or request.endpoint == "invite_reading") and (origin or "").rstrip("/") != expected_origin:
+                return error("origin_invalid", "요청한 화면의 주소를 확인해 주세요.", 403)
+
+    def accepts_gzip():
+        return request.accept_encodings.best_match(("gzip", "identity")) == "gzip"
+
+    @app.after_request
+    def private_response(response):
+        # These first-screen bodies contain public markup or the calculated
+        # reading. The session bootstrap has its own response with a CSRF token.
+        if request.endpoint in {"index", "chart", "reading", "integrated_reading"} and response.status_code == 200 and response.content_length:
+            response.vary.add("Accept-Encoding")
+            if accepts_gzip():
+                response.set_data(gzip.compress(response.get_data(), compresslevel=6, mtime=0))
+                response.headers["Content-Encoding"] = "gzip"
+        response.headers.update({
+            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        })
+        if request.path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
+        if public_origin or request.is_secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return response
+
+    @app.errorhandler(Exception)
+    def fail_closed(exc):
+        # Do not expose traceback, input, internal paths, or engine stderr.
+        payload = dict(ok=False, computed=False, error="request_failed",
+                       text="계산 결과가 아님\n요청을 처리하지 못했습니다. 입력을 확인하거나 잠시 후 다시 시도해 주세요.")
+        if isinstance(exc, HTTPException):
+            # Retain protocol headers such as 405 Allow while replacing the
+            # framework's body, which can contain reflected client input.
+            response = exc.get_response()
+            response.set_data(app.json.dumps(payload))
+            response.content_type = "application/json"
+            return response
+        return jsonify(payload), 500
+
+    def calculation_slot(fn):
+        @wraps(fn)
+        def wrapped(*args, **kwargs):
+            if not calculations.acquire(timeout=app.config["CALCULATION_WAIT_SECONDS"]):
+                return error("busy", "계산 결과가 아님\n계산 요청이 많습니다. 잠시 후 다시 시도해 주세요.", 503)
+            try:
+                return fn(*args, **kwargs)
+            finally:
+                calculations.release()
+        return wrapped
+
+    def require_profile(fn):
+        calculate = calculation_slot(fn)
+        @wraps(fn)
+        def wrapped(*args, **kwargs):
+            if g.record is None:
+                return error("session_required", "계산 결과가 아님\n화면을 새로고침해 주세요.", 401)
+            if not g.record["profile"]:
+                return error("profile_required", "계산 결과가 아님\n출생정보를 먼저 등록해 주세요.", 409)
+            return calculate(*args, **kwargs)
+        return wrapped
+
+    def require_integrated(fn):
+        @wraps(fn)
+        def wrapped(*args, **kwargs):
+            if not app.config["INTEGRATED_ENABLED"]:
+                return error("feature_unavailable", "아직 제공하지 않는 풀이입니다.", 404)
+            return fn(*args, **kwargs)
+        return wrapped
+
+    # Cache only the public stylesheets and scripts. Werkzeug handles range and
+    # conditional requests against the representation selected by the client.
+    text_assets = {file.name for file in static.iterdir() if file.suffix in {".css", ".js"}}
+
+    @lru_cache(maxsize=32)
+    def gzip_asset(path, mtime_ns):
+        data = gzip.compress(path.read_bytes(), compresslevel=9, mtime=0)
+        return data, hashlib.sha256(data).hexdigest()
+
+    @app.get("/assets/<path:filename>", endpoint="static")
+    def asset(filename):
+        if filename not in text_assets:
+            return send_from_directory(static, filename)
+        if accepts_gzip():
+            path = static / filename
+            modified = path.stat()
+            data, etag = gzip_asset(path, modified.st_mtime_ns)
+            response = send_file(BytesIO(data), download_name=filename, etag=etag,
+                                 last_modified=modified.st_mtime, conditional=True)
+            response.headers["Content-Encoding"] = "gzip"
+        else:
+            response = send_from_directory(static, filename)
+        response.vary.add("Accept-Encoding")
+        return response
+
+    @app.context_processor
+    def template_origin():
+        return {"public_origin": public_origin or request.host_url.rstrip("/")}
+
+    @app.get("/")
+    def index():
+        # Common metadata only: never load a session/profile for preview crawlers.
+        return render_template(
+            "index.html",
+            integrated_enabled=app.config["INTEGRATED_ENABLED"],
+            birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
+        )
+
+    @app.get("/invite/")
+    def invite_page():
+        # The opaque invite is in the fragment; this document is identical for everyone.
+        return render_template("invite.html")
+
+    @app.get("/samples")
+    @app.get("/samples/")
+    def samples():
+        # Public editorial examples: no session lookup, calculation, or profile.
+        return render_template("samples.html")
+
+    @app.get("/terms")
+    @app.get("/terms/")
+    def terms():
+        # Public sale/refund/business/privacy notice: no session, no calculation.
+        return render_template("terms.html")
+
+    @app.get("/privacy")
+    @app.get("/privacy/")
+    def privacy():
+        # Public privacy policy: no session lookup, no calculation, no metrics.
+        return render_template(
+            "privacy.html",
+            privacy={key: app.config[key] or "미기재 — 운영 전 입력 예정" for key in privacy_keys},
+            birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
+            retention_days=(lambda days: int(days) if days.is_integer() else round(days, 2))(
+                app.config["SESSION_LIFETIME"] / 86400),
+            rate_window=app.config["RATE_LIMIT_WINDOW"],
+        )
+
+    @app.get("/healthz")
+    def health():
+        return jsonify(status="ok", version=app.config["VERSION"])
+
+    @app.get("/api/session")
+    def bootstrap():
+        token = g.token if g.record is not None else store.create(app.config["SESSION_LIFETIME"])
+        profile = g.record["profile"] if g.record else None
+        if profile:
+            # Older stored profiles were solar-only; do not mutate storage on read.
+            profile = {"birth_calendar": "solar", "birth_leap_month": False,
+                       "birth_date_input": profile["birth_date"], **profile}
+        measure(token, *metrics.VISIT)
+        response = jsonify(ok=True, profile=profile, csrf=csrf(token), storage="this_browser", retention_days=90,
+                           reading_window=service.reading_window(profile, app.config["NOW"]),
+                           interest=todays_interest(g.token if g.record is not None else None))
+        if g.record is None:
+            response.set_cookie(app.config["COOKIE_NAME"], token, max_age=app.config["SESSION_LIFETIME"],
+                                secure=app.config["COOKIE_SECURE"], httponly=True, samesite="Lax", path="/")
+        return response
+
+    @app.put("/api/profile")
+    def save_profile():
+        from_invite = request.headers.get("X-Harujido-Profile-Source") == "invite_recipient"
+        if from_invite and g.record["profile"]:
+            return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
+        try:
+            profile = service.validate_birth(
+                request.get_json(silent=True), allow_location=app.config["BIRTH_LOCATION_ENABLED"],
+            )
+        except service.InvalidProfile as exc:
+            return error("invalid_profile", str(exc), 400, exc.field)
+        if not app.config["BIRTH_LOCATION_ENABLED"] and g.record["profile"]:
+            # Hidden fields cannot be edited while collection is disabled. Keep
+            # earlier values until the owner explicitly deletes their profile.
+            profile.update({key: value for key, value in g.record["profile"].items()
+                            if key in service.LOCATION_FIELDS})
+        if from_invite:
+            saved = store.save(g.token, profile, only_if_empty=True)
+        else:
+            saved = store.save(g.token, profile)
+        if not saved:
+            if from_invite and store.find(g.token):
+                return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
+            return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+        measure(g.token, *metrics.PROFILE_SAVED)
+        if from_invite:
+            measure(g.token, *metrics.INVITE_PROFILE_SAVED)
+        return jsonify(ok=True, profile=profile, reading_window=service.reading_window(profile, app.config["NOW"]))
+
+    @app.post("/api/events")
+    def event():
+        try:
+            name, view = metrics.parse_event(request.get_json(silent=True))
+        except ValueError:
+            return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
+        if view == "integrated" and not app.config["INTEGRATED_ENABLED"]:
+            return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
+        if name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE) and not current_today_layout(view):
+            return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
+        if name in metrics.PRODUCT_SAMPLE_EVENTS or name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE):
+            # These new actions require an explicit same-origin browser request.
+            expected_origin = public_origin or request.host_url.rstrip("/")
+            if request.headers.get("Origin", "").rstrip("/") != expected_origin:
+                return error("origin_invalid", "요청한 화면의 주소를 확인해 주세요.", 403)
+        if name in metrics.PRODUCT_SAMPLE_EVENTS:
+            try:
+                result = store.record_sample_event(g.token, metrics.metric_day(app.config["NOW"]), name, view)
+            except Exception:
+                app.logger.warning("harujido-web: sample measurement unavailable")
+                return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
+            if result == "session_expired":
+                return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+            if result == "sample_not_viewed":
+                return error("sample_not_viewed", "샘플을 먼저 읽은 뒤 관심을 표시해 주세요.", 409)
+            if result not in {"inserted", "duplicate"}:
+                return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
+            return jsonify(ok=True), 202
+        if name not in {"form_started", "shared_link_visit", "channel_visit", "invite_reading_viewed"} and not g.record["profile"]:
+            return error("profile_required", "출생정보를 먼저 등록해 주세요.", 409)
+        if name == "premium_interest":
+            # This explicit user action needs an honest acknowledgement. Other
+            # funnel events remain best-effort so metrics cannot break readings.
+            try:
+                inserted = store.record_event(g.token, metrics.metric_day(app.config["NOW"]), name, view)
+                if not inserted and store.find(g.token) is None:
+                    return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+            except Exception:
+                app.logger.warning("harujido-web: interest measurement unavailable")
+                return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
+        else:
+            measure(g.token, name, view)
+        return jsonify(ok=True), 202
+
+    @app.delete("/api/profile")
+    def delete_profile():
+        store.delete(g.token)
+        response = jsonify(ok=True, text="출생정보와 이 브라우저의 이용 기록을 삭제했습니다.")
+        response.delete_cookie(app.config["COOKIE_NAME"], path="/", secure=app.config["COOKIE_SECURE"], httponly=True, samesite="Lax")
+        return response
+
+    @app.post("/api/readings/invite")
+    @calculation_slot
+    def invite_reading():
+        if g.record["profile"]:
+            return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
+        try:
+            # Avoid retaining raw or decoded birth data for later request hooks.
+            profile = service.validate_birth(request.get_json(silent=True, cache=False))
+        except service.InvalidProfile as exc:
+            return error("invalid_profile", str(exc), 400, exc.field)
+        if app.config["INTEGRATED_ENABLED"]:
+            kind, result = "integrated", service.integrated(profile)
+        else:
+            kind, result = "today", service.daily(profile, "today", app.config["NOW"])
+        if not result.get("ok") or not result.get("computed"):
+            return error("calculation_unavailable", "계산 결과가 아님\n풀이를 계산하지 못했어요. 잠시 후 다시 시도해 주세요.", 503)
+        return jsonify(ok=True, computed=True, kind=kind, text=result["text"])
+
+    @app.get("/api/readings/integrated")
+    @require_integrated
+    @require_profile
+    def integrated_reading():
+        result = service.integrated(g.record["profile"])
+        return jsonify(result), 200 if result["computed"] else 503
+
+    @app.get("/api/readings/<day>")
+    @require_profile
+    def reading(day):
+        if day not in ("today", "tomorrow", "week"):
+            return error("invalid_period", "계산 결과가 아님\n풀이 날짜를 다시 선택해 주세요.", 400)
+        return jsonify(service.daily(g.record["profile"], day, app.config["NOW"]))
+
+    @app.get("/api/chart")
+    @require_profile
+    def chart():
+        return jsonify(service.chart(g.record["profile"], app.config["NOW"]))
+
+    @app.get("/api/qimen")
+    @calculation_slot
+    def qimen_now():
+        board = service.qimen_now(app.config["NOW"], pan_style=request.args.get("pan_style", "拆補"))
+        status_code = {"ready": 200, "unsupported_method": 400}.get(board["status"], 503)
+        return jsonify(board), status_code
+
+    @app.get("/api/kline")
+    @require_profile
+    def kline():
+        return jsonify(service.kline(g.record["profile"], app.config["NOW"]))
+
+    @app.post("/api/readings/date")
+    @require_profile
+    def dated_reading():
+        try:
+            result = service.dated_reading(g.record["profile"], request.get_json(silent=True), app.config["NOW"])
+        except service.InvalidProfile as exc:
+            return error("invalid_date", str(exc), 400)
+        return jsonify(result), 200 if result["ok"] else 503
+
+    @app.post("/api/compat")
+    @require_profile
+    def compatibility():
+        try:
+            result = service.compatibility(g.record["profile"], request.get_json(silent=True))
+        except service.InvalidProfile as exc:
+            return error("invalid_partner", str(exc), 400)
+        return jsonify(result), 200 if result["ok"] else 503
+
+    def invalid_invite():
+        return error("invalid_invite", "만료되었거나 취소된 초대 링크예요.", 404)
+
+    @app.route("/api/compat/invite", methods=["GET", "POST", "DELETE"])
+    def manage_compat_invite():
+        if g.record is None:
+            return error("session_required", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+        if request.method in ("GET", "HEAD"):
+            return jsonify(ok=True, active=store.has_invite(g.token))
+        # Ownership comes solely from the verified session.
+        if request.get_data() and request.get_json(silent=True) != {}:
+            return error("invalid_request", "초대 링크 관리에는 추가 입력이 필요하지 않아요.", 400)
+        if request.method == "DELETE":
+            if not store.revoke_invite(g.token):
+                return invalid_invite()
+            return jsonify(ok=True)
+        if not g.record["profile"]:
+            return error("profile_required", "출생정보를 먼저 등록해 주세요.", 409)
+        token = store.create_invite(g.token)
+        if token is None:
+            return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+        measure(g.token, *metrics.INVITE_CREATED)
+        # Only a successful creation from this layout counts toward the layout total.
+        # A stale tab or missing marker must never prevent creating a link.
+        layout = request.headers.get("X-Harujido-Today-Layout")
+        if current_today_layout(layout) and request.headers.get("Origin"):
+            measure(g.token, metrics.TODAY_INVITE, layout)
+        return jsonify(ok=True, url="/invite/#" + token), 201
+
+    @app.post("/api/compat/invite/preview")
+    def preview_compat_invite():
+        payload = request.get_json(silent=True)
+        if (not isinstance(payload, dict) or set(payload) != {"token"}
+                or not store.invite_available(payload["token"])):
+            return invalid_invite()
+        # Free-form nicknames can themselves contain birth data.
+        return jsonify(ok=True, label="초대한 분")
+
+    @calculation_slot
+    def calculate_invite(token, partner):
+        profile = store.consume_invite_read(token)
+        if profile is None:
+            return invalid_invite()
+        result = service.invite_compatibility(profile, partner)
+        # A reserved read may finish at the cap, but never after revocation or TTL expiry.
+        try:
+            active = (store.record_invite_read(token, metrics.metric_day(app.config["NOW"]))
+                      if result["ok"] else store.invite_available(token, reserved=True))
+        except Exception:
+            app.logger.warning("harujido-web: invite measurement unavailable")
+            active = store.invite_available(token, reserved=True)
+        if not active:
+            return invalid_invite()
+        return jsonify(result), 200 if result["ok"] else 503
+
+    @app.post("/api/compat/invite/read")
+    def read_compat_invite():
+        payload = request.get_json(silent=True)
+        token = payload.pop("token", None) if isinstance(payload, dict) else None
+        if not store.invite_available(token):
+            return invalid_invite()
+        try:
+            partner = service.validate_compat_partner(payload)
+        except service.InvalidProfile as exc:
+            return error("invalid_partner", str(exc), 400, exc.field)
+        return calculate_invite(token, partner)
+
+    return app

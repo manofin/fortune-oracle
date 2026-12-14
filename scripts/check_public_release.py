@@ -33,7 +33,7 @@ import sys
 from threading import Timer
 from time import monotonic
 
-from check_fortune_secrets import (
+from check_harujido_secrets import (
     GENERIC_ASSIGNMENT,
     SPECIFIC_RULES,
     assignment_value,

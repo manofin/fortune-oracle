@@ -2,9 +2,9 @@
 from collections import Counter
 import re
 
-from _fo_copy import check_narrative
-from hermes_ext.fortune_oracle import integrated_report
-from hermes_ext.fortune_oracle import reading_narrative as story
+from _harujido_copy import check_narrative
+from hermes_ext.harujido import integrated_report
+from hermes_ext.harujido import reading_narrative as story
 
 SLOP = (
     "주제였습니다",
@@ -12,7 +12,7 @@ SLOP = (
     "내가 가져갈지 정하는 문장",
     "근거를 담았습니다",
     "판매 준비 중인 유료 리포트에만 적용됩니다",
-    # Fortune-cookie images that described nobody in particular.
+    # Harujido cookie images that described nobody in particular.
     "물길을 바꾸는 강",
     "새순이 흙을",
     "겨울의 작은 등불",

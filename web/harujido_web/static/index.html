@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f4ed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17231f" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="출생정보로 계산한 근거와 해석을 구분해 읽는 나만의 하루.">
+  <title>하루지도 — 나의 하루를 읽는 시간</title>
+  <link rel="manifest" href="/assets/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="하루지도">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="canonical" href="{{ public_origin }}/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:site_name" content="하루지도">
+  <meta property="og:title" content="오늘의 나에게, 작은 힌트 하나. — 하루지도">
+  <meta property="og:description" content="내 사주로 오늘의 세 단어를 읽어보세요. 계산 근거와 해석을 구분하는 자기성찰용 풀이입니다.">
+  <meta property="og:url" content="{{ public_origin }}/">
+  <meta property="og:image" content="{{ public_origin }}/assets/share/harujido-og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="하루지도 공통 소개: 오늘의 나에게, 작은 힌트 하나. 개인 결과가 포함되지 않은 서비스 소개 이미지입니다.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="오늘의 나에게, 작은 힌트 하나. — 하루지도">
+  <meta name="twitter:description" content="계산 근거와 해석을 구분하는 자기성찰용 풀이">
+  <meta name="twitter:image" content="{{ public_origin }}/assets/share/harujido-og.png">
+  <link rel="stylesheet" href="/assets/fonts.css">
+  <link rel="stylesheet" href="/assets/style.css"><script src="/assets/share-card.js" defer></script>{% if integrated_enabled %}<script src="/assets/integrated-card.js" defer></script><script src="/assets/reading-flow.js" defer></script>{% endif %}<script src="/assets/app.js" defer></script>
+</head>
+<body data-integrated-enabled="{{ 'true' if integrated_enabled else 'false' }}" data-birth-location-enabled="{{ 'true' if birth_location_enabled else 'false' }}" data-public-origin="{{ public_origin }}">
+  <a class="skip skip-input" href="#form-card">출생정보 입력으로 이동</a>
+  <a class="skip skip-reading" href="#reading-title">나의 풀이로 이동</a>
+  <header class="hero">
+    <div class="topbar">
+      <a class="brand" href="/" aria-label="하루지도 홈"><span class="brand-mark" aria-hidden="true">日</span> 하루지도</a>
+      <nav class="topnav" aria-label="페이지 이동"><a class="sample-entry" href="/samples">리포트 예시 <span aria-hidden="true">↗</span></a></nav>
+    </div>
+    <div class="hero-body">
+      <div class="hero-copy">
+        <p class="edition">오늘의 사주 한 줄</p>
+        <h1>오늘의 나에게,<br><em>작은 힌트 하나.</em></h1>
+        <p class="intro-copy">내 사주와 오늘의 일진을 세 단어로 읽고,<br>오늘 적용할 작은 실천 하나를 찾아보세요.</p>
+        <a class="cta" href="#entry-help">내 사주로 오늘 보기 <span aria-hidden="true">→</span></a>
+        <noscript><p id="entry-help">출생정보를 입력하려면 자바스크립트를 켜 주세요.</p></noscript>
+      </div>
+      <figure class="hero-sample" aria-label="예시 사주표. 년주 庚午, 월주 辛巳, 일주 庚辰, 시주 庚辰. 실제 내 사주가 아닙니다.">
+        <figcaption><strong>사주팔자</strong><span>가상 인물의 명식 예시</span></figcaption>
+        <div class="pillars sample" aria-hidden="true">
+          <div class="pillar"><span>년주</span><strong><span class="ch metal" data-read="경 · 금">庚</span><span class="ch fire" data-read="오 · 화">午</span></strong></div>
+          <div class="pillar"><span>월주</span><strong><span class="ch metal" data-read="신 · 금">辛</span><span class="ch fire" data-read="사 · 화">巳</span></strong></div>
+          <div class="pillar"><span>일주</span><strong><span class="ch metal" data-read="경 · 금">庚</span><span class="ch earth" data-read="진 · 토">辰</span></strong></div>
+          <div class="pillar"><span>시주</span><strong><span class="ch metal" data-read="경 · 금">庚</span><span class="ch earth" data-read="진 · 토">辰</span></strong></div>
+        </div>
+      </figure>
+    </div>
+  </header>
+  <main class="layout">
+    <section class="workspace" aria-label="나의 풀이">
+      <div id="empty-state" class="empty-state">
+        <h2>풀이 읽는 순서</h2>
+        <ol class="steps">
+          <li><strong>오늘의 키워드</strong><p>내 사주와 그날의 일진에서 나온 세 단어를 읽어요.</p></li>
+          <li><strong>실천 제안과 주의할 점</strong><p>제안 중 내 상황에 맞는 행동을 하나 골라요.</p></li>
+          <li><strong>해석 근거와 한계</strong><p>상세를 펼쳐 어떤 계산이 풀이로 이어졌는지 살펴봐요.</p></li>
+        </ol>
+      </div>
+      <article id="invite-reading" class="result-card" aria-labelledby="invite-reading-title" hidden>
+        <h2 id="invite-reading-title" tabindex="-1">내 풀이</h2>
+        <button id="invite-more-readings" class="text-button" type="button">다른 풀이 보기</button>
+        <p id="invite-reading-text" class="preserve-lines"></p>
+        <div>
+          <p id="invite-save-guidance" role="status" hidden>다른 풀이를 보려면 이 정보를 먼저 저장해 주세요.</p>
+          <button id="invite-save-profile" class="primary" type="button" aria-describedby="invite-save-note">이 정보 저장하기</button>
+          <p id="invite-save-note" class="field-note">저장하면 이 브라우저에서 최대 90일 다시 볼 수 있어요</p>
+          <p id="invite-save-error" class="error" role="alert" hidden></p>
+        </div>
+      </article>
+      <div id="reading-panel" hidden>
+        <div class="reading-heading"><div><h1 id="reading-title" tabindex="-1">나의 하루</h1></div><div class="profile-actions"><a href="#form-card">정보 수정</a><button class="text-button" id="delete-button" type="button">정보 삭제</button></div></div>
+        <nav class="tabs" aria-label="풀이 선택">{% if integrated_enabled %}<button type="button" data-view="integrated" aria-pressed="true">통합 성향</button>{% endif %}<button type="button" data-view="today" aria-pressed="{{ 'false' if integrated_enabled else 'true' }}">오늘</button><button type="button" data-view="tomorrow" aria-pressed="false">내일</button><button type="button" data-view="month" aria-pressed="false">이번 달 흐름</button></nav>
+        <p id="loading" class="loading" role="status" hidden>계산 근거를 확인하고 있습니다…</p>
+        <p id="reading-error" class="error prominent" role="alert" hidden></p>
+        <p id="invite-profile-notice" class="status" role="status" hidden></p>
+        <article id="daily-result" class="result-card" hidden>
+          <div class="result-top"><span class="badge">사주·일진 기반 해석</span><span class="daily-date-context"><span id="reading-date-label" class="date-label" aria-hidden="true"></span><time id="reading-date" class="sr-only"></time><span id="reading-timezone"></span></span></div>
+          <div class="reading-lead">
+            <div><p class="result-kicker" id="keyword-title">오늘을 바라보는 키워드</p><h3 id="keywords"></h3></div>
+            <div id="day-pillar" class="day-pillar" aria-hidden="true"></div>
+          </div>
+          <div id="daily-guidance" hidden>
+            <section class="daily-theme" aria-labelledby="daily-theme-title"><h4 id="daily-theme-title"></h4><p id="day-relation" class="relation"></p><p id="daily-theme-qualifier" class="daily-qualifier" hidden></p></section>
+            <div class="daily-practice">
+              <div id="daily-practice-qualifiers" hidden></div>
+              <section aria-labelledby="daily-action-title"><h4 id="daily-action-title"></h4><p id="daily-action"></p></section>
+              <section aria-labelledby="daily-caution-title"><h4 id="daily-caution-title"></h4><p id="daily-caution"></p></section>
+            </div>
+          </div>
+          <section class="interpretation-index" aria-label="경험적 해석 지수와 한계"><div class="score-row"><span>경험적 해석 지수</span><strong id="score"></strong><span class="score-unit">/ 100</span></div>
+          <p class="field-note">이 지수는 예측 확률이 아닙니다.</p>
+          <p id="low-score-guidance" class="field-note" hidden>이 지수는 하루 일정을 얼마나 빽빽하게 잡을지 고르는 참고예요. 낮은 날은 일정 사이에 여유를 두세요.</p>
+          </section>
+          <details id="daily-details" class="full-reading"><summary id="daily-details-summary">계산 근거와 전체 풀이 읽기</summary><div id="daily-evidence" hidden></div><p id="full-text" class="preserve-lines"></p></details>
+          <div class="daily-share">
+            <button id="open-share" class="secondary" type="button">내 키워드 카드 만들기 ↗</button>
+            <p class="field-note">날짜·키워드·지수만 담아요. 이름·출생정보·팔자는 뺍니다.</p>
+          </div>
+        </article>
+        <article id="month-result" class="result-card" hidden><span class="badge">일진 기반 해석 지수 · 예측 확률 아님</span><h3>이번 달의 흐름</h3><p class="field-note">일간 지수의 방향 · ▲ 상승 · ● 보합 · ▼ 하락</p><div id="kline-chart"></div>
+          <p id="month-day" class="field-note" aria-live="polite"></p>
+          <details class="full-reading"><summary>이번 달 모든 날짜의 지수 보기</summary><ul id="month-days"></ul></details><details class="full-reading"><summary>월간 근거와 해석 읽기</summary><p id="month-text" class="preserve-lines"></p></details></article>
+        <article id="integrated-result" class="integrated-result" hidden aria-labelledby="integrated-title">
+          <div id="reading-progress" class="reading-progress" role="progressbar" aria-label="읽기 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span id="reading-progress-fill" class="reading-progress-fill"></span></div>
+          <header class="integrated-intro">
+            <h3 id="integrated-title">여러 관점으로 읽는 나</h3>
+            <div id="integrated-failures" class="error" role="status" hidden></div>
+          </header>
+          <section id="reading-lead" class="reading-lead" aria-label="교차 요약과 한 줄 결론" hidden></section>
+          <nav id="reading-toc" class="reading-toc" aria-label="리포트 목차" hidden></nav>
+          <p id="reading-toc-note" class="reading-toc-note" hidden><strong>지금 리포트 · 전 장 무료</strong> 출생 정보로 풀이한 성향을 기질, 관계, 일·학습, 자원 관리 네 장에서 비교해요.<br><strong>정밀 풀이 · 유료, 준비 중</strong> 종합 정밀 풀이는 돈·일·관계와 10년 대운, 앞으로 12개월 월운을 한 편에 정리해요. 궁금한 주제가 하나라면 한 주제 정밀 풀이를 고를 수 있어요.</p>
+          <div id="reading-mode" class="reading-mode" hidden><span id="reading-mode-label" class="reading-mode-label">한 장씩 읽는 중</span><button id="reading-mode-toggle" class="text-button" type="button">전체 한 번에 보기</button></div>
+          <div id="integrated-chapters" class="reading-chapters" hidden></div>
+          <nav id="chapter-pager" class="page-turn" aria-label="장 넘기기" hidden><button id="chapter-prev" class="page-turn-prev" type="button">← 이전 장</button><span id="chapter-count" class="page-turn-count" aria-live="polite"></span><button id="chapter-next" class="page-turn-next" type="button"></button></nav>
+          <details id="reading-glossary" class="reading-glossary" hidden><summary>자주 나오는 말 14가지</summary></details>
+          <details id="integrated-methods-section" class="integrated-methods-section"><summary><span id="integrated-methods-title" class="methods-summary-title">풀이에 사용한 체계</span><span class="methods-summary-hint">어떻게 계산했는지 보기</span></summary></details>
+          <template id="integrated-methods-section-template"><p class="field-note methods-legend">체계마다 <strong>입력</strong>(출생정보) → <strong>계산</strong>(계산값) → <strong>해석</strong>(풀이 문장) 순서로 펼쳐 볼 수 있어요.</p><div id="integrated-methods" class="integrated-methods" aria-labelledby="integrated-methods-title" role="group"></div></template>
+          <section id="integrated-summary-section" class="integrated-summary-section" aria-labelledby="integrated-summary-title"><h4 id="integrated-summary-title">나를 살펴보는 실마리</h4><ul id="integrated-summary"></ul></section>
+          <div id="integrated-themes" class="integrated-themes"></div>
+          <details id="integrated-facts" class="integrated-evidence"><summary>계산 근거 전체 보기</summary></details>
+          <section id="integrated-limits-section" class="integrated-limits" aria-labelledby="integrated-limits-title" hidden><h4 id="integrated-limits-title">성향 풀이의 범위</h4><ul id="integrated-limitations"></ul></section>
+          <details id="integrated-original" class="full-reading"><summary>결과 원문 읽기</summary></details>
+          <button id="open-integrated-share" class="secondary" type="button">결과 원문을 이미지로 저장 ↗</button>
+          <p class="field-note">결과 문구를 그대로 여러 장에 나눕니다. 이름·출생정보는 넣지 않지만, 명식에서 파생된 계산 근거와 해석은 포함됩니다.</p>
+        </article>
+        <section id="chart-section" class="birth-chart" hidden>
+          <div class="section-top"><h3>나의 팔자</h3><span class="small-label">계산값</span></div>
+          <div id="chart-deck-head" class="chart-deck-head" hidden><div class="chart-tabs" role="group" aria-label="나의 팔자 페이지"><button type="button" data-chart-page="origin" aria-pressed="true"><span class="chart-tab-num" aria-hidden="true"></span>원국 · 십성</button><button type="button" data-chart-page="markers" aria-pressed="false"><span class="chart-tab-num" aria-hidden="true"></span>신살 · 귀인</button><button type="button" data-chart-page="flow" aria-pressed="false"><span class="chart-tab-num" aria-hidden="true"></span>대운 · 세운 · 명궁</button></div><button id="chart-deck-mode" class="text-button" type="button">전체 보기</button></div>
+          <div id="chart-page-origin" class="chart-page" role="region" aria-label="원국 · 십성" tabindex="-1">
+          <div id="pillars" class="pillars"></div>
+          <div id="natal-summary" class="natal-summary"></div>
+          <div id="element-bars" class="element-bars" aria-label="계산된 사주 글자의 오행 개수"></div>
+          <p id="chart-warning" class="field-note"></p>
+          <details id="solar-basis" class="full-reading" hidden>
+            <summary>일주·시주 계산 시각 <span id="solar-basis-label"></span></summary>
+            <div id="solar-basis-body"></div>
+          </details>
+          </div>
+          <div id="chart-page-markers" class="chart-page" role="region" aria-label="신살 · 귀인" tabindex="-1">
+          <div id="natal-hits" class="natal-summary"></div>
+          <details id="natal-markers" class="natal-markers" hidden>
+            <summary>판정 기준과 전체 34개 확인표 보기</summary>
+            <p>출생 사주의 천간과 지지에서 신살·귀인의 자리를 살펴봅니다. 아래에는 이 글의 판정 기준과 그 기준에 맞은 자리를 표시합니다.</p>
+            <p id="natal-coverage" class="field-note"></p>
+            <div id="natal-marker-results"></div>
+            <p class="field-note">이름이 붙은 자리는 성격·길흉·사건을 판정하는 값이 아닙니다.</p>
+          </details>
+          </div>
+          <div id="chart-page-flow" class="chart-page" role="region" aria-label="대운 · 세운 · 명궁" tabindex="-1">
+          <details id="dayun-details" class="dayun" hidden>
+            <summary>대운 흐름 <span id="dayun-summary-label">계산값 · 절기 기반</span></summary>
+            <p id="dayun-lede" class="field-note"></p>
+            <div id="dayun-current" class="dayun-current" hidden></div>
+            <p id="dayun-limits" class="field-note"></p>
+          </details>
+          <details id="seun-details" class="seun" hidden>
+            <summary>세운과 월운 <span id="seun-summary-label">계산값 · 절기 기반</span></summary>
+            <p id="seun-lede" class="field-note"></p>
+            <div id="seun-current" class="seun-current" hidden></div>
+            <p id="seun-guide" class="field-note"></p>
+            <p id="seun-limits" class="field-note"></p>
+          </details>
+          <details id="ziwei-details" class="ziwei" hidden>
+            <summary>자미두수 명궁 <span id="ziwei-summary-label">계산값 · 명궁 배치</span></summary>
+            <p id="ziwei-lede" class="field-note"></p>
+            <div id="ziwei-overview" class="ziwei-overview" hidden></div>
+            <p id="ziwei-limits" class="field-note"></p>
+          </details>
+          </div>
+          <nav id="chart-pager" class="page-turn is-compact" aria-label="나의 팔자 넘기기" hidden><button id="chart-prev" class="page-turn-prev" type="button"></button><span id="chart-count" class="page-turn-count" aria-live="polite"></span><button id="chart-next" class="page-turn-next" type="button"></button></nav>
+        </section>
+        <nav id="view-pager" class="view-pager" aria-label="다음 풀이로 넘기기" hidden><p class="view-pager-label"><span id="view-count"></span> 이 풀이를 다 읽었다면</p><button id="view-next" class="view-pager-next" type="button" data-goto-view=""></button><button id="view-prev" class="text-button" type="button" data-goto-view=""></button></nav>
+        <fieldset id="invite-controls" class="invite-controls input-group">
+          <legend>우리 둘이 여행 가면 잘 맞을까?</legend>
+          <div id="invite-link" hidden><label for="invite-url">공유할 초대 링크</label><input id="invite-url" type="text" readonly autocomplete="off"></div>
+          <div class="invite-actions">
+            <button type="button" id="invite-copy" class="primary" hidden>링크 복사</button>
+            <button type="button" id="invite-create" class="secondary">친구와 여행 궁합 보기</button>
+            <button type="button" id="invite-revoke" class="text-button" hidden>링크 취소</button>
+          </div>
+          <p id="invite-replace-note" class="field-note" hidden>새로 만들면 이전 링크는 바로 취소돼요.</p>
+          <p id="invite-owner-status" class="status" role="status"></p>
+          <p class="field-note">내 생년월일·출생시각·팔자 원문은 공개되지 않아요. 상대가 직접 입력하면 두 사람의 합·충과 오행을 바탕으로 여행 준비에서 해 볼 행동을 보여 줘요.</p>
+          <p class="field-note">궁합 조회 5회를 모두 쓰거나 링크를 만든 지 72시간이 지나면 자동으로 만료돼요. 내 정보를 삭제하면 링크도 바로 취소돼요.</p>
+        </fieldset>
+        <section class="special-readings" aria-labelledby="more-title">
+          <h3 id="more-title" class="more-title">더 살펴보기</h3>
+          <details id="dday-details" data-icon="日"><summary>중요한 날을 앞두고 있다면 <span>D-day</span></summary>
+            <p class="field-note">그날의 일진 풀이에 준비를 돕는 질문을 더합니다. 시험 결과나 관계의 성공을 예측하지 않습니다.</p>
+            <form id="date-form">
+              <label for="target-date">살펴볼 날짜</label><input id="target-date" name="date" type="date" required>
+              <p class="field-note" id="date-zone"></p>
+              <label for="scenario">떠올리는 상황</label><select id="scenario" name="scenario"><option value="general">나를 위한 하루 (휴식·일상 계획)</option><option value="exam">시험·발표 준비 (면접·자격시험)</option><option value="meeting">기대되는 만남 (소개팅·친구와의 약속)</option></select>
+              <button id="date-submit" class="secondary" type="submit">그날의 키워드 보기</button>
+            </form>
+          </details>
+          <details id="compat-details" data-icon="合"><summary>우리의 닮은 점과 다른 점 <span>두 사람 궁합</span></summary>
+            <p class="field-note">내 정보와 상대의 사주를 비교합니다. 상대에게 동의를 받은 정보만 입력해 주세요. 이름은 받지 않고, 상대의 입력과 결과는 저장하지 않습니다.</p>
+            <form id="compat-form" autocomplete="off">
+              <label for="partner-calendar">상대 생년월일 달력</label>
+              <select id="partner-calendar" name="birth_calendar"><option value="solar">양력</option><option value="lunar">음력 (한국 달력)</option></select>
+              <label id="partner-leap-label" class="check" hidden><input id="partner-leap-month" type="checkbox" disabled> 윤달에 태어났어요</label>
+              <p id="partner-calendar-note" class="field-note" hidden>한국 음력 1900-01-01~2050-11-18 지원. YYYY-MM-DD로 입력하세요. 미래 출생일은 저장할 수 없습니다. 출생시각과 시간대는 그대로 사용합니다.</p>
+              <label for="partner-date">상대 생년월일</label><input id="partner-date" name="birth_date" type="date" min="1900-01-01" required autocomplete="off">
+              <div class="field-row"><label for="partner-time">상대 출생시각</label><label class="check"><input id="partner-unknown-time" type="checkbox" checked> 시각을 몰라요</label></div>
+              <input id="partner-time" name="birth_time" type="time" disabled autocomplete="off">
+              <label for="partner-zone">상대 출생지 시간대</label><input id="partner-zone" name="timezone" value="한국 시간" list="timezones" maxlength="64" required autocomplete="off">
+              <p class="field-note">시각을 모르면 시주를 제외한 부분 비교만 합니다. 상대 입력칸은 요청 후 비웁니다.</p>
+              <button id="compat-submit" class="secondary" type="submit">두 사람의 계산 근거 비교하기</button>
+            </form>
+            <article id="compat-result" class="compat-result" hidden><h3 tabindex="-1" id="compat-title">서로를 이해하는 작은 실마리</h3><p class="field-note">A는 나, B는 상대입니다. 좋은 관계·나쁜 관계의 판정이 아닙니다.</p><p id="compat-text" class="preserve-lines"></p>
+              <details class="reading-glossary"><summary>궁합 용어 풀이</summary><dl>
+                <dt>일간</dt><dd>태어난 날을 나타내는 두 글자 중 첫 글자로, 풀이에서 나를 나타냅니다.</dd>
+                <dt>육합</dt><dd>두 지지가 서로 어울린다고 보는 여섯 가지 짝입니다.</dd>
+                <dt>육충</dt><dd>두 지지가 서로 마주 보며 부딪힌다고 보는 여섯 가지 짝입니다.</dd>
+                <dt>지지</dt><dd>해·달·날·시를 나타내는 두 글자 중 둘째 글자입니다.</dd>
+              </dl></details></article>
+          </details>
+        </section>
+        <section id="premium-interest" class="premium-interest" aria-labelledby="premium-title" hidden>
+          <article class="premium-summary">
+          <header class="premium-heading"><h3 id="premium-title">종합 정밀 풀이 <span class="premium-badge">준비 중</span></h3><p>돈·일·관계와 10년 대운까지 한 편에 담는 유료 리포트예요.</p>
+            <p class="premium-price" id="premium-price"><strong>9,900원</strong> <span>가설 가격 · 판매 준비 중</span></p></header>
+          <div id="premium-outline" class="premium-outline" aria-labelledby="premium-toc-title">
+            <div class="section-top"><h4 id="premium-toc-title">종합 정밀 풀이 목차</h4><span class="small-label">무료 1장 · 잠김 4장</span></div>
+            <p class="premium-outline-note">1장(서장)은 무료 풀이와 다른 글이에요. 지금 바로 읽을 수 있고, 2장부터는 판매가 시작되면 결제한 분에게 열려요.</p>
+            <ol id="premium-toc" class="premium-toc">
+              <li class="premium-toc-item" data-premium-state="free"><details id="premium-free-chapter" class="premium-intro"><summary><span class="premium-toc-title">01 · 지금 내 위치와 시기 한눈에</span><span class="toc-state is-free">무료</span></summary></details>
+              <template id="premium-free-chapter-template">
+                <div id="premium-intro-body" class="premium-intro-body" aria-live="polite"><p class="field-note">오늘·내일·이번 달 풀이를 열면 내 계산값으로 서장을 만듭니다.</p></div>
+                <p id="premium-intro-basis" class="premium-intro-basis field-note" hidden></p>
+                <p id="premium-question-offer" class="premium-question-offer" data-premium-intro-ready hidden>한 가지만 궁금하다면 아래 한 주제 정밀 풀이를 살펴보세요. <a href="/samples#sample-question">한 주제 풀이 예시 보기</a></p>
+              </template><span class="premium-toc-note">현재 10년 대운 한 구간, 올해 세운과 이번 달 월운, 자미두수 명궁을 한 장으로 엮어요.</span></li>
+              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">02 · 돈의 흐름과 재물 습관</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">돈이 모이는 방식과 새는 구멍, 계약·지출 기준을 사주 원국과 자미두수 재백궁으로 읽어요.</span></li>
+              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">03 · 일·진로와 나에게 맞는 방식</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">직장·독립·협업 적성과 커리어 전환·도약 타이밍을 관록궁과 원국으로 살펴요.</span></li>
+              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">04 · 연애·인간관계의 습관</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">반복되는 관계 습관과 잘 맞는 상대의 결, 거리 조절 기준을 정리해요.</span></li>
+              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">05 · 10년 대운 흐름과 앞으로 12개월</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">다음 대운까지의 10년 변곡점과 달마다 실행할 일·멈출 지점을 정리해요.</span></li>
+            </ol>
+            <button type="button" id="premium-toc-toggle" class="premium-toc-toggle" aria-expanded="false" aria-controls="premium-toc">장마다 다루는 내용 보기</button>
+            <p class="free-boundary" id="premium-free-boundary" role="note"><span class="free-boundary-label">여기까지 무료</span><span class="free-boundary-note">돈·일·관계 풀이와 다음 대운, 12개월 흐름은 정밀 풀이에서</span></p>
+          </div>
+          <div class="premium-topics" role="group" aria-labelledby="premium-topics-title">
+            <p id="premium-topics-title" class="premium-topics-title">한 주제 정밀 풀이 · 주제당 3,900원 <span>5종 · 가설 가격 · 관심 주제를 눌러 주세요</span></p>
+            <div class="premium-chips">
+              <button type="button" class="premium-chip" data-premium-interest="relationships" data-premium-label="연애운" aria-describedby="premium-status-relationships">연애운</button>
+              <button type="button" class="premium-chip" data-premium-interest="resources" data-premium-label="금전운" aria-describedby="premium-status-resources">금전운</button>
+              <button type="button" class="premium-chip" data-premium-interest="career" data-premium-label="일·진로" aria-describedby="premium-status-career">일·진로</button>
+              <button type="button" class="premium-chip" data-premium-interest="study" data-premium-label="공부·준비" aria-describedby="premium-status-study">공부·준비</button>
+              <button type="button" class="premium-chip" data-premium-interest="question" data-premium-label="질문 하나" aria-describedby="premium-status-question">질문 하나</button>
+            </div>
+            <div class="premium-statuses">
+              <p id="premium-status-relationships" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
+              <p id="premium-status-resources" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
+              <p id="premium-status-career" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
+              <p id="premium-status-study" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
+              <p id="premium-status-question" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
+            </div>
+          </div>
+          <p class="premium-terms"><a href="/terms">환불·약관·사업자·개인정보 안내</a> <span>지금은 결제 기능이 없어 청구되지 않습니다.</span></p>
+          <p class="premium-privacy">연락처는 받지 않으며 알림도 보내지 않습니다. 관심은 이 브라우저 세션 기준으로 테마별 하루 한 번 집계하고, 정보 삭제나 만료 후에는 날짜별 합계만 남습니다.</p>
+          </article>
+        </section>
+        <aside class="reading-note"><strong>근거와 해석을 구분합니다.</strong><p>간지는 출생정보로 계산한 값입니다. 점수·키워드·조언은 경험적 해석이며, 계산하지 못하면 그 사실을 먼저 알려드립니다.</p></aside>
+      </div>
+      <p id="status" class="status" role="status"></p>
+    </section>
+    <aside id="profile-card" class="intro" hidden>
+      <section id="form-card" class="form-card" aria-labelledby="form-title">
+        <div class="section-top"><h2 id="form-title">나의 출생정보</h2><button id="cancel-profile" class="text-button" type="button">입력 취소</button></div>
+        <form id="birth-form" method="post">
+          <fieldset class="input-group"><legend class="sr-only">나를 부르는 이름</legend>
+          <label for="display-name">별명 <span class="optional">선택</span></label>
+          <input id="display-name" name="display_name" maxlength="30" placeholder="어떻게 불러드릴까요?" autocomplete="off" aria-describedby="name-limit">
+          <p class="field-note" id="name-limit">최대 30자 · 30자 남음</p>
+          </fieldset><fieldset class="input-group"><legend class="sr-only">계산에 사용할 출생정보</legend>
+          <label for="birth-calendar">생년월일 달력</label>
+          <select id="birth-calendar" name="birth_calendar"><option value="solar">양력</option><option value="lunar">음력 (한국 달력)</option></select>
+          <label id="birth-leap-label" class="check" hidden><input id="birth-leap-month" type="checkbox" disabled> 윤달에 태어났어요</label>
+          <p id="birth-calendar-note" class="field-note" hidden>한국 음력 1900-01-01~2050-11-18 지원. YYYY-MM-DD로 입력하세요. 미래 출생일은 저장할 수 없습니다. 출생시각과 시간대는 그대로 사용합니다.</p>
+          <label for="birth-date">생년월일</label>
+          <input aria-describedby="birth-date-error" id="birth-date" name="birth_date" type="date" min="1900-01-01" required autocomplete="bday">
+          <p class="error" id="birth-date-error" role="alert" hidden></p>
+          <div class="field-row"><label for="birth-time">출생시각</label><label class="check"><input id="unknown-time" type="checkbox" checked> 시각을 몰라요</label></div>
+          <input aria-describedby="birth-time-note birth-time-error" id="birth-time" name="birth_time" type="time" disabled>
+          <p class="error" id="birth-time-error" role="alert" hidden></p>
+          <p class="field-note" id="birth-time-note">출생시각을 모르면 시주와 대운은 계산하지 않아요.</p>
+          <label class="check"><input id="use-solar-time" type="checkbox" aria-describedby="solar-time-note" disabled> 진태양시로 일주·시주 계산하기</label>
+          <p id="solar-time-note" class="field-note">정확한 출생시각을 입력하면 보정할 수 있어요.</p>
+          <div id="solar-fields"{% if not birth_location_enabled %} hidden{% endif %}>
+            <label for="city-preset">출생 도시</label>
+            <select id="city-preset" aria-describedby="city-preset-note"{% if not birth_location_enabled %} disabled{% endif %}>
+              <option value="">선택하지 않음</option>
+              <option value="custom">직접 입력</option>
+            </select>
+            <p class="field-note" id="city-preset-note">{% if birth_location_enabled %}도시를 고르면 시간대와 대표 좌표가 자동으로 설정됩니다. 도시와 좌표를 저장해 상승점 계산에 쓰고, 진태양시를 켜면 같은 경도로 시각을 보정합니다. 도시를 비우면 두 계산을 건너뜁니다.{% else %}도시를 고르면 시간대가 자동으로 설정됩니다. 진태양시를 켠 경우에만 해당 도시의 경도를 저장합니다. 도시 이름과 위도는 저장하지 않습니다.{% endif %}</p>
+            <div id="solar-custom" hidden>
+              {% if birth_location_enabled %}
+              <label for="birthplace-text">도시 이름 <span class="optional">선택</span></label>
+              <input id="birthplace-text" maxlength="80" autocomplete="off" disabled>
+              <div class="coordinate-fields">
+                <div><label for="birth-latitude">위도 (−90°~90°)</label><input id="birth-latitude" type="number" min="-90" max="90" step="any" aria-describedby="solar-longitude-note" disabled></div>
+                <div><label for="birth-longitude">경도 (−180°~180°)</label><input id="birth-longitude" type="number" min="-180" max="180" step="any" aria-describedby="solar-longitude-note saved-solar-note" disabled></div>
+              </div>
+              <p class="field-note" id="solar-longitude-note">진태양시 보정에는 경도만 있으면 됩니다. 상승점도 계산하려면 위도와 경도를 함께 입력하세요. 남위와 서경은 음수로 입력하세요.</p>
+              <p id="saved-solar-note" class="field-note" hidden></p>
+              {% else %}
+              <label for="solar-longitude">경도 (−180°~180°)</label>
+              <input id="solar-longitude" type="number" min="-180" max="180" step="any" autocomplete="off" aria-describedby="solar-longitude-note" disabled>
+              <p class="field-note" id="solar-longitude-note">동경은 양수, 서경은 음수로 입력해 주세요.</p>
+              {% endif %}
+            </div>
+          </div>
+          <label for="birth-zone">출생지 시간대</label>
+          <select aria-describedby="birth-zone-note birth-zone-error" id="birth-zone" name="timezone" required>
+            <option value="한국 시간" selected>한국 시간</option><option value="일본 시간">일본 시간</option><option value="Asia/Shanghai">중국 시간</option><option value="Asia/Taipei">대만 시간</option><option value="미국 동부 시간">미국 동부 시간</option><option value="미국 서부 시간">미국 서부 시간</option><option value="영국 시간">영국 시간</option><option value="Australia/Sydney">시드니 시간</option><option value="custom">기타(직접 입력)</option>
+          </select>
+          <label id="birth-zone-custom-label" for="birth-zone-custom" hidden>IANA 시간대</label>
+          <input id="birth-zone-custom" aria-describedby="birth-zone-note birth-zone-error" placeholder="America/New_York" maxlength="64" autocomplete="off" hidden disabled>
+          <p class="field-note" id="birth-zone-note">다른 지역은 기타를 선택해 IANA 시간대를 입력하세요.</p>
+          <p class="error" id="birth-zone-error" role="alert" hidden></p>
+          </fieldset><fieldset class="input-group"><legend class="sr-only">해석에 참고할 정보</legend>
+          <label for="gender">성별 <span class="optional">선택 · 일부 전통 계산에 사용</span></label>
+          <select id="gender" name="gender"><option value="unknown">선택하지 않음</option><option value="female">여성</option><option value="male">남성</option></select>
+          <p class="field-note">성별은 자미두수, 사주 대운 방향, 대운이 반영되는 일일·월간 지수 계산에 쓰여요. 선택하지 않으면 해당 계산은 빼고 보여 드려요.</p>
+          </fieldset>
+          <p id="form-error" class="error" role="alert" hidden></p>
+          <button class="primary" id="save-button" type="submit" disabled>저장하고 오늘의 풀이 보기 <span aria-hidden="true">↗</span></button>
+          <p class="privacy-note">출생정보는 이 브라우저 쿠키와 연결된 서버에 저장됩니다. 세션 생성일부터 기본 최대 90일간 이용하며, 첫 저장이나 수정으로 기간이 늘어나지 않습니다.</p>
+          <p class="privacy-note">이용 단계별 횟수만 자체 집계합니다. 통계에는 이름·출생정보·풀이 본문을 넣지 않으며, 삭제 후에는 개인과 연결되지 않는 날짜별 합계만 남습니다.</p>
+        </form>
+      </section>
+    </aside>
+  </main>
+  <footer><span>하루지도</span><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a href="/terms">판매·환불·사업자·개인정보 안내</a> · <a href="/privacy">개인정보 처리방침</a></p></footer>
+  <div id="read-cta" class="read-cta" role="region" aria-label="이어 읽기 선택" hidden>
+    <div class="read-cta-inner">
+      <p class="read-cta-copy"><strong>마지막 장까지 왔어요</strong><span>더 깊은 주제는 정밀 풀이를 준비하고 있습니다.</span></p>
+      <div class="read-cta-actions">
+        <button id="read-cta-primary" class="read-cta-primary" type="button">정밀 풀이 준비 상황 보기</button>
+        <button id="read-cta-free" class="read-cta-free" type="button">계속 읽기</button>
+      </div>
+    </div>
+  </div>
+  <p id="read-cta-status" class="reading-status" role="status" aria-live="polite" aria-atomic="true"></p>
+  <nav id="bottom-menu" aria-label="주요 메뉴"></nav>
+  <dialog id="extra-menu" aria-labelledby="sheet-title">
+    <div class="sheet-head"><h2 id="sheet-title">더보기</h2><button type="button" id="sheet-close" aria-label="더보기 닫기" autofocus></button></div>
+    <div id="more-rows"></div>
+  </dialog>
+  <dialog id="entry-wizard" class="wizard" aria-labelledby="wizard-heading-date">
+    <div class="wizard-top">
+      <button id="wizard-back" class="wizard-icon" type="button" aria-label="이전 단계" hidden>←</button>
+      <ol class="wizard-dots" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li><li></li></ol>
+      <button id="wizard-close" class="wizard-icon" type="button" aria-label="입력 닫기">×</button>
+    </div>
+    <p id="wizard-progress" class="sr-only" aria-live="polite"></p>
+    <section class="wizard-step" data-step="date">
+      <h2 id="wizard-heading-date" tabindex="-1">태어난 날을 알려 주세요</h2>
+      <div class="wizard-toggle" role="radiogroup" aria-label="달력"><button type="button" role="radio" data-calendar="solar" aria-checked="true">양력</button><button type="button" role="radio" data-calendar="lunar" aria-checked="false">음력</button></div>
+      <div class="wizard-date">
+        <label><input id="wizard-year" inputmode="numeric" maxlength="4" enterkeyhint="next" autocomplete="bday-year" aria-label="태어난 해" placeholder="1990"><span aria-hidden="true">년</span></label>
+        <label><input id="wizard-month" inputmode="numeric" maxlength="2" enterkeyhint="next" autocomplete="bday-month" aria-label="태어난 월" placeholder="01"><span aria-hidden="true">월</span></label>
+        <label><input id="wizard-day" inputmode="numeric" maxlength="2" enterkeyhint="next" autocomplete="bday-day" aria-label="태어난 일" placeholder="01"><span aria-hidden="true">일</span></label>
+      </div>
+      <label id="wizard-leap-label" class="check" hidden><input id="wizard-leap" type="checkbox"> 윤달에 태어났어요</label>
+      <p id="wizard-date-error" class="error" role="alert" hidden></p>
+      <button id="wizard-date-next" class="wizard-next" type="button">다음</button>
+      <p class="wizard-note">음력 생일도 괜찮아요.</p>
+    </section>
+    <section class="wizard-step" data-step="time" hidden>
+      <h2 id="wizard-heading-time" tabindex="-1">태어난 시간을 아세요?</h2>
+      <div id="wizard-hours" class="wizard-hours"></div>
+      <div id="wizard-zi" class="wizard-choices two" hidden><button type="button" data-time="23:30">자정 전 (23시대)</button><button type="button" data-time="00:30">자정 후 (0시대)</button></div>
+      <details class="wizard-exact"><summary>정확한 시각으로 입력할게요</summary>
+        <label for="wizard-time" class="sr-only">출생시각</label><input id="wizard-time" type="time">
+        <button id="wizard-time-next" class="wizard-next" type="button">이 시각으로 할게요</button>
+      </details>
+      <button class="wizard-wide" type="button" data-time="">몰라요 · 시간 없이 볼게요</button>
+      <p class="wizard-note">몰라도 풀이를 받을 수 있어요. 시간 없이 보면 시주와 대운은 계산하지 않아요.</p>
+    </section>
+    <section class="wizard-step" data-step="city" hidden>
+      <h2 id="wizard-heading-city" tabindex="-1">태어난 곳을 아세요?</h2>
+      <div id="wizard-cities" class="wizard-hours"></div>
+      <div class="wizard-city-picker">
+        <label for="wizard-city-select">버튼에 없는 도시 직접 선택 (가나다순)</label>
+        <select id="wizard-city-select"><option value="">도시를 고르면 다음 단계로 이동해요</option></select>
+      </div>
+      <button id="wizard-city-skip" class="wizard-wide" type="button">몰라요 · 건너뛸게요</button>
+    </section>
+    <section class="wizard-step" data-step="gender" hidden>
+      <h2 id="wizard-heading-gender" tabindex="-1">성별을 알려 주세요</h2>
+      <div class="wizard-choices two"><button type="button" data-gender="female">여성</button><button type="button" data-gender="male">남성</button></div>
+      <button class="wizard-link" type="button" data-gender="unknown">선택하지 않을게요</button>
+      <p class="wizard-note">성별은 자미두수, 사주 대운 방향, 대운이 반영되는 일일 지수 계산에 쓰여요. 고르지 않으면 해당 계산은 빼고 보여 드려요.</p>
+    </section>
+    <section class="wizard-step" data-step="name" hidden>
+      <h2 id="wizard-heading-name" tabindex="-1">뭐라고 불러 드릴까요?</h2>
+      <label for="wizard-name" class="sr-only">별명</label><input id="wizard-name" class="wizard-name" aria-describedby="wizard-name-note" maxlength="30" enterkeyhint="next" autocomplete="off" placeholder="별명도 괜찮아요">
+      <button id="wizard-name-next" class="wizard-next" type="button">다음</button>
+      <p class="wizard-note" id="wizard-name-note">최대 30자까지 입력하거나 비워 두어도 돼요.</p>
+    </section>
+    <section class="wizard-step" data-step="confirm" hidden>
+      <h2 id="wizard-heading-confirm" tabindex="-1">준비됐어요</h2>
+      <dl id="wizard-summary" class="wizard-summary"></dl>
+      <button id="wizard-submit" class="wizard-next primary" type="button">내 풀이 보기 <span aria-hidden="true">→</span></button>
+      <button id="wizard-full-form" class="wizard-link" type="button">시간대·진태양시 등 상세 입력</button>
+      <p class="wizard-note">출생정보는 이 브라우저와 연결된 서버에 최대 90일 저장돼요.</p>
+    </section>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">출생정보를 삭제할까요?</h2><p>서버의 출생정보와 이 브라우저의 이용 기록을 삭제합니다. 날짜별 합계는 남으며, 다시 이용하려면 입력해야 합니다.</p><p>삭제 후에도 호스팅·파일시스템 백업에 사본이 남아 있을 수 있습니다.</p><div class="dialog-actions"><button id="cancel-delete" type="button">돌아가기</button><button id="confirm-delete" class="danger" type="button">모두 삭제</button></div></dialog>
+  <dialog id="share-dialog" aria-labelledby="share-title" data-native-share="false">
+    <header class="share-header"><div><h2 id="share-title">마음에 남은 세 단어</h2></div><button id="close-share" type="button" aria-label="공유 카드 닫기">닫기</button></header>
+    <div class="share-body">
+      <div class="share-preview"><canvas id="share-canvas" role="img" aria-label="날짜, 세 키워드와 해석 지수를 담은 공유 카드" hidden></canvas><p id="share-placeholder" aria-hidden="true">나의 하루를 한 장에</p></div>
+      <section class="share-controls" aria-label="카드 저장과 공유">
+        <p class="share-caption">날짜 · 키워드 · 해석 지수만 담았어요.</p>
+        <p id="share-status" role="status">카드를 만들고 있습니다…</p>
+        <div class="share-actions"><button id="native-share" class="share-primary" type="button" hidden>이미지 공유 <span aria-hidden="true">↗</span></button><button id="download-share" class="share-secondary" type="button" disabled>이미지 저장 <span aria-hidden="true">↓</span></button><button id="copy-share-link" class="share-link" type="button">홈 링크만 복사</button></div>
+        <p class="share-privacy">이름·출생정보·팔자는 이미지에 없어요.<br>공유하면 선택한 앱에 전달돼요.<br>홈 링크에는 내 결과가 없습니다.</p>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="integrated-share-dialog" aria-labelledby="integrated-share-title">
+    <header class="share-header"><div><h2 id="integrated-share-title">나의 풀이, 그대로</h2></div><button id="close-integrated-share" type="button" aria-label="통합 리포트 이미지 닫기">닫기</button></header>
+    <div class="integrated-share-body"><canvas id="integrated-share-canvas" role="img" aria-label="통합 성향 리포트 이미지" hidden></canvas><p id="integrated-share-placeholder">원문을 읽기 좋은 크기로 나누고 있습니다…</p></div>
+    <div class="integrated-share-controls"><p id="integrated-share-status" role="status"></p><div class="integrated-page-controls"><button id="integrated-page-prev" type="button" disabled>이전</button><span id="integrated-page-number" aria-live="polite"></span><button id="integrated-page-next" type="button" disabled>다음</button></div><button id="download-integrated-share" class="primary" type="button" disabled>이 페이지 PNG 저장 ↓</button><p class="field-note">각 페이지를 저장해 순서대로 공유할 수 있어요. 공유하기 전에 포함된 계산 근거와 해석을 확인해 주세요.</p></div>
+  </dialog>
+</body>
+</html>

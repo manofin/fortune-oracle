@@ -12,13 +12,15 @@ import json
 from pathlib import Path
 import subprocess
 
+from build_basic_reading_review import public_package_paths
+
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "basic-reading-evaluation-v2-draft"
 PRODUCT_CANDIDATE = "78893ff877b8e2c5ed480e43c3fb40d1a411ebe8"
 UI_CONTEXT = "이 화면은 가상 인물의 2026년 11월 24일 풀이에서 ‘기대되는 만남’을 선택한 결과입니다."
-SOURCES = ["plugins/hermes_ext/fortune_oracle/" + path for path in (
+SOURCES = ["plugins/hermes_ext/harujido/" + path for path in (
     "daily_fortune_engine.py", "bazi_bridge.py", "localization.py", "scripts/life_kline_bazi_bridge.mjs")]
-UI_SOURCES = ["web/fortune_web/static/" + path for path in ("index.html", "app.js", "style.css")]
+UI_SOURCES = ["web/harujido_web/static/" + path for path in ("index.html", "app.js", "style.css")]
 OPERATOR = "docs/reviews/basic-reading-evaluation-operator.md"
 MAPPING = {"a": (0, "after", "1-X"), "b": (0, "before", "1-Y"),
            "c": (1, "before", "2-X"), "d": (1, "after", "2-Y")}
@@ -43,9 +45,15 @@ def build(reviews):
     source = json.loads(source_file.read_text())
     expected = {path: digest(ROOT / path) for path in SOURCES}
     product_sources = {**expected, **{path: digest(ROOT / path) for path in UI_SOURCES},
-                       "web/fortune_web/service.py": digest(ROOT / "web/fortune_web/service.py")}
+                       "web/harujido_web/service.py": digest(ROOT / "web/harujido_web/service.py")}
+    engine_path, web_path = public_package_paths(PRODUCT_CANDIDATE)
     for path, current_hash in product_sources.items():
-        frozen = subprocess.run(["git", "show", f"{PRODUCT_CANDIDATE}:{path}"], cwd=ROOT,
+        current = Path(path)
+        if current.parts[0] == "plugins":
+            historical = engine_path.joinpath(*current.parts[3:])
+        else:
+            historical = web_path.joinpath(*current.parts[2:])
+        frozen = subprocess.run(["git", "show", f"{PRODUCT_CANDIDATE}:{historical}"], cwd=ROOT,
                                 capture_output=True, check=True).stdout
         assert hashlib.sha256(frozen).hexdigest() == current_hash, "Product differs from the frozen candidate; review and pin a new version first"
     assert UI_CONTEXT in (ROOT / OPERATOR).read_text(), "Operator and participant context wording must match"

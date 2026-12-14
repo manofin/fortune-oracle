@@ -12,8 +12,8 @@
 
 ```bash
 .venv/bin/python web/preview.py --port 8877
-.venv/bin/python scripts/check_fortune_web_basic_reading_browser.py \
-  --url http://127.0.0.1:8877 --output /tmp/fortune-basic-reading-review
+.venv/bin/python scripts/check_harujido_web_basic_reading_browser.py \
+  --url http://127.0.0.1:8877 --output /tmp/harujido-basic-reading-review
 ```
 
 검사 스크립트는 `/healthz`의 `local-preview` 버전을 확인하고 브라우저의 외부 요청을 차단한다. 기존 운영 서버를 검사 대상으로 사용하지 않는다.
@@ -36,7 +36,7 @@
 
 **6개 상태 검사**도 통과했다. 두 프로필에서 D-day 폼을 편집할 때 오늘 결과가 유지되고, D-day 결과를 보고 있는 상태에서 날짜·상황을 바꾸면 이전 결과와 공유 상태가 사라짐을 확인했다. A에서는 서버 응답을 의도적으로 보류한 뒤 날짜 또는 상황을 바꿔, 취소된 이전 응답이 돌아와도 결과를 복원하지 못하고 새 입력으로 다시 제출할 수 있음을 확인했다. 수정 전에는 선택은 exam인데 general 응답이 표시되는 문제가 재현됐다.
 
-직전 `05460a0` 변경의 연관 회귀에서는 `check_fortune_web_growth_browser.py`의 공유·D-day·삭제 흐름 **15항목**, `check_fortune_web_client_state_browser.py`의 프로필 저장·삭제·다른 보기·타임아웃 복구 **13항목**이 통과했다. 두 스크립트에서 JavaScript 오류와 외부 요청은 없었다. client-state의 첫 실행은 같은 서버에서 앞선 검사 요청이 누적되어 예상 400 대신 요청 제한 429를 받아 중단됐다. 새 임시 서버에서 단독 재실행한 결과가 13항목 통과다. 이번 행동·주의 문맥 수정에서는 위 12개 레이아웃·16개 표시 내용·6개 상태와 아래 문맥 사례를 재실행했으며, growth/client-state나 범용 브라우저 스크립트 전체를 다시 실행하지는 않았다.
+직전 `05460a0` 변경의 연관 회귀에서는 `check_harujido_web_growth_browser.py`의 공유·D-day·삭제 흐름 **15항목**, `check_harujido_web_client_state_browser.py`의 프로필 저장·삭제·다른 보기·타임아웃 복구 **13항목**이 통과했다. 두 스크립트에서 JavaScript 오류와 외부 요청은 없었다. client-state의 첫 실행은 같은 서버에서 앞선 검사 요청이 누적되어 예상 400 대신 요청 제한 429를 받아 중단됐다. 새 임시 서버에서 단독 재실행한 결과가 13항목 통과다. 이번 행동·주의 문맥 수정에서는 위 12개 레이아웃·16개 표시 내용·6개 상태와 아래 문맥 사례를 재실행했으며, growth/client-state나 범용 브라우저 스크립트 전체를 다시 실행하지는 않았다.
 
 ## 만남 상황과 wealth 해석의 문맥 회귀
 

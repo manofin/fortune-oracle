@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Estimate the compressed assets for the anonymous first screen of the web app.
+
+Measure the full HTML template (both feature flags), stylesheets and deferred
+scripts with gzip, plus the core WOFF2 at its on-disk size. For actual network
+transfer including response headers and on-demand nickname fonts, run
+``scripts/check_harujido_web_font_budget_browser.py``.
+
+Usage:
+    python3 scripts/check_harujido_web_first_screen_budget.py [--json]
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+STATIC = REPO / "web/harujido_web/static"
+TEXT_ASSETS = ("index.html", "fonts.css", "style.css", "app.js",
+               "share-card.js", "integrated-card.js", "reading-flow.js")
+FONT_ASSETS = ("fonts/pretendard-core.woff2",)
+# Issue #12 ("첫 화면 예산 300KB 안팎") is the basis for the 300 KiB budget.
+# A 2.5% rounding allowance gives 307.5 KiB, or int(300 * 1024 * 1.025) = 314,880 B.
+# The browser enforces this limit, core-only font loading and zero external
+# requests for anonymous cold loads. The returning nickname (힣뷁) case requires
+# selective chunks, self-hosted glyphs and zero external requests. Its transfer
+# total is a reference measurement with a non-blocking warning above 400 KiB (409,600 B).
+BUDGET_BYTES = 314_880
+TEXT_BUDGET_BYTES = 120 * 1024  # 122,880 B of compressed text assets
+FONT_BUDGET_BYTES = 140 * 1024  # 143,360 B for pretendard-core.woff2
+
+
+def transferred_bytes(path: Path) -> int:
+    """woff2 is already compressed; text assets are measured as gzip on the wire."""
+    if path.suffix == ".woff2":
+        return path.stat().st_size
+    return len(gzip.compress(path.read_bytes(), compresslevel=9, mtime=0))
+
+
+def measure() -> dict:
+    rows, missing = [], []
+    for name in TEXT_ASSETS + FONT_ASSETS:
+        path = STATIC / name
+        if not path.exists():
+            missing.append(name)
+            continue
+        rows.append({"path": name, "raw": path.stat().st_size, "transfer": transferred_bytes(path),
+                     "kind": "font" if name in FONT_ASSETS else "text"})
+    text = sum(row["transfer"] for row in rows if row["kind"] == "text")
+    fonts = sum(row["transfer"] for row in rows if row["kind"] == "font")
+    total = text + fonts
+    return {"rows": rows, "missing": missing, "text_bytes": text, "font_bytes": fonts,
+            "total_bytes": total, "budget_bytes": BUDGET_BYTES,
+            "text_budget_bytes": TEXT_BUDGET_BYTES, "font_budget_bytes": FONT_BUDGET_BYTES,
+            "ok": not missing and total <= BUDGET_BYTES and text <= TEXT_BUDGET_BYTES and fonts <= FONT_BUDGET_BYTES}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="print the measurement as JSON")
+    args = parser.parse_args()
+    result = measure()
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"{'asset':38} {'raw':>10} {'transfer':>10}")
+        for row in result["rows"]:
+            print(f"{row['path']:38} {row['raw']:>10,} {row['transfer']:>10,}")
+        print(f"{'first screen total':38} {'':>10} {result['total_bytes']:>10,} / {result['budget_bytes']:,}")
+        print(f"  text (gzip): {result['text_bytes']:,} / {result['text_budget_bytes']:,}"
+              f" · fonts (woff2): {result['font_bytes']:,} / {result['font_budget_bytes']:,}")
+        if result["missing"]:
+            print("missing assets: " + ", ".join(result["missing"]))
+        print("PASS" if result["ok"] else "OVER BUDGET")
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -25,17 +25,17 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: plugins/hermes_ext/fortune_oracle/scripts/package-lock.json
+          cache-dependency-path: plugins/hermes_ext/harujido/scripts/package-lock.json
       - name: Install pinned Python test dependencies
         run: python -m pip install -r web/requirements-test.txt
       - name: Install locked calculation bridges
-        run: npm ci --prefix plugins/hermes_ext/fortune_oracle/scripts --ignore-scripts --no-audit --no-fund
+        run: npm ci --prefix plugins/hermes_ext/harujido/scripts --ignore-scripts --no-audit --no-fund
       - name: Install local audio test tools
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
       - name: Run offline core and web contracts
-        run: python -B scripts/run_fortune_tests.py --profile core
+        run: python -B scripts/run_harujido_tests.py --profile core
       - name: Run public source guard regressions
-        run: python -B scripts/run_fortune_tests.py --profile guard
+        run: python -B scripts/run_harujido_tests.py --profile guard
 
   astronomy-tests:
     runs-on: ubuntu-24.04
@@ -61,17 +61,17 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]] &&
              git rev-parse --verify --quiet "${base}^{commit}" >/dev/null &&
              git diff --quiet --no-renames "$base" HEAD -- \
-               ':(glob)plugins/hermes_ext/fortune_oracle/**/*.py' \
-               ':(glob)plugins/hermes_ext/fortune_oracle/scripts/**/*.mjs' \
-               ':(glob)plugins/hermes_ext/fortune_oracle/scripts/**/*.js' \
-               'plugins/hermes_ext/fortune_oracle/scripts/package*.json' \
-               'plugins/hermes_ext/fortune_oracle/*requirements.txt' \
-               web/fortune_web/service.py web/fortune_web/chart_boundary.py \
-               web/fortune_web/static/app.js web/fortune_web/static/integrated-card.js \
-               web/requirements-astronomy-test.txt scripts/run_fortune_tests.py \
-               ':(glob)**/test_fortune_oracle_integrated*.py' \
+               ':(glob)plugins/hermes_ext/harujido/**/*.py' \
+               ':(glob)plugins/hermes_ext/harujido/scripts/**/*.mjs' \
+               ':(glob)plugins/hermes_ext/harujido/scripts/**/*.js' \
+               'plugins/hermes_ext/harujido/scripts/package*.json' \
+               'plugins/hermes_ext/harujido/*requirements.txt' \
+               web/harujido_web/service.py web/harujido_web/chart_boundary.py \
+               web/harujido_web/static/app.js web/harujido_web/static/integrated-card.js \
+               web/requirements-astronomy-test.txt scripts/run_harujido_tests.py \
+               ':(glob)**/test_harujido_integrated*.py' \
                ':(glob)**/integrated_*.py' ':(glob)tests/fixtures/**/*.json' \
-               tests/conftest.py plugins/tests/conftest.py tests/test_fortune_oracle_test_profiles.py \
+               tests/conftest.py plugins/tests/conftest.py tests/test_harujido_test_profiles.py \
                .github/workflows/core-tests.yml; then
             echo 'run=false' >> "$GITHUB_OUTPUT"
           else
@@ -83,23 +83,23 @@ jobs:
           cache: pip
           cache-dependency-path: |
             web/requirements-astronomy-test.txt
-            plugins/hermes_ext/fortune_oracle/ephemeris-requirements.txt
+            plugins/hermes_ext/harujido/ephemeris-requirements.txt
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: plugins/hermes_ext/fortune_oracle/scripts/package-lock.json
+          cache-dependency-path: plugins/hermes_ext/harujido/scripts/package-lock.json
       - name: Install pinned astronomy wheels in the separate Python environment
         run: |
           python -m pip install --only-binary=:all: -r web/requirements-astronomy-test.txt
       - name: Install locked calculation bridges
-        run: npm ci --prefix plugins/hermes_ext/fortune_oracle/scripts --ignore-scripts --no-audit --no-fund
+        run: npm ci --prefix plugins/hermes_ext/harujido/scripts --ignore-scripts --no-audit --no-fund
       - name: Provision hash-verified public NASA kernel outside the checkout
         env:
           PYTHONPATH: plugins
-        run: python -B -m hermes_ext.fortune_oracle.ephemeris_setup --output "$RUNNER_TEMP/fortune-ephemeris/de440s.bsp"
+        run: python -B -m hermes_ext.harujido.ephemeris_setup --output "$RUNNER_TEMP/harujido-ephemeris/de440s.bsp"
       - name: Run offline astronomy numeric and provenance regressions
-        run: python -B scripts/run_fortune_tests.py --profile astronomy --ephemeris "$RUNNER_TEMP/fortune-ephemeris/de440s.bsp"
+        run: python -B scripts/run_harujido_tests.py --profile astronomy --ephemeris "$RUNNER_TEMP/harujido-ephemeris/de440s.bsp"
       - name: Sweep all 20 integrated chart cells with the five engines
         if: steps.sweep_paths.outputs.run == 'true'
-        run: python -B scripts/run_fortune_tests.py --profile sweep --ephemeris "$RUNNER_TEMP/fortune-ephemeris/de440s.bsp"
+        run: python -B scripts/run_harujido_tests.py --profile sweep --ephemeris "$RUNNER_TEMP/harujido-ephemeris/de440s.bsp"

@@ -33,9 +33,9 @@
 - 한국어·영어 채널 문자열 600건 중 각각 150건의 미상 안내가 바뀌었다. 시각 입력 사례는 문구까지 같다.
 - 오늘·내일·주간·D-day API 18건의 계산 필드는 같다. 미상 사례의 한국어·영어 일일 본문과 D-day 본문 7건이 바뀌며 주간 본문은 같다.
 - 공개 main 대비 기존 표시 외 필드 300건 비교와 가상 샘플 재생성도 통과했다.
-- Fortune 전체 78개 파일: **1,642 passed, 3 failed, 14 skipped in 55.56s**. `103cea0` 대비 새 14개 검사가 통과했고 실패 집합은 기존과 같다. 전체 통과로 처리하지 않는다.
+- 하루지도 전체 78개 파일: **1,642 passed, 3 failed, 14 skipped in 55.56s**. `103cea0` 대비 새 14개 검사가 통과했고 실패 집합은 기존과 같다. 전체 통과로 처리하지 않는다.
 
-기존 실패는 `test_fortune_oracle_combined_english.py`의 실제 4체계 계산·CLI 근거 검사 2건과 `test_fortune_oracle_routing_evidence.py::test_astrology_calculation_sources_survive_adapter_and_renderer`다. 건너뜀을 통과에 포함하지 않는다.
+기존 실패는 `test_harujido_combined_english.py`의 실제 4체계 계산·CLI 근거 검사 2건과 `test_harujido_routing_evidence.py::test_astrology_calculation_sources_survive_adapter_and_renderer`다. 건너뜀을 통과에 포함하지 않는다.
 
 ## 화면 확인
 
@@ -67,17 +67,17 @@
 ```bash
 .venv/bin/python scripts/build_basic_reading_review.py
 .venv/bin/python scripts/check_basic_reading_time_scope.py
-.venv/bin/python scripts/run_fortune_tests.py $(rg --files tests plugins/tests | rg '/test_(fortune_oracle.*|daily_fortune_engine)\.py$')
+.venv/bin/python scripts/run_harujido_tests.py $(rg --files tests plugins/tests | rg '/test_harujido.*\.py$')
 .venv/bin/python web/preview.py --port 8892
 ```
 
 별도 터미널에서 실행한다.
 
 ```bash
-.venv/bin/python scripts/check_fortune_web_basic_reading_browser.py --url http://127.0.0.1:8892 --output /tmp/fortune-evaluation-final
-cp /tmp/fortune-evaluation-final/basic-reading-browser.json docs/reviews/basic-reading-evaluation-browser.json
-cp /tmp/fortune-evaluation-final/ui-meeting-390-collapsed.png docs/reviews/evaluation/participant/ui-collapsed.png
-cp /tmp/fortune-evaluation-final/ui-meeting-390-expanded.png docs/reviews/evaluation/participant/ui-expanded.png
+.venv/bin/python scripts/check_harujido_web_basic_reading_browser.py --url http://127.0.0.1:8892 --output /tmp/harujido-evaluation-final
+cp /tmp/harujido-evaluation-final/basic-reading-browser.json docs/reviews/basic-reading-evaluation-browser.json
+cp /tmp/harujido-evaluation-final/ui-meeting-390-collapsed.png docs/reviews/evaluation/participant/ui-collapsed.png
+cp /tmp/harujido-evaluation-final/ui-meeting-390-expanded.png docs/reviews/evaluation/participant/ui-expanded.png
 .venv/bin/python scripts/build_basic_reading_evaluation.py
 ```
 

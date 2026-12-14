@@ -7,7 +7,7 @@
 기본 웹 Python 환경에서 저장소 루트의 명령을 실행한다. 아래 `/path/to/...`는 운영자가 바꿀 예시 경로다. 원본 파일은 현재 사용자 소유의 `0600`, 원본과 출력 디렉터리는 현재 사용자만 접근하는 `0700`이어야 한다. 출력 디렉터리는 먼저 준비하며, 파일은 이 소스 checkout 밖에 둔다. 도구가 다른 저장소의 추적 여부까지 검사하는 것은 아니므로 다른 Git 저장소에도 백업을 두지 않는다.
 
 ```bash
-.venv/bin/python scripts/fortune_web_snapshot.py backup \
+.venv/bin/python scripts/harujido_web_snapshot.py backup \
   --source /path/to/private-data/web.sqlite3 \
   --destination /path/to/private-snapshots/snapshot-new.sqlite3
 ```
@@ -18,7 +18,7 @@
 
 기존 출력 파일, `-wal`·`-shm`·`-journal`이 남은 출력 경로, 심볼릭 링크는 거부한다. 출력은 `0600`이며 기존 파일을 덮어쓰지 않는다. SQLite 복사·검사의 기본 작업 예산은 10초, `--timeout`으로 최대 60초까지 지정할 수 있다. 파일시스템의 동기화 호출 자체를 강제로 중단하는 제한시간은 아니다. 잠금이나 검사 실패 시 원인을 담은 DB 내용·경로를 출력하지 않는다. `publication_uncertain`이면 파일 게시 후 디스크 동기화 또는 정리에 문제가 생긴 것이므로 출력 경로를 비공개로 확인한 뒤 재시도한다.
 
-프로세스를 강제 종료하면 출력 디렉터리에 `.fortune-snapshot-*` 임시 디렉터리가 남을 수 있다. 내부 DB도 개인정보를 포함할 수 있으므로 비공개 백업으로 취급한다. 해당 작업이 종료됐는지와 완성된 출력의 상태를 확인한 뒤 운영 보관 정책에 따라 정리한다. 도구는 다른 작업의 임시 디렉터리를 자동 삭제하지 않는다.
+프로세스를 강제 종료하면 출력 디렉터리에 `.harujido-snapshot-*` 임시 디렉터리가 남을 수 있다. 내부 DB도 개인정보를 포함할 수 있으므로 비공개 백업으로 취급한다. 해당 작업이 종료됐는지와 완성된 출력의 상태를 확인한 뒤 운영 보관 정책에 따라 정리한다. 도구는 다른 작업의 임시 디렉터리를 자동 삭제하지 않는다.
 
 ## 삭제한 프로필을 되살리지 않는 복구
 
@@ -27,7 +27,7 @@
 제공하는 복구 명령은 **날짜별 합계만 복구**한다. 새 DB에 허용된 이벤트·화면의 합계만 넣고 세션, 프로필, 초대 기록, 세션별 영수증은 복사하지 않는다. 기존 브라우저는 출생정보를 다시 등록해야 하며, 예전 궁합 초대 링크는 다시 사용할 수 없다. 백업 이후의 최신 합계는 복구되지 않으며, 계정·구매 권리 복구 기능도 아니다.
 
 ```bash
-.venv/bin/python scripts/fortune_web_snapshot.py restore-aggregates \
+.venv/bin/python scripts/harujido_web_snapshot.py restore-aggregates \
   --source /path/to/private-snapshots/snapshot-new.sqlite3 \
   --destination /path/to/private-recovery/recovered-new.sqlite3
 ```
@@ -44,10 +44,10 @@
 ## 가상 자료 회귀 검사
 
 ```bash
-.venv/bin/python -B scripts/run_fortune_tests.py \
-  tests/test_fortune_oracle_web_snapshots.py \
-  tests/test_fortune_oracle_web_storage_contention.py \
-  tests/test_fortune_oracle_process_faults.py
+.venv/bin/python -B scripts/run_harujido_tests.py \
+  tests/test_harujido_web_snapshots.py \
+  tests/test_harujido_web_storage_contention.py \
+  tests/test_harujido_process_faults.py
 ```
 
 전체 백업의 WAL 반영, 손상·스키마 오류 거부, 출력 충돌·권한·시간 제한·실패 정리, 합계 복구 후 옛 쿠키의 프로필 접근 거부를 확인한다. 가상 자료 검사 통과가 운영 백업의 존재나 실제 장애 복구 완료를 뜻하지 않는다.

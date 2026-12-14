@@ -10,6 +10,7 @@ import argparse
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 import hashlib
+from importlib import import_module
 import io
 import json
 import os
@@ -19,9 +20,11 @@ import sys
 import tarfile
 import tempfile
 
+from build_basic_reading_review import public_package_paths
+
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "103cea02a1af3968f1507331f69a2598b5b39c96"
-SOURCES = ["plugins/hermes_ext/fortune_oracle/" + path for path in (
+SOURCES = ["plugins/hermes_ext/harujido/" + path for path in (
     "daily_fortune_engine.py", "bazi_bridge.py", "localization.py", "scripts/life_kline_bazi_bridge.mjs")]
 PROFILES = [
     {"birth_date": "1990-05-15", "birth_time": "07:30", "gender": "male", "timezone": "Asia/Seoul"},
@@ -33,10 +36,13 @@ PROFILES = [
 NOW = datetime(2026, 11, 15, tzinfo=timezone.utc)
 
 
-def worker(root, output):
+def worker(root, output, engine_package, web_package):
     sys.path[:0] = [str(root / "plugins"), str(root / "web")]
-    from hermes_ext.fortune_oracle import bazi_bridge, daily_fortune_engine as engine, localization
-    from fortune_web import service
+    package = f"hermes_ext.{engine_package}"
+    bazi_bridge = import_module(f"{package}.bazi_bridge")
+    engine = import_module(f"{package}.daily_fortune_engine")
+    localization = import_module(f"{package}.localization")
+    service = import_module(f"{web_package}.service")
 
     charts, readings, payloads = [], [], []
     for index, profile in enumerate(PROFILES):
@@ -78,22 +84,26 @@ def facts(value):
 
 
 def compare(output):
-    with tempfile.TemporaryDirectory(prefix="fortune-scope-compare-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="harujido-scope-compare-") as tmp:
         temporary = Path(tmp)
         baseline = temporary / "baseline"
         baseline.mkdir()
-        archive = subprocess.run(["git", "archive", BASE, "plugins/hermes_ext/fortune_oracle", "web/fortune_web"],
+        engine_path, web_path = public_package_paths(BASE)
+        archive = subprocess.run(["git", "archive", BASE, str(engine_path), str(web_path)],
                                  cwd=ROOT, capture_output=True, check=True).stdout
         with tarfile.open(fileobj=io.BytesIO(archive)) as files:
             files.extractall(baseline, filter="data")
-        dependency = Path("plugins/hermes_ext/fortune_oracle/scripts/node_modules")
+        dependency = Path("plugins/hermes_ext/harujido/scripts/node_modules")
         assert (ROOT / dependency).is_dir(), "Install the locked Node dependencies first"
-        (baseline / dependency).symlink_to(ROOT / dependency, target_is_directory=True)
+        (baseline / engine_path / "scripts/node_modules").symlink_to(ROOT / dependency, target_is_directory=True)
         results = []
-        for label, source in (("before", baseline), ("after", ROOT)):
+        for label, source, packages in (
+            ("before", baseline, (engine_path.name, web_path.name)),
+            ("after", ROOT, ("harujido", "harujido_web")),
+        ):
             path = temporary / f"{label}.json"
             subprocess.run([sys.executable, str(Path(__file__).resolve()), "--worker-root", str(source),
-                            "--worker-output", str(path)], check=True, cwd=temporary)
+                            "--worker-output", str(path), "--worker-packages", *packages], check=True, cwd=temporary)
             results.append(json.loads(path.read_text()))
         before, after = results
 
@@ -153,16 +163,17 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "docs/reviews/basic-reading-time-scope.json")
     parser.add_argument("--worker-root", type=Path)
     parser.add_argument("--worker-output", type=Path)
+    parser.add_argument("--worker-packages", nargs=2, default=("harujido", "harujido_web"))
     args = parser.parse_args()
     sys.dont_write_bytecode = True
     for key in list(os.environ):
-        if key.startswith(("FORTUNE_", "HERMES_SESSION_", "OPENAI_")) or any(word in key for word in ("TOKEN", "API_KEY", "SECRET")):
+        if key.startswith(("HARUJIDO_", "HERMES_SESSION_", "OPENAI_")) or any(word in key for word in ("TOKEN", "API_KEY", "SECRET")):
             os.environ.pop(key)
-    with tempfile.TemporaryDirectory(prefix="fortune-scope-store-") as temporary:
-        os.environ.update(HERMES_HOME=temporary, FORTUNE_ORACLE_STORE=str(Path(temporary) / "store.json"),
-                          FORTUNE_DEEP_ANALYSIS="0", PYTHONDONTWRITEBYTECODE="1")
+    with tempfile.TemporaryDirectory(prefix="harujido-scope-store-") as temporary:
+        os.environ.update(HERMES_HOME=temporary, HARUJIDO_STORE=str(Path(temporary) / "store.json"),
+                          HARUJIDO_DEEP_ANALYSIS="0", PYTHONDONTWRITEBYTECODE="1")
         if args.worker_root:
-            worker(args.worker_root, args.worker_output)
+            worker(args.worker_root, args.worker_output, *args.worker_packages)
         else:
             compare(args.output)
 

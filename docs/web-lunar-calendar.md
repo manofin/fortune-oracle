@@ -39,9 +39,9 @@
 공개 설치 안내대로 Python 웹 개발 의존성 및 Node 의존성을 설치한 뒤 실행한다. 외부 LLM/운영 저장소는 사용하지 않는다.
 
 ```sh
-python scripts/run_fortune_tests.py tests/test_fortune_oracle_web_lunar.py tests/test_fortune_oracle_web.py tests/test_fortune_oracle_web_schema.py tests/test_fortune_oracle_web_security_boundaries.py tests/test_fortune_oracle_web_situations.py tests/test_fortune_oracle_web_feature_flags.py tests/test_fortune_oracle_web_integrated.py
+python scripts/run_harujido_tests.py tests/test_harujido_web_lunar.py tests/test_harujido_web.py tests/test_harujido_web_schema.py tests/test_harujido_web_security_boundaries.py tests/test_harujido_web_situations.py tests/test_harujido_web_feature_flags.py tests/test_harujido_web_integrated.py
 # 브라우저 검사는 자체 loopback 임시 서버를 실행하므로 network-denying runner와 별도로 실행한다.
-env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=plugins PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q -p no:cacheprovider scripts/check_fortune_web_lunar_browser.py
+env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=plugins PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q -p no:cacheprovider scripts/check_harujido_web_lunar_browser.py
 ```
 
 - TDD: 첫 API 테스트가 신규 필드 거절로 실패한 뒤 통과. 첫 브라우저 테스트가 달력 선택자 부재로 실패한 뒤 통과. 기존 프로필 조회 테스트가 메타데이터 `KeyError`로 실패한 뒤 통과.

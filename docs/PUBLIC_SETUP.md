@@ -4,18 +4,18 @@
 
 ## 기본 웹 환경
 
-Linux/Unix 환경에서 Python 3.14, Node.js 22와 npm을 준비한다. 파일 잠금에 `fcntl`을 사용하므로 Windows는 WSL 등 Linux 환경이 필요하다. 기본 웹은 Flask/Gunicorn과 Node 계산 브리지를 사용한다. Hermes gateway 전체 설치, Telegram 계정, 외부 모델은 기본 웹 미리보기에 필요하지 않다. 웹 상용화를 위해 Hermes/Telegram 플러그인 어댑터(`plugins/fortune_oracle_plugin/`)는 제거했으며, 계산 엔진 `plugins/hermes_ext/fortune_oracle/`만 웹이 사용한다.
+Linux/Unix 환경에서 Python 3.14, Node.js 22와 npm을 준비한다. 파일 잠금에 `fcntl`을 사용하므로 Windows는 WSL 등 Linux 환경이 필요하다. 기본 웹은 Flask/Gunicorn과 Node 계산 브리지를 사용한다. Hermes gateway 전체 설치, Telegram 계정, 외부 모델은 기본 웹 미리보기에 필요하지 않다. 이전 Hermes/Telegram 플러그인 어댑터는 제거했고, 계산 엔진(`plugins/hermes_ext/harujido/`)만 웹이 사용합니다.
 
 ```bash
 python3.14 -m venv .venv
 .venv/bin/python -m pip install -r web/requirements.txt
-npm ci --prefix plugins/hermes_ext/fortune_oracle/scripts --ignore-scripts
+npm ci --prefix plugins/hermes_ext/harujido/scripts --ignore-scripts
 .venv/bin/python web/preview.py
 ```
 
 미리보기는 `127.0.0.1:8765`에만 바인딩하고 임시 DB와 매번 새 비밀키를 만든다. 종료 시 임시 DB를 지운다. 등록 시험에는 가상 성인 프로필만 사용한다. 운영 DB나 기존 Telegram store를 연결하지 않는다. 다른 포트는 `--port`로 지정할 수 있다.
 
-Python 의존성과 Node 의존성은 별개다. Python 설치만으로 `lunar-javascript`와 `iztro`가 설치되지 않으므로 위 `npm ci --prefix plugins/hermes_ext/fortune_oracle/scripts`를 생략하지 않는다. 잠금 파일을 임의로 재생성하거나 `node_modules`를 저장소에 복사하지 않는다.
+Python 의존성과 Node 의존성은 별개다. Python 설치만으로 `lunar-javascript`와 `iztro`가 설치되지 않으므로 위 `npm ci --prefix plugins/hermes_ext/harujido/scripts`를 생략하지 않는다. 잠금 파일을 임의로 재생성하거나 `node_modules`를 저장소에 복사하지 않는다.
 
 ## 개발 검증
 
@@ -23,8 +23,8 @@ Python 의존성과 Node 의존성은 별개다. Python 설치만으로 `lunar-j
 
 ```bash
 .venv/bin/python -m pip install -r web/requirements-test.txt
-.venv/bin/python -B scripts/run_fortune_tests.py --profile core
-.venv/bin/python -B scripts/run_fortune_tests.py --profile guard
+.venv/bin/python -B scripts/run_harujido_tests.py --profile core
+.venv/bin/python -B scripts/run_harujido_tests.py --profile guard
 ```
 
 `core`는 웹 HTTP·세션·삭제·공유·보안 경계와 실제 Node 계산, 엔진·렌더링 계약을 검사한다. Skyfield와 DE440s가 필요한 테스트는 `astronomy`와 `sweep`에서 실행한다. 해당 모듈의 의존성 누락·개인정보·부분 계산 검사들은 계속 core에서 실행된다. 분리 목록의 테스트가 삭제되거나 이름이 바뀌면 collection을 실패시켜 목록 수정을 요구한다. 요구 패키지나 잠금 파일과 일치하는 Node 브리지가 없으면 설치 명령과 함께 중단한다. 테스트용 Python 의존성은 전이 의존성까지 고정하며, Node 설치에서는 패키지 lifecycle script를 실행하지 않는다.
@@ -34,18 +34,18 @@ Python 의존성과 Node 의존성은 별개다. Python 설치만으로 `lunar-j
 일부 파일만 확인할 때는 기존 명령을 쓸 수 있다. 명시적 파일 선택에는 프로필의 분리 목록을 적용하지 않으므로 선택적 실제 계산 assertion도 그대로 실행되어 준비가 안 된 환경에서는 실패할 수 있다.
 
 ```bash
-.venv/bin/python -B scripts/run_fortune_tests.py tests/test_fortune_oracle_web.py \
-  tests/test_fortune_oracle_web_metrics.py tests/test_fortune_oracle_web_situations.py
+.venv/bin/python -B scripts/run_harujido_tests.py tests/test_harujido_web.py \
+  tests/test_harujido_web_metrics.py tests/test_harujido_web_situations.py
 ```
 
-runner는 임시 `HERMES_HOME`과 store를 만들고 종료 시 지운다. 상속된 Fortune 사용자·세션·API 비밀값·pytest 외부 플러그인 설정을 제거하고 checkout의 코드만 import한다. pytest 프로세스의 Python 소켓 연결과 runtime TTS를 차단하며, 코드가 연결 예외를 잡더라도 연결 시도 자체가 있으면 실패한다. 프로세스 재시작 회귀는 별도 자식 프로세스에서만 임시 `127.0.0.1` 서버에 연결한다. 이 HTTP 클라이언트는 고정 API 경로만 허용하고 리디렉션을 거부하므로, 실행 환경에 loopback 소켓 권한이 필요하다. 테스트에는 운영 비밀값이나 실사용자 자료를 준비하지 않는다. matplotlib/Pillow는 PNG 회귀용이며 기본 웹 의존성이 아니다.
+runner는 임시 `HERMES_HOME`과 store를 만들고 종료 시 지운다. 상속된 하루지도 사용자·세션·API 비밀값·pytest 외부 플러그인 설정을 제거하고 checkout의 코드만 import한다. pytest 프로세스의 Python 소켓 연결과 runtime TTS를 차단하며, 코드가 연결 예외를 잡더라도 연결 시도 자체가 있으면 실패한다. 프로세스 재시작 회귀는 별도 자식 프로세스에서만 임시 `127.0.0.1` 서버에 연결한다. 이 HTTP 클라이언트는 고정 API 경로만 허용하고 리디렉션을 거부하므로, 실행 환경에 loopback 소켓 권한이 필요하다. 테스트에는 운영 비밀값이나 실사용자 자료를 준비하지 않는다. matplotlib/Pillow는 PNG 회귀용이며 기본 웹 의존성이 아니다.
 
 브라우저 검사는 별도 추가 항목이다. Playwright/Chromium을 설치한 뒤 별도 터미널에서 실행 중인 로컬 임시 미리보기에만 연결한다.
 
 ```bash
 .venv/bin/python -m pip install -r web/requirements-dev.txt
 .venv/bin/python -m playwright install chromium
-.venv/bin/python scripts/check_fortune_web_browser.py --output /tmp/fortune-web-browser
+.venv/bin/python scripts/check_harujido_web_browser.py --output /tmp/harujido-web-browser
 ```
 
 기본 브라우저는 Chromium이다. 홈·상품 샘플·공유·성장 경로 검사 스크립트에는 `--browser chromium|firefox|webkit`을 지정할 수 있다. 추가 엔진은 `.venv/bin/python -m playwright install firefox webkit`으로 준비하고, 호스트의 브라우저 실행 의존성도 충족해야 한다. 각 실행은 별도 출력 디렉터리를 사용하며, 실제 운영 주소가 아닌 `local-preview` 버전의 loopback 미리보기에만 연결한다. 결과에는 실제 엔진 버전을 기록한다. Linux WebKit의 휴대폰 화면 검사는 실제 iPhone Safari 검증이 아니며, Firefox는 화면 크기·터치만 모사한다. OS 공유와 클립보드는 자동 검사에서 제어한 대역을 사용한다.
@@ -53,8 +53,8 @@ runner는 임시 `HERMES_HOME`과 store를 만들고 종료 시 지운다. 상�
 여러 탭의 공유 쿠키와 응답 지연은 다음 검사로 확인한다. 같은 브라우저의 다른 탭에서 삭제·변경했을 때 기존 풀이와 PNG가 사라지는지, 늦은 응답이 이를 되살리지 않는지, 응답을 잃은 관심 기록을 다시 시도할 수 있는지 검사한다. 실제 뒤로 가기와 합성 `persisted` 이벤트 검사는 결과에서 구분한다.
 
 ```bash
-.venv/bin/python scripts/check_fortune_web_multitab_browser.py \
-  --url http://127.0.0.1:8765 --browser chromium --output /tmp/fortune-web-multitab
+.venv/bin/python scripts/check_harujido_web_multitab_browser.py \
+  --url http://127.0.0.1:8765 --browser chromium --output /tmp/harujido-web-multitab
 ```
 
 이 절차의 안내가 모든 테스트를 실행했다는 증거는 아니며, 테스트 결과는 실행한 환경에서 확인한다.
@@ -67,18 +67,18 @@ runner는 임시 `HERMES_HOME`과 store를 만들고 종료 시 지운다. 상�
 
 회귀용 [requirements-astronomy-test.txt](../web/requirements-astronomy-test.txt)는 같은 천체 계산 버전을 사용한다. Node 브리지는 위의 `npm ci --ignore-scripts`로 준비한다.
 
-다음 절차에서 천체력 파일은 checkout 밖에 저장한다. provisioning 명령은 NASA 공개 파일만 명시적으로 내려받고 **32,726,016 bytes**와 SHA-256 `c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2`를 검증한다. 기존 파일은 hash가 맞으면 그대로 쓰고 다르면 덮어쓰지 않는다. 테스트 명령은 네트워크를 사용하지 않으며, `--ephemeris`의 로컬 파일과 Skyfield가 없거나 손상됐으면 pytest 실행 전에 준비 오류로 중단한다. 상속된 `FORTUNE_EPHEMERIS_PATH`는 신뢰하지 않는다.
+다음 절차에서 천체력 파일은 checkout 밖에 저장한다. provisioning 명령은 NASA 공개 파일만 명시적으로 내려받고 **32,726,016 bytes**와 SHA-256 `c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2`를 검증한다. 기존 파일은 hash가 맞으면 그대로 쓰고 다르면 덮어쓰지 않는다. 테스트 명령은 네트워크를 사용하지 않으며, `--ephemeris`의 로컬 파일과 Skyfield가 없거나 손상됐으면 pytest 실행 전에 준비 오류로 중단한다. 상속된 `HARUJIDO_EPHEMERIS_PATH`는 신뢰하지 않는다.
 
 ```bash
 python3.14 -m venv .venv-astronomy
 .venv-astronomy/bin/python -m pip install --only-binary=:all: -r web/requirements-astronomy-test.txt
-FORTUNE_TEST_EPHEMERIS_DIR="$(mktemp -d /tmp/fortune-ephemeris.XXXXXX)"
-PYTHONPATH=plugins .venv-astronomy/bin/python -m hermes_ext.fortune_oracle.ephemeris_setup \
-  --output "$FORTUNE_TEST_EPHEMERIS_DIR/de440s.bsp"
-.venv-astronomy/bin/python -B scripts/run_fortune_tests.py --profile astronomy \
-  --ephemeris "$FORTUNE_TEST_EPHEMERIS_DIR/de440s.bsp"
-.venv-astronomy/bin/python -B scripts/run_fortune_tests.py --profile sweep \
-  --ephemeris "$FORTUNE_TEST_EPHEMERIS_DIR/de440s.bsp"
+HARUJIDO_TEST_EPHEMERIS_DIR="$(mktemp -d /tmp/harujido-ephemeris.XXXXXX)"
+PYTHONPATH=plugins .venv-astronomy/bin/python -m hermes_ext.harujido.ephemeris_setup \
+  --output "$HARUJIDO_TEST_EPHEMERIS_DIR/de440s.bsp"
+.venv-astronomy/bin/python -B scripts/run_harujido_tests.py --profile astronomy \
+  --ephemeris "$HARUJIDO_TEST_EPHEMERIS_DIR/de440s.bsp"
+.venv-astronomy/bin/python -B scripts/run_harujido_tests.py --profile sweep \
+  --ephemeris "$HARUJIDO_TEST_EPHEMERIS_DIR/de440s.bsp"
 ```
 
 `astronomy`는 목록에 든 모듈만 수집해 NASA 기준 경도·하우스·시간대, 베딕 항성황도, 실제 통합 풀이의 계산 출처를 검증한다. 24절기는 2024–2027년의 96개 경계 시각에서 겉보기 태양 황경을 확인하고 UTC+8 기준 `lunar-javascript`의 절입 시각과 초 단위로 비교한다. 의존성 부족을 skip이나 성공 결과로 바꾸지 않는다. 공개 NASA fixture의 두 시점·다섯 천체 비교는 최대 경도 잔차 약 `0.0000151°`로 기존 허용치 `0.001°` 안에 들었다. 이는 계산 구현의 회귀 근거이며 운세 해석의 예측 정확도를 검증하지 않는다. 테스트가 끝나면 위 명령이 만든 임시 천체력 디렉터리만 삭제할 수 있다.
@@ -102,15 +102,15 @@ import os
 from pathlib import Path
 import secrets
 
-runtime = Path.home() / ".local/state/fortune-oracle"
+runtime = Path.home() / ".local/state/harujido"
 runtime.mkdir(parents=True, exist_ok=True, mode=0o700)
 runtime.chmod(0o700)
 (runtime / "data").mkdir(exist_ok=True, mode=0o700)
 values = {
-    "FORTUNE_WEB_SECRET": secrets.token_hex(32),
-    "FORTUNE_WEB_STORE": str(runtime / "data/web.sqlite3"),
-    "FORTUNE_WEB_VERSION": "local-unpublished",
-    "FORTUNE_WEB_PUBLIC_ORIGIN": "https://example.invalid",
+    "HARUJIDO_WEB_SECRET": secrets.token_hex(32),
+    "HARUJIDO_WEB_STORE": str(runtime / "data/web.sqlite3"),
+    "HARUJIDO_WEB_VERSION": "local-unpublished",
+    "HARUJIDO_WEB_PUBLIC_ORIGIN": "https://example.invalid",
 }
 fd = os.open(runtime / "runtime.env", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 with os.fdopen(fd, "w", encoding="utf-8") as stream:
@@ -124,7 +124,7 @@ PYENV
 ## 서비스 준비
 
 1. 소스·venv·Node 의존성과 쓰기 가능한 DB 디렉터리를 분리한다.
-2. `web/deploy/fortune-oracle-web.service`는 템플릿이다. `@RUNTIME@`과 `@NODE_DIR@`을 자신의 경로로 바꾸고 `EnvironmentFile`이 비공개 `runtime.env`를 가리키는지 확인한다. 쓰기 허용 경로도 실제 DB 위치에 맞춘다.
+2. `web/deploy/harujido-web.service`는 템플릿이다. `@RUNTIME@`과 `@NODE_DIR@`을 자신의 경로로 바꾸고 `EnvironmentFile`이 비공개 `runtime.env`를 가리키는지 확인한다. 쓰기 허용 경로도 실제 DB 위치에 맞춘다.
 3. 비밀키는 32자 이상 무작위 값, store는 웹 전용 절대 경로, version은 배포한 소스 식별자로 지정한다. 실제 HTTPS origin은 경로·사용자정보 없는 정확한 origin이어야 한다. 서비스를 시작하기 전에 [운영자 정보 환경변수 6개](../web/README.md#개인정보-처리방침과-운영자-정보)를 `runtime.env`에 추가한다.
 4. HTTPS reverse proxy 뒤에서 backend를 loopback에만 바인딩한다. 기본 쿠키는 Secure/HttpOnly/SameSite=Lax다. 클라이언트의 X-Forwarded-*를 신뢰하지 않는다.
 5. Gunicorn은 하나의 worker와 여러 threads 구성을 사용하며 `--preload`는 사용하지 않는다. 만료 정리 스레드가 앱 시작 후 실행되어야 한다. 접근 로그에는 개인정보가 남지 않도록 한다.
@@ -136,8 +136,8 @@ PYENV
 다음 명령은 기본 웹 의존성을 설치한 Python으로 실행하며, 새 디렉터리에 `current/`와 `release-manifest.json`을 만든다. 기존 출력 경로는 거부하며 서비스 설치·교체는 수행하지 않는다. Git이 추적하는 웹·엔진 파일의 현재 내용을 복사하고, Node 의존성은 잠금 파일로 새로 설치한다. Python venv와 DE440s는 기존 템플릿처럼 `current/` 밖에서 준비한다. 완성된 배포본의 WSGI 진입점·실제 일일 풀이·차트 계산이 실패하면 새 출력 디렉터리를 지워 불완전한 결과를 남기지 않는다.
 
 ```bash
-.venv/bin/python scripts/build_fortune_web_release.py \
-  --output /tmp/fortune-web-release --revision REVIEWED_SOURCE_ID
+.venv/bin/python scripts/build_harujido_web_release.py \
+  --output /tmp/harujido-web-release --revision REVIEWED_SOURCE_ID
 ```
 
 기본 웹 배포판은 웹에서 사용하지 않는 서버 차트용 OTF 두 개와 Node 진입점에서 사용하지 않는 iztro 브라우저 번들·소스맵을 제외한다. 웹 WOFF2·글꼴 OFL·Node 라이선스와 계산 브리지는 보존한다. 플러그인의 월간·연간 PNG도 함께 사용하는 설치는 `--with-chart-fonts`를 지정해 두 OTF를 포함한다. 원본 저장소 파일은 바꾸지 않는다.
@@ -148,26 +148,26 @@ manifest는 같은 런타임 파일과 Node 설치를 기준으로 제외 전·�
 
 서비스 호스트가 SquashFS를 읽기 전용으로 마운트할 수 있으면, 웹 배포본 전체와 통합 풀이용 Python 패키지, DE440s를 이미지 한 파일에서 직접 실행할 수 있다. 빌드 머신은 배포 호스트와 같은 OS·아키텍처·Python 설치 경로를 사용한다. 호스트에 필요한 Python·Node 실행 파일은 기존 설치와 같다.
 
-앞 절에서 만든 `/tmp/fortune-web-release`와 검증한 DE440s의 위치를 사용한다. 플러그인 PNG용 한글 글꼴도 필요하면 앞 절의 빌드에 `--with-chart-fonts`를 지정한다. `.venv/bin/python`은 pip가 있는 빌드용 Python이다.
+앞 절에서 만든 `/tmp/harujido-web-release`와 검증한 DE440s의 위치를 사용한다. 플러그인 PNG용 한글 글꼴도 필요하면 앞 절의 빌드에 `--with-chart-fonts`를 지정한다. `.venv/bin/python`은 pip가 있는 빌드용 Python이다.
 
 ```bash
 build_dir=$(mktemp -d)
 dist_dir=$(mktemp -d)
-release_dir=/tmp/fortune-web-release
+release_dir=/tmp/harujido-web-release
 mkdir "$build_dir/ephemeris"
-cp "${FORTUNE_EPHEMERIS_PATH:?검증한 DE440s 파일을 지정하세요}" "$build_dir/ephemeris/de440s.bsp"
+cp "${HARUJIDO_EPHEMERIS_PATH:?검증한 DE440s 파일을 지정하세요}" "$build_dir/ephemeris/de440s.bsp"
 python3.14 -m venv --without-pip "$build_dir/venv"
 .venv/bin/python -m pip --python "$build_dir/venv/bin/python" install \
   --only-binary=:all: -r web/requirements-integrated.txt
 mksquashfs "$release_dir/current" "$release_dir/release-manifest.json" \
-  "$build_dir/venv" "$build_dir/ephemeris" "$dist_dir/fortune.sqfs" \
+  "$build_dir/venv" "$build_dir/ephemeris" "$dist_dir/harujido.sqfs" \
   -comp xz -b 1M -processors 2 -noappend
-stat -c %s "$dist_dir/fortune.sqfs"
+stat -c %s "$dist_dir/harujido.sqfs"
 ```
 
-호스트에 `fortune.sqfs`를 전송하고 새 빈 디렉터리에 `snapfuse -o ro /path/to/fortune.sqfs /path/to/release`로 연결한다. 서비스 시작 전에 `@RUNTIME@/current`와 `@RUNTIME@/venv`가 각각 이 마운트의 `current`와 `venv`를 가리키게 하고 `FORTUNE_EPHEMERIS_PATH`는 마운트 안의 `ephemeris/de440s.bsp`로 설정한다. 서비스의 `runtime.env`와 쓰기 가능한 DB 경로는 이미지 밖에 둔다. 템플릿은 해당 환경의 Python으로 `-m gunicorn`을 실행하므로 빌드 머신의 스크립트 경로에 의존하지 않는다. 호스트가 재시작될 때는 마운트를 먼저 준비하고, 배포 교체 시에는 이전 이미지를 쓰는 프로세스가 종료될 때까지 기존 마운트를 유지한다.
+호스트에 `harujido.sqfs`를 전송하고 새 빈 디렉터리에 `snapfuse -o ro /path/to/harujido.sqfs /path/to/release`로 연결한다. 서비스 시작 전에 `@RUNTIME@/current`와 `@RUNTIME@/venv`가 각각 이 마운트의 `current`와 `venv`를 가리키게 하고 `HARUJIDO_EPHEMERIS_PATH`는 마운트 안의 `ephemeris/de440s.bsp`로 설정한다. 서비스의 `runtime.env`와 쓰기 가능한 DB 경로는 이미지 밖에 둔다. 템플릿은 해당 환경의 Python으로 `-m gunicorn`을 실행하므로 빌드 머신의 스크립트 경로에 의존하지 않는다. 호스트가 재시작될 때는 마운트를 먼저 준비하고, 배포 교체 시에는 이전 이미지를 쓰는 프로세스가 종료될 때까지 기존 마운트를 유지한다.
 
-이미지 방식의 배포 용량은 `fortune.sqfs` 한 파일의 바이트 수다. 서비스 호스트에 원본을 별도로 복사하거나 압축을 풀 필요가 없다. 디렉터리 방식은 `current/`, 함께 배포하는 manifest, 실제 가상환경, DE440s의 일반 파일 바이트를 각각 한 번 더한다.
+이미지 방식의 배포 용량은 `harujido.sqfs` 한 파일의 바이트 수다. 서비스 호스트에 원본을 별도로 복사하거나 압축을 풀 필요가 없다. 디렉터리 방식은 `current/`, 함께 배포하는 manifest, 실제 가상환경, DE440s의 일반 파일 바이트를 각각 한 번 더한다.
 
 ## 공개 후보본의 이력
 

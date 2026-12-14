@@ -5,10 +5,10 @@
 ## 기준 커밋에서 확인한 사실
 - `/invite/`(invite.js)는 **세션 없이** 동작합니다. `preview`/`read`는 `session_free`라서 수신자 입력은 서버에 저장되지 않습니다. `내 사주로 오늘 보기`는 `/#start-reading`으로 이동해 생일을 다시 묻습니다.
 - 메인 `/`의 `/api/compat`(index.html `partner-*`)은 **초대한 사람이 친구 생일을 대신 입력하는** 경로입니다.
-- `metric_receipts(session_id, day, event, view)`에는 기존 `fortune_session` 쿠키(90일, 서버에는 해시만 저장)를 기준으로 세션·날짜별 `visit/entry`가 이미 쌓입니다. 개인정보 처리방침 §표에도 "세션과 연결한 날짜·이벤트·화면 기록"으로 이미 고지돼 있습니다.
+- `metric_receipts(session_id, day, event, view)`에는 기존 `harujido_session` 쿠키(90일, 서버에는 해시만 저장)를 기준으로 세션·날짜별 `visit/entry`가 이미 쌓입니다. 개인정보 처리방침 §표에도 "세션과 연결한 날짜·이벤트·화면 기록"으로 이미 고지돼 있습니다.
 
 ## 결정 1 — 값 전달: `sessionStorage` 한 번 읽기, URL·localStorage 금지
-- 키는 `fortune.invite_handoff.v1` 하나만 씁니다. 값은 `{v:1, source:"invite_recipient", created:<ms>, birth:{birth_date, birth_time|null, timezone, birth_calendar, birth_leap_month}}`이고, 초대 토큰·궁합 결과·초대자 정보는 **넣지 않습니다**.
+- 키는 `harujido.invite_handoff.v1` 하나만 씁니다. 값은 `{v:1, source:"invite_recipient", created:<ms>, birth:{birth_date, birth_time|null, timezone, birth_calendar, birth_leap_month}}`이고, 초대 토큰·궁합 결과·초대자 정보는 **넣지 않습니다**.
 - **쓰기**: `/invite/` 결과 화면에서 수신자가 CTA를 **누르는 순간에만** 씁니다. 결과를 그리는 시점에는 쓰지 않습니다. 쓴 뒤 바로 `location.assign("/")`로 이동하며, 쿼리와 해시는 붙이지 않습니다.
 - **읽기**: `/`의 부트스트랩에서 `getItem` 직후, 네트워크 호출 전에 **바로 `removeItem`** 합니다. 만든 지 10분이 지났거나 스키마가 다르면 버립니다.
 - `/invite/`가 로드될 때마다 남아 있는 키를 지웁니다. sessionStorage를 쓸 수 없는 환경이면 기존처럼 `/#start-reading`으로 보냅니다.
@@ -44,7 +44,7 @@
 | `invite_profile_saved` | 수신자 세션 영수증 (별도 저장 버튼으로 프로필 저장 성공 시) |
 
 ## 인수 조건
-1. 기존 Chromium 5묶음(integrated·reading_flow·pager·natal_markers·general) 87건과 `compat_invite`·`growth`·`sharing` 브라우저 테스트, `tests/test_fortune_oracle_web*.py`가 모두 통과합니다.
+1. 기존 Chromium 5묶음(integrated·reading_flow·pager·natal_markers·general) 87건과 `compat_invite`·`growth`·`sharing` 브라우저 테스트, `tests/test_harujido_web*.py`가 모두 통과합니다.
 2. 새 브라우저 테스트로 다음을 확인합니다.
    - (a) 수신자 입력 → CTA 1탭 → 생일을 다시 입력하지 않고 본인 풀이가 표시되며, DB의 수신자 `web_sessions.profile`은 NULL
    - (a2) 별도 저장을 눌렀을 때만 프로필이 저장되고 새로고침 후 유지됨. 저장 없이 새로고침하면 입력값과 handoff 키가 모두 남지 않음

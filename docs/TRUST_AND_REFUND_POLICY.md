@@ -35,7 +35,7 @@
 
 로그 필터와 삭제 주기, 백업 암호화와 폐기는 공개 운영 환경에서 설정하고 적용 여부를 확인한다. 현재 [백업 도구](WEB_RECOVERY.md)는 전체 사본을 만들며 암호화나 자동 만료는 운영 환경이 담당한다. 복구에는 날짜별 합계만 가져오므로 삭제·만료된 무료 프로필이나 세션이 되살아나지 않는다. 판매 기능의 주문 저장·복구를 추가할 때에도 삭제·환불·만료가 반영된 상태에서만 구매 권한을 복구할 수 있어야 한다.
 
-공개 운영 전에 [웹 설정 안내](../web/README.md#개인정보-처리방침과-운영자-정보)의 `FORTUNE_WEB_*` 필수값 6개를 실제 운영 정보로 채우고 위탁·국외 이전 내용을 확인한다. 판매 전에는 실제 사업자·통신판매업 정보와 문의처를 표시하고, PG 계약, 결제·복구 구현, 약관·개인정보 처리방침 검토를 완료한다.
+공개 운영 전에 [웹 설정 안내](../web/README.md#개인정보-처리방침과-운영자-정보)의 `HARUJIDO_WEB_*` 필수값 6개를 실제 운영 정보로 채우고 위탁·국외 이전 내용을 확인한다. 판매 전에는 실제 사업자·통신판매업 정보와 문의처를 표시하고, PG 계약, 결제·복구 구현, 약관·개인정보 처리방침 검토를 완료한다.
 
 ## 판매 전 런타임 라이선스 점검
 
@@ -49,13 +49,13 @@
 | Flask 의존성 | Blinker | MIT | 설치 배포물의 라이선스 |
 | Flask 의존성 | Click, ItsDangerous, Jinja2, MarkupSafe, Werkzeug | BSD-3-Clause | 설치 배포물의 라이선스 |
 | Gunicorn 의존성 | packaging | Apache-2.0 OR BSD-2-Clause | [PyPI](https://pypi.org/project/packaging/) |
-| 서양·베딕 Python | Skyfield 1.55 | MIT | [천문 requirements](../plugins/hermes_ext/fortune_oracle/ephemeris-requirements.txt), [PyPI](https://pypi.org/project/skyfield/1.55/) |
+| 서양·베딕 Python | Skyfield 1.55 | MIT | [천문 requirements](../plugins/hermes_ext/harujido/ephemeris-requirements.txt), [PyPI](https://pypi.org/project/skyfield/1.55/) |
 | 서양·베딕 Python | jplephem 2.24, sgp4 2.27 | MIT | [jplephem](https://pypi.org/project/jplephem/2.24/), [sgp4](https://pypi.org/project/sgp4/2.27/) |
 | 서양·베딕 Python | NumPy 2.5.3 | BSD-3-Clause | [NumPy 고지](https://numpy.org/doc/stable/license.html), 플랫폼별 wheel 동봉 라이브러리의 고지도 적용 |
 | 서양·베딕 Python | certifi 2026.7.22 | MPL-2.0 | [PyPI](https://pypi.org/project/certifi/2026.7.22/) |
 | 서양·베딕 데이터 | NASA/JPL DE440s | Public Domain | [JPL 데이터 정책](https://ssd.jpl.nasa.gov/faq.html), [NAIF 배포본](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp). 별도 설치 |
-| Node 계산 | lunar-javascript, iztro | MIT | [package-lock.json](../plugins/hermes_ext/fortune_oracle/scripts/package-lock.json) |
-| Node 전이 의존성 | @babel/runtime, dayjs, i18next, lunar-lite, lunar-typescript | MIT | [package-lock.json](../plugins/hermes_ext/fortune_oracle/scripts/package-lock.json) |
+| Node 계산 | lunar-javascript, iztro | MIT | [package-lock.json](../plugins/hermes_ext/harujido/scripts/package-lock.json) |
+| Node 전이 의존성 | @babel/runtime, dayjs, i18next, lunar-lite, lunar-typescript | MIT | [package-lock.json](../plugins/hermes_ext/harujido/scripts/package-lock.json) |
 | 글꼴 | Noto Sans·Serif CJK KR 및 웹용 Noto Sans 서브셋, Pretendard Variable | SIL OFL 1.1 | [글꼴별 고지](../THIRD_PARTY_NOTICES.md) |
 | 프로젝트 자체 자료 | 루트 LICENSE | All Rights Reserved | [LICENSE](../LICENSE). 제3자 자료에는 각자의 라이선스가 적용됨 |
 | 제거 확인 | pyswisseph / Swiss Ephemeris | 런타임에서 제거 | [PR #42](https://github.com/manofin/fortune-oracle/pull/42)에서 Skyfield와 JPL DE440s로 전환. 현재 런타임 의존성 선언과 배포 파일에 포함되지 않음 |

@@ -10,62 +10,62 @@
 
 | 커밋 | 버그 또는 변경 성격 | 현재 근거와 강도 |
 | --- | --- | --- |
-| `b41094e` | 辛 대한 사화의 화과·화기 별 오류 | [ziwei_report](../../tests/test_fortune_oracle_ziwei_report.py), `test_decadal_sihua_matches_iztro_natal_sihua_for_all_stems`: 辛 기대값 **예시**, 두 어댑터의 10천간을 iztro 원국 사화와 비교하는 기존 **전수**. 라이브러리와 다른 독립 천문 검증은 아님. |
-| `df719db` | 페이지 모드 초기화, 실패·삭제 중 pager, 뒤로/앞으로 및 장 hash 복원 | [pager 브라우저](../../scripts/check_fortune_web_pager_browser.py), `test_chart_mode_reset`, `test_failed_reading`, `test_delete_during_request`, `test_back_forward`, `test_chapter_hash`: **브라우저**. |
-| `ae505d2` | 동률 수 오표기, 후속 행동의 주제 이탈, 안전 문구가 원래 주의를 덮음 | [reading_story](../../plugins/tests/test_fortune_oracle_reading_story.py)에서 다섯 방향 중 길이 0~5인 모든 3,906개 근거 순서를 생성해 승자·동순위 표시 순서·동률 수를 확인한다. 기존 문장·장면 검사와 [일진 엔진](../../plugins/tests/test_daily_fortune_engine.py)의 60×60 간지 및 강제 150관계 셀 검사도 유지한다. |
-| `fd3993f` | 공유 렌더 대기·중첩 summary 선택자 안정화와 모바일 기본 풀이 높이 개선 | [multitab](../../scripts/check_fortune_web_multitab_browser.py)의 공유 준비 대기·`#compat-details > summary`, [basic_reading](../../scripts/check_fortune_web_basic_reading_browser.py)의 화면 시나리오: **브라우저**. 테스트 도구 수정과 제품 CSS 변경이 함께 있음. |
-| `2cbce6c` | 새로고침 후 오늘의 관심 완료 표시 소실 | KST 자정, 삭제·만료는 기존 [서버 회귀 사례](../../tests/test_fortune_oracle_web_interest_restore.py)에서 확인한다. 이번 [브라우저 검사](../../scripts/check_fortune_web_interest_restore_browser.py)는 네 주제를 중복 없이 선택하는 65가지 순서에서 새로고침과 중복 클릭 후에도 완료 표시와 영수증이 일치하는지 확인한다. |
-| `412f969` | 선택 시진이 절입을 걸쳐도 정확한 시각 재입력 안내가 없었음 | [birth_clock](../../plugins/tests/test_fortune_oracle_birth_clock.py), `test_shichen_boundary_preserves_representative_pillars`: 실제 절입·자정 **예시** 유지. 이번 [birth_clock_properties](../../plugins/tests/test_fortune_oracle_birth_clock_properties.py)는 하위 UTC 구간 계약에 **생성·전수**를 추가했으며 절입 UI 전체를 생성형으로 바꾼 것은 아님. |
-| `5f218c7` | 계산 슬롯이 잠깐 차면 즉시 503 | [web_calculation_wait](../../tests/test_fortune_oracle_web_calculation_wait.py), `test_chart_waits_for_a_slot_instead_of_reporting_busy`, `test_calculation_wait_stays_bounded`: 슬롯 해제·대기 상한 **예시**. |
-| `36037d5` | 보완·주의 오행 중복 | [phase17_yongshen_strength](../../tests/test_fortune_oracle_phase17_yongshen_strength.py), `test_balanced_yongshen_keeps_dominant_earth_in_caution`: 반례 **예시**. `test_yongshen_element_selection_across_synthetic_pillars`: 기존 seed 17의 4,096 명식 **생성**, 교집합·중복·평균 기준 검사. 이번에 새로 전환한 테스트는 아님. |
-| `b6a3cd7` | 폐지한 관심 주제 합계의 복원 거부 | [집계 복원 검사](../../tests/test_fortune_oracle_web_snapshots.py)에서 폐지된 이벤트·라벨 8쌍 각각에 0·1·SQLite 최댓값·생성한 집계값을 넣는다. 복원을 두 번 거쳐도 날짜별 값이 같고 세션·영수증은 비어 있어야 한다. |
-| `308349b` | 자미두수 요약에서 기준일·허세 누락 | [ziwei_report](../../tests/test_fortune_oracle_ziwei_report.py), `test_ready_payload_covers_twelve_palaces_and_current_daxian`; [web_ziwei](../../tests/test_fortune_oracle_web_ziwei.py), `test_chart_selects_current_daxian_with_iztro_horoscope_of_local_today`: 값의 **예시**. 현재 무료 화면은 명궁 중심으로 축소되어 옛 현재 대한 요약 화면의 동일한 시각 회귀는 유지하지 않음. |
-| `a038fdc` | 현재 대한을 iztro 기준일 허세 대신 연 나이로 선택 | [ziwei_report](../../tests/test_fortune_oracle_ziwei_report.py), `test_current_daxian_follows_iztro_nominal_age_not_calendar_year_age`, `test_real_iztro_current_daxian_switches_at_lunar_new_year`: **예시**. 이번 `test_current_decade_tracks_nominal_age_independently_of_row_order`: 특정 12구간 fixture의 1~126세 **전수**. |
-| `341bdb3` | 궁 간지·대한 간지 혼동 및 누락 궁 천간을 대한 천간으로 대체 | [ziwei_report](../../tests/test_fortune_oracle_ziwei_report.py), `test_current_daxian_ganzhi_stays_separate_from_palace_ganzhi`, `test_missing_palace_stem_is_not_filled_from_daxian_stem`: **예시**. 이번 인덱스 변형·12궁 누락 검사와 120간지 조합 **전수** 추가. [ziwei 브라우저](../../scripts/check_fortune_web_ziwei_browser.py)는 현재 명궁 행의 두 간지 구분을 검사. |
-| `c1112c1` | 현재 대한 요약에 궁 간지를 표시 | [ziwei_report](../../tests/test_fortune_oracle_ziwei_report.py), `test_current_daxian_ganzhi_stays_separate_from_palace_ganzhi`: 요약에 辛卯 포함·己卯 제외 **예시**. 현재 무료 API는 `current_daxian`을 제외하므로 옛 요약 UI의 동일한 브라우저 검사는 아님. |
-| `12a40dc` | 세운 행동 제안 중복·잘못된 요소 ID | [web_seun](../../tests/test_fortune_oracle_web_seun.py), `test_markup_and_script_wire_the_period_to_the_chart_response`: **정적**. [seun 브라우저](../../scripts/check_fortune_web_seun_browser.py): 현재 월 정보 표시·`올해의 실천` 부재 **브라우저**. 무료 범위 변경 후 옛 행동 제안은 제공하지 않음. |
-| `bbda327` | 대운 연 나이를 만 나이로 표기 | [dayun_precision](../../tests/test_fortune_oracle_dayun_precision.py), `test_note_shows_term_period_and_not_approximation`, `test_deep_review_summary_uses_precise_start`; [dayun_report](../../tests/test_fortune_oracle_dayun_report.py), `test_precise_timeline_is_ready_and_marks_the_current_cycle`: `연 나이` 기대 문구 **예시**. |
-| `6aa710a` | 대운 시작 나이를 고정 7세로 사용 | [대운 정밀도 테스트](../../tests/test_fortune_oracle_dayun_precision.py)에서 기존 브리지 사례를 유지하고, 출생 연도 4개 × 시작 나이 0~12세 × 순행·역행으로 만든 104개 시간표 각각에 대해 첫 구간 직전부터 마지막 구간 직후까지 현재 대운을 확인한다. |
-| `bb80e67` | 입력 폼 이동 후 필수 생년월일에 포커스가 가지 않음 | [web_form_regressions](../../tests/test_fortune_oracle_web_form_regressions.py), `test_form_jump_uses_card_and_preserves_input_focus`: Node DOM 대역에서 다음 프레임의 포커스 호출 **예시·정적**. 실제 레이아웃은 [reading_flow 브라우저](../../scripts/check_fortune_web_reading_flow_browser.py)의 폼 이동 시나리오. |
-| `e569bff` | 시간대 직접 입력·필드별 오류 안내 부족 | [web_form_regressions](../../tests/test_fortune_oracle_web_form_regressions.py), `test_timezone_select_and_saved_custom_zone`: 기본·프리셋·사용자 시간대와 aria 오류 **예시·정적**. [web](../../tests/test_fortune_oracle_web.py), `test_invalid_profile_identifies_field`: 서버 오류 필드 **예시**. |
-| `a464a53` | 폼 이동 시 카드 일부만 보임·알려진 출생시각 누락 저장 | [web_form_regressions](../../tests/test_fortune_oracle_web_form_regressions.py), `test_form_jump_uses_card_and_preserves_input_focus`, `test_missing_known_time_blocks_save_and_success_refills`: **예시·정적**. [reading_flow 브라우저](../../scripts/check_fortune_web_reading_flow_browser.py): 모바일 폼 편집·복귀 **브라우저**. |
-| `84481f8` | 마지막 장 밖에서 읽기 행동 바 노출 | [web_reading_flow_contract](../../tests/test_fortune_oracle_web_reading_flow_contract.py), `test_the_bar_waits_for_the_end_of_the_report`: **정적**. [reading_flow 브라우저](../../scripts/check_fortune_web_reading_flow_browser.py): 마지막 주제 전후 노출·역이동 숨김 **브라우저**. |
-| `378b874` | 풀이의 체계 귀속·범위 표기와 읽기 위치/하단 바 흐름 | [reading_story](../../plugins/tests/test_fortune_oracle_reading_story.py), `test_theme_opening_names_only_the_systems_that_read_the_leading_pole`, `test_input_and_computed_boundaries_are_labelled`: **예시**. [web_reading_flow_contract](../../tests/test_fortune_oracle_web_reading_flow_contract.py): **정적**, [reading_flow 브라우저](../../scripts/check_fortune_web_reading_flow_browser.py): 위치 복원·다른 탭·하단 줄 가림 **브라우저**. |
-| `dc9e40e` | 다른 탭 삭제·수정 및 히스토리 복귀 후 개인정보 잔존 | [multitab 브라우저](../../scripts/check_fortune_web_multitab_browser.py): 지연 응답·교차 탭·히스토리 복귀 **브라우저**. [process_faults](../../tests/test_fortune_oracle_process_faults.py), `test_http_process_restart_preserves_revocation_and_metric_deduplication`: 서버 재시작 **예시**이며 클라이언트 전체 상태 공간의 증명은 아님. |
+| `b41094e` | 辛 대한 사화의 화과·화기 별 오류 | [ziwei_report](../../tests/test_harujido_ziwei_report.py), `test_decadal_sihua_matches_iztro_natal_sihua_for_all_stems`: 辛 기대값 **예시**, 두 어댑터의 10천간을 iztro 원국 사화와 비교하는 기존 **전수**. 라이브러리와 다른 독립 천문 검증은 아님. |
+| `df719db` | 페이지 모드 초기화, 실패·삭제 중 pager, 뒤로/앞으로 및 장 hash 복원 | [pager 브라우저](../../scripts/check_harujido_web_pager_browser.py), `test_chart_mode_reset`, `test_failed_reading`, `test_delete_during_request`, `test_back_forward`, `test_chapter_hash`: **브라우저**. |
+| `ae505d2` | 동률 수 오표기, 후속 행동의 주제 이탈, 안전 문구가 원래 주의를 덮음 | [reading_story](../../plugins/tests/test_harujido_reading_story.py)에서 다섯 방향 중 길이 0~5인 모든 3,906개 근거 순서를 생성해 승자·동순위 표시 순서·동률 수를 확인한다. 기존 문장·장면 검사와 [일진 엔진](../../plugins/tests/test_harujido_daily_engine.py)의 60×60 간지 및 강제 150관계 셀 검사도 유지한다. |
+| `fd3993f` | 공유 렌더 대기·중첩 summary 선택자 안정화와 모바일 기본 풀이 높이 개선 | [multitab](../../scripts/check_harujido_web_multitab_browser.py)의 공유 준비 대기·`#compat-details > summary`, [basic_reading](../../scripts/check_harujido_web_basic_reading_browser.py)의 화면 시나리오: **브라우저**. 테스트 도구 수정과 제품 CSS 변경이 함께 있음. |
+| `2cbce6c` | 새로고침 후 오늘의 관심 완료 표시 소실 | KST 자정, 삭제·만료는 기존 [서버 회귀 사례](../../tests/test_harujido_web_interest_restore.py)에서 확인한다. 이번 [브라우저 검사](../../scripts/check_harujido_web_interest_restore_browser.py)는 네 주제를 중복 없이 선택하는 65가지 순서에서 새로고침과 중복 클릭 후에도 완료 표시와 영수증이 일치하는지 확인한다. |
+| `412f969` | 선택 시진이 절입을 걸쳐도 정확한 시각 재입력 안내가 없었음 | [birth_clock](../../plugins/tests/test_harujido_birth_clock.py), `test_shichen_boundary_preserves_representative_pillars`: 실제 절입·자정 **예시** 유지. 이번 [birth_clock_properties](../../plugins/tests/test_harujido_birth_clock_properties.py)는 하위 UTC 구간 계약에 **생성·전수**를 추가했으며 절입 UI 전체를 생성형으로 바꾼 것은 아님. |
+| `5f218c7` | 계산 슬롯이 잠깐 차면 즉시 503 | [web_calculation_wait](../../tests/test_harujido_web_calculation_wait.py), `test_chart_waits_for_a_slot_instead_of_reporting_busy`, `test_calculation_wait_stays_bounded`: 슬롯 해제·대기 상한 **예시**. |
+| `36037d5` | 보완·주의 오행 중복 | [phase17_yongshen_strength](../../tests/test_harujido_phase17_yongshen_strength.py), `test_balanced_yongshen_keeps_dominant_earth_in_caution`: 반례 **예시**. `test_yongshen_element_selection_across_synthetic_pillars`: 기존 seed 17의 4,096 명식 **생성**, 교집합·중복·평균 기준 검사. 이번에 새로 전환한 테스트는 아님. |
+| `b6a3cd7` | 폐지한 관심 주제 합계의 복원 거부 | [집계 복원 검사](../../tests/test_harujido_web_snapshots.py)에서 폐지된 이벤트·라벨 8쌍 각각에 0·1·SQLite 최댓값·생성한 집계값을 넣는다. 복원을 두 번 거쳐도 날짜별 값이 같고 세션·영수증은 비어 있어야 한다. |
+| `308349b` | 자미두수 요약에서 기준일·허세 누락 | [ziwei_report](../../tests/test_harujido_ziwei_report.py), `test_ready_payload_covers_twelve_palaces_and_current_daxian`; [web_ziwei](../../tests/test_harujido_web_ziwei.py), `test_chart_selects_current_daxian_with_iztro_horoscope_of_local_today`: 값의 **예시**. 현재 무료 화면은 명궁 중심으로 축소되어 옛 현재 대한 요약 화면의 동일한 시각 회귀는 유지하지 않음. |
+| `a038fdc` | 현재 대한을 iztro 기준일 허세 대신 연 나이로 선택 | [ziwei_report](../../tests/test_harujido_ziwei_report.py), `test_current_daxian_follows_iztro_nominal_age_not_calendar_year_age`, `test_real_iztro_current_daxian_switches_at_lunar_new_year`: **예시**. 이번 `test_current_decade_tracks_nominal_age_independently_of_row_order`: 특정 12구간 fixture의 1~126세 **전수**. |
+| `341bdb3` | 궁 간지·대한 간지 혼동 및 누락 궁 천간을 대한 천간으로 대체 | [ziwei_report](../../tests/test_harujido_ziwei_report.py), `test_current_daxian_ganzhi_stays_separate_from_palace_ganzhi`, `test_missing_palace_stem_is_not_filled_from_daxian_stem`: **예시**. 이번 인덱스 변형·12궁 누락 검사와 120간지 조합 **전수** 추가. [ziwei 브라우저](../../scripts/check_harujido_web_ziwei_browser.py)는 현재 명궁 행의 두 간지 구분을 검사. |
+| `c1112c1` | 현재 대한 요약에 궁 간지를 표시 | [ziwei_report](../../tests/test_harujido_ziwei_report.py), `test_current_daxian_ganzhi_stays_separate_from_palace_ganzhi`: 요약에 辛卯 포함·己卯 제외 **예시**. 현재 무료 API는 `current_daxian`을 제외하므로 옛 요약 UI의 동일한 브라우저 검사는 아님. |
+| `12a40dc` | 세운 행동 제안 중복·잘못된 요소 ID | [web_seun](../../tests/test_harujido_web_seun.py), `test_markup_and_script_wire_the_period_to_the_chart_response`: **정적**. [seun 브라우저](../../scripts/check_harujido_web_seun_browser.py): 현재 월 정보 표시·`올해의 실천` 부재 **브라우저**. 무료 범위 변경 후 옛 행동 제안은 제공하지 않음. |
+| `bbda327` | 대운 연 나이를 만 나이로 표기 | [dayun_precision](../../tests/test_harujido_dayun_precision.py), `test_note_shows_term_period_and_not_approximation`, `test_deep_review_summary_uses_precise_start`; [dayun_report](../../tests/test_harujido_dayun_report.py), `test_precise_timeline_is_ready_and_marks_the_current_cycle`: `연 나이` 기대 문구 **예시**. |
+| `6aa710a` | 대운 시작 나이를 고정 7세로 사용 | [대운 정밀도 테스트](../../tests/test_harujido_dayun_precision.py)에서 기존 브리지 사례를 유지하고, 출생 연도 4개 × 시작 나이 0~12세 × 순행·역행으로 만든 104개 시간표 각각에 대해 첫 구간 직전부터 마지막 구간 직후까지 현재 대운을 확인한다. |
+| `bb80e67` | 입력 폼 이동 후 필수 생년월일에 포커스가 가지 않음 | [web_form_regressions](../../tests/test_harujido_web_form_regressions.py), `test_form_jump_uses_card_and_preserves_input_focus`: Node DOM 대역에서 다음 프레임의 포커스 호출 **예시·정적**. 실제 레이아웃은 [reading_flow 브라우저](../../scripts/check_harujido_web_reading_flow_browser.py)의 폼 이동 시나리오. |
+| `e569bff` | 시간대 직접 입력·필드별 오류 안내 부족 | [web_form_regressions](../../tests/test_harujido_web_form_regressions.py), `test_timezone_select_and_saved_custom_zone`: 기본·프리셋·사용자 시간대와 aria 오류 **예시·정적**. [web](../../tests/test_harujido_web.py), `test_invalid_profile_identifies_field`: 서버 오류 필드 **예시**. |
+| `a464a53` | 폼 이동 시 카드 일부만 보임·알려진 출생시각 누락 저장 | [web_form_regressions](../../tests/test_harujido_web_form_regressions.py), `test_form_jump_uses_card_and_preserves_input_focus`, `test_missing_known_time_blocks_save_and_success_refills`: **예시·정적**. [reading_flow 브라우저](../../scripts/check_harujido_web_reading_flow_browser.py): 모바일 폼 편집·복귀 **브라우저**. |
+| `84481f8` | 마지막 장 밖에서 읽기 행동 바 노출 | [web_reading_flow_contract](../../tests/test_harujido_web_reading_flow_contract.py), `test_the_bar_waits_for_the_end_of_the_report`: **정적**. [reading_flow 브라우저](../../scripts/check_harujido_web_reading_flow_browser.py): 마지막 주제 전후 노출·역이동 숨김 **브라우저**. |
+| `378b874` | 풀이의 체계 귀속·범위 표기와 읽기 위치/하단 바 흐름 | [reading_story](../../plugins/tests/test_harujido_reading_story.py), `test_theme_opening_names_only_the_systems_that_read_the_leading_pole`, `test_input_and_computed_boundaries_are_labelled`: **예시**. [web_reading_flow_contract](../../tests/test_harujido_web_reading_flow_contract.py): **정적**, [reading_flow 브라우저](../../scripts/check_harujido_web_reading_flow_browser.py): 위치 복원·다른 탭·하단 줄 가림 **브라우저**. |
+| `dc9e40e` | 다른 탭 삭제·수정 및 히스토리 복귀 후 개인정보 잔존 | [multitab 브라우저](../../scripts/check_harujido_web_multitab_browser.py): 지연 응답·교차 탭·히스토리 복귀 **브라우저**. [process_faults](../../tests/test_harujido_process_faults.py), `test_http_process_restart_preserves_revocation_and_metric_deduplication`: 서버 재시작 **예시**이며 클라이언트 전체 상태 공간의 증명은 아님. |
 | `dedadd7` | 평가 자료에서 선택 상황의 맥락·제품 후보 revision 혼동 | 제품 계산 수정이 아닌 평가 프로토콜 수정. [build_basic_reading_evaluation](../../scripts/build_basic_reading_evaluation.py)의 `UI_CONTEXT` 일치·고정 후보 파일 hash assertion과 [operator-manifest](evaluation/operator-manifest.json): **스크립트 계약**. 전용 현재 pytest 및 이번 재생성 실행은 **미확인**; 오래된 고정 후보를 현 HEAD에 그대로 실행해 통과한다고 주장하지 않음. |
 
 ## 본문 검색으로 추가되는 2개
 
 | 커밋 | 변경 성격 | 현재 근거와 강도 |
 | --- | --- | --- |
-| `463e155` | 공유 카드 렌더 전에 브라우저 검사가 진행되는 race 수정 | [client_state 브라우저](../../scripts/check_fortune_web_client_state_browser.py)의 `expect_share_card_rendered`와 준비 완료 후 버튼 검사: **브라우저**. 테스트 동기화 수정이며 별도의 제품 계산 버그 아님. |
-| `f4c17dd` | 월간 차트 접근·공유 글자 크기·모바일 안내와 화면 주소 복원 개선 | [web_mobile_ux](../../tests/test_fortune_oracle_web_mobile_ux.py): 방향 범례·전체 날짜 목록·360px 환산 14px·주소 허용 목록 **정적/Node 예시**. [client_state 브라우저](../../scripts/check_fortune_web_client_state_browser.py): 화면 전환·복원 **브라우저**. |
+| `463e155` | 공유 카드 렌더 전에 브라우저 검사가 진행되는 race 수정 | [client_state 브라우저](../../scripts/check_harujido_web_client_state_browser.py)의 `expect_share_card_rendered`와 준비 완료 후 버튼 검사: **브라우저**. 테스트 동기화 수정이며 별도의 제품 계산 버그 아님. |
+| `f4c17dd` | 월간 차트 접근·공유 글자 크기·모바일 안내와 화면 주소 복원 개선 | [web_mobile_ux](../../tests/test_harujido_web_mobile_ux.py): 방향 범례·전체 날짜 목록·360px 환산 14px·주소 허용 목록 **정적/Node 예시**. [client_state 브라우저](../../scripts/check_harujido_web_client_state_browser.py): 화면 전환·복원 **브라우저**. |
 
 ## fix 제목이 아닌 확인한 대표 수정과 이력 경계
 
 | 커밋 | 수정 | 현재 근거와 강도 |
 | --- | --- | --- |
-| `6b892e5` | D-day 행동과 주의가 선택 상황 대신 원래 금전 주제로 어긋남 | [web_situations](../../tests/test_fortune_oracle_web_situations.py), `test_wealth_date_situation_keeps_action_and_caution_on_the_same_topic`: 만남·시험 **예시**. [channel_reading](../../plugins/tests/test_fortune_oracle_channel_reading.py), `test_detailed_practice_override_is_labelled_without_mutating_or_using_positions`: 원문 불변 **예시**. |
-| `7935ad7` | 명궁 공궁이면 통합 자미 풀이 누락 | [integrated_report](../../plugins/tests/test_fortune_oracle_integrated_report.py), `test_empty_ming_claims_link_to_opposite_palace_evidence`, `test_ming_borrowed_star_fallback_requires_absent_opposite_key`, `test_real_iztro_empty_ming_keeps_five_perspectives_in_both_chapters`: 주입·실제 iztro **예시**. 생성형 전환 아님. |
-| `78893ff` | 출생시각 미상인데 시주·대운 등 계산 범위를 과장 | [unknown_time_copy](../../plugins/tests/test_fortune_oracle_unknown_time_copy.py), `test_unknown_stable_day_reports_six_actual_characters_without_hour_or_cycle`: **예시**. 이번 입력 형식 전수 검사는 아래 별도 항목. |
-| `ab33bac` | 모순 오행·부적격 체계 근거를 통합 풀이에 사용 | [integrated_boundary](../../tests/test_fortune_oracle_integrated_boundary.py), `test_contradictory_or_malformed_counts_cannot_be_repaired_into_resource_claims`, `test_unknown_time_blocks_stale_cards_before_extract_and_keeps_bazi_partial`: 변형 fixture **예시**. |
-| `4f2e37b` | 공유 미리보기 실패·기능 probe 예외·닫힌 dialog의 늦은 결과 상태 불일치 | [client_state 브라우저](../../scripts/check_fortune_web_client_state_browser.py): 실패·재시도·닫기 시나리오 **브라우저**. |
-| `80ea466` | 읽기가 SQLite 쓰기 잠금을 기다림·복원으로 옛 세션 부활 위험 | [web_storage_contention](../../tests/test_fortune_oracle_web_storage_contention.py)의 쓰기 중 조회·만료 재검사, [web_snapshots](../../tests/test_fortune_oracle_web_snapshots.py)의 집계 전용 복원: 동시성·장애 **예시**. |
+| `6b892e5` | D-day 행동과 주의가 선택 상황 대신 원래 금전 주제로 어긋남 | [web_situations](../../tests/test_harujido_web_situations.py), `test_wealth_date_situation_keeps_action_and_caution_on_the_same_topic`: 만남·시험 **예시**. [channel_reading](../../plugins/tests/test_harujido_channel_reading.py), `test_detailed_practice_override_is_labelled_without_mutating_or_using_positions`: 원문 불변 **예시**. |
+| `7935ad7` | 명궁 공궁이면 통합 자미 풀이 누락 | [integrated_report](../../plugins/tests/test_harujido_integrated_report.py), `test_empty_ming_claims_link_to_opposite_palace_evidence`, `test_ming_borrowed_star_fallback_requires_absent_opposite_key`, `test_real_iztro_empty_ming_keeps_five_perspectives_in_both_chapters`: 주입·실제 iztro **예시**. 생성형 전환 아님. |
+| `78893ff` | 출생시각 미상인데 시주·대운 등 계산 범위를 과장 | [unknown_time_copy](../../plugins/tests/test_harujido_unknown_time_copy.py), `test_unknown_stable_day_reports_six_actual_characters_without_hour_or_cycle`: **예시**. 이번 입력 형식 전수 검사는 아래 별도 항목. |
+| `ab33bac` | 모순 오행·부적격 체계 근거를 통합 풀이에 사용 | [integrated_boundary](../../tests/test_harujido_integrated_boundary.py), `test_contradictory_or_malformed_counts_cannot_be_repaired_into_resource_claims`, `test_unknown_time_blocks_stale_cards_before_extract_and_keeps_bazi_partial`: 변형 fixture **예시**. |
+| `4f2e37b` | 공유 미리보기 실패·기능 probe 예외·닫힌 dialog의 늦은 결과 상태 불일치 | [client_state 브라우저](../../scripts/check_harujido_web_client_state_browser.py): 실패·재시도·닫기 시나리오 **브라우저**. |
+| `80ea466` | 읽기가 SQLite 쓰기 잠금을 기다림·복원으로 옛 세션 부활 위험 | [web_storage_contention](../../tests/test_harujido_web_storage_contention.py)의 쓰기 중 조회·만료 재검사, [web_snapshots](../../tests/test_harujido_web_snapshots.py)의 집계 전용 복원: 동시성·장애 **예시**. |
 | `afb707b` 이전 | 최초 공개 소스 스냅샷 이전의 버그 이력 | **검토 범위 밖**. 비공개 보관본의 이력·객체를 열거나 가져오지 않았다. 공개 스냅샷 안에 테스트가 존재해도 그 이전 수정의 완전한 이력을 복원했다고 볼 수 없음. |
 
 ## 이번에 추가한 속성 검사와 남은 범위
 
 | 파일 | 이번 추가 범위 | 독립성·한계 |
 | --- | --- | --- |
-| [birth_clock_properties](../../plugins/tests/test_fortune_oracle_birth_clock_properties.py) | seed 고정 날짜·시각 1,000개와 균시차 표시 시간대 불변 500개 **생성**. 고정 UTC 오프셋 27개×300 시간 구간 **전수**. 7 전환일의 UTC 초 1,814,400개를 순방향 투영하여 2,100 시간 구간·10,080 분 입력 대조. | 고정 오프셋 오라클은 `UTC = wall − offset` 산술. 전환일 오라클은 생산 코드의 역변환·fold 선택을 사용하지 않지만 IANA 자료를 공유한다. 모든 시간대·연도·전환 패턴의 증명 아님. Abidjan 1912-01-01의 유효 52초 누락을 발견·수정했고 Amsterdam의 28초 gap도 포함. |
-| [ziwei_report](../../tests/test_fortune_oracle_ziwei_report.py) | 12궁 각각의 비정규 인덱스/누락, 10천간×12지지의 120조합, 역순 대한 행에서 1~126세 **전수** | 간지의 음양 parity는 60주기 두 바퀴의 동시 전진이라는 별도 조건. 나이 선택은 6세 시작 fixture의 산술 기대값과 비교. 모든 명반을 생성한 것은 아님. |
-| [routing_evidence](../../plugins/tests/test_fortune_oracle_routing_evidence.py) | 모든 1,440분×지원 형식 2개 **전수**, 날짜 양끝 공백 4종×시각 접미 3종 **예시 조합** | 시각 미상과 명시 자정의 구분을 입력 변환 전후 확인. 모든 날짜·문자열·시간대의 증명 아님. |
+| [birth_clock_properties](../../plugins/tests/test_harujido_birth_clock_properties.py) | seed 고정 날짜·시각 1,000개와 균시차 표시 시간대 불변 500개 **생성**. 고정 UTC 오프셋 27개×300 시간 구간 **전수**. 7 전환일의 UTC 초 1,814,400개를 순방향 투영하여 2,100 시간 구간·10,080 분 입력 대조. | 고정 오프셋 오라클은 `UTC = wall − offset` 산술. 전환일 오라클은 생산 코드의 역변환·fold 선택을 사용하지 않지만 IANA 자료를 공유한다. 모든 시간대·연도·전환 패턴의 증명 아님. Abidjan 1912-01-01의 유효 52초 누락을 발견·수정했고 Amsterdam의 28초 gap도 포함. |
+| [ziwei_report](../../tests/test_harujido_ziwei_report.py) | 12궁 각각의 비정규 인덱스/누락, 10천간×12지지의 120조합, 역순 대한 행에서 1~126세 **전수** | 간지의 음양 parity는 60주기 두 바퀴의 동시 전진이라는 별도 조건. 나이 선택은 6세 시작 fixture의 산술 기대값과 비교. 모든 명반을 생성한 것은 아님. |
+| [routing_evidence](../../plugins/tests/test_harujido_routing_evidence.py) | 모든 1,440분×지원 형식 2개 **전수**, 날짜 양끝 공백 4종×시각 접미 3종 **예시 조합** | 시각 미상과 명시 자정의 구분을 입력 변환 전후 확인. 모든 날짜·문자열·시간대의 증명 아님. |
 
-기존 검사에는 용신 4,096개 생성 사례, 일진 관계 조합, 10천간 사화 비교가 있다. 이번 [천체 위치 재사용 검사](../../plugins/tests/test_fortune_oracle_ephemeris_reuse.py)는 계산 범위, 반환값의 독립성, 실패 시 재시도, 동시 요청, 서머타임이 끝나며 한 시각이 두 번 나타나는 경우를 확인한다.
+기존 검사에는 용신 4,096개 생성 사례, 일진 관계 조합, 10천간 사화 비교가 있다. 이번 [천체 위치 재사용 검사](../../plugins/tests/test_harujido_ephemeris_reuse.py)는 계산 범위, 반환값의 독립성, 실패 시 재시도, 동시 요청, 서머타임이 끝나며 한 시각이 두 번 나타나는 경우를 확인한다.
 
 ## 두 계산 규칙의 증명
 
-[정수 모델](fortune-invariants.smt2)을 `z3 docs/reviews/fortune-invariants.smt2`로 실행하면 간지 홀짝의 필요성, 역방향 구성, 60주기 내 유일성, 정밀 대운 구간의 상호 배타성, 단일 요청 창의 허용 횟수 상한을 차례로 검증한다. Z3 5.5.0에서 다섯 반례 질의가 모두 `unsat`이었다. 모델과 실제 Python의 연결은 간지·대운 속성 검사와 [요청 제한 검사](../../tests/test_fortune_oracle_web_request_limits.py)가 확인한다. 후자는 정해진 입력 순서로 생성한 도착 1,800건의 판정·재시도 시간을 별도 모형과 대조하며, 동시 호출은 실제 스레드로 검사한다.
+[정수 모델](harujido-invariants.smt2)을 `z3 docs/reviews/harujido-invariants.smt2`로 실행하면 간지 홀짝의 필요성, 역방향 구성, 60주기 내 유일성, 정밀 대운 구간의 상호 배타성, 단일 요청 창의 허용 횟수 상한을 차례로 검증한다. Z3 5.5.0에서 다섯 반례 질의가 모두 `unsat`이었다. 모델과 실제 Python의 연결은 간지·대운 속성 검사와 [요청 제한 검사](../../tests/test_harujido_web_request_limits.py)가 확인한다. 후자는 정해진 입력 순서로 생성한 도착 1,800건의 판정·재시도 시간을 별도 모형과 대조하며, 동시 호출은 실제 스레드로 검사한다.
 
 **60갑자.** 천간과 지지의 인덱스를 각각 `s ∈ [0, 9]`, `b ∈ [0, 11]`로 둔다. 주기에서 위치가 `n`이면 `s = n mod 10`, `b = n mod 12`이므로 두 인덱스의 홀짝이 같다. 역으로 홀짝이 같으면 `k = ((s − b) / 2) mod 5`와 `n = b + 12k`를 택할 수 있다. 이때 `0 ≤ n < 60`이고 두 합동식을 모두 만족한다. 두 해의 차는 10과 12의 공배수이므로 이 범위에서 해는 하나다. 자미두수 보고서 검사는 120개 천간·지지 조합 모두에서 실제 판정이 이 조건과 일치하는지 확인한다.
 
@@ -74,10 +74,10 @@
 출생시각의 두 테스트 파일은 로컬 DE440s 파일을 지정해 다시 실행할 수 있다.
 
 ```bash
-PYTHONPATH=plugins FORTUNE_EPHEMERIS_PATH="$FORTUNE_TEST_EPHEMERIS_DIR/de440s.bsp" \
+PYTHONPATH=plugins HARUJIDO_EPHEMERIS_PATH="$HARUJIDO_TEST_EPHEMERIS_DIR/de440s.bsp" \
 .venv-astronomy/bin/python -m pytest \
-plugins/tests/test_fortune_oracle_birth_clock_properties.py \
-plugins/tests/test_fortune_oracle_birth_clock.py -q
+plugins/tests/test_harujido_birth_clock_properties.py \
+plugins/tests/test_harujido_birth_clock.py -q
 ```
 
 ## 성능과 회귀 검사 결과
@@ -109,7 +109,7 @@ plugins/tests/test_fortune_oracle_birth_clock.py -q
 | 각 회차 95백분위 응답시간의 중앙값 | 236.1ms | 18.8ms |
 | 정상 계산·전체 JSON 일치 | 2,304/2,304 | 2,304/2,304 |
 
-[HTTP 벤치마크](../../scripts/bench_fortune_web_throughput.py)를 기준→변경, 변경→기준 순서로 돌렸다. 각 실행은 독립된 Gunicorn 1워커·6스레드·계산 슬롯 4개와 고유 생일의 합성 세션 12개를 사용한다. 세션마다 1회 예열한 뒤 32회씩 3번 요청한다. 기준의 12개 정답과 모든 풀 응답의 정규화 JSON SHA-256을 대조했다. 위 결과는 한 호스트의 loopback HTTP에서 얻은 **12.53배** 단기 처리량이다. 전송 구간에 TLS·브라우저 렌더링은 들어가지 않는다.
+[HTTP 벤치마크](../../scripts/bench_harujido_web_throughput.py)를 기준→변경, 변경→기준 순서로 돌렸다. 각 실행은 독립된 Gunicorn 1워커·6스레드·계산 슬롯 4개와 고유 생일의 합성 세션 12개를 사용한다. 세션마다 1회 예열한 뒤 32회씩 3번 요청한다. 기준의 12개 정답과 모든 풀 응답의 정규화 JSON SHA-256을 대조했다. 위 결과는 한 호스트의 loopback HTTP에서 얻은 **12.53배** 단기 처리량이다. 전송 구간에 TLS·브라우저 렌더링은 들어가지 않는다.
 
 기본 정책은 한 세션에 60초당 120개, 같은 연결 주소에 60초당 3,600개의 API 요청을 허용한다. 창의 시작 간격이 최소 60초이고 창당 허용량이 고정이므로, 같은 12개 세션의 장기 허용률 상한은 초당 24개이고 한 연결 주소의 전체 상한은 초당 60개다. 프로필 저장 등 다른 API도 이 예산을 쓴다. 초당 790건은 이 정책의 허용량이 남은 짧은 구간에서의 계산 성능이다.
 
@@ -223,7 +223,7 @@ plugins/tests/test_fortune_oracle_birth_clock.py -q
 | [69fe97e](https://github.com/manofin/fortune-oracle/commit/69fe97e) | feat(web): long-report reading flow for phones (issue #12) | F | 장별 읽기·진행률·위치 저장·용어 풀이 추가. |
 | [b1a26f7](https://github.com/manofin/fortune-oracle/commit/b1a26f7) | feat(fortune): read the natal report as a story (issue #11) | F | 이야기형 보고서 추가에 중복 문단·체계 반복 호명 정리도 포함. |
 | [355ca66](https://github.com/manofin/fortune-oracle/commit/355ca66) | Show evidence for natal branch markers and refine reading copy | F | 신살 근거 기능 추가와 trace/생활 문구 정리 혼합. |
-| [e6978f4](https://github.com/manofin/fortune-oracle/commit/e6978f4) | Refine Fortune Oracle reading and sample layouts for mobile and desktop | R | 모바일·데스크톱 풀이와 샘플 레이아웃 개선. |
+| [e6978f4](https://github.com/manofin/fortune-oracle/commit/e6978f4) | Refine 하루지도 reading and sample layouts for mobile and desktop | R | 모바일·데스크톱 풀이와 샘플 레이아웃 개선. |
 | [fef5e35](https://github.com/manofin/fortune-oracle/commit/fef5e35) | test: compare every displayed keyword with shared canvas | T | 표시한 모든 키워드를 공유 canvas와 대조하도록 검사 보강. |
 | [2cd5125](https://github.com/manofin/fortune-oracle/commit/2cd5125) | design: refine Oracle reading and form layouts | R | 입력 폼·풀이 카드 레이아웃 개선. |
 | [ba7fefb](https://github.com/manofin/fortune-oracle/commit/ba7fefb) | Verify three browser engines and defer chart resize rendering | R | WebKit ResizeObserver 렌더 루프를 다음 프레임으로 지연; 3엔진 검사 추가. |
@@ -242,22 +242,22 @@ plugins/tests/test_fortune_oracle_birth_clock.py -q
 
 ### 이번에 강화한 두 회귀 유형
 
-- **별자리 내부 각도 표시 (`4aaca8a`)**: [astro_method_card 테스트](../../plugins/tests/test_fortune_oracle_astro_method_card.py)의 `test_generated_and_finite_grid_positions_never_round_into_the_next_sign`을 추가했다. 소수 1·2자리 각각 `[0, 30)`의 0.001도 격자 30,000개를 전수 확인하고, 고정 seed의 실수 2,000개와 `nextafter(30, 0)`를 더했다. 표시값이 30도 미만이며 단조 증가하고, 일반 반올림은 반 단위·말줄임으로 경계를 표시한 값은 한 단위 이내인지 검사한다. 유효 입력 범위의 표시 불변조건이며 천체 위치 계산 자체의 정확성을 증명하는 검사는 아니다. 공개 부모 커밋의 실제 `WesternPlanet.format_kr()`가 `태양 양자리 30.0°`, 현재가 `태양 양자리 29.9…°`를 반환하는 구체적 회귀도 대조했다.
-- **무료 응답의 정보 격리 (`e2aa838`, `5ad9ad9`)**: [web_chart_boundary 테스트](../../tests/test_fortune_oracle_web_chart_boundary.py)에 `test_generated_free_period_projection_ignores_private_fields_and_row_order`와 `test_generated_ming_projection_cannot_leak_borrowed_or_other_palace_readings`를 추가했다. 대운·월운 각각 12개 현재 인덱스와 미선택 × 8개 생성 순서/비공개 필드 변형으로 208개, 명궁 12개 행 위치 × 주성 유무 × 8변형으로 192개를 검사한다. 허용된 현재 구간/명궁만 남고, 비공개 필드·유료 본문 변경과 행 순서가 출력에 영향을 주지 않으며 입력을 변형하지 않아야 한다. 선택 인덱스는 별도 기대값으로 확인하고, 출력 불변성은 깨끗한 입력과의 변형 관계로 확인한다. 모든 JSON이나 12! 순열을 전수 검사한 것은 아니다. 공궁 검사는 공개 `5ad9ad9^`의 실제 projection에 연결하면 출력 불변 assertion이 실패한다. 기존 HTTP 예제 회귀는 유지했다.
+- **별자리 내부 각도 표시 (`4aaca8a`)**: [astro_method_card 테스트](../../plugins/tests/test_harujido_astro_method_card.py)의 `test_generated_and_finite_grid_positions_never_round_into_the_next_sign`을 추가했다. 소수 1·2자리 각각 `[0, 30)`의 0.001도 격자 30,000개를 전수 확인하고, 고정 seed의 실수 2,000개와 `nextafter(30, 0)`를 더했다. 표시값이 30도 미만이며 단조 증가하고, 일반 반올림은 반 단위·말줄임으로 경계를 표시한 값은 한 단위 이내인지 검사한다. 유효 입력 범위의 표시 불변조건이며 천체 위치 계산 자체의 정확성을 증명하는 검사는 아니다. 공개 부모 커밋의 실제 `WesternPlanet.format_kr()`가 `태양 양자리 30.0°`, 현재가 `태양 양자리 29.9…°`를 반환하는 구체적 회귀도 대조했다.
+- **무료 응답의 정보 격리 (`e2aa838`, `5ad9ad9`)**: [web_chart_boundary 테스트](../../tests/test_harujido_web_chart_boundary.py)에 `test_generated_free_period_projection_ignores_private_fields_and_row_order`와 `test_generated_ming_projection_cannot_leak_borrowed_or_other_palace_readings`를 추가했다. 대운·월운 각각 12개 현재 인덱스와 미선택 × 8개 생성 순서/비공개 필드 변형으로 208개, 명궁 12개 행 위치 × 주성 유무 × 8변형으로 192개를 검사한다. 허용된 현재 구간/명궁만 남고, 비공개 필드·유료 본문 변경과 행 순서가 출력에 영향을 주지 않으며 입력을 변형하지 않아야 한다. 선택 인덱스는 별도 기대값으로 확인하고, 출력 불변성은 깨끗한 입력과의 변형 관계로 확인한다. 모든 JSON이나 12! 순열을 전수 검사한 것은 아니다. 공궁 검사는 공개 `5ad9ad9^`의 실제 projection에 연결하면 출력 불변 assertion이 실패한다. 기존 HTTP 예제 회귀는 유지했다.
 
 두 테스트 파일을 함께 실행한 결과는 **28 passed**다. 새 생산 코드 수정은 없으며, 새 테스트가 현재 구현에서 드러낸 추가 반례도 없다. 다음 명령으로 재실행할 수 있다.
 
 ```bash
 .venv/bin/python -m pytest \
-  plugins/tests/test_fortune_oracle_astro_method_card.py \
-  tests/test_fortune_oracle_web_chart_boundary.py -q
+  plugins/tests/test_harujido_astro_method_card.py \
+  tests/test_harujido_web_chart_boundary.py -q
 ```
 
 ### 기존 검사와 추가로 남은 항목
 
-추가 분류의 **R 33개 중 위 3개 커밋이 두 회귀 유형의 신규 속성 검사 대상**이다. 나머지 30개를 이번에 새 속성으로 전환했다고 세지 않는다. 기존 `cf1c329`의 [natal_summary](../../tests/test_fortune_oracle_natal_summary.py)는 이미 천간·십성 집합·표식·보완 문구 조합을 열거한다. 문장/카드 관련 수정은 [integrated_invariants](../../tests/integrated_invariants.py), [integrated_copy_clarity](../../tests/test_fortune_oracle_integrated_copy_clarity.py), [reading_story](../../plugins/tests/test_fortune_oracle_reading_story.py)에 기존 검사들이 있으며 각 검사의 유한 범위에 한정된다.
+추가 분류의 **R 33개 중 위 3개 커밋이 두 회귀 유형의 신규 속성 검사 대상**이다. 나머지 30개를 이번에 새 속성으로 전환했다고 세지 않는다. 기존 `cf1c329`의 [natal_summary](../../tests/test_harujido_natal_summary.py)는 이미 천간·십성 집합·표식·보완 문구 조합을 열거한다. 문장/카드 관련 수정은 [integrated_invariants](../../tests/integrated_invariants.py), [integrated_copy_clarity](../../tests/test_harujido_integrated_copy_clarity.py), [reading_story](../../plugins/tests/test_harujido_reading_story.py)에 기존 검사들이 있으며 각 검사의 유한 범위에 한정된다.
 
-네트워크 한국어 오류 `7a779ec`는 [web 브라우저 검사](../../scripts/check_fortune_web_browser.py)의 저장 실패 안내 assertion, `8b97896`의 방법 카드 복원은 [integrated 브라우저 검사](../../scripts/check_fortune_web_integrated_browser.py), `ba7fefb`의 ResizeObserver 변경은 [web 브라우저 검사](../../scripts/check_fortune_web_browser.py)의 페이지 오류 수집과 관련된다. 이 절 작성에서 이 브라우저 묶음을 다시 실행하지 않았고, 모든 브라우저 이벤트 순서가 보장된다고 주장하지 않는다. 요청 제한 수정 `e5783b2`의 현재 근거는 [web_request_limits](../../tests/test_fortune_oracle_web_request_limits.py)이며 해당 강화 결과는 앞 절의 별도 검증 기록을 따른다.
+네트워크 한국어 오류 `7a779ec`는 [web 브라우저 검사](../../scripts/check_harujido_web_browser.py)의 저장 실패 안내 assertion, `8b97896`의 방법 카드 복원은 [integrated 브라우저 검사](../../scripts/check_harujido_web_integrated_browser.py), `ba7fefb`의 ResizeObserver 변경은 [web 브라우저 검사](../../scripts/check_harujido_web_browser.py)의 페이지 오류 수집과 관련된다. 이 절 작성에서 이 브라우저 묶음을 다시 실행하지 않았고, 모든 브라우저 이벤트 순서가 보장된다고 주장하지 않는다. 요청 제한 수정 `e5783b2`의 현재 근거는 [web_request_limits](../../tests/test_harujido_web_request_limits.py)이며 해당 강화 결과는 앞 절의 별도 검증 기록을 따른다.
 
 남은 검토 목록은 다음과 같다.
 

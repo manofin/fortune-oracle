@@ -54,18 +54,18 @@
 
 ## 엔진·API·채널 검증
 
-기존 관련 178개와 새 sections 계약 16개를 함께 실행해 **194 passed in 13.48s**를 확인했다. Fortune 관련 전체 77개 파일은 **1,628 passed, 3 failed, 14 skipped in 55.02s**다. 실패 목록은 앞선 공개 main 검증에서 재현한 다음 세 건과 같으며 전체 통과로 처리하지 않는다.
+기존 관련 178개와 새 sections 계약 16개를 함께 실행해 **194 passed in 13.48s**를 확인했다. 하루지도 관련 전체 77개 파일은 **1,628 passed, 3 failed, 14 skipped in 55.02s**다. 실패 목록은 앞선 공개 main 검증에서 재현한 다음 세 건과 같으며 전체 통과로 처리하지 않는다.
 
-- `test_fortune_oracle_combined_english.py::test_actual_english_four_method_calculation_and_provenance`
-- `test_fortune_oracle_combined_english.py::test_cli_combined_english_has_real_evidence`
-- `test_fortune_oracle_routing_evidence.py::test_astrology_calculation_sources_survive_adapter_and_renderer`
+- `test_harujido_combined_english.py::test_actual_english_four_method_calculation_and_provenance`
+- `test_harujido_combined_english.py::test_cli_combined_english_has_real_evidence`
+- `test_harujido_routing_evidence.py::test_astrology_calculation_sources_survive_adapter_and_renderer`
 
 `build_basic_reading_review.py`는 `6b892e5`의 엔진·일일 출력·웹 서비스를 별도로 불러와 비교한다. 새 표시 필드 `sections`만 제외하면 기존 반환값 **300건**, 한국어·영어 채널 문자열 **600건**, 오늘·내일·주간·D-day API 응답 **18건**이 같다. 이 비교는 `lines`, `disclaimer`, `text`까지 포함한다. 별도로 공개 main 대비 300건의 표시 외 필드 비교도 유지했다. 주간 응답 내부의 한국어 reading에도 sections가 추가되지만 주간 text는 그대로이며, 영어에는 한국어 sections를 넣지 않는다.
 
 전체 테스트와 비교 자료는 다음 명령으로 재실행할 수 있다. 테스트 실행기는 임시 저장소를 사용하고 외부 전송을 차단한다.
 
 ```bash
-.venv/bin/python scripts/run_fortune_tests.py $(rg --files tests plugins/tests | rg '/test_(fortune_oracle.*|daily_fortune_engine)\.py$')
+.venv/bin/python scripts/run_harujido_tests.py $(rg --files tests plugins/tests | rg '/test_harujido.*\.py$')
 .venv/bin/python scripts/build_basic_reading_review.py
 ```
 
@@ -77,8 +77,8 @@
 
 ```bash
 .venv/bin/python web/preview.py --port 8877
-.venv/bin/python scripts/check_fortune_web_basic_reading_browser.py \
-  --url http://127.0.0.1:8877 --output /tmp/fortune-basic-reading-ui
+.venv/bin/python scripts/check_harujido_web_basic_reading_browser.py \
+  --url http://127.0.0.1:8877 --output /tmp/harujido-basic-reading-ui
 ```
 
 HTML 템플릿을 수정했다면 미리보기를 다시 시작해 스크립트와 같은 버전으로 검사한다. 여러 브라우저 검사를 한 임시 서버에 연속 실행하면 요청 제한에 걸릴 수 있으므로 검사별 환경을 분리한다.
