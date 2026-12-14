@@ -42,16 +42,16 @@ _STEM_KEYWORD = {
     "비견": "기준", "겁재": "균형", "식신": "표현", "상관": "유연", "편재": "선별",
     "정재": "숫자", "편관": "결단", "정관": "계획", "편인": "관심", "정인": "정리",
 }
-# The branch interaction sets both the second keyword and the focus of the theme.
+# Each entry keeps its keyword and gives the yang-branch then yin-branch wording.
 _BRANCH_FOCUS = {
-    "same": ("방향", "비슷한 일을 다시 맡으면 지난번에 정한 기준을 그대로 써요."),
-    "output": ("행동", "말로 정한 일은 누가 무엇을 할지 글로 남겨요."),
-    "input": ("배움", "전에 배운 방법을 다시 쓰기 전에 지난 결과부터 확인해요."),
-    "pressure": ("회복", "일정이 밀려도 휴식 시간은 남기고 다음 일을 미뤄요."),
-    "wealth": ("저축", "예상한 비용과 실제로 쓴 돈의 차이를 계산해요."),
-    "육충": ("대처", "약속이 겹치면 시간을 옮길 수 있는 쪽에 먼저 연락해요."),
-    "육합": ("연결", "함께 정한 약속은 서로 기억하는 내용이 같은지 말로 맞춰 봐요."),
-    "삼합": ("성장", "여럿이 따로 만든 자료에서 주제가 겹치는 부분을 묶어요."),
+    "same": ("방향", ("지난번에 세운 기준도 떠올려 봐요.", "비슷한 선택을 할 때 무엇을 먼저 따졌는지 짚어요.")),
+    "output": ("행동", ("말로 정한 일은 글로도 남겨요.", "떠오른 생각을 어떻게 보여 줄지 골라요.")),
+    "input": ("배움", ("전에 써 본 방법은 그때의 결과도 짚어요.", "전에 배운 것 중 하나를 지금 하는 일에 써 봐요.")),
+    "pressure": ("회복", ("시간이 모자라면 어디서 멈출지 정해요.", "요청이 몰리면 오늘 할 일의 범위부터 좁혀요.")),
+    "wealth": ("저축", ("들인 시간과 비용도 예상과 맞춰 봐요.", "남은 시간과 비용으로 어디까지 할지 따로 계산해요.")),
+    "육충": ("대처", ("시간이 겹치면 미룰 일을 골라요.", "일정이 어긋나면 옮길 수 있는 약속부터 봐요.")),
+    "육합": ("연결", ("함께 정한 일은 서로 어떻게 기억하는지 맞춰 봐요.", "같이 할 일은 서로 생각한 날짜부터 맞춰 봐요.")),
+    "삼합": ("성장", ("따로 한 일도 겹치는 부분은 묶어요.", "각자 준비한 것을 어떻게 한데 모을지 정리해요.")),
 }
 _RHYTHM_KEYWORD = {
     "same": "안정", "output": "속도", "input": "시작", "pressure": "정돈", "wealth": "마무리",
@@ -190,20 +190,20 @@ RELATION_LINE = {
 # relation between the day master and the daily branch. It is appended to the
 # stem's ten-god task, so the pair (ten god, branch relation) selects the action.
 _RELATION_CHECK = {
-    "same": "가장 중요하게 본 기준도 메모해 두세요.",
-    "output": "남에게 설명할 핵심을 한 줄로 정리해 두세요.",
-    "input": "다시 써볼 방법 하나를 골라 두세요.",
-    "pressure": "할 범위를 정하고 쉴 시간도 남겨 두세요.",
-    "wealth": "들일 시간·비용의 한도도 정해 두세요.",
-    "unknown": "다음에 할 일 하나를 정해 두세요.",
+    "same": ("가장 중요하게 본 기준도 적어 두세요.", "어느 쪽을 골라도 지킬 기준을 하나 정하세요."),
+    "output": ("남에게 설명할 핵심만 한 줄로 쓰세요.", "막상 설명하기 어려운 부분을 한 번 소리 내어 말해 보세요."),
+    "input": ("다시 써 볼 방법을 골라 두세요.", "기억해 둘 방법 옆에 언제 쓸지도 적어 보세요."),
+    "pressure": ("쉴 시간도 남겨 두세요.", "오늘 못 끝내는 일은 언제 이어 갈지 정하세요."),
+    "wealth": ("시간·비용의 한도도 정하세요.", "다 하고도 시간과 돈이 얼마나 남을지 짚어 보세요."),
+    "unknown": ("다음에 할 일 하나를 정해 두세요.", "끝난 뒤 확인할 일도 하나 남겨 두세요."),
 }
 
 # A clash (육충) or harmony (육합) between the natal day branch and the daily
 # branch replaces the relation check, so charts sharing a day stem differ.
 _NATAL_BRANCH_CHECK = {
-    "삼합": "연결해서 할 수 있는 일은 한곳에 모아 두세요.",
-    "육충": "겹치는 일정은 옮길 시간을 표시해 두세요.",
-    "육합": "함께 정할 일은 합의한 것부터 짚어 두세요.",
+    "삼합": ("같이 할 일은 한데 모아 두세요.", "각자 마친 일을 어디에서 이어 붙일지 정해 보세요."),
+    "육충": ("옮길 시간도 함께 적어 두세요.", "바뀐 일정은 다른 약속과 겹치지 않는지 보세요."),
+    "육합": ("함께 정한 건 한 줄로 남기세요.", "서로 맡기로 한 일부터 다시 맞춰 보세요."),
 }
 
 # The follow-up check above is written for any task, so a few (ten-god group,
@@ -218,23 +218,23 @@ _TEN_GOD_GROUP = {
 }
 _GROUP_CHECK = {
     "재성": {
-        "output": "계속할지 바꿀지, 그 이유를 한 줄로 적어 두세요.",
-        "input": "비교한 금액과 시간은 한곳에 정리해 두세요.",
-        "pressure": "무리 없이 감당할 범위도 정해 두세요.",
-        "육충": "겹치는 결제일이나 일정은 따로 표시해 두세요.",
-        "육합": "같이 낼 몫은 미리 정해 두세요.",
+        "output": ("계속할지 바꿀지, 그 이유를 한 줄로 적어 두세요.", "시간이나 비용이 달라진 곳을 한 줄로 설명해 보세요."),
+        "input": ("비교한 금액과 시간은 한곳에 정리해 두세요.", "지난번에 들인 시간과 돈도 함께 적어 보세요."),
+        "pressure": ("무리 없이 감당할 범위도 정해 두세요.", "지금 맡아도 지킬 수 있는 시간과 비용의 한도를 정하세요."),
+        "육충": ("옮겨도 되는 날짜에 표시하세요.", "날짜를 바꾸면 비용도 달라지는지 살펴보세요."),
+        "육합": ("같이 낼 몫은 미리 정해 두세요.", "함께 쓰기로 한 돈과 각자 낼 돈을 나눠 보세요."),
     },
     "관성": {
-        "output": "요청한 사람에게 전할 진행 상황을 한 줄로 정리해 두세요.",
-        "input": "확인한 요구 사항은 한곳에 정리해 두세요.",
+        "output": ("어디까지 마쳤는지도 알려 주세요.", "아직 끝내지 못한 일도 한 줄로 덧붙이세요."),
+        "input": ("받은 요청은 한곳에 모아 두세요.", "전에 받았던 요청과 달라진 조건을 짚어 보세요."),
     },
 }
 
 
-def _follow_up_check(ten_god: str, key: str) -> str:
+def _follow_up_check(ten_god: str, key: str, polarity: int) -> str:
     """Follow-up for a branch relation or 육충/육합 key, bridged to the ten-god group."""
     shared = _NATAL_BRANCH_CHECK.get(key) or _RELATION_CHECK[key]
-    return _GROUP_CHECK.get(_TEN_GOD_GROUP[ten_god], {}).get(key, shared)
+    return _GROUP_CHECK.get(_TEN_GOD_GROUP[ten_god], {}).get(key, shared)[polarity]
 
 
 # Safety sentences are attached by the day's domain and never replace the
@@ -257,44 +257,39 @@ def _safety_cautions(ten_god: str, relation: str) -> list[str]:
         lines.append(_HEALTH_SAFETY_CAUTION)
     return lines
 
-_RELATION_LABEL = {
-    "same": "같은 오행", "output": "내가 돕는 오행", "input": "나를 돕는 오행",
-    "pressure": "나를 제어하는 오행", "wealth": "내가 제어하는 오행", "unknown": "확인되지 않은 관계",
-}
-
 # Theme, action and caution for the daily stem's ten-god role. Each action
 # specifies a different task, even when two roles share an element.
 _STEM_PRACTICE = {
-    "비견": ("다른 사람에게 묻기 전에 내 방식으로 먼저 시도해요.",
-           "막힌 일이 있다면, 이미 시도한 방법부터 적어 보세요.",
-           "혼자 붙잡은 일이 다른 사람의 일정을 늦추지 않는지 확인하세요."),
-    "겁재": ("함께 일할 때 서로 맡은 부분이 겹치는지 살펴요.",
-           "같이 할 일이 있다면, 누가 무엇을 맡을지 확인해 보세요.",
+    "비견": ("남의 답을 듣기 전에 내 기준부터 세워요.",
+           "막힌 일이 있다면 이미 시도한 방법을 적어 보세요.",
+           "혼자 풀다가 동료의 일까지 늦추지 마세요."),
+    "겁재": ("둘이 같은 일을 맡았다면 나눌 곳을 찾아요.",
+           "같이 할 일 옆에 각자 이름을 적어 보세요.",
            "상의하기 전에 상대 몫까지 정해 두지 마세요."),
-    "식신": ("구상을 말로 설명하기 전에 초안부터 만들어요.",
-           "만들고 싶은 것이 있다면, 첫 부분만 써 보세요.",
-           "첫 부분만 고치느라 끝까지 써 보지 못한 건 아닌지 확인하세요."),
-    "상관": ("같은 내용을 다시 입력하는 단계에서 절차를 바꿀 방법을 찾아요.",
-           "불편한 절차가 있다면, 뺄 수 있는 단계를 찾아보세요.",
-           "절차를 바꾸기 전에 그 단계가 생긴 이유를 확인해 보세요."),
-    "편재": ("새 제안을 받으면 그 대신 미뤄야 할 일부터 따져요.",
-           "새 제안이 있다면, 하던 일과 드는 시간을 비교해 보세요.",
-           "새 일을 맡기 전에 잡힌 일정과 겹치는지 살펴보세요."),
-    "정재": ("정기 지출 중 지난달과 금액이 다른 항목을 골라내요.",
-           "정기 결제가 있다면 이번 달 금액을 확인해 보세요.",
-           "해지·변경 조건도 살펴보세요."),
-    "편관": ("급한 요청이 겹치면 다른 사람이 기다리는 일부터 처리해요.",
-           "급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요.",
-           "급해 보여도 마감 시각을 짐작해서 움직이지 마세요."),
-    "정관": ("제출 전에 안내문 순서대로 빠진 항목에 표시해요.",
-           "제출할 일이 있다면, 요구한 형식과 항목을 대조해 보세요.",
-           "기준이 모호한 부분은 일을 끝내기 전에 확인해 보세요."),
-    "편인": ("막힌 문제의 단서를 다른 분야에서 찾아봐요.",
-           "막힌 질문이 있다면, 다른 분야의 비슷한 사례를 찾아보세요.",
-           "다른 분야의 방법은 조건이 맞는지 먼저 확인해 보세요."),
-    "정인": ("새로 배운 내용을 자료 없이 내 말로 설명해요.",
-           "배운 내용이 있다면, 자료를 덮고 예를 하나 적어 보세요.",
-           "흐릿한 부분은 추측하지 말고 원문을 확인해 보세요."),
+    "식신": ("만들고 싶은 게 있다면 손이 가는 부분부터 시작해요.",
+           "아직 표현하고 싶은 게 있다면 다듬는 일은 잠시 미뤄 두세요.",
+           "마무리하기 전에 처음 담으려던 것이 들어 있는지 살펴보세요."),
+    "상관": ("같은 일을 두 번 한다면 어디서 되풀이되는지 살펴요.",
+           "한 번만 해도 되는 단계에 표시해 보세요.",
+           "단계를 빼기 전에 그 결과를 쓰는 사람이 있는지 물어보세요."),
+    "편재": ("새 제안을 받으면 준비할 시간까지 따져요.",
+           "새 제안이 있다면 하던 일과 새 일의 마감을 적어 보세요.",
+           "빈 시간만 보고 바로 수락하지 마세요."),
+    "정재": ("매달 나가는 돈도 지난달과 금액이 같은지 살펴요.",
+           "정기 결제가 있다면 두 달치 내역을 펼쳐 보세요.",
+           "금액이나 날짜가 달라졌다면 바뀐 조건부터 살펴보세요."),
+    "편관": ("급한 요청을 받으면 마감부터 물어요.",
+           "기다리는 사람이 있다면 답할 시각을 알려 주세요.",
+           "내 일정을 보기 전에 맡겠다고 답하지 마세요."),
+    "정관": ("맡은 일은 함께 정한 기준과 순서에 맞춰요.",
+           "약속한 조건 중 아직 못 챙긴 것에 표시하세요.",
+           "모호한 대목은 마감 전에 물어보세요."),
+    "편인": ("답이 막히면 다른 분야에서 닮은 문제를 찾아요.",
+           "닮은 사례가 있다면 풀이 순서를 따라가 보세요.",
+           "같은 방법을 쓰기 전에 조건이 다른 곳부터 살펴보세요."),
+    "정인": ("방금 배운 것을 내 말로 풀어요.",
+           "배운 게 있다면 자료를 덮고 예를 하나 들어 보세요.",
+           "기억이 흐릿한 대목은 배운 자료에서 다시 찾아보세요."),
 }
 
 
@@ -316,7 +311,8 @@ def _daily_practice(natal_day: str, daily_pillar: str, relation: str, *,
     ten_god = get_ten_god(master, _STEM_HANZI[stem])["name"]
     theme, task, caution = _STEM_PRACTICE[ten_god]
     caution = " ".join([caution, *_safety_cautions(ten_god, relation)])
-    evidence = [f"일진 천간 {stem}의 십신({ten_god})을 반영했어요."]
+    # The preceding RELATION_LINE already explains the direction of the five elements.
+    evidence = [f"일진 천간 {stem}의 십신({ten_god})과"]
 
     natal_branch = _to_korean_branch(natal_day[1:2])
     branch_pair = frozenset({_BRANCH_HANZI.get(natal_branch), _BRANCH_HANZI[branch]})
@@ -325,14 +321,16 @@ def _daily_practice(natal_day: str, daily_pillar: str, relation: str, *,
     if (branch_pair | {_BRANCH_HANZI.get(hour_branch)}) in SAN_HE:
         natal_relation = "삼합"
     key = natal_relation or relation
-    check = _follow_up_check(ten_god, key)
-    keyword, focus = _BRANCH_FOCUS[key]
+    polarity = _BRANCHES.index(branch) % 2
+    keyword, focus_variants = _BRANCH_FOCUS[key]
+    focus = focus_variants[polarity]
+    check = _follow_up_check(ten_god, key, polarity)
     if natal_relation == "삼합":
-        evidence.append(f"출생 일지({natal_branch})·시지({hour_branch})와 이날 지지({branch})의 삼합을 반영했어요.")
+        evidence.append(f"일지 {natal_branch}·시지 {hour_branch}·일진 지지 {branch}의 삼합을 봤어요.")
     elif natal_relation:
-        evidence.append(f"일지·일진 지지({natal_branch}·{branch})의 관계는 {natal_relation}이에요.")
+        evidence.append(f"일지 {natal_branch}·일진 지지 {branch}의 {natal_relation}을 봤어요.")
     else:
-        evidence.append(f"일진 지지({branch})의 관계는 ‘{_RELATION_LABEL[relation]}’이에요.")
+        evidence.append(f"지지({branch})를 봤어요.")
 
     # Even without an hour, use a calculated branch. Never substitute a clock time.
     day_element = _branch_element(branch)
@@ -552,16 +550,15 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
     distribution_label = "계산된 오행 수는"
     if unknown_time and sum(elements.values()) == sum(len(ec[key]) for key in ('year', 'month', 'day')):
         distribution_label = f"시주를 제외한 년·월·일주 {sum(elements.values())}글자의 오행 수는"
-    distribution_body = (f"{distribution_label} {distribution}입니다. 개수가 적은 순서로 두 오행을 선택하고, "
-                         "같은 개수일 때는 목·화·토·금·수 순서를 따릅니다.")
+    distribution_body = (f"{distribution_label} {distribution}입니다. 적은 순으로 고른 두 오행은 {favorable_label}입니다. "
+                         "같은 개수일 때는 목·화·토·금·수 순입니다.")
     selection_body = (
-        f"이 점수 규칙에서 선택한 오행은 {favorable_label}입니다. "
-        f"일간과의 관계에 따라 일진 천간 {stem}({stem_element}) {stem_points:+g}점, "
-        f"지지 {branch}({branch_element}) {branch_points:+d}점을 반영했습니다. "
-        f"선택한 오행에 포함되는지에 따라 천간 {stem_match:+d}점, 지지 {branch_match:+d}점을 조정했습니다.")
+        f"일간과의 관계로 일진 천간 {stem}({stem_element}) {stem_points:+g}점, "
+        f"지지 {branch}({branch_element}) {branch_points:+d}점, "
+        f"{favorable_label} 포함 여부로 천간 {stem_match:+d}점, 지지 {branch_match:+d}점을 매겼습니다.")
     if natal_relation:
         natal_source = "일지·시지" if natal_relation == "삼합" else "일지"
-        selection_body += f" 출생 {natal_source}와 일진 지지의 {natal_relation}으로 {natal_points:+d}점을 반영했습니다."
+        selection_body += f" 출생 {natal_source}와 일진 지지의 {natal_relation}으로 {natal_points:+d}점입니다."
     selection_body += " 정밀한 용신 분석은 아닙니다."
     keyword_line = f"{target_date.isoformat()}의 키워드는 {' · '.join(keywords)}입니다."
     if dayun_theme:
@@ -570,7 +567,7 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
         cycle_line = cycle_body
     else:
         cycle_title = "대운 보정 미적용"
-        cycle_body = ("출생시각이 미상이라 대운을 계산하지 않았습니다." if unknown_time else
+        cycle_body = ("출생시각을 몰라 계산하지 않았습니다." if unknown_time else
                       "계산 결과에서 이 날짜에 적용할 대운 구간을 확인하지 못했습니다.")
         cycle_line = f"{cycle_title}: {cycle_body}"
     time_paragraphs = []
@@ -582,7 +579,7 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
                                    if ec.get('time') else
                                    "출생 일주는 현지 민간 날짜 기준이며 진태양시 보정은 적용하지 않았습니다.")
         if unknown_time and birth_basis.get('solar_terms') == 'civil_day_interval_confirmed':
-            time_paragraphs.append("년·월주는 현지 출생일 하루 전체에서 동일함을 확인했습니다. 시주와 대운은 제외합니다.")
+            time_paragraphs.append("년·월주는 현지 출생일 내내 같습니다. 시주와 대운은 제외합니다.")
         elif unknown_time:
             time_paragraphs.append("출생시각 미확정 — 절기 경계의 년·월주는 불확실합니다.")
     limitations_body = ("점수와 조언은 경험적 해석이며 예측 확률이 아닙니다. 실제 성격·상황이나 미래를 확인한 결과가 아닙니다. "

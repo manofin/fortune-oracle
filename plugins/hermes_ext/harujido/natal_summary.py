@@ -5,7 +5,7 @@ line 1 uses _APPROACH + _SCENES (+ one _MARKER_SCENES entry), line 2 uses
 _PRESSURE + _TRADEOFFS (or _TIE_LABELS), and line 3 uses _PRACTICES.
 """
 from .natal_pillars import confirmed_pillars
-from .reading_narrative import _instrument_particle, _particle, _subject_particle, _topic_particle
+from .reading_narrative import _instrument_particle, _join_with_and, _particle, _topic_particle
 from .yongshen import _KE, _SEASON_ELEMENT, _SEASONAL_BOOST, _SHENG, count_elements_from_eight_char
 
 
@@ -117,28 +117,56 @@ def _favorable_reason(favorable, strength, dm, scores, reasons):
     return f"{text}{_particle(priority_elems[-1], '을', '를')} 보완 오행으로 봐요."
 
 
-def _skipped_reason(element, season, scores, favorable, reasons):
-    """For a zero direct count, only the season and hidden stems can contribute."""
-    topic = element + _topic_particle(element)
-    score = scores[element]
-    if _SEASON_ELEMENT.get(season) == element:
-        source = "태어난 계절과 지장간" if score > _SEASONAL_BOOST else "태어난 계절"
-    else:
-        source = "지장간"
-    # One selection leaves a slot open. Every other score failed the strict mean cutoff.
-    if len(favorable) == 1:
-        return f"{topic} {source}의 가중치가 평균 이상이라 보완 후보에서 빠졌어요."
-    # With both slots filled, compare against the second priority or the last ranked choice.
+def _weight_source(element, season, score):
+    """With no direct occurrences, only the season and hidden stems can add weight."""
+    if not score:
+        return "가중치가 0인"
+    if _SEASON_ELEMENT.get(season) != element:
+        return "지장간을 반영한"
+    if score > _SEASONAL_BOOST:
+        return "태어난 계절과 지장간을 반영한"
+    return "태어난 계절을 반영한"
+
+
+def _skipped_reasons(skipped, season, scores, favorable, reasons):
+    """Explain the original selection once per reason, keeping each weight source."""
+    if not skipped:
+        return []
+    # The mean cutoff applies even if both slots are filled. Only eligible
+    # candidates can lose on priority, tie order or relative weight.
+    mean = sum(scores.values()) / len(scores)
     last = favorable[-1]
-    if last in reasons:
-        prefix = f"{topic} {source}에서 점수가 잡혀," if score else f"{element}보다"
-        return f"{prefix} 우선 기준인 {'·'.join(favorable)} 두 오행이 먼저 골라졌어요."
-    winner = last + _subject_particle(last)
-    if score == scores[last]:
-        weight = f"{source}의 가중치가" if score else "가중치가 0으로"
-        return (f"{topic} {weight} {last}{_particle(last, '과', '와')} 같아, "
-                f"{'·'.join(scores)} 순으로 {winner} 먼저 골라졌어요.")
-    return f"{topic} {source}에서 점수가 잡혀, 점수가 더 낮은 {winner} 먼저 골라졌어요."
+    grouped = {}
+    for element in skipped:
+        weight = scores[element]
+        if weight >= mean:
+            rule = "cutoff"
+        elif last in reasons:
+            rule = "priority"
+        elif weight == scores[last]:
+            rule = "tie"
+        else:
+            rule = "weight"
+        source = _weight_source(element, season, weight)
+        grouped.setdefault(rule, {}).setdefault(source, []).append(element)
+
+    lines = []
+    choice = last + _particle(last, "을", "를")
+    for rule, sources in grouped.items():
+        names = _join_with_and(f"{source} {'·'.join(group)}" for source, group in sources.items())
+        topic = names + _topic_particle(names)
+        if rule == "cutoff":
+            lines.append(f"{topic} 가중치가 평균 이상이라 보완 후보에서 뺐어요.")
+        elif rule == "priority":
+            chosen = "·".join(favorable)
+            lines.append(f"{topic} 후보지만, 일간과의 관계를 따져 {chosen}{_particle(chosen, '을', '를')} 먼저 골랐어요.")
+        elif rule == "tie":
+            equality = "가중치가 같아" if scores[last] else "동률이라"
+            lines.append(f"{topic} {last}{_particle(last, '과', '와')} {equality}, "
+                         f"{'·'.join(scores)} 순으로 {choice} 먼저 골랐어요.")
+        else:
+            lines.append(f"{names}보다 가중치가 낮은 {choice} 먼저 골랐어요.")
+    return lines
 
 
 def _balance_copy(absent, lowest, favorable, strength, day_master_element, scores, season=""):
@@ -155,13 +183,12 @@ def _balance_copy(absent, lowest, favorable, strength, day_master_element, score
 
     reasons = _priority_reasons(strength, day_master_element)
     skipped = [e for e in absent if e not in favorable]
+    comparisons = _skipped_reasons(skipped, season, scores, favorable, reasons)
     # Leave room for both comparisons within three sentences.
-    ending = "삼고," if len(skipped) > 1 else "삼아요."
-    detail = f"용신 규칙은 계절·지장간 가중치가 평균보다 낮은 오행을 후보로 {ending} "
+    ending = "삼고," if len(comparisons) > 1 else "삼아요."
+    detail = f"용신 규칙은 천간·지지에 계절·지장간을 더한 가중치가 평균보다 낮은 오행을 후보로 {ending} "
     detail += _favorable_reason(favorable, strength, day_master_element, scores, reasons)
-    for element in skipped:
-        detail += " " + _skipped_reason(element, season, scores, favorable, reasons)
-    return {"text": text, "detail": detail}
+    return {"text": text, "detail": " ".join([detail, *comparisons])}
 
 
 def build_natal_summary(eight_char, natal_profile, natal_markers, yongshen_result):

@@ -11,6 +11,7 @@ from _harujido_copy import ACCIDENT, check_copy
 
 from hermes_ext.harujido import bazi_runtime
 from hermes_ext.harujido.daily_fortune_engine import (
+    _BRANCHES,
     _BRANCH_FOCUS,
     _STEM_PRACTICE,
     _daily_from_chart,
@@ -78,20 +79,20 @@ def test_pinned_daily_and_scenario_determinism():
     expected = {
         "today": (
             44.8, ["관심", "배움", "마무리"],
-            "막힌 문제의 단서를 다른 분야에서 찾아봐요. 전에 배운 방법을 다시 쓰기 전에 지난 결과부터 확인해요.",
-            "막힌 질문이 있다면, 다른 분야의 비슷한 사례를 찾아보세요. 다시 써볼 방법 하나를 골라 두세요.",
-            "다른 분야의 방법은 조건이 맞는지 먼저 확인해 보세요.",
+            "답이 막히면 다른 분야에서 닮은 문제를 찾아요. 전에 써 본 방법은 그때의 결과도 짚어요.",
+            "닮은 사례가 있다면 풀이 순서를 따라가 보세요. 다시 써 볼 방법을 골라 두세요.",
+            "같은 방법을 쓰기 전에 조건이 다른 곳부터 살펴보세요.",
         ),
         "meeting": (
             44.8, ["관심", "배움", "마무리"],
-            "같은 영화를 보고도 서로 다르게 해석한 장면을 찾아요.",
-            "상대가 고른 장면에서 어떤 대사가 단서였는지 물어보세요.",
+            "“또 보자”가 다시 만나자는 뜻인지, 헤어질 때 건넨 인사인지 헷갈릴 때가 있어요.",
+            "다시 만나자는 뜻인지 알고 싶다면 “다음에 언제 볼까요?” 하고 물어보세요.",
             "풀이 점수로 상대의 마음이나 만남의 결과를 단정하지 말고, 상대의 뜻은 대화로 확인하세요.",
         ),
         "exam": (
             44.8, ["관심", "배움", "마무리"],
-            "익숙한 문제의 조건을 바꿔 기존 풀이가 통하는지 시험해요.",
-            "조건이 달라져서 더는 쓸 수 없는 단계를 찾아 이유를 설명해 보세요.",
+            "익숙한 문제도 조건 하나를 바꾸면 같은 풀이가 어디까지 통하는지 보여요.",
+            "원래 풀이에서 처음으로 막히는 줄을 짚고 이유를 말해 보세요.",
             "풀이 점수로 시험 결과를 예상하거나, 준비 계획을 무리하게 바꾸지 마세요.",
         ),
     }
@@ -118,14 +119,14 @@ def test_copy_guard_rejects_filler_and_predictions(phrase):
 def test_daily_and_dday_copy_inventory():
     assert len(_STEM_PRACTICE) == 10 and len(_BRANCH_FOCUS) == 8
     lines = [theme for theme, _, _ in _STEM_PRACTICE.values()]
-    lines.extend(focus for _, focus in _BRANCH_FOCUS.values())
+    lines.extend(focus for _, variants in _BRANCH_FOCUS.values() for focus in variants)
     assert all("세요" not in theme for theme in lines)
     for scenario in ("meeting", "exam"):
         entries = service.SCENARIO_PRACTICES[scenario]
         assert entries.keys() == _STEM_PRACTICE.keys()
         for theme, action in entries.values():
             lines.extend((theme, action))
-    assert len(lines) == len(set(lines)) == 58
+    assert len(lines) == len(set(lines)) == 66
     for line in lines:
         check_copy(line)
         assert line.endswith("요.") and line.count(".") == 1, line
@@ -137,30 +138,72 @@ def test_every_daily_theme_has_two_distinct_sentences_in_the_core_font():
     with TTFont(font_path) as font:
         core_characters = set(map(chr, font.getBestCmap()))
 
-    # With a 자 day branch, 인 leaves the element relation in place. 오 clashes
-    # with 자, 축 combines with it, and 신 with a 진 hour completes a 삼합.
     branch_cases = {
-        **{key: ("인", key, "") for key in ("same", "output", "input", "pressure", "wealth")},
-        "육충": ("오", "same", ""),
-        "육합": ("축", "same", ""),
-        "삼합": ("신", "same", "무진"),
+        **{key: (("갑자", "인", key, ""), ("을묘", "해", key, ""))
+           for key in ("same", "output", "input", "pressure", "wealth")},
+        "육충": (("갑자", "오", "same", ""), ("을묘", "유", "same", "")),
+        "육합": (("을축", "자", "same", ""), ("갑자", "축", "same", "")),
+        "삼합": (("갑자", "신", "same", "무진"), ("을묘", "해", "same", "기미")),
     }
     themes = {}
     for stem in "갑을병정무기경신임계":
-        for key, (branch, relation, hour) in branch_cases.items():
-            practice = _daily_practice(stem + branch, "갑자", relation, hour=hour)
-            theme = practice.theme
-            pair = (practice.ten_god, key)
-            assert theme.count(".") == 2, (pair, theme)
-            first, second = theme.split(". ")
-            assert first.endswith("요") and second.endswith("요."), (pair, theme)
-            assert first.split()[-1] != second[:-1].split()[-1], (pair, theme)
-            assert theme == f"{_STEM_PRACTICE[practice.ten_god][0]} {_BRANCH_FOCUS[key][1]}", pair
-            assert not any(word in theme for word in BANNED), (pair, theme)
-            assert not (missing := set(theme) - core_characters), (pair, missing)
-            themes[pair] = theme
-    assert set(themes) == {(god, key) for god in _STEM_PRACTICE for key in _BRANCH_FOCUS}
-    assert len(set(themes.values())) == 80
+        for key, cases in branch_cases.items():
+            for natal, branch, relation, hour in cases:
+                practice = _daily_practice(natal, stem + branch, relation, hour=hour)
+                theme = practice.theme
+                polarity = _BRANCHES.index(branch) % 2
+                pair = (practice.ten_god, key, polarity)
+                assert theme.count(".") == 2, (pair, theme)
+                first, second = theme.split(". ")
+                assert first.endswith("요") and second.endswith("요."), (pair, theme)
+                assert first.split()[-1] != second[:-1].split()[-1], (pair, theme)
+                focus = _BRANCH_FOCUS[key][1][polarity]
+                assert theme == f"{_STEM_PRACTICE[practice.ten_god][0]} {focus}", pair
+                assert not any(word in theme for word in BANNED), (pair, theme)
+                assert not (missing := set(theme) - core_characters), (pair, missing)
+                themes[pair] = theme
+    assert set(themes) == {(god, key, p) for god in _STEM_PRACTICE for key in _BRANCH_FOCUS for p in (0, 1)}
+    assert len(set(themes.values())) == 160
+
+
+@pytest.mark.parametrize(
+    "natal_day,daily_pillar,progress_detail",
+    [("임자", "무인", "어디까지 마쳤는지"), ("계해", "기묘", "아직 끝내지 못한 일")],
+    ids=["yang", "yin"],
+)
+def test_pressure_stem_output_action_adds_progress_without_repeating_reply_time(
+    natal_day, daily_pillar, progress_detail,
+):
+    practice = _daily_practice(natal_day, daily_pillar, "output")
+    assert practice.ten_god == "편관" and not practice.natal_relation
+    task, follow_up = practice.action.split(". ")
+    assert "답할 시각" in task
+    assert progress_detail in follow_up
+    assert "시각" not in follow_up
+
+
+def test_rolling_week_and_consecutive_days_vary_across_synthetic_profiles():
+    inputs = (
+        ("1990-05-17", "12:30", "male"),
+        ("1992-08-14", "10:30", "male"),
+        ("1988-11-28", "19:10", "female"),
+        ("1996-03-21", "", "female"),
+    )
+    with bazi_runtime.reuse_runtime():
+        for day, clock, gender in inputs:
+            profile = service.validate_birth({
+                "birth_date": day, "birth_time": clock, "gender": gender, "timezone": "Asia/Seoul",
+            })
+            chart = service.calculate_bazi_from_profile(profile)
+            series = [visible(_daily_from_chart(profile, chart, TARGET + timedelta(days=offset), "종합"))[1:]
+                      for offset in range(30)]
+            for blocks in zip(*series):
+                for start in range(len(blocks) - 6):
+                    assert len(set(blocks[start:start + 7])) == 7, (day, start, blocks[start:start + 7])
+            # Theme and action contain the practice only. Safety sentences belong to caution.
+            sentences = [set(" ".join(row[:2]).removesuffix(".").split(". ")) for row in series]
+            for offset, (first, second) in enumerate(zip(sentences, sentences[1:])):
+                assert first.isdisjoint(second), (day, offset, first & second)
 
 
 def test_seeded_daily_cohort(profiles):

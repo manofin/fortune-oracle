@@ -373,6 +373,21 @@ def test_invite_reading_uses_only_calculated_relations(monkeypatch, relations):
     assert ("보이지 않았어요" in data["text"]) == (not relations)
 
 
+@pytest.mark.parametrize("relation,subject,task", [
+    ("output", "초대한 분의 일간 오행이 내 일간 오행을 생하는", "초대한 분이 갈 곳을 고르면"),
+    ("input", "내 일간 오행이 초대한 분의 일간 오행을 생하는", "초대한 분에게 “여기까지 얼마나 걸릴까요?”"),
+    ("wealth", "초대한 분의 일간 오행이 내 일간 오행을 극하는", "먼저 일정을 짜고 초대한 분에게"),
+    ("pressure", "내 일간 오행이 초대한 분의 일간 오행을 극하는", "초대한 분이 일정을 짰다면"),
+])
+def test_invite_keeps_the_reader_and_inviter_in_their_calculated_roles(monkeypatch, relation, subject, task):
+    # The recipient reads this text, although the sender is first in the calculation.
+    monkeypatch.setattr(service, "build_compatibility", lambda *_: {
+        "ok": True, "cross_relations": [], "day_master_relation": relation,
+    })
+    result = service.invite_compatibility(SENDER, service.validate_compat_partner({"partner": PARTNER}))
+    assert subject in result["text"] and task in result["text"]
+
+
 def test_engine_failure_exposes_no_internal_details(monkeypatch):
     def failure(*args):
         raise RuntimeError(SENDER["birthplace_text"])

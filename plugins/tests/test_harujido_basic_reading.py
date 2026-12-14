@@ -25,7 +25,7 @@ def test_basic_reading_links_calculation_to_action_without_prediction(stem):
     assert f"일간(나를 나타내는 기준) {engine._stem_element(stem)}" in text
     assert f"일진 {reading['day_pillar']}의 지지(날짜의 아래 글자) {reading['day_element']}" in text
     assert "목 3 · 화 2 · 토 1 · 금 0 · 수 2" in text
-    assert "이 점수 규칙에서 선택한 오행은 금·토" in text
+    assert "적은 순으로 고른 두 오행은 금·토" in text
     assert "실천 제안:" in text
     assert "주의할 점:" in text
     assert "경험적 해석" in text and "예측 확률" in text
@@ -40,7 +40,7 @@ def test_basic_reading_links_calculation_to_action_without_prediction(stem):
     # 庚 is 편재 for 丙: the output check is bridged to the money task (Clarity example 3).
     ("丙", "output", "내 오행이 날짜의 오행을 돕는", "그 이유를 한 줄로", 66.2),
     ("戊", "same", "같은 오행", "가장 중요하게 본 기준", 74.7),
-    ("庚", "input", "날짜의 오행이 내 오행을 돕는", "다시 써볼 방법", 75.2),
+    ("庚", "input", "날짜의 오행이 내 오행을 돕는", "다시 써 볼 방법", 75.2),
     ("壬", "pressure", "날짜의 오행이 내 오행을 제어", "쉴 시간도 남겨", 67.2),
 ])
 def test_relation_meaning_and_practice_follow_actual_calculation(stem, relation, meaning, action, score):
@@ -71,8 +71,8 @@ def test_relation_meaning_and_practice_follow_actual_calculation(stem, relation,
 def test_distribution_explanation_uses_actual_counts_and_canonical_ties(elements, label, match):
     reading = engine._daily_from_chart(PROFILE, chart(elements=elements), TARGET, "종합")
     text = "\n".join(reading["lines"])
-    assert f"이 점수 규칙에서 선택한 오행은 {label}" in text
-    assert "같은 개수일 때는 목·화·토·금·수 순서를 따릅니다" in text
+    assert f"적은 순으로 고른 두 오행은 {label}" in text
+    assert "같은 개수일 때는 목·화·토·금·수 순입니다" in text
     assert "보완 대상" not in text and "적게 나타난 두 오행" not in text
     assert match in text
     assert "정밀한 용신 분석은 아닙니다" in text

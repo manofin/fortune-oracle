@@ -84,19 +84,19 @@ def test_practice_combines_stem_ten_god_branch_relation_and_natal_branch():
     assert first["score"] != second["score"]
     # 신 is 정인 for 임: the stem picks the task, the same-element branch the check.
     assert "자료를 덮고 예를 하나" in first["sections"]["action"]["text"]
-    assert engine._RELATION_CHECK["same"] in first["sections"]["action"]["text"]
+    assert engine._RELATION_CHECK["same"][1] in first["sections"]["action"]["text"]
     assert "일진 천간 신의 십신(정인)" in "\n".join(first["lines"])
     # 임 is 비견; 子 clashes with natal 午, replacing the relation check.
     assert "이미 시도한 방법" in second["sections"]["action"]["text"]
-    assert engine._NATAL_BRANCH_CHECK["육충"] in second["sections"]["action"]["text"]
-    assert engine._RELATION_CHECK["same"] not in second["sections"]["action"]["text"]
+    assert engine._NATAL_BRANCH_CHECK["육충"][0] in second["sections"]["action"]["text"]
+    assert not any(line in second["sections"]["action"]["text"] for line in engine._RELATION_CHECK["same"])
     assert "일진 천간 임의 십신(비견)" in "\n".join(second["lines"])
     assert "육충" in "\n".join(second["lines"])
 
     chart.eight_char["day"] = "壬寅"  # No clash or harmony with 子.
     other = engine._daily_from_chart(PROFILES["A"], chart, datetime.date(2026, 10, 5), "종합")
     assert "이미 시도한 방법" in other["sections"]["action"]["text"]
-    assert engine._RELATION_CHECK["same"] in other["sections"]["action"]["text"]
+    assert engine._RELATION_CHECK["same"][0] in other["sections"]["action"]["text"]
     assert other["sections"]["action"] != second["sections"]["action"]
     assert other["sections"]["caution"] == second["sections"]["caution"]
     assert "육충" not in "\n".join(other["lines"])
@@ -104,7 +104,7 @@ def test_practice_combines_stem_ten_god_branch_relation_and_natal_branch():
     chart.eight_char["day"] = "壬午"
     harmony = engine._daily_from_chart(PROFILES["A"], chart, datetime.date(2026, 10, 12), "종합")
     assert harmony["day_pillar"] == "기미"  # 午未 harmony.
-    assert engine._NATAL_BRANCH_CHECK["육합"] in harmony["sections"]["action"]["text"]
+    assert engine._NATAL_BRANCH_CHECK["육합"][1] in harmony["sections"]["action"]["text"]
     assert "육합" in "\n".join(harmony["lines"])
 
 
@@ -199,8 +199,9 @@ def test_safety_cautions_and_wording_survive_the_variety_patch():
                 assert "이익을 보장하지 않습니다" in caution
             if reading["relation"] == "pressure":
                 assert "건강 상태를 판단" in caution
-    copy = [*engine._RELATION_CHECK.values(), *engine._NATAL_BRANCH_CHECK.values(),
-            *(text for triple in engine._STEM_PRACTICE.values() for text in triple[1:])]
+    checks = (engine._RELATION_CHECK, engine._NATAL_BRANCH_CHECK, *engine._GROUP_CHECK.values())
+    copy = [text for table in checks for variants in table.values() for text in variants]
+    copy.extend(text for triple in engine._STEM_PRACTICE.values() for text in triple[1:])
     for text in copy:
         assert text.endswith(("세요.", "니다.", "에요.")), text
         for banned in ("반드시", "틀림없", "보장됩니다", "확실히", "불운", "재앙", "사고", "질병", "치료", "위험"):
@@ -232,8 +233,8 @@ _TEN_GOD_GROUP = {"비견": "비겁", "겁재": "비겁", "식신": "식상", "�
 # this group (Clarity review, example 3: a subscription check followed by
 # "남에게 설명할 핵심"). The (ten-god group, relation) pair must pick a bridge.
 _OFF_TOPIC_FOLLOW_UP = {
-    "재성": ("남에게 설명할 핵심", "다시 써볼 방법", "쉴 시간도 남겨", "함께 정할 일은"),
-    "관성": ("남에게 설명할 핵심", "다시 써볼 방법"),
+    "재성": ("남에게 설명할 핵심", "다시 써 볼 방법", "쉴 시간도 남겨", "함께 정한 건"),
+    "관성": ("남에게 설명할 핵심", "다시 써 볼 방법"),
 }
 
 

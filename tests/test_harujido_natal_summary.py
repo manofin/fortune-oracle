@@ -21,11 +21,6 @@ BANNED = re.compile(
     r"의학|진단|처방|치료|발병|투자|주식|매수|매도|수익|대박|부자|횡재|로또|당첨|★|☆|별점|점수|"
     r"대운|세운|월운|대궁|명궁|궁위|기운|한 박자 늦|망설일 수"
 )
-# Scores apply only to this comparison of two element weights, never to the reader.
-WEIGHT_COMPARISON = re.compile(
-    r"[목화토금수][은는] (?:태어난 계절과 지장간|태어난 계절|지장간)에서 점수가 잡혀, "
-    r"(?:점수가 더 낮은 [목화토금수][이가]|우선 기준인 [목화토금수]·[목화토금수] 두 오행이) 먼저 골라졌어요[.]"
-)
 NEW_MARKERS = {"삼기귀인", "괴강살", "백호대살", "월덕귀인", "천덕귀인", "문창귀인",
                "학당귀인", "암록", "금여", "양인살", "홍염살", "귀문관살"}
 MARKERS = {"태극귀인", "천을귀인", "문곡귀인", "천주귀인", "정록", "현침살"} | NEW_MARKERS
@@ -85,7 +80,7 @@ def check_day_stem_summaries(day_index, known_time):
         assert result == summary(pillars)
         assert result["schema_version"] == 1 and result["rule_version"] == "natal-summary-v1"
         assert result["disclaimer"] == "원국 배치에 붙인 전통적 성향 해석이며, 성격·미래를 단정하지 않습니다."
-        assert not BANNED.search(WEIGHT_COMPARISON.sub("", json.dumps(result, ensure_ascii=False)))
+        assert not BANNED.search(json.dumps(result, ensure_ascii=False))
         strength, tension, balance = result["lines"]
         assert [(row["id"], row["label"]) for row in result["lines"]] == [
             ("strength", "강점"), ("tension", "반복되는 양면성"), ("balance", "비어 있는 오행 · 보완 방향")]
@@ -130,9 +125,14 @@ def check_day_stem_summaries(day_index, known_time):
                 assert (practice in balance["text"]) == (element in favorable)
             detail = balance["detail"]
             assert 2 <= detail.count(".") <= 3
-            assert "용신 규칙은 계절·지장간 가중치가 평균보다 낮은 오행" in detail
+            assert "용신 규칙은 천간·지지에 계절·지장간을 더한 가중치가 평균보다 낮은 오행" in detail
             assert "보완 오행으로 봐요" in detail
             assert all(re.search(rf"{e}[을를과와·]", detail) for e in favorable)
+            # Only absent elements that fail the strict cutoff are outside the pool.
+            scores = yongshen.strength_score
+            mean = sum(scores.values()) / len(scores)
+            excluded = any(not counts[e] and scores[e] >= mean for e in scores)
+            assert ("보완 후보에서 뺐어요" in detail) == excluded
         else:
             assert "detail" not in balance
     assert len(tensions) >= 5
@@ -174,9 +174,9 @@ def test_present_wood_is_a_priority_and_absent_metal_is_a_fallback():
     assert balance["text"] == ("확인된 글자에는 금·수 오행이 없어요. 보완 오행은 목·금으로 보니, "
                                "‘첫 문장부터 써 보기’, ‘할 일 목록에서 하나만 남기기’를 시도해 보세요.")
     assert balance["detail"] == (
-        "용신 규칙은 계절·지장간 가중치가 평균보다 낮은 오행을 후보로 삼아요. "
+        "용신 규칙은 천간·지지에 계절·지장간을 더한 가중치가 평균보다 낮은 오행을 후보로 삼아요. "
         "일간(화)이 균형 구간이라 일간을 돕는 목을 우선하고, 남은 후보 중 가중치가 가장 낮은 금을 함께 보완 오행으로 봐요. "
-        "수는 태어난 계절과 지장간에서 점수가 잡혀, 점수가 더 낮은 금이 먼저 골라졌어요.")
+        "태어난 계절과 지장간을 반영한 수보다 가중치가 낮은 금을 먼저 골랐어요.")
 
 
 def test_skipped_elements_explain_each_weight_source_and_rank():
@@ -184,38 +184,42 @@ def test_skipped_elements_explain_each_weight_source_and_rank():
     chart = dict(year="乙丑", month="戊戌", day="甲戌", time="癸丑")
     detail = summary(chart)["lines"][-1]["detail"]
     assert detail.count(".") == 3
-    assert "화는 지장간에서 점수가 잡혀, 우선 기준인 수·목 두 오행이 먼저 골라졌어요." in detail
-    assert "금은 태어난 계절과 지장간에서 점수가 잡혀, 우선 기준인 수·목 두 오행이 먼저 골라졌어요." in detail
+    assert "지장간을 반영한 화는 후보지만, 일간과의 관계를 따져 수·목을 먼저 골랐어요." in detail
+    assert "태어난 계절과 지장간을 반영한 금은 가중치가 평균 이상이라 보완 후보에서 뺐어요." in detail
     unweighted = summary(dict(year="庚戌", month="甲寅", day="乙未", time="戊寅"))["lines"][-1]["detail"]
-    assert "수보다 우선 기준인 화·금 두 오행이 먼저 골라졌어요." in unweighted
+    assert "가중치가 0인 수는 후보지만, 일간과의 관계를 따져 화·금을 먼저 골랐어요." in unweighted
     hidden = summary(dict(year="乙丑", month="丁丑", day="乙亥", time="己丑"))["lines"][-1]["detail"]
-    assert "금은 지장간에서 점수가 잡혀, 점수가 더 낮은 화가 먼저 골라졌어요." in hidden
+    assert "지장간을 반영한 금보다 가중치가 낮은 화를 먼저 골랐어요." in hidden
     # Isolate a season without hidden stems, then the strict mean boundary.
     weights = {"목": 1.5, "화": 0.5, "토": 4, "금": 3, "수": 1.0}
     reasons = ns._priority_reasons("weak", "금")
-    assert ns._skipped_reason("목", "봄", weights, ["화", "수"], reasons) == (
-        "목은 태어난 계절에서 점수가 잡혀, 점수가 더 낮은 수가 먼저 골라졌어요.")
+    assert ns._skipped_reasons(["목"], "봄", weights, ["화", "수"], reasons) == [
+        "태어난 계절을 반영한 목보다 가중치가 낮은 수를 먼저 골랐어요."]
     weights = {"목": 1.5, "화": 0.5, "토": 2, "금": 2, "수": 1.5}
-    assert ns._skipped_reason("목", "봄", weights, ["화"], reasons) == (
-        "목은 태어난 계절의 가중치가 평균 이상이라 보완 후보에서 빠졌어요.")
+    assert ns._skipped_reasons(["목"], "봄", weights, ["화"], reasons) == [
+        "태어난 계절을 반영한 목은 가중치가 평균 이상이라 보완 후보에서 뺐어요."]
 
 
 @pytest.mark.parametrize("pillars,reason", [
-    ("乙丑 戊寅 戊申 辛未", "수는 지장간의 가중치가 화와 같아, 목·화·토·금·수 순으로 화가 먼저 골라졌어요."),
-    ("壬子 癸酉 庚子 戊子", "화는 가중치가 0으로 목과 같아, 목·화·토·금·수 순으로 목이 먼저 골라졌어요."),
+    ("乙丑 戊寅 戊申 辛未", "지장간을 반영한 수는 화와 가중치가 같아, 목·화·토·금·수 순으로 화를 먼저 골랐어요."),
+    ("壬子 癸酉 庚子 戊子", "가중치가 0인 화는 목과 동률이라, 목·화·토·금·수 순으로 목을 먼저 골랐어요."),
 ])
 def test_tied_fallback_uses_element_order_instead_of_priority(pillars, reason):
     chart = dict(zip(("year", "month", "day", "time"), pillars.split()))
     detail = summary(chart)["lines"][-1]["detail"]
     assert reason in detail
-    assert "우선 기준인" not in detail and "점수가 더 낮은" not in detail
+    assert "관계를 따져" not in detail and "보다 가중치가 낮은" not in detail
 
 
-def test_score_exception_only_allows_element_weight_comparisons():
-    text = "수는 태어난 계절과 지장간에서 점수가 잡혀, 점수가 더 낮은 금이 먼저 골라졌어요."
-    assert not WEIGHT_COMPARISON.sub("", text)
-    for forbidden in ("오늘 운세 점수", "성격 점수가 높아요", "점수가 더 낮은 금이 먼저 골라졌어요."):
-        assert BANNED.search(WEIGHT_COMPARISON.sub("", text + forbidden))
+@pytest.mark.parametrize("pillars, comparison", [
+    ("戊戌 戊辰 丁未 己丑", "지장간을 반영한 금·수는 후보지만, 일간과의 관계를 따져 목·화를 먼저 골랐어요."),
+    ("戊戌 戊辰 庚戌", "태어난 계절과 지장간을 반영한 목과 지장간을 반영한 화보다 가중치가 낮은 수를 먼저 골랐어요."),
+])
+def test_same_reason_is_told_once_without_losing_either_weight_source(pillars, comparison):
+    chart = dict(zip(("year", "month", "day", "time"), pillars.split()))
+    detail = summary(chart)["lines"][-1]["detail"]
+    assert comparison in detail
+    assert detail.count("먼저 골랐어요.") == 1
 
 
 @pytest.mark.parametrize("pillars,choice,reason", [
@@ -288,7 +292,7 @@ def test_no_echo_for_every_master_group_tie_and_marker():
     balances = list(map(balance_prose, balances))
     balance_trigrams = set().union(*map(trigrams, balances))
     balance_roots = set().union(*map(roots, balances))
-    assert not BANNED.search(WEIGHT_COMPARISON.sub("", " ".join(balances)))
+    assert not BANNED.search(" ".join(balances))
     singles = set()
     for stem in STEMS:
         for top in tops:

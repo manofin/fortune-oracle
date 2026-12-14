@@ -41,22 +41,25 @@ LEGACY_DISCLAIMER = (
 REVIEWED_LINES = [*LEGACY_LINES]
 REVIEWED_LINES[0] = "종합 운세 · 59점 — 평온"
 REVIEWED_LINES[1:5] = [
-    "이날의 해석: 급한 요청이 겹치면 다른 사람이 기다리는 일부터 처리해요. 예상한 비용과 실제로 쓴 돈의 차이를 계산해요.",
-    "실천 제안: 급한 요청이 있다면, 바로 할 일과 미룰 일을 나눠 보세요. 들일 시간·비용의 한도도 정해 두세요.",
+    "이날의 해석: 급한 요청을 받으면 마감부터 물어요. 들인 시간과 비용도 예상과 맞춰 봐요.",
+    "실천 제안: 기다리는 사람이 있다면 답할 시각을 알려 주세요. 시간·비용의 한도도 정하세요.",
     # The 편관 caution stays; the money safety line is appended, never substituted.
-    "주의할 점: 급해 보여도 마감 시각을 짐작해서 움직이지 마세요. "
+    "주의할 점: 내 일정을 보기 전에 맡겠다고 답하지 마세요. "
     "점수와 상관없이 이익을 보장하지 않습니다. 중요한 결정은 실제 조건을 보고 정하세요.",
     # Issue #20: the legacy calculation facts are kept verbatim as a prefix;
     # the relation sentence is rewritten in plain 해요체 (no "~로 읽습니다"),
     # and the ten-god and branch-relation basis for the action is appended.
     LEGACY_LINES[4].split(". ")[0] + ". "
     "내 오행이 날짜의 오행을 제어하는 상극 관계예요. "
-    "일진 천간 경의 십신(편관)을 반영했어요. "
-    "일진 지지(술)의 관계는 ‘내가 제어하는 오행’이에요. 셋째 키워드는 일지 자 기준이에요.",
+    "일진 천간 경의 십신(편관)과 지지(술)를 봤어요. 셋째 키워드는 일지 자 기준이에요.",
 ]
+REVIEWED_LINES[5] = (
+    "점수 근거: 계산된 오행 수는 목 3 · 화 2 · 토 1 · 금 0 · 수 2입니다. "
+    "적은 순으로 고른 두 오행은 금·토입니다. 같은 개수일 때는 목·화·토·금·수 순입니다."
+)
 REVIEWED_LINES[6] = (
-    "이 점수 규칙에서 선택한 오행은 금·토입니다. 일간과의 관계에 따라 일진 천간 경(금) -8점, 지지 술(토) -1점을 반영했습니다. "
-    "선택한 오행에 포함되는지에 따라 천간 +4점, 지지 +8점을 조정했습니다. 정밀한 용신 분석은 아닙니다."
+    "일간과의 관계로 일진 천간 경(금) -8점, 지지 술(토) -1점, "
+    "금·토 포함 여부로 천간 +4점, 지지 +8점을 매겼습니다. 정밀한 용신 분석은 아닙니다."
 )
 REVIEWED_LINES[7] = "2026-10-03의 키워드는 결단 · 묵묵함 · 정돈입니다."
 
@@ -72,8 +75,8 @@ def chart(stem="甲", *, basis=None, dayun=None):
 def test_reviewed_copy_preserves_legacy_calculation_evidence_and_web_contract():
     reading = engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
     assert reading["lines"] == REVIEWED_LINES
-    for index in (5, 8):
-        assert reading["lines"][index] == LEGACY_LINES[index]
+    assert reading["lines"][5].split(". ")[0] == LEGACY_LINES[5].split(". ")[0]
+    assert reading["lines"][8] == LEGACY_LINES[8]
     assert reading["lines"][4].startswith(LEGACY_LINES[4].split(". ")[0] + ". ")
     assert not any("읽습니다" in line for line in reading["lines"])
     assert reading["disclaimer"] == LEGACY_DISCLAIMER

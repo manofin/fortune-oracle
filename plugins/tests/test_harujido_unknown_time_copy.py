@@ -35,10 +35,10 @@ def test_unknown_stable_day_reports_six_actual_characters_without_hour_or_cycle(
     assert "출생 일주는 현지 민간 날짜 기준이며 진태양시 보정은 적용하지 않았습니다." in text
     assert "출생 일·시주는" not in text
     assert "시주를 제외한 년·월·일주 6글자의 오행 수는" in text
-    assert "대운 보정 미적용: 출생시각이 미상이라 대운을 계산하지 않았습니다." in text
+    assert "대운 보정 미적용: 출생시각을 몰라 계산하지 않았습니다." in text
     evidence = {item["id"]: item for item in reading["sections"]["evidence"]}
     assert "6글자" in "\n".join(evidence["score"]["paragraphs"])
-    assert evidence["cycle"]["paragraphs"] == ["출생시각이 미상이라 대운을 계산하지 않았습니다."]
+    assert evidence["cycle"]["paragraphs"] == ["출생시각을 몰라 계산하지 않았습니다."]
     assert all("일·시주는" not in line for line in evidence["time"]["paragraphs"])
     assert reading["dayun_adjustment"] == 0
 

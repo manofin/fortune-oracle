@@ -37,6 +37,21 @@ def test_relationship_practices_address_contact_conversation_or_plans():
         assert any(word in practice for word in ("연락", "대화", "약속")), practice
 
 
+@pytest.mark.parametrize("theme", story.CHAPTERS)
+def test_scene_asks_about_each_supported_choice_without_inventing_another(theme):
+    voices = story.SCENES[theme]
+    for size in range(1, len(voices) + 1):
+        for poles in combinations(voices, size):
+            block = summary(*poles, theme=theme)
+            scene = story._scene(theme, block)
+            assert scene.count("“") == scene.count("”") == size
+            assert [p for p, line in voices.items() if f"“{line}”" in scene] == list(poles)
+            assert scene.endswith("했나요?")
+            if size > 1:
+                split = dict(mode="split", tie_options=[], split_poles=list(poles))
+                assert story._scene(theme, split) == scene
+
+
 @pytest.mark.parametrize("poles, mode", [
     (("initiative", "initiative", "connection", "reflection", "structure"), "pair"),
     (("initiative", "initiative", "initiative", "connection", "structure"), "solo"),
