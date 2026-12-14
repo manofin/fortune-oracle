@@ -19,13 +19,13 @@ from types import ModuleType, SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "2f10b1ee25127f8930082b5b8afd9e34b7603eac"
-ENGINE = "plugins/hermes_ext/fortune_oracle/daily_fortune_engine.py"
+ENGINE = "plugins/hermes_ext/harujido/daily_fortune_engine.py"
 DDAY_BASE = "05460a07be22635f70cc91746cd6882f31a43cbc"
-SERVICE = "web/fortune_web/service.py"
-DAILY_READING = "plugins/hermes_ext/fortune_oracle/daily_reading.py"
-READING_SOURCES = [ENGINE, "plugins/hermes_ext/fortune_oracle/bazi_bridge.py",
-                   "plugins/hermes_ext/fortune_oracle/localization.py",
-                   "plugins/hermes_ext/fortune_oracle/scripts/life_kline_bazi_bridge.mjs"]
+SERVICE = "web/harujido_web/service.py"
+DAILY_READING = "plugins/hermes_ext/harujido/daily_reading.py"
+READING_SOURCES = [ENGINE, "plugins/hermes_ext/harujido/bazi_bridge.py",
+                   "plugins/hermes_ext/harujido/localization.py",
+                   "plugins/hermes_ext/harujido/scripts/life_kline_bazi_bridge.mjs"]
 DDAY_NOW = datetime(2026, 11, 15, tzinfo=timezone.utc)
 # Invented adult inputs, unrelated to customers or the operator.
 PROFILES = [
@@ -39,11 +39,23 @@ def output_text(reading):
     return "\n".join([*reading["lines"], reading["disclaimer"]])
 
 
-def public_module(commit, path, module_name):
+def public_package_paths(commit):
+    """Resolve package directories by their entry files in the pinned Git tree."""
+    sources = subprocess.run(
+        ["git", "ls-tree", "-r", "--name-only", commit, "--", "plugins/hermes_ext", "web"],
+        cwd=ROOT, text=True, capture_output=True, check=True,
+    ).stdout.splitlines()
+    engine, = (Path(path).parent for path in sources if Path(path).match("plugins/hermes_ext/*/daily_fortune_engine.py"))
+    web, = (Path(path).parent for path in sources if Path(path).match("web/*/service.py"))
+    return engine, web
+
+
+def public_module(commit, path, module_name, engine_package):
     source = subprocess.run(
         ["git", "show", f"{commit}:{path}"], cwd=ROOT,
         text=True, capture_output=True, check=True,
     ).stdout
+    source = source.replace(f"from hermes_ext.{engine_package}.", "from hermes_ext.harujido.")
     module = ModuleType(module_name)
     exec(compile(source, f"public-baseline:{path}", "exec"), module.__dict__)
     return module
@@ -51,10 +63,12 @@ def public_module(commit, path, module_name):
 
 def build(output):
     sys.path.insert(0, str(ROOT / "plugins"))
-    from hermes_ext.fortune_oracle import bazi_bridge, daily_fortune_engine as current
+    from hermes_ext.harujido import bazi_bridge, daily_fortune_engine as current
 
     # Fixed public baseline: never read an operator's private Git history.
-    baseline = public_module(BASE, ENGINE, "hermes_ext.fortune_oracle._review_baseline")
+    engine_path, _ = public_package_paths(BASE)
+    baseline = public_module(BASE, engine_path / Path(ENGINE).name, "hermes_ext.harujido._review_baseline",
+                             engine_path.name)
     samples, comparisons = [], 0
     for index, (profile, target) in enumerate(zip(PROFILES, TARGETS), 1):
         chart = bazi_bridge.calculate_bazi_from_profile(profile)
@@ -136,11 +150,14 @@ def build(output):
 def build_dday(output):
     """Compare the public D-day baseline and this checkout using real calculations."""
     sys.path[:0] = [str(ROOT / "plugins"), str(ROOT / "web")]
-    from hermes_ext.fortune_oracle import bazi_bridge, daily_fortune_engine as current
-    from fortune_web import service
+    from hermes_ext.harujido import bazi_bridge, daily_fortune_engine as current
+    from harujido_web import service
 
-    baseline_engine = public_module(DDAY_BASE, ENGINE, "hermes_ext.fortune_oracle._dday_baseline")
-    baseline_service = public_module(DDAY_BASE, SERVICE, "fortune_web._dday_baseline")
+    engine_path, web_path = public_package_paths(DDAY_BASE)
+    baseline_engine = public_module(DDAY_BASE, engine_path / Path(ENGINE).name, "hermes_ext.harujido._dday_baseline",
+                                    engine_path.name)
+    baseline_service = public_module(DDAY_BASE, web_path / Path(SERVICE).name, "harujido_web._dday_baseline",
+                                     engine_path.name)
     baseline_service.build_personalized_daily = baseline_engine.build_personalized_daily
     baseline_service.daily_display_lines = baseline_engine.daily_display_lines
     profile = dict(PROFILES[0])
@@ -242,14 +259,14 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "docs/reviews")
     args = parser.parse_args()
     sys.dont_write_bytecode = True
-    with tempfile.TemporaryDirectory(prefix="fortune-reading-samples-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="harujido-reading-samples-") as temporary:
         for key in list(os.environ):
-            if key.startswith(("FORTUNE_", "HERMES_SESSION_", "OPENAI_")) or any(
+            if key.startswith(("HARUJIDO_", "HERMES_SESSION_", "OPENAI_")) or any(
                 word in key for word in ("TOKEN", "API_KEY", "SECRET")
             ):
                 os.environ.pop(key)
-        os.environ.update(HERMES_HOME=temporary, FORTUNE_ORACLE_STORE=str(Path(temporary) / "store.json"),
-                          FORTUNE_DEEP_ANALYSIS="0", PYTHONDONTWRITEBYTECODE="1")
+        os.environ.update(HERMES_HOME=temporary, HARUJIDO_STORE=str(Path(temporary) / "store.json"),
+                          HARUJIDO_DEEP_ANALYSIS="0", PYTHONDONTWRITEBYTECODE="1")
         build(args.output)
         build_dday(args.output)
         # The byte-identical UI result belongs to 103cea0. Later intentional copy

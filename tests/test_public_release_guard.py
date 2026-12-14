@@ -824,7 +824,7 @@ def test_pre_push_hook_executes_history_guard_without_consuming_protocol(snapsho
     (snapshot / "settings.txt").unlink()
     commit(snapshot)
     write(snapshot, "scripts/check_public_release.py", SCRIPT.read_bytes())
-    write(snapshot, "scripts/check_fortune_secrets.py", (SCRIPT.parent / "check_fortune_secrets.py").read_bytes())
+    write(snapshot, "scripts/check_harujido_secrets.py", (SCRIPT.parent / "check_harujido_secrets.py").read_bytes())
     hook = SCRIPT.parent.parent / ".githooks" / "pre-push"
     result = subprocess.run(
         [str(hook), "synthetic-remote", "https://example.invalid/no-network"],

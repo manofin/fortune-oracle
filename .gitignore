@@ -115,8 +115,8 @@ crontab
 recovery/
 .venv/
 venv/
-store/fortune_oracle_store.json
-store/daily_fortune_dedupe.json
+store/harujido_store.json
+store/daily_harujido_dedupe.json
 
 # ── 외부 AI 도구 첨부 (참고 이미지, 코드 아님) ─────────────────────────────
 .codex-attachments/

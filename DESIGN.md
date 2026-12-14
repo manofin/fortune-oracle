@@ -1,6 +1,6 @@
 ---
 version: alpha
-name: Fortune Oracle
+name: 하루지도
 description: 한국어 모바일 풀이를 위한 한지·먹녹·숲녹색 디자인 기준
 colors:
   light:
@@ -113,7 +113,7 @@ components:
     rounded: "{rounded.cross-summary}"
 ---
 
-# Fortune Oracle 디자인 가이드
+# 하루지도 디자인 가이드
 
 ## Authority / Single Source of Truth (정본 선언)
 
@@ -121,7 +121,7 @@ components:
 
 과거 PR 본문·리뷰 기록·다른 문서와 이 문서가 어긋나면 **`DESIGN.md`와 실행 코드/자동화 테스트를 우선한다.** 시각 규칙을 바꿀 때 규칙을 적는 문서는 `DESIGN.md` 한 곳만 수정하고, 실행 코드와 자동화 테스트를 함께 맞춘다.
 
-서버 API 경계의 정본은 [chart_boundary.py](web/fortune_web/chart_boundary.py), 무료·유료 상품 범위의 정본은 [제품 명세](docs/FORTUNE_ORACLE_PRODUCT_SPEC.md), 법무·환불의 정본은 [판매 전 신뢰 정책](docs/TRUST_AND_REFUND_POLICY.md)이다. 웹 화면의 구조·흐름·회귀 검증 범위는 [웹 화면 구성과 검증](docs/WEB_DESIGN.md)에서 확인한다.
+서버 API 경계의 정본은 [chart_boundary.py](web/harujido_web/chart_boundary.py), 무료·유료 상품 범위의 정본은 [제품 명세](docs/HARUJIDO_PRODUCT_SPEC.md), 법무·환불의 정본은 [판매 전 신뢰 정책](docs/TRUST_AND_REFUND_POLICY.md)이다. 웹 화면의 구조·흐름·회귀 검증 범위는 [웹 화면 구성과 검증](docs/WEB_DESIGN.md)에서 확인한다.
 
 ## Overview
 
@@ -129,10 +129,10 @@ components:
 
 ## Colors
 
-- `light`와 `dark`의 기본 키는 [style.css](web/fortune_web/static/style.css)의 `--paper`, `--white`, `--ink`, `--green`, `--muted`, `--line`, `--accent`, `--soft`, `--control`, `--on-green`, `--chart-down`에 대응한다. `--white`는 테마별 문서 바탕이다. `--line`은 장식 구분선이고 `--control`은 구분 자체가 중요한 입력·버튼 윤곽에 쓴다. 주홍 `--accent`는 인장·포커스·핵심 강조선처럼 면적이 작은 곳에 쓴다.
+- `light`와 `dark`의 기본 키는 [style.css](web/harujido_web/static/style.css)의 `--paper`, `--white`, `--ink`, `--green`, `--muted`, `--line`, `--accent`, `--soft`, `--control`, `--on-green`, `--chart-down`에 대응한다. `--white`는 테마별 문서 바탕이다. `--line`은 장식 구분선이고 `--control`은 구분 자체가 중요한 입력·버튼 윤곽에 쓴다. 주홍 `--accent`는 인장·포커스·핵심 강조선처럼 면적이 작은 곳에 쓴다.
 - 다크모드는 `prefers-color-scheme`을 따르고 `color-scheme: light dark`를 유지한다. `--paper` → `--white` → `--soft` 순으로 면의 명도를 높이고, 테마마다 본문·강조색과 대비를 확인한다. 새 화면의 넓은 면과 일반 텍스트에는 브랜드 색조가 있는 토큰을 쓰고, 필터 반전과 네온 발광은 피한다.
 - 체계별 색은 `--sys-<체계>-accent`, `-bg`, `-ink`, `-border` 네 값으로 한 벌이다. 사주(`bazi`)는 테라코타, 자미(`ziwei`)는 자수정, 점성술(`western`)은 사파이어, 베딕(`vedic`)은 사프란, 기문(`qimen`)은 비취다. 양쪽 테마에서 사주와 베딕의 색조 차이를 유지하고, 색을 구별하기 어려워도 이름으로 식별할 수 있게 한다. 통합 리포트의 출생 시각 기문국 근거에 비취색을 쓴다.
-- `elements`는 두 테마가 공유하는 `--wood`, `--fire`, `--earth`, `--metal`, `--water`다. 명식과 오행 표에는 한글·한자 또는 오행 이름을 함께 표시한다. `hero-sample`, `pillar-divider`, `dialog-backdrop`은 메인 CSS에서 해당 요소에만 쓰는 색이다. 샘플 페이지는 [samples.css](web/fortune_web/static/samples.css)의 자체 면색과 테두리로 같은 브랜드를 이어 간다.
+- `elements`는 두 테마가 공유하는 `--wood`, `--fire`, `--earth`, `--metal`, `--water`다. 명식과 오행 표에는 한글·한자 또는 오행 이름을 함께 표시한다. `hero-sample`, `pillar-divider`, `dialog-backdrop`은 메인 CSS에서 해당 요소에만 쓰는 색이다. 샘플 페이지는 [samples.css](web/harujido_web/static/samples.css)의 자체 면색과 테두리로 같은 브랜드를 이어 간다.
 
 ### 명암 대비
 
@@ -153,7 +153,7 @@ components:
 - 익명 첫 방문(`/`) 콜드 로드는 총 전송량이 314,880 B 이하여야 한다. 글꼴은 `pretendard-core.woff2`만 로드해야 하며 외부 요청은 0건이어야 한다. 하나라도 어기면 검사는 실패한다.
 - 희귀 별명(`힣뷁`) 재방문 콜드 로드는 필요한 글꼴 청크만 선택 로드하고, 제목의 모든 글자를 자체 호스팅 글꼴로 렌더링하며, 외부 요청 0건을 충족해야 통과한다. 총 전송량은 참고 수치로 기록하고, 400 KiB(409,600 B)를 초과하면 전송량 증가를 알아볼 수 있도록 표준 오류에 비차단 경고를 출력한다.
 
-글꼴이나 문구를 바꿀 때는 `scripts/check_fortune_web_font_budget_browser.py`로 두 시나리오를 캐시가 빈 Chromium에서 확인한다. 측정에는 문서·정적 파일·API 응답이 모두 들어간다.
+글꼴이나 문구를 바꿀 때는 `scripts/check_harujido_web_font_budget_browser.py`로 두 시나리오를 캐시가 빈 Chromium에서 확인한다. 측정에는 문서·정적 파일·API 응답이 모두 들어간다.
 
 ## Layout
 
@@ -213,13 +213,13 @@ components:
 ### 행동과 공유
 
 - 한 화면이나 대화상자에는 채운 주 버튼 하나를 기본으로 둔다. 보조 동작은 윤곽 또는 텍스트 버튼으로 표시한다. 정밀 풀이의 가격과 관심 등록·결제 동작은 한 카드에서 찾을 수 있게 하고, 가격을 상세 문서 끝까지 미루지 않는다. 홈의 요약 카드에서는 관심 주제를 칩으로 고르고 정책 안내로 이동하는 링크를 하나로 모은다.
-- 일일 키워드 [공유 카드](web/fortune_web/static/share-card.js)는 Canvas의 한지 `paper`, 주홍 `日` 인장, 숲색 `panel`, 세이지 번호를 쓴다. 키워드는 같은 면·글자 크기·색으로 묶고, 날짜와 해석 지수의 한계는 보조 정보로 둔다. 공유 대화상자에서도 버튼과 대체 동작의 위계를 유지한다.
+- 일일 키워드 [공유 카드](web/harujido_web/static/share-card.js)는 Canvas의 한지 `paper`, 주홍 `日` 인장, 숲색 `panel`, 세이지 번호를 쓴다. 키워드는 같은 면·글자 크기·색으로 묶고, 날짜와 해석 지수의 한계는 보조 정보로 둔다. 공유 대화상자에서도 버튼과 대체 동작의 위계를 유지한다.
 
 ## Do's and Don'ts
 
 - 시선의 초점을 정한 뒤 불필요한 장식과 제목을 덜어낸다. 번호는 실제 장·읽기 순서·입력 단계에 쓰고, 영문 대문자 키커나 장식용 번호를 관성적으로 붙이지 않는다.
 - 같은 크기의 아이콘·제목·설명 카드를 반복하거나 카드를 겹겹이 쌓지 않는다. 보라·분홍 그라데이션, 유리 효과, 네온, 이모지 아이콘 대신 브랜드 색·인장·용도에 맞는 기호나 알아볼 수 있는 텍스트를 쓴다.
-- UI 변경을 검토할 때 라이트·다크와 320px·390px에서 실제 렌더링을 확인한다. 배지 줄바꿈, 차트의 색각 시뮬레이션과 텍스트 대체, 목차·컨트롤 대비, 키보드 포커스, 긴 글·대화상자 넘침, 글리프와 전송량을 바뀐 화면에 맞춰 확인한다. 대비의 수치 기준은 [명암 대비](#명암-대비)를 적용하고, 통합 리포트의 대비·배지·목차는 [브라우저 검사](scripts/check_fortune_web_integrated_browser.py)로 검증한다.
+- UI 변경을 검토할 때 라이트·다크와 320px·390px에서 실제 렌더링을 확인한다. 배지 줄바꿈, 차트의 색각 시뮬레이션과 텍스트 대체, 목차·컨트롤 대비, 키보드 포커스, 긴 글·대화상자 넘침, 글리프와 전송량을 바뀐 화면에 맞춰 확인한다. 대비의 수치 기준은 [명암 대비](#명암-대비)를 적용하고, 통합 리포트의 대비·배지·목차는 [브라우저 검사](scripts/check_harujido_web_integrated_browser.py)로 검증한다.
 
 ### 참고한 지침
 

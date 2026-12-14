@@ -47,41 +47,41 @@ D-day의 `reading`은 원래 계산 풀이이며 변경하지 않습니다. `tex
 - [D-day 행동·주의 전후 샘플: 일반·시험·만남](basic-reading-dday.md)
 - [버전 출처를 뺀 읽기 평가용 문서](basic-reading-blind.md) — 운영자 대응표는 전후 샘플 문서에 별도로 있습니다.
 - [모바일 자동 검사·캡처와 보완 제안](basic-reading-mobile.md)
-- [샘플 생성 스크립트](../../scripts/build_basic_reading_review.py), [모바일 검사 스크립트](../../scripts/check_fortune_web_basic_reading_browser.py)
+- [샘플 생성 스크립트](../../scripts/build_basic_reading_review.py), [모바일 검사 스크립트](../../scripts/check_harujido_web_basic_reading_browser.py)
 
 ## 검증 범위
 
 실행 환경: Python 3.14.7, pytest 9.2.0, Node v22.23.2, 저장소의 잠금 파일로 복원한 Node 의존성. 테스트 runner의 임시 store와 네트워크 차단을 사용했습니다.
 
 ```bash
-python scripts/run_fortune_tests.py \
-  plugins/tests/test_fortune_oracle_basic_reading.py \
-  plugins/tests/test_daily_fortune_engine.py \
-  plugins/tests/test_fortune_oracle_reading_localization.py \
-  plugins/tests/test_fortune_oracle_localization.py \
-  plugins/tests/test_fortune_oracle_daily_short_fortune.py \
-  tests/test_fortune_oracle_web.py \
-  tests/test_fortune_oracle_web_schema.py \
-  tests/test_fortune_oracle_web_situations.py \
-  tests/test_fortune_oracle_bazi_bridge.py \
-  tests/test_fortune_oracle_phase14b_dayun.py
+python scripts/run_harujido_tests.py \
+  plugins/tests/test_harujido_basic_reading.py \
+  plugins/tests/test_harujido_daily_engine.py \
+  plugins/tests/test_harujido_reading_localization.py \
+  plugins/tests/test_harujido_localization.py \
+  plugins/tests/test_harujido_daily_short_fortune.py \
+  tests/test_harujido_web.py \
+  tests/test_harujido_web_schema.py \
+  tests/test_harujido_web_situations.py \
+  tests/test_harujido_bazi_bridge.py \
+  tests/test_harujido_phase14b_dayun.py
 python scripts/build_basic_reading_review.py
 ```
 
 최초 초안 `587ab85`의 직접 실행 결과는 **224 passed in 15.92s** (신규 25개 + 기존 엔진 31개 + 관련 경로 168개)였습니다. 이는 선택 테스트 결과이며 전체 저장소 테스트 통과를 뜻하지 않습니다. 보완본의 재검증 결과는 아래 기록과 구분합니다.
 
-이전 보완본 `05460a0`에서는 저장소의 Fortune 테스트 **76개 파일**을 직접 실행했습니다. 결과는 **1601 passed, 3 failed, 14 skipped in 54.22s**입니다. 실패를 제외하거나 건너뜀으로 바꾸지 않았습니다. 다음 명령으로 같은 파일 집합을 선택할 수 있습니다.
+이전 보완본 `05460a0`에서는 저장소의 하루지도 테스트 **76개 파일**을 직접 실행했습니다. 결과는 **1601 passed, 3 failed, 14 skipped in 54.22s**입니다. 실패를 제외하거나 건너뜀으로 바꾸지 않았습니다. 다음 명령으로 같은 파일 집합을 선택할 수 있습니다.
 
 ```bash
-python scripts/run_fortune_tests.py $(rg --files tests plugins/tests \
-  | rg '/test_(fortune_oracle.*|daily_fortune_engine)\.py$' | sort)
+python scripts/run_harujido_tests.py $(rg --files tests plugins/tests \
+  | rg '/test_harujido.*\.py$' | sort)
 ```
 
 실패 3건은 별도로 추출한 공개 `main` 기준 커밋의 임시 소스에서도 동일하게 재현했습니다.
 
-- `test_fortune_oracle_combined_english.py::test_actual_english_four_method_calculation_and_provenance`
-- `test_fortune_oracle_combined_english.py::test_cli_combined_english_has_real_evidence`
-- `test_fortune_oracle_routing_evidence.py::test_astrology_calculation_sources_survive_adapter_and_renderer`
+- `test_harujido_combined_english.py::test_actual_english_four_method_calculation_and_provenance`
+- `test_harujido_combined_english.py::test_cli_combined_english_has_real_evidence`
+- `test_harujido_routing_evidence.py::test_astrology_calculation_sources_survive_adapter_and_renderer`
 
 서양·통합 계산을 실제 계산으로 확인하려는 기존 검사이며, 현재 환경에서 필요한 계산 근거가 나오지 않습니다. 이번 변경으로 해결했다고 처리하지 않습니다. 14개 건너뜀 역시 통과에 포함하지 않았습니다. 중간 실행에서 발견한 메시지 첫 줄의 계산 표시 누락은 수정했고, 기존 라벨 검사를 그대로 둔 최종 실행에서는 새 실패가 남지 않았습니다.
 
@@ -92,13 +92,13 @@ python scripts/run_fortune_tests.py $(rg --files tests plugins/tests \
 관련 **6개 파일, 178 passed in 13.80s**를 직접 확인했습니다. 전체 테스트 76개 파일을 다시 실행한 수치는 아니며 위 기존 실패 3건을 해결했다고 처리하지 않습니다.
 
 ```bash
-python scripts/run_fortune_tests.py \
-  plugins/tests/test_fortune_oracle_channel_reading.py \
-  tests/test_fortune_oracle_web_situations.py \
-  plugins/tests/test_fortune_oracle_basic_reading.py \
-  plugins/tests/test_daily_fortune_engine.py \
-  tests/test_fortune_oracle_web.py \
-  tests/test_fortune_oracle_web_schema.py
+python scripts/run_harujido_tests.py \
+  plugins/tests/test_harujido_channel_reading.py \
+  tests/test_harujido_web_situations.py \
+  plugins/tests/test_harujido_basic_reading.py \
+  plugins/tests/test_harujido_daily_engine.py \
+  tests/test_harujido_web.py \
+  tests/test_harujido_web_schema.py
 python scripts/build_basic_reading_review.py
 ```
 

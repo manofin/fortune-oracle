@@ -1,5 +1,5 @@
 # Python 3.14 astronomy profile with the runtime ephemeris pins.
--r ../plugins/hermes_ext/fortune_oracle/ephemeris-requirements.txt
+-r ../plugins/hermes_ext/harujido/ephemeris-requirements.txt
 pytest==9.2.0
 iniconfig==2.3.1
 packaging==26.3
