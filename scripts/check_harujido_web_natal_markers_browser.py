@@ -13,7 +13,7 @@ from pathlib import Path
 import sys
 from urllib.parse import urlsplit
 
-from harujido_web_browser_forms import open_birth_form, open_chart_page
+from harujido_web_browser_forms import open_birth_form, open_chart_page, open_delete_dialog, open_reading_view
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -275,7 +275,7 @@ def main():
             with page.expect_response(lambda r: urlsplit(r.url).path == "/api/chart") as response:
                 page.locator("#save-button").click()
                 if page.locator('[data-view="integrated"]').count():
-                    page.locator('[data-view="today"]').click()
+                    open_reading_view(page, "today")
             assert response.value.status == 200
             result = response.value.json()
             expect(page.locator("#save-button")).to_be_enabled(timeout=20000)
@@ -294,7 +294,7 @@ def main():
 
         def next_view(view):
             with page.expect_response(lambda r: urlsplit(r.url).path == "/api/chart") as response:
-                page.locator(f'[data-view="{view}"]').click()
+                open_reading_view(page, view)
             assert response.value.status == 200
             expect(page.locator(f'[data-view="{view}"]')).to_be_enabled(timeout=20000)
 
@@ -462,7 +462,7 @@ def main():
         state["override"] = None
         state["hold"] = True
         with page.expect_request(lambda r: urlsplit(r.url).path == "/api/chart"):
-            page.locator('[data-view="tomorrow"]').click()
+            open_reading_view(page, "tomorrow")
         assert_cleared()
         expect(page.locator("#natal-summary")).to_be_empty()
         assert len(state["held"]) == 1
@@ -498,7 +498,7 @@ def main():
         state["override"] = None
         next_view("tomorrow")
         open_panel()
-        page.locator("#delete-button").click()
+        open_delete_dialog(page)
         with page.expect_response(lambda r: r.request.method == "DELETE"
                                   and urlsplit(r.url).path == "/api/profile") as deletion:
             page.locator("#confirm-delete").click()

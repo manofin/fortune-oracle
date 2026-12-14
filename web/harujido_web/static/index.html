@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6f4ed" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#17231f" media="(prefers-color-scheme: dark)">
   <meta name="description" content="출생정보로 계산한 근거와 해석을 구분해 읽는 나만의 하루.">
@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/style.css"><script src="/assets/share-card.js" defer></script>{% if integrated_enabled %}<script src="/assets/integrated-card.js" defer></script><script src="/assets/reading-flow.js" defer></script>{% endif %}<script src="/assets/app.js" defer></script>
 </head>
-<body data-integrated-enabled="{{ 'true' if integrated_enabled else 'false' }}" data-birth-location-enabled="{{ 'true' if birth_location_enabled else 'false' }}" data-today-invite-first="{{ 'true' if today_invite_first else 'false' }}" data-public-origin="{{ public_origin }}">
+<body data-integrated-enabled="{{ 'true' if integrated_enabled else 'false' }}" data-birth-location-enabled="{{ 'true' if birth_location_enabled else 'false' }}" data-public-origin="{{ public_origin }}">
   <a class="skip skip-input" href="#form-card">출생정보 입력으로 이동</a>
   <a class="skip skip-reading" href="#reading-title">나의 풀이로 이동</a>
   <header class="hero">
@@ -353,6 +353,11 @@
     </div>
   </div>
   <p id="read-cta-status" class="reading-status" role="status" aria-live="polite" aria-atomic="true"></p>
+  <nav id="bottom-menu" aria-label="주요 메뉴"></nav>
+  <dialog id="extra-menu" aria-labelledby="sheet-title">
+    <div class="sheet-head"><h2 id="sheet-title">더보기</h2><button type="button" id="sheet-close" aria-label="더보기 닫기" autofocus></button></div>
+    <div id="more-rows"></div>
+  </dialog>
   <dialog id="entry-wizard" class="wizard" aria-labelledby="wizard-heading-date">
     <div class="wizard-top">
       <button id="wizard-back" class="wizard-icon" type="button" aria-label="이전 단계" hidden>←</button>

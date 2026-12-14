@@ -21,7 +21,7 @@ import tempfile
 import threading
 from urllib.parse import urlsplit
 
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog
 from playwright.sync_api import expect, sync_playwright
 from werkzeug.serving import make_server
 
@@ -228,7 +228,7 @@ def main():
         expect(button(page, "career")).to_have_attribute("data-confirmed", "true")
         passed.append("After KST midnight the labels reset; the previous day's receipts are not offered")
 
-        page.locator("#delete-button").click()
+        open_delete_dialog(page)
         page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
         assert done(page) == set()

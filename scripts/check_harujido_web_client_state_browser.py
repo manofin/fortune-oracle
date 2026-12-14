@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from harujido_web_browser_forms import open_birth_form, open_daily_result
+from harujido_web_browser_forms import open_birth_form, open_daily_result, open_delete_dialog, open_reading_view, open_special_form
 from playwright.sync_api import Error, expect, sync_playwright
 
 
@@ -359,7 +359,7 @@ def main():
         retry.close()
 
         page.route("**/api/session", lambda route: held.append(route))
-        page.locator("#delete-button").click()
+        open_delete_dialog(page)
         page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
         expect(page.locator("#save-button")).to_be_disabled()
@@ -412,7 +412,7 @@ def main():
 
         page.set_viewport_size({"width": 1280, "height": 960})
         with page.expect_response("**/api/kline") as month_response:
-            page.locator('[data-view="month"]').click()
+            open_reading_view(page, "month")
         candles = month_response.value.json()["candles"]
         page.reload()
         expect(page.locator("#kline-chart svg")).to_be_visible(timeout=15000)
@@ -471,12 +471,13 @@ def main():
         # A second tab's non-sensitive view marker must also disappear on deletion.
         sibling = context.new_page()
         sibling.goto(base + "/#view-compat")
+        open_special_form(sibling, "compat")
         expect(sibling.locator("#partner-date")).to_be_visible()
         expect(sibling.locator("#partner-date")).to_have_value("")
-        page.locator('[data-view="tomorrow"]').click()
+        open_reading_view(page, "tomorrow")
         expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
         page.evaluate("window.beforeDeleteSource = shareSource")
-        page.locator("#delete-button").click()
+        open_delete_dialog(page)
         page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
         assert page.evaluate("profile === null && shareSource === null && shareFile === null && !document.getElementById('share-dialog').open")
@@ -502,16 +503,26 @@ def main():
         passed.append("stalled session times out, re-enables the form and retries without reload")
 
         stalled_reading = []
+        open_reading_view(page, "month")
+        expect(page.locator("#month-result")).to_be_visible()
         page.route("**/api/readings/today", lambda route: stalled_reading.append(route))
-        page.locator('[data-view="today"]').click()
+        open_reading_view(page, "today")
         expect(page.locator("#reading-error")).to_contain_text("응답이 지연", timeout=20000)
         expect(page.locator('[data-view="today"]')).to_be_enabled()
         discard_routes(stalled_reading)
         page.unroute("**/api/readings/today")
-        page.locator('[data-view="today"]').click()
+        page.route("**/api/readings/today", lambda route: route.fulfill(status=503, json={"text": "잠시 후 다시 시도해 주세요."}))
+        with page.expect_response("**/api/readings/today") as failed:
+            open_reading_view(page, "today")
+        assert failed.value.status == 503
+        expect(page.locator("#reading-error")).to_have_text("잠시 후 다시 시도해 주세요.")
+        page.unroute("**/api/readings/today")
+        with page.expect_response("**/api/readings/today") as retried:
+            open_reading_view(page, "today")
+        assert retried.value.ok
         expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
         expect(page.locator("#reading-error")).to_be_hidden()
-        passed.append("stalled reading times out with a visible error and a successful same-view retry")
+        passed.append("Today reports a timeout and HTTP 503, then retries the active tab without leaving it")
 
         stalled_put = []
         def hold_profile_put(route):
@@ -573,7 +584,10 @@ def main():
                 break
             page.wait_for_timeout(20)
         assert len(late_save) == 1
-        page.locator("#delete-button").click()
+        # The mobile menu stays hidden throughout an edit. Desktop exposes the
+        # profile actions alongside the form, including during a pending save.
+        page.set_viewport_size({"width": 1280, "height": 900})
+        open_delete_dialog(page)
         page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
         try:

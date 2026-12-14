@@ -29,7 +29,7 @@ from unittest.mock import patch
 from urllib.parse import urlparse
 
 from check_harujido_web_integrated_browser import CONTRAST
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_reading_view
 from playwright.sync_api import expect, sync_playwright
 from werkzeug.serving import make_server
 
@@ -64,7 +64,7 @@ def check_failed_calculation(page):
     # Exercise the real report builder with complete input and one failed adapter.
     with patch("hermes_ext.harujido.oracle_method_adapters.adapt_ziwei", side_effect=RuntimeError):
         with page.expect_response("**/api/readings/integrated") as response:
-            page.locator('[data-view="integrated"]').click()
+            open_reading_view(page, "integrated")
         report = response.value.json()
     assert report["used_count"] == 4
     message = "[자미두수] 이 체계는 지금 계산하지 못했어요."
@@ -108,7 +108,7 @@ def check_edit_cycles(page, output):
             page.set_viewport_size({"width": width, "height": height})
             turn_to(page, "resources")
             expect(bar).to_be_visible()
-            page.locator('.profile-actions a[href="#form-card"]').click()
+            open_birth_form(page)
             expect(bar).to_be_hidden()
             # The jump lands on the one required field, not the optional nickname.
             expect(page.locator("#birth-date")).to_be_focused()
@@ -448,7 +448,7 @@ def main():
 
             # --- another tab must not move or save the reading position ---------
             kept = page.evaluate(f"localStorage.getItem('{POSITION_KEY}')")
-            page.locator('[data-view="today"]').click()
+            open_reading_view(page, "today")
             expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
             expect(page.locator("#integrated-result")).to_be_hidden()
             expect(page.locator("#read-cta")).to_be_hidden()
@@ -456,7 +456,7 @@ def main():
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
             page.wait_for_timeout(700)
             assert page.evaluate(f"localStorage.getItem('{POSITION_KEY}')") == kept
-            page.locator('[data-view="integrated"]').click()
+            open_reading_view(page, "integrated")
             expect(page.locator("#chapter-work")).to_be_visible(timeout=40000)
             page.wait_for_timeout(600)
             assert -80 <= chapter_top(page, "work") <= 240, chapter_top(page, "work")
@@ -469,22 +469,18 @@ def main():
                 # Enter it at each width so the measurement uses a visible bar.
                 turn_to(page, ids[-1])
                 page.locator("#read-cta").wait_for(state="visible", timeout=10000)
-                # Park the report's last line just above the fixed bar, the position where
-                # a fixed CTA would hide it, and keep the bottom padding as the escape hatch.
-                page.evaluate("""() => {
-                  const chapters = document.querySelectorAll(".reading-chapter");
-                  const last = chapters[chapters.length - 1];
-                  const bar = document.getElementById("read-cta").getBoundingClientRect().height;
-                  const box = last.getBoundingClientRect();
-                  window.scrollBy(0, box.bottom - (innerHeight - bar - 24));
-                }""")
-                page.wait_for_timeout(400)
-                bar = page.locator("#read-cta").bounding_box()
+                cta = page.locator("#read-cta")
+                cta.scroll_into_view_if_needed()
+                bar = cta.bounding_box()
                 last = page.locator(".reading-chapter").last.bounding_box()
                 assert last["y"] + last["height"] <= bar["y"] - 2, (width, last, bar)
+                dock = page.locator("#bottom-menu").bounding_box()
+                assert bar["y"] + bar["height"] <= dock["y"], (width, bar, dock)
+                assert cta.evaluate("el => el.previousElementSibling.id") == "chapter-pager"
                 space = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--read-cta-space')")
-                assert space.strip() not in ("", "0px")
-                page.screenshot(path=str(args.output / f"{name}-bottom-choice.png"))
+                assert space.strip() == "0px"
+                page.screenshot(path=str(args.output / f"inline-cta-{name}.png"))
+            passed.append("mobile reading choice stays inline below the chapter and above the dock when scrolled into view")
             page.locator("#read-cta-free").click()
             expect(page.locator("#read-cta")).to_be_hidden()
             # The answer is visible outside the bar it answers, and reading continues in place.
@@ -528,7 +524,7 @@ def main():
               return ctx.measureText(label).width; }""", long_label)
             assert long_width <= 920, long_width
             page.locator("#close-integrated-share").click()
-            page.locator('[data-view="today"]').click()
+            open_reading_view(page, "today")
             expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
             page.locator("#open-share").click()
             expect(page.locator("#share-canvas")).to_be_visible(timeout=30000)
@@ -551,9 +547,9 @@ def main():
             # --- an older server without the story still renders the list layout ---
             legacy = {key: value for key, value in data.items() if key not in {"chapters", "lead", "glossary"}}
             page.route("**/api/readings/integrated", lambda route: route.fulfill(json=legacy))
-            page.locator('[data-view="today"]').click()
+            open_reading_view(page, "today")
             expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
-            page.locator('[data-view="integrated"]').click()
+            open_reading_view(page, "integrated")
             expect(page.locator("#integrated-result")).to_be_visible(timeout=20000)
             expect(page.locator("#integrated-themes")).to_be_visible()
             expect(page.locator("#integrated-limits-section")).to_be_visible()
@@ -584,7 +580,7 @@ def main():
             assert not errors, errors
 
             page.set_viewport_size({"width": 390, "height": 844})
-            page.locator('[data-view="integrated"]').click()
+            page.reload(wait_until="domcontentloaded")
             expect(page.locator("#reading-toc")).to_be_visible(timeout=40000)
             turn_to(page, "temperament")
             page.locator("#chapter-temperament").scroll_into_view_if_needed()

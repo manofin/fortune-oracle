@@ -93,27 +93,26 @@ def test_layout_matching_is_same_day_session_and_layout_even_when_actions_arrive
 
 
 def test_invite_needs_successful_server_creation_in_current_layout(app):
-    app.config["TODAY_INVITE_FIRST"] = True
     client, headers = registered(app)
     store = app.extensions["harujido_store"]
-    assert event(client, headers, VIEW, BASE).status_code == 400
-    assert event(client, headers, VIEW, NEXT).status_code == 202
-    for marker in (None, BASE, "PRIVATE_CANARY"):
+    assert event(client, headers, VIEW, NEXT).status_code == 400
+    assert event(client, headers, VIEW, BASE).status_code == 202
+    for marker in (None, NEXT, "PRIVATE_CANARY"):
         request_headers = dict(headers)
         if marker:
             request_headers["X-Harujido-Today-Layout"] = marker
         assert client.post("/api/compat/invite", headers=request_headers).status_code == 201
-    marked = {**headers, "X-Harujido-Today-Layout": NEXT}
+    marked = {**headers, "X-Harujido-Today-Layout": BASE}
     assert client.post("/api/compat/invite", headers=marked, json={"value": 1}).status_code == 400
     assert client.get("/api/compat/invite", headers=marked).status_code == 200
     assert client.delete("/api/compat/invite", headers=marked).status_code == 200
-    assert totals(store) == {("2026-10-28", VIEW, NEXT): 1}
+    assert totals(store) == {("2026-10-28", VIEW, BASE): 1}
     for _ in range(2):
         assert client.post("/api/compat/invite", headers=marked).status_code == 201
-    assert totals(store)[("2026-10-28", CREATE, NEXT)] == 1
+    assert totals(store)[("2026-10-28", CREATE, BASE)] == 1
     with store.connect() as db:
         assert db.execute("SELECT count FROM metric_counts WHERE event='invite_created'").fetchone()[0] == 1
-        assert db.execute("SELECT count(*) FROM metric_receipts WHERE view=?", (NEXT,)).fetchone()[0] == 2
+        assert db.execute("SELECT count(*) FROM metric_receipts WHERE view=?", (BASE,)).fetchone()[0] == 2
     assert b"PRIVATE_CANARY" not in store.path.read_bytes()
 
 

@@ -9,7 +9,7 @@ import sys
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_reading_view, open_special_form
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -99,9 +99,9 @@ def test_chart_mode_reset(page, action):
         page.locator("#birth-date").fill("1995-05-25")
         page.locator("#save-button").tap()
         expect(page.locator("#profile-card")).to_be_hidden()
-        page.locator('[data-view="today"]').tap()
+        open_reading_view(page, "today")
     else:
-        page.locator("#delete-button").tap()
+        open_delete_dialog(page)
         page.locator("#confirm-delete").tap()
         expect(page.locator("#empty-state")).to_be_visible()
         expect(page.locator("#view-pager")).to_be_hidden()
@@ -116,7 +116,7 @@ def test_failed_reading(page, status, body):
     page.locator("#view-next").tap()
     expect(page.locator("#reading-error")).to_have_text(body["text"])
     expect(page.locator("#view-pager")).to_be_hidden()
-    page.locator('[data-view="today"]').tap()
+    open_reading_view(page, "today")
     expect(page.locator("#view-count")).to_have_text("2 / 4")
 
 
@@ -126,7 +126,7 @@ def test_delete_during_request(page):
     with page.expect_request("**/api/readings/tomorrow"):
         page.locator("#view-next").tap()
     expect(page.locator("#view-pager")).to_be_hidden()
-    page.locator("#delete-button").tap()
+    open_delete_dialog(page)
     page.locator("#confirm-delete").tap()
     expect(page.locator("#empty-state")).to_be_visible()
     held[0].fulfill(json={"ok": False, "text": "늦은 응답"})
@@ -156,7 +156,7 @@ def test_back_forward(page):
 def test_saved_profile_direct_hashes(page):
     for view, selector in [("today", "#daily-result"), ("tomorrow", "#daily-result"),
                            ("month", "#month-result"), ("dday", "#date-submit"),
-                           ("compat", "#partner-date")]:
+                           ("compat", "#compat-details > summary")]:
         page.evaluate("view => location.hash = view", view)
         page.reload()
         expect(page.locator(selector)).to_be_visible(timeout=30000)
@@ -182,7 +182,7 @@ def test_chapter_hash(page):
 
 
 def test_back_from_profile_edit_preserves_dated_reading(page):
-    page.locator("#dday-details > summary").tap()
+    open_special_form(page, "dday")
     page.locator("#date-submit").tap()
     expect(page.locator("#daily-result")).to_be_visible()
     expect(page.locator("#keyword-title")).to_have_text("그날을 준비하는 키워드")
@@ -205,7 +205,7 @@ def test_disabled_pager(page):
         if count == 3:
             expect(page.locator("#view-next")).to_have_text("← 오늘로 돌아가기")
     for fragment in ("view-integrated", "chapter-resources"):
-        page.locator('[data-view="month"]').tap()
+        open_reading_view(page, "month")
         expect(page.locator("#month-result")).to_be_visible()
         page.evaluate("fragment => location.hash = fragment", fragment)
         expect(page).to_have_url(re.compile(r"/$"))

@@ -446,24 +446,6 @@ dialog h2 { font-size: 1.4rem; margin-bottom: .75rem; }
   .reading-heading { margin-bottom: .5rem; }
   footer { display: grid; }
 }
-/* Narrow today view. Keep the text sizes, tap targets and all guidance visible. */
-.compact-today .topbar { min-height: 2.875rem; }
-.compact-today .layout { padding-block-start: .5rem; }
-.compact-today .reading-heading { margin-bottom: 0; }
-.compact-today .tabs, .compact-today .daily-theme { margin-bottom: .5rem; }
-.compact-today #daily-result { padding-block: .375rem; }
-.compact-today .result-top, .compact-today .daily-date-context { column-gap: .25rem; letter-spacing: -.02em; }
-.compact-today #daily-result .reading-lead { margin-block: .25rem .5rem; }
-.compact-today #daily-guidance, .compact-today #daily-guidance p { line-height: 1.5; }
-.compact-today .daily-practice { padding: .5rem; gap: .375rem; }
-.compact-today #daily-result .interpretation-index {
-  margin-top: .5rem;
-  padding-block: 0;
-  column-gap: .4rem;
-  letter-spacing: -.02em;
-}
-.compact-today .score-row { gap: .2rem; }
-.compact-today .invite-controls { margin: .5rem; }
 /* Secondary reading surfaces and share flows. Uses the main light/dark tokens. */
 #share-dialog,
 #integrated-share-dialog {
@@ -791,6 +773,7 @@ a.premium-toc-title:hover { color: var(--accent); }
 /* Issue #12: long-report reading flow — progress, folding TOC, terms, bottom choice. */
 :root { --read-cta-space: 0px; }
 body.has-read-cta { padding-bottom: var(--read-cta-space); }
+body:has(#profile-card:not([hidden])) #read-cta { display: none; }
 .reading-progress { position: sticky; top: 0; z-index: 3; height: 4px; margin: -28px -28px 20px; background: var(--soft); border-radius: 12px 12px 0 0; overflow: hidden; }
 .reading-progress-fill { display: block; block-size: 100%; inline-size: 0; background: var(--green); transition: inline-size .12s linear; }
 
@@ -1021,4 +1004,234 @@ body.has-read-cta { padding-bottom: var(--read-cta-space); }
 }
 @media (prefers-reduced-motion: reduce) {
   .reading-progress-fill { transition: none; }
+}
+
+/* Mobile reading navigation. Use the safe area in both the fixed dock and sheet. */
+:root {
+  --lift: env(safe-area-inset-bottom, 0px);
+  --dock: calc(64px + var(--lift));
+}
+#bottom-menu { display: none; }
+@media (max-width: 45rem) {
+  html:has(body[data-state=reading]) { scroll-padding-bottom: calc(var(--dock) + 14px); }
+  body[data-state=reading] { padding-block-end: var(--dock); }
+  body[data-state=reading] .layout > .workspace { min-height: calc(100dvh - var(--dock) - 76px); }
+  #reading-panel > .tabs, .profile-actions { display: none; }
+  #bottom-menu {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 9;
+    height: var(--dock);
+    padding: 3px max(7px, env(safe-area-inset-right, 0px)) calc(3px + var(--lift)) max(7px, env(safe-area-inset-left, 0px));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    background: var(--white);
+    border-top: 1px solid color-mix(in srgb, var(--line), transparent 24%);
+  }
+  body[data-state=reading]:has(#reading-panel:not([hidden])):not([data-keyboard="open"]):not(:has(dialog[open], #profile-card:not([hidden]), #invite-reading:not([hidden]), input:focus, select:focus, textarea:focus)) #bottom-menu {
+    display: grid;
+  }
+  #bottom-menu button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 12px;
+    color: var(--muted);
+    font-size: .79rem;
+    font-weight: 550;
+    line-height: 1.2;
+  }
+  #bottom-menu .picture {
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 30px;
+    border-radius: 20px;
+  }
+  #bottom-menu svg { width: 22px; height: 22px; }
+  #bottom-menu button[aria-current=page] { color: var(--green); font-weight: 770; }
+  #bottom-menu button[aria-current=page] .picture { background: var(--green); color: var(--on-green); }
+  #bottom-menu button:focus-visible { outline-offset: -1px; }
+  #bottom-menu button:not([aria-current]):is(:active, :focus-visible) .picture { background: var(--soft); }
+  html:has(#extra-menu[open]) { overflow: hidden; }
+  #extra-menu {
+    margin: auto auto 0;
+    width: min(100%, 520px);
+    max-width: none;
+    max-height: calc(100dvh - 16px);
+    padding: 0 20px calc(20px + var(--lift));
+    border: 0;
+    border-radius: 22px 22px 0 0;
+    background: var(--white);
+    color: var(--ink);
+    box-shadow: 0 -12px 30px #10241c19;
+    overscroll-behavior: contain;
+  }
+  #extra-menu::backdrop { background: rgb(7 24 19 / .42); }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 62px; }
+  .sheet-head h2 { margin: 0; }
+  #sheet-close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--ink);
+  }
+  #sheet-close svg { width: 22px; height: 22px; }
+  #extra-menu .choice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 60px;
+    padding: 10px 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 650;
+    text-align: start;
+  }
+  #extra-menu .picture {
+    display: grid;
+    place-items: center;
+    flex: 0 0 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: var(--soft);
+    color: var(--green);
+  }
+  #extra-menu .picture svg { width: 21px; height: 21px; }
+  #extra-menu .choice > svg { width: 18px; height: 18px; margin-inline-start: auto; color: var(--muted); }
+  #extra-menu .choice:is(:hover, :active), #sheet-close:hover { background: var(--paper); }
+  #extra-menu .current-mark { color: var(--accent); font-size: .8rem; white-space: nowrap; }
+  #extra-menu small { color: var(--muted); font-weight: 490; }
+  #read-cta {
+    position: static;
+    z-index: auto;
+    box-shadow: none;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    background: var(--soft);
+    margin-block: 16px;
+  }
+  .read-cta-inner { padding: 14px; }
+  body[data-route] .reading-heading { margin-bottom: 14px; }
+  body[data-route] .reading-heading h1 { font-size: 1.48rem; letter-spacing: -.04em; }
+  body:is([data-route=today], [data-route=integrated]) .reading-heading {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    margin: 0;
+  }
+  body[data-route]:not([data-route=compat], [data-route=dday]) .special-readings,
+  body:is([data-route=compat], [data-route=dday]) #more-title,
+  body[data-route=compat] #dday-details,
+  body[data-route=dday] :is(#compat-details, #invite-controls),
+  body[data-route=chart] #invite-controls { display: none; }
+  .special-readings { margin-block: 12px; }
+  #invite-controls {
+    border: 1px solid color-mix(in srgb, var(--line), transparent 48%);
+    border-radius: 14px;
+  }
+  #invite-create {
+    border-radius: 9px;
+    background: var(--green);
+    color: var(--on-green);
+    font-weight: 680;
+    font-size: .94rem;
+    letter-spacing: -.02em;
+  }
+  body[data-route=compat] #invite-controls { padding: 0 18px 18px; margin: 20px 0 12px; }
+  body[data-route=compat] #invite-controls legend { font-size: 1.12rem; padding: 19px 0 13px; }
+  body[data-route=compat] #invite-create { width: 100%; min-height: 48px; }
+  body[data-route=compat] #compat-details {
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding-inline: 18px;
+  }
+  body[data-route=compat] #compat-details > summary { padding: 17px 0; }
+  body[data-route=compat] #compat-details[open] > summary { border-bottom: 1px solid var(--line); }
+  body[data-route=today] .topbar { min-height: 2.875rem; }
+  body[data-route=today] .layout { padding-block-start: .5rem; }
+  body[data-route=today] #daily-result { padding-block: .375rem; margin-bottom: .75rem; }
+  body[data-route=today] :is(.result-top, .daily-date-context) { column-gap: .25rem; letter-spacing: -.02em; }
+  body[data-route=today] #daily-result .reading-lead { margin-block: .25rem .5rem; }
+  body[data-route=today] #daily-guidance p { line-height: 1.5; }
+  body[data-route=today] .daily-theme { margin-bottom: .5rem; }
+  body[data-route=today] .daily-practice { padding: .5rem; gap: .375rem; }
+  body[data-route=today] #daily-result .interpretation-index { margin-top: .5rem; padding-block: 0; column-gap: .4rem; }
+  body[data-route=today] .score-row { gap: .2rem; }
+  body[data-route=today] #invite-controls { margin-block-start: .5rem; }
+}
+@media (min-width: 22rem) and (max-width: 45rem) {
+  body[data-route=today] .layout { padding-block-start: 0; }
+  body[data-route=today] .topbar { border: 0; }
+  body[data-route=today] #daily-result {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    margin-bottom: 0;
+  }
+  body[data-route=today] #daily-result > * { grid-column: 1 / -1; }
+  body[data-route=today] :is(.daily-practice, .daily-theme) { letter-spacing: -.025em; }
+  body[data-route=today] #daily-details:not([open]) { grid-column: 1 / 2; }
+  body[data-route=today] #daily-details:not([open]) + .daily-share { display: contents; }
+  body[data-route=today] #daily-details:not([open]) + .daily-share .field-note {
+    grid-column: 1 / -1;
+    text-align: end;
+    letter-spacing: -.02em;
+    margin-top: .12rem;
+  }
+  body[data-route=today] #invite-controls { margin-block-start: 12px; }
+  body[data-route=today] #invite-controls:has(#invite-link[hidden]):has(#invite-revoke[hidden]) {
+    padding: 8px 10px;
+    border-radius: 12px;
+    margin-inline: -6px;
+  }
+  body[data-route=today] #invite-controls:has(#invite-link[hidden]):has(#invite-revoke[hidden]) legend {
+    width: 45%;
+    padding: 2px 0;
+    line-height: 1.4;
+    text-wrap: balance;
+    letter-spacing: -.015em;
+  }
+  body[data-route=today] #invite-controls:has(#invite-link[hidden]):has(#invite-revoke[hidden]) .invite-actions {
+    clear: none;
+    justify-content: flex-end;
+    margin-top: 0;
+  }
+  body[data-route=today] #invite-create { padding-inline: 8px; line-height: 1.3; }
+  body[data-route=today] #invite-owner-status { clear: both; }
+}
+@media (max-width: 21.99rem) {
+  #bottom-menu .picture { width: 44px; }
+}
+@media (min-width: 22rem) and (max-width: 24rem) {
+  body[data-route=today] .layout { --side: 8px; }
+  body[data-route=today] #daily-result { padding-inline: 8px; }
+  body[data-route=today] #daily-guidance { line-height: 1.45; }
+  body[data-route=today] #daily-guidance p { line-height: inherit; }
+  body[data-route=today] .daily-practice { padding: .4rem; gap: .35rem; }
+  body[data-route=today] #daily-result .interpretation-index { letter-spacing: -.02em; }
+  body[data-route=today] #low-score-guidance { line-height: 1.45; }
+  body[data-route=today] #invite-controls { margin-block-start: 8px; }
+  body[data-route=today] #invite-controls:has(#invite-link[hidden]):has(#invite-revoke[hidden]) { margin-inline: 0; }
 }

@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from urllib.parse import urlparse
 
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_reading_view
 from playwright.sync_api import sync_playwright, expect
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -92,7 +92,7 @@ with sync_playwright() as p:
     passed.append("one registration produces an actual calculated reading; second browser stays empty")
 
     with a.expect_response("**/api/readings/tomorrow") as tomorrow:
-        a.locator('[data-view="tomorrow"]').click()
+        open_reading_view(a, "tomorrow")
     expect(a.locator("#reading-date")).to_have_text((current + timedelta(days=1)).isoformat())
     expect(a.locator("#keyword-title")).to_have_text("내일을 바라보는 키워드")
     passed.append("tomorrow is calculated for the next date")
@@ -123,7 +123,7 @@ with sync_playwright() as p:
             expect(guidance).to_be_hidden()
     passed.append("daily pacing guidance is visible below 46 and clears at 46")
 
-    a.locator('[data-view="month"]').click()
+    open_reading_view(a, "month")
     expect(a.locator("#kline-chart svg")).to_be_visible()
     assert a.locator("#kline-chart rect").count() >= 28
     for viewport_width in (320, 390, 620, 800, 1280, 390):
@@ -149,7 +149,8 @@ with sync_playwright() as p:
     register(b, "가상나", "1990-05-15", "07:30")
     expect(b.locator("#daily-result")).to_be_visible()
     a.reload()
-    expect(a.locator("#reading-title")).to_have_text("가상가님의 하루")
+    expect(a.locator("#reading-title")).to_have_text("이번 달 흐름")
+    expect(a.locator("#pillars")).to_contain_text("壬午")
     expect(a.locator("#month-result")).to_be_visible()
     passed.append("return visit restores its own profile and selected month view")
 
@@ -179,13 +180,14 @@ with sync_playwright() as p:
             route.continue_()
     a.route("**/api/profile", hold_delete)
     a.evaluate("window.__harujidoDeletionCaptured = false")
-    a.locator("#delete-button").click()
+    open_delete_dialog(a)
     expect(a.locator("#cancel-delete")).to_be_focused()
     assert a.locator("#delete-dialog").evaluate("el => getComputedStyle(el).animationName") == "none"
     a.keyboard.press("Escape")
     expect(a.locator("#delete-dialog")).to_be_hidden()
-    expect(a.locator("#delete-button")).to_be_focused()
-    a.locator("#delete-button").press("Enter")
+    expect(a.locator('#bottom-menu [data-dest="more"]')).to_be_focused()
+    a.locator('#bottom-menu [data-dest="more"]').press("Enter")
+    a.locator('#more-rows [data-dest="delete-profile"]').press("Enter")
     a.locator("#confirm-delete").click()
     # Client controls lock before route.fetch() has captured the server reply.
     # Keep that real reply held before exercising cancellation of committed deletion.
@@ -212,7 +214,7 @@ with sync_playwright() as p:
         else:
             route.continue_()
     b.route("**/api/profile", lose_delete_reply)
-    b.locator("#delete-button").click(); b.locator("#confirm-delete").click()
+    open_delete_dialog(b); b.locator("#confirm-delete").click()
     expect(b.locator("#empty-state")).to_be_visible()
     expect(b.locator("#status")).to_contain_text("삭제된 것을 확인")
     passed.append("lost deletion reply is reconciled with the server before reporting success")

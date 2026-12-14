@@ -8,7 +8,7 @@ import pytest
 
 from check_harujido_web_pager_browser import browser
 from check_harujido_web_reading_flow_browser import start_preview
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_reading_view, open_special_form
 
 
 KEY = "harujido.invite_handoff.v1"
@@ -159,7 +159,7 @@ def test_recipient_reading_is_unsaved_until_explicit_consent(context, browser, p
 def test_existing_profile_wins_and_main_comparison_never_writes_handoff(context, preview):
     base, _ = preview
     page, link = owner_invite(context, base)
-    page.locator("#compat-details > summary").tap()
+    open_special_form(page, "compat")
     page.locator("#partner-date").fill(RECIPIENT)
     page.locator("#compat-submit").tap()
     expect(page.locator("#compat-result")).to_be_visible()
@@ -234,7 +234,7 @@ def test_invite_card_position(context, preview):
     page, _ = owner_invite(context, base)
     for selector, view in (("#integrated-result", "integrated"), ("#daily-result", "today")):
         if view == "today":
-            page.locator('[data-view="today"]').tap()
+            open_reading_view(page, "today")
         expect(page.locator(selector)).to_be_visible()
         page.evaluate("document.fonts.ready")
         measurement = page.evaluate("""selector => {
@@ -269,7 +269,6 @@ def open_reading_at_top(context, preview, width, height, view, *, now=datetime(2
 @pytest.mark.parametrize("width,height", [(390, 844), (360, 740)])
 @pytest.mark.parametrize("view", ["integrated", "today"])
 def test_invite_button_position(context, preview, width, height, view):
-    preview[1].config["TODAY_INVITE_FIRST"] = True
     page = open_reading_at_top(context, preview, width, height, view)
     card = page.locator("#invite-controls")
     button = card.locator("#invite-create")
@@ -282,7 +281,7 @@ def test_invite_button_position(context, preview, width, height, view):
     print(f"{view} {width}x{height}: button={box['y']:.2f}..{bottom:.2f}px clearance={height - bottom:.2f}px")
     assert 0 <= bounds["x"] <= box["x"]
     assert box["x"] + box["width"] <= bounds["x"] + bounds["width"] <= width
-    assert title["y"] + title["height"] <= box["y"]
+    assert title["x"] < box["x"] if view == "today" else title["y"] + title["height"] <= box["y"]
     assert bottom <= bounds["y"] + bounds["height"]
     assert bottom <= card.locator(".field-note:visible").first.bounding_box()["y"]
     assert 0 <= box["y"] and bottom <= height
@@ -290,7 +289,6 @@ def test_invite_button_position(context, preview, width, height, view):
 
 
 def test_compact_today_keeps_long_guidance_before_invite(context, preview):
-    preview[1].config["TODAY_INVITE_FIRST"] = True
     # This real reading includes an extended caution and the low-score explanation.
     page = open_reading_at_top(context, preview, 360, 740, "today", now=datetime(2027, 2, 6, 3, tzinfo=timezone.utc))
     card = page.locator("#invite-controls")
@@ -305,7 +303,7 @@ def test_compact_today_keeps_long_guidance_before_invite(context, preview):
     for selector in ("#daily-details-summary", "#open-share"):
         item = page.locator(selector)
         expect(item).to_be_visible()
-        assert item.bounding_box()["y"] >= bounds["y"] + bounds["height"]
+        assert item.bounding_box()["y"] < bounds["y"]
     page.locator("#daily-details-summary").tap()
     expect(page.locator("#daily-evidence")).to_be_visible()
     page.locator("#open-share").tap()
@@ -313,23 +311,22 @@ def test_compact_today_keeps_long_guidance_before_invite(context, preview):
 
 
 def test_compact_today_resize_preserves_invite_and_tab_order(context, preview):
-    preview[1].config["TODAY_INVITE_FIRST"] = True
     page = open_reading_at_top(context, preview, 360, 740, "today")
     page.locator("#invite-create").tap()
     copy = page.locator("#invite-copy")
     expect(copy).to_be_focused()
     link = page.locator("#invite-url").input_value()
-    for width, height, nested in ((740, 360, 0), (360, 740, 1)):
+    for width, height in ((740, 360), (360, 740)):
         page.set_viewport_size({"width": width, "height": height})
-        expect(page.locator("#daily-result #invite-controls")).to_have_count(nested)
+        expect(page.locator("#daily-result #invite-controls")).to_have_count(0)
         expect(copy).to_be_focused()
         assert page.locator("#invite-url").input_value() == link
     for view, placement in (
         ("tomorrow", "#daily-result + #invite-controls"),
         ("integrated", "#reading-lead > #invite-controls"),
-        ("today", "#daily-result > #invite-controls"),
+        ("today", "#daily-result + #invite-controls"),
     ):
-        page.locator(f'[data-view="{view}"]').tap()
+        open_reading_view(page, view)
         expect(page.locator(placement)).to_be_visible()
         expect(page.locator("#invite-controls")).to_have_count(1)
         expect(page.locator("#invite-create")).to_be_enabled()
@@ -338,7 +335,6 @@ def test_compact_today_resize_preserves_invite_and_tab_order(context, preview):
 
 
 def test_compact_today_keeps_legacy_reading_ahead_of_invite(context, preview):
-    preview[1].config["TODAY_INVITE_FIRST"] = True
     events = []
     context.on("request", lambda r: events.append(r.post_data_json["event"])
                if r.url.endswith("/api/events") else None)
@@ -376,14 +372,11 @@ def open_measured_today(context, preview, width, height, layout):
     return page
 
 
-@pytest.mark.parametrize("enabled,width,height,layout", [
-    (False, 360, 740, "narrow_evidence_first"),
-    (True, 360, 740, "narrow_invite_first"),
-    (False, 390, 844, "wide_evidence_first"),
-    (True, 390, 844, "wide_evidence_first"),
+@pytest.mark.parametrize("width,height,layout", [
+    (360, 740, "narrow_evidence_first"),
+    (390, 844, "wide_evidence_first"),
 ])
-def test_today_layout_counts_real_opens_and_successful_invites(context, preview, enabled, width, height, layout):
-    preview[1].config["TODAY_INVITE_FIRST"] = enabled
+def test_today_layout_counts_real_opens_and_successful_invites(context, preview, width, height, layout):
     events, markers = [], []
 
     def record(req):
@@ -398,11 +391,9 @@ def test_today_layout_counts_real_opens_and_successful_invites(context, preview,
     assert page.evaluate("scrollY") == 0
     assert events == [{"event": "today_layout_viewed", "view": layout}]
     assert layout_counts(preview) == {("today_layout_viewed", layout): 1}
-    first = summary.bounding_box()["y"] < button.bounding_box()["y"]
-    assert first == (layout != "narrow_invite_first")
-    if width == 360:
-        expect(summary if first else button).to_be_in_viewport(ratio=1)
-        expect(button if first else summary).not_to_be_in_viewport()
+    assert summary.bounding_box()["y"] < button.bounding_box()["y"]
+    expect(summary).to_be_in_viewport(ratio=1)
+    expect(button).to_be_in_viewport(ratio=1)
     print(f"layout={layout} width={width} summary={summary.bounding_box()['y']:.2f} "
           f"invite={button.bounding_box()['y']:.2f}")
     opened = {"event": "today_evidence_opened", "view": layout}
@@ -434,7 +425,6 @@ def test_today_layout_counts_real_opens_and_successful_invites(context, preview,
 
 
 def test_today_metrics_follow_orientation_without_leaking_into_other_readings(context, preview):
-    preview[1].config["TODAY_INVITE_FIRST"] = False
     page = open_measured_today(context, preview, 360, 740, "narrow_evidence_first")
     with page.expect_response(lambda r: r.url.endswith("/api/events") and r.request.post_data_json ==
                               {"event": "today_layout_viewed", "view": "wide_evidence_first"}):
@@ -447,7 +437,7 @@ def test_today_metrics_follow_orientation_without_leaking_into_other_readings(co
                 ("today_evidence_opened", "wide_evidence_first"): 1}
     assert layout_counts(preview) == expected
     for view in ("tomorrow", "integrated"):
-        page.locator(f'[data-view="{view}"]').tap()
+        open_reading_view(page, view)
         if view == "tomorrow":
             page.locator("#daily-details-summary").tap()
             expect(page.locator("#daily-evidence")).to_be_visible()

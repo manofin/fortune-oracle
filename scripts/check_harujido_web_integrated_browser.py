@@ -11,7 +11,7 @@ from pathlib import Path
 import struct
 from urllib.parse import urlparse
 
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_reading_view
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -692,7 +692,7 @@ def main():
             expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
 
         def remove():
-            page.locator("#delete-button").click(); page.locator("#confirm-delete").click()
+            open_delete_dialog(page); page.locator("#confirm-delete").click()
             expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
             expect(page.locator("#delete-dialog")).to_be_hidden()
 
@@ -788,7 +788,8 @@ def main():
         for width, height, name in ((320, 640, "small-phone"), (390, 844, "mobile"), (1280, 900, "desktop")):
             page.set_viewport_size({"width":width, "height":height})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            assert page.locator('[data-view="integrated"]').bounding_box()["height"] >= 44 - .01
+            tab = '#bottom-menu [data-dest="integrated"]' if width <= 720 else '[data-view="integrated"]'
+            assert page.locator(tab).bounding_box()["height"] >= 44 - .01
             page.screenshot(path=str(args.output / f"{name}-integrated.png"), animations="disabled", full_page=True)
         page.set_viewport_size({"width":390, "height":844})
         passed.append("320px, mobile and desktop layouts fit without horizontal overflow and keep 44px tabs")
@@ -889,7 +890,7 @@ def main():
             method.pop("takeaway", None)
         fixture["methods"][3].update(status="unavailable", used_in_reading=False, reason="가상 천체력 미설치")
         page.route("**/api/readings/integrated", lambda route: route.fulfill(json=fixture))
-        page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible()
+        page.reload(wait_until="domcontentloaded"); expect(page.locator("#integrated-result")).to_be_visible()
         expect(page.locator("#chapter-temperament")).to_contain_text("<img src=x")
         expect(page.locator("#chapter-intro .chapter-why")).to_have_count(0)
         expect(page.locator("#integrated-limits-section")).to_be_visible()
@@ -911,7 +912,7 @@ def main():
         passed.append("partial system availability remains explicit and all interpretation text is escaped")
 
         page.route("**/api/readings/integrated", lambda route: route.fulfill(status=503, json={"ok":False, "computed":False, "text":"계산 근거가 없습니다."}))
-        page.locator('[data-view="integrated"]').click()
+        page.reload(wait_until="domcontentloaded")
         expect(page.locator("#reading-error")).to_contain_text("계산 근거가 없습니다")
         expect(page.locator("#integrated-result")).to_be_hidden()
         expect(page.locator("#integrated-text, #integrated-result [data-hydrated], #integrated-methods")).to_have_count(0)
@@ -920,9 +921,9 @@ def main():
 
         mismatch = {**fixture, "schema_version":2}
         page.route("**/api/readings/integrated", lambda route: route.fulfill(json=mismatch))
-        page.locator('[data-view="integrated"]').click()
+        page.reload(wait_until="domcontentloaded")
         expect(page.locator("#reading-error")).to_contain_text("리포트 형식을 확인하지 못했습니다")
-        page.locator('[data-view="today"]').click(); expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+        open_reading_view(page, "today"); expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
         page.unroute("**/api/readings/integrated")
         passed.append("unsupported report version fails safely while existing daily readings remain usable")
 
@@ -943,14 +944,17 @@ def main():
             wrong_source,
         ):
             page.route("**/api/readings/integrated", lambda route: route.fulfill(json=broken))
-            page.locator('[data-view="integrated"]').click()
+            if page.locator("body").get_attribute("data-route") == "integrated":
+                page.reload(wait_until="domcontentloaded")
+            else:
+                open_reading_view(page, "integrated")
             expect(page.locator("#reading-error")).to_contain_text("리포트 형식을 확인하지 못했습니다")
             expect(page.locator("#integrated-result")).to_be_hidden()
             assert "synthetic-internal-value" not in page.locator("body").inner_text()
             page.unroute("**/api/readings/integrated")
         passed.append("malformed nested methods, themes, claims, evidence and limits fail before rendering or exporting")
 
-        page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
+        page.reload(wait_until="domcontentloaded"); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         page.evaluate("""() => {
           window.originalToBlob = HTMLCanvasElement.prototype.toBlob;
           HTMLCanvasElement.prototype.toBlob = function(callback) { callback(null); };
@@ -965,7 +969,7 @@ def main():
 
         held = []
         page.route("**/api/readings/integrated", lambda route: held.append(route))
-        page.locator('[data-view="integrated"]').click()
+        page.reload(wait_until="domcontentloaded")
         expect(page.locator("#loading")).to_be_visible()
         page.wait_for_function("() => document.getElementById('loading').hidden === false")
         remove(); assert held
@@ -983,7 +987,7 @@ def main():
         passed.append("unspecified gender explains the Ziwei exclusion without a calculation failure notice")
 
         register(unknown=True)
-        page.locator('[data-view="integrated"]').click(); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
+        open_reading_view(page, "integrated"); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         expect(page.locator("#integrated-failures")).to_be_hidden()
         expect(page.locator("#reading-lead")).to_contain_text("출생시각을 몰라서 시간에 따라 달라지는 계산은 제외했어요.")
         page.locator("#integrated-methods-section > summary").click()

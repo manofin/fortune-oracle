@@ -35,7 +35,6 @@ def create_app(config=None):
         INTEGRATED_ENABLED=os.environ.get("HARUJIDO_WEB_INTEGRATED_ENABLED", "") == "1",
         BIRTH_LOCATION_ENABLED=os.environ.get("HARUJIDO_WEB_BIRTH_LOCATION_ENABLED", "") == "1",
         QIMEN_ENABLED=os.environ.get("HARUJIDO_WEB_QIMEN_ENABLED", "") == "1",
-        TODAY_INVITE_FIRST=os.environ.get("HARUJIDO_WEB_TODAY_INVITE_FIRST", "") == "1",
     )
     privacy_keys = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
                     "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
@@ -49,7 +48,7 @@ def create_app(config=None):
         app.config["PRIVACY_EFFECTIVE_DATE"] = ""
     # Environment opt-in is exactly "1"; Python callers must supply actual True.
     # A non-empty string such as "false" must never publish a reserved feature.
-    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "TODAY_INVITE_FIRST"):
+    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED"):
         app.config[flag] = app.config[flag] is True
     if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
         raise RuntimeError("Set HARUJIDO_WEB_SECRET (at least 32 characters) and a separate HARUJIDO_WEB_STORE path")
@@ -125,8 +124,7 @@ def create_app(config=None):
             app.logger.warning("harujido-web: measurement unavailable")
 
     def current_today_layout(view):
-        narrow = metrics.INVITE_FIRST if app.config["TODAY_INVITE_FIRST"] else metrics.EVIDENCE_FIRST
-        return view in (narrow, metrics.WIDE)
+        return view in (metrics.EVIDENCE_FIRST, metrics.WIDE)
 
     def todays_interest(token):
         day = metrics.metric_day(app.config["NOW"])
@@ -291,7 +289,6 @@ def create_app(config=None):
             "index.html",
             integrated_enabled=app.config["INTEGRATED_ENABLED"],
             birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
-            today_invite_first=app.config["TODAY_INVITE_FIRST"],
         )
 
     @app.get("/invite/")
@@ -514,7 +511,7 @@ def create_app(config=None):
         if token is None:
             return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
         measure(g.token, *metrics.INVITE_CREATED)
-        # Only a successful creation from this layout belongs in the comparison.
+        # Only a successful creation from this layout counts toward the layout total.
         # A stale tab or missing marker must never prevent creating a link.
         layout = request.headers.get("X-Harujido-Today-Layout")
         if current_today_layout(layout) and request.headers.get("Origin"):

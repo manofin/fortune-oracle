@@ -5,7 +5,7 @@ from pathlib import Path
 import struct
 from urllib.parse import urlparse
 
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_reading_view, open_special_form
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -72,7 +72,7 @@ def main():
             expect(page.locator("#daily-result")).to_be_visible(timeout=15000)
 
         def remove():
-            page.locator("#delete-button").click(); page.locator("#confirm-delete").click()
+            open_delete_dialog(page); page.locator("#confirm-delete").click()
             expect(page.locator("#empty-state")).to_be_visible()
             expect(page.locator("#delete-dialog")).to_be_hidden()
 
@@ -180,7 +180,7 @@ def main():
             relation["paragraphs"][-1] = "키워드: 속도 · 표현 · 관심 · 행동 · 관계의 온도"
             route.fulfill(response=response, json=data)
         page.route("**/api/readings/tomorrow", five_keyword_reading)
-        page.locator('[data-view="tomorrow"]').click()
+        open_reading_view(page, "tomorrow")
         expect(page.locator("#keywords")).to_have_text("속도 · 표현 · 관심")
         expect(page.locator("#daily-evidence")).to_contain_text("관계의 온도")
         page.locator("#open-share").click(); expect_share_preview()
@@ -188,7 +188,7 @@ def main():
         page.locator("#close-share").click(); page.unroute("**/api/readings/tomorrow")
         passed.append("five-keyword response keeps all details but projects exactly three keywords into summary and PNG")
 
-        page.locator(".special-readings > details").first.locator("summary").click()
+        open_special_form(page, "dday")
         target = page.locator("#target-date").get_attribute("max")
         page.locator("#target-date").fill(target); page.locator("#scenario").select_option("exam")
         with page.expect_response(lambda response: urlparse(response.url).path == "/api/readings/date") as dated_response:
@@ -206,7 +206,7 @@ def main():
         page.locator("#close-share").click()
         passed.append("D-day computes the inclusive maximum date, preserves the basic interpretation and labels the selected situation action")
 
-        page.locator("#compat-details > summary").click()
+        open_special_form(page, "compat")
         page.locator("#partner-date").fill("1997-08-19")
         expect(page.locator("#partner-zone")).to_have_value("한국 시간")
         page.locator("#partner-zone").fill("America/New_York")
@@ -237,6 +237,7 @@ def main():
         passed.append("malformed upstream JSON produces a plain retry message without leaking the body")
 
         held = []
+        open_special_form(page, "dday")
         page.route("**/api/readings/date", lambda route: held.append((route, route.fetch())))
         page.locator("#date-submit").click()
         expect(page.locator("#date-submit")).to_be_disabled()

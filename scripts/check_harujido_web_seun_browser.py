@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from harujido_web_browser_forms import open_birth_form, open_chart_page
+from harujido_web_browser_forms import open_birth_form, open_chart_page, open_delete_dialog
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -141,7 +141,7 @@ def main():
         assert unknown_time["dayun"]["status"] == "insufficient_input"
         checks.append({"case": "actual_unknown_time_keeps_seun_but_blocks_dayun", "passed": True})
 
-        page.locator("#delete-button").click()
+        open_delete_dialog(page)
         with page.expect_response(lambda r: r.request.method == "DELETE"
                                   and urlsplit(r.url).path == "/api/profile") as deletion:
             page.locator("#confirm-delete").click()

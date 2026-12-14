@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from harujido_web_browser_forms import open_birth_form, open_daily_result
+from harujido_web_browser_forms import open_birth_form, open_daily_result, open_delete_dialog, open_reading_view, open_special_form
 from playwright.sync_api import Error, expect, sync_playwright
 
 
@@ -73,7 +73,7 @@ def main():
             expect(page.locator("#reading-title")).to_have_text(name + "님의 하루")
 
         def remove(page):
-            page.locator("#delete-button").click()
+            open_delete_dialog(page)
             page.locator("#confirm-delete").click()
             expect(page.locator("#empty-state")).to_be_visible()
             expect(page.locator("#delete-dialog")).to_be_hidden()
@@ -129,7 +129,10 @@ def main():
                 else:
                     route.fallback()
             deleter.route("**/api/profile", hold_delete)
-            deleter.locator("#delete-button" if surface == "main" else "#sp-delete-button").click()
+            if surface == "main":
+                open_delete_dialog(deleter)
+            else:
+                deleter.locator("#sp-delete-button").click()
             deleter.locator("#confirm-delete" if surface == "main" else "#sp-delete-confirm").click()
             deleter.wait_for_function("() => window.deleteHeld === true")
             private_state_cleared(sibling)
@@ -222,7 +225,7 @@ def main():
             else:
                 route.fallback()
         owner.route("**/api/profile", hold_overlapping_delete)
-        owner.locator("#delete-button").click()
+        open_delete_dialog(owner)
         owner.locator("#confirm-delete").click()
         owner.wait_for_function("() => window.deleteWaiting === true")
         private_state_cleared(sibling)
@@ -249,7 +252,7 @@ def main():
             held.append((route, route.fetch()))
             sibling.evaluate("window.readingHeld = true")
         sibling.route("**/api/readings/tomorrow", hold_reading)
-        sibling.locator('[data-view="tomorrow"]').click()
+        open_reading_view(sibling, "tomorrow")
         sibling.wait_for_function("() => window.readingHeld === true")
         assert len(held) == 1
         before = sum(event == {"event": "reading_viewed", "view": "tomorrow"} for event in events)
@@ -365,7 +368,7 @@ def main():
         register(owner)
         sibling = page_in(context)
         open_daily_result(sibling)
-        sibling.locator("#compat-details > summary").click()
+        open_special_form(sibling, "compat")
         sibling.locator("#partner-date").fill("1997-08-19")
         sibling.goto(base + "/samples")
         remove(owner)

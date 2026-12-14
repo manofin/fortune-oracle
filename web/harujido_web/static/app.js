@@ -2,7 +2,6 @@
 const $ = id => document.getElementById(id);
 const integratedEnabled = document.body.dataset.integratedEnabled === "true";
 const birthLocationEnabled = document.body.dataset.birthLocationEnabled === "true";
-const todayInviteFirst = document.body.dataset.todayInviteFirst === "true";
 // Representative city centers, rounded to 0.01°. Preserve legacy coordinates for saved profiles.
 // Sources and licenses are listed in THIRD_PARTY_NOTICES.md.
 const CITY_PRESETS = {
@@ -205,13 +204,12 @@ async function recordPremiumInterest(button) {
   try {
     // This is a user action, so only a confirmed write is presented as recorded.
     // Separate from reading requests; view changes explicitly abort it below.
-    const {response, acknowledgement} = await withRequestTimeout(async requestSignal => {
-      const response = await fetch("/api/events", {method:"POST", credentials:"same-origin", signal:requestSignal,
-        headers:{"Content-Type":"application/json", "X-CSRF-Token":csrf}, body:JSON.stringify({event:"premium_interest", view:theme})});
-      return {response, acknowledgement:await response.json()};
-    }, request.controller.signal, EVENT_REQUEST_TIMEOUT_MS);
+    const acknowledgement = await api("/api/events", {
+      method:"POST", body:JSON.stringify({event:"premium_interest", view:theme}),
+      signal:request.controller.signal, timeoutMs:EVENT_REQUEST_TIMEOUT_MS, expectedStatus:202,
+    });
     if (!current()) return;
-    if (response.status !== 202 || !acknowledgement || acknowledgement.ok !== true) throw new Error("interest_unconfirmed");
+    if (acknowledgement?.ok !== true) throw new Error("interest_unconfirmed");
     if (day !== premiumDayKey()) {
       refreshPremiumDay(); status.textContent = "날짜가 바뀌었어요. 오늘의 관심을 다시 선택해 주세요."; return;
     }
@@ -264,7 +262,7 @@ function invalidateBrowserState(message = "") {
   $("delete-dialog").close(); showError("form-error", ""); busy(false); $("status").textContent = message;
 }
 const defaultView = integratedEnabled ? "integrated" : "today";
-const readingViews = ["today", "tomorrow", "month", "dday", "compat", "integrated"];
+const readingViews = ["today", "tomorrow", "month", "dday", "compat", "integrated", "chart"];
 function viewFromAddress() {
   // The integrated table of contents uses native chapter anchors.
   if (location.hash.startsWith("#chapter-")) return "integrated";
@@ -301,9 +299,8 @@ function notifyBrowserState() {
 function measure(event, view) {
   if (!csrf) return;
   // Independent of reading cancellation; a revoked session rejects late events server-side.
-  withRequestTimeout(requestSignal => fetch("/api/events", {method:"POST", credentials:"same-origin", signal:requestSignal,
-    headers:{"Content-Type":"application/json", "X-CSRF-Token":csrf}, body:JSON.stringify({event, view})}),
-    null, EVENT_REQUEST_TIMEOUT_MS).catch(() => {});
+  api("/api/events", {method:"POST", body:JSON.stringify({event, view}),
+    signal:null, timeoutMs:EVENT_REQUEST_TIMEOUT_MS}).catch(() => {});
 }
 function showError(id, message) {
   if (id === "form-error" && message && $("profile-card").hidden) $("status").textContent = message;
@@ -346,16 +343,17 @@ function busy(value) {
   ["open-share", "date-submit", "compat-submit"].forEach(id => $(id).disabled = value);
   $("date-submit").disabled = value || !dateAvailable;
   $("open-integrated-share").disabled = value || !integratedReport;
-  document.querySelectorAll("[data-view], [data-goto-view]").forEach(b => b.disabled = value);
+  document.querySelectorAll('[data-view], [data-goto-view], [data-dest]:not([data-dest="more"], [data-dest="edit-profile"], [data-dest="delete-profile"])').forEach(b => b.disabled = value);
   syncSaveButton();
 }
 async function api(path, options = {}) {
-  const {signal = pending.signal, ...requestOptions} = options;
+  const {signal = pending.signal, timeoutMs, expectedStatus, ...requestOptions} = options;
+  const epoch = sessionGeneration, requestCsrf = csrf;
   return withRequestTimeout(async requestSignal => {
     let response;
     try {
       response = await fetch(path, {credentials:"same-origin", ...requestOptions, signal:requestSignal,
-        headers:{"Content-Type":"application/json", "X-CSRF-Token":csrf, ...(requestOptions.headers || {})}});
+        headers:{"Content-Type":"application/json", "X-CSRF-Token":requestCsrf, ...(requestOptions.headers || {})}});
     } catch (err) {
       if (err.name === "AbortError") throw err;
       const network = new Error("서버와 연결이 잠시 끊겼어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
@@ -368,14 +366,25 @@ async function api(path, options = {}) {
       if (err.name === "AbortError") throw err;
       throw new Error("응답을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.");
     }
-    if (!response.ok) {
-      const error = new Error(data.text || "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-      error.field = data.field; error.status = response.status; error.code = data.error; throw error;
+    if (!response.ok || (expectedStatus !== undefined && response.status !== expectedStatus)) {
+      const sessionLost = response.status === 401 && ["session_required", "session_expired"].includes(data.error);
+      const error = new Error(data.text || (sessionLost ? "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요."
+        : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."));
+      error.field = data.field; error.status = response.status; error.code = data.error;
+      // Only the current session's response can clear a saved profile. An unsaved
+      // invite recipient handles its own session refresh and retry.
+      if (sessionLost && profile !== null && epoch === sessionGeneration && requestCsrf === csrf) {
+        forgetView();
+        invalidateBrowserState(error.message);
+      }
+      throw error;
     }
     return data;
-  }, signal);
+  }, signal, timeoutMs);
 }
 function empty() {
+  resetRouteState();
+  $("extra-menu").close();
   clearInviteReading();
   showError("invite-profile-notice", "");
   savedCityChoice = "";
@@ -385,15 +394,14 @@ function empty() {
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   clearShare(); clearIntegrated(); hidePremiumInterest(true); drawPremiumIntro(null);
   clearDailySections();
+  clearDailyMetadata();
   drawSolarBasis(null);
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   $("reading-panel").hidden = true; $("empty-state").hidden = false; document.body.dataset.state = "empty";
-  $("reading-title").textContent = "나의 하루"; $("reading-date").textContent = ""; $("reading-date").removeAttribute("datetime");
-  ["full-text", "month-text", "month-days", "month-day", "keywords", "day-relation", "score", "pillars", "natal-summary", "element-bars", "day-pillar", "reading-date-label", "reading-timezone", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
+  $("reading-title").textContent = "나의 하루";
+  ["month-text", "month-days", "month-day", "pillars", "natal-summary", "element-bars", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
   resetChartDeck(); hideViewPager();
-  $("compat-form").reset(); $("partner-time").disabled = true; $("date-form").reset();
-  $("compat-details").open = false; $("dday-details").open = false;
   showError("reading-error", "");
 }
 function setBirthZone(value) {
@@ -538,8 +546,8 @@ function takeInviteHandoff() {
   const key = "harujido.invite_handoff.v1";
   try {
     const raw = sessionStorage.getItem(key);
+    if (raw === null) return null;
     sessionStorage.removeItem(key);
-    if (!raw) return null;
     const {v, source, created, birth, ...extra} = JSON.parse(raw);
     const age = Date.now() - created;
     if (v !== 1 || source !== "invite_recipient" || Object.keys(extra).length ||
@@ -629,6 +637,7 @@ $("invite-save-profile").addEventListener("click", async event => {
   if (saved) notifyBrowserState();
   if (inviteReadingBirth !== birth) return;
   if (saved) {
+    resetRouteState();
     window.HarujidoReadingFlow?.forget();
     forgetView();
   }
@@ -716,7 +725,7 @@ function setReadingWindow(window) {
   if (!$("target-date").value || $("target-date").value < window.min || $("target-date").value > window.max) $("target-date").value = window.min;
   $("date-zone").textContent = `${TZ_LABEL[window.timezone] || window.timezone} 기준 오늘부터 365일 이내를 볼 수 있습니다.`;
 }
-function drawDaily(result, view) {
+function drawDaily(result, view, {recordView = true} = {}) {
   const reading = result.reading;
   // Some engine results have five keywords. Keep the full set in the detailed reading.
   const keywords = reading.keywords.slice(0, 3);
@@ -742,7 +751,8 @@ function drawDaily(result, view) {
   $("low-score-guidance").hidden = reading.score >= 46;
   $("daily-result").hidden = false;
   shareSource = {date:result.date, keywords, score:reading.score, view, home:publicHomeAddress()};
-  measure("reading_viewed", view); showPremiumInterest();
+  if (recordView) measure("reading_viewed", view);
+  showPremiumInterest();
 }
 function validDailySections(sections) {
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -762,10 +772,6 @@ function validDailySections(sections) {
 }
 function clearDailySections() {
   todayLayout = null;
-  if ($("daily-result").contains($("invite-controls"))) {
-    $("daily-result").after($("invite-controls"));
-    document.body.classList.remove("compact-today");
-  }
   ["daily-theme-title", "day-relation", "daily-theme-qualifier", "daily-action-title", "daily-action",
    "daily-caution-title", "daily-caution", "daily-practice-qualifiers", "daily-evidence", "full-text"].forEach(id => $(id).replaceChildren());
   ["daily-guidance", "daily-theme-qualifier", "daily-practice-qualifiers", "daily-evidence"].forEach(id => $(id).hidden = true);
@@ -773,6 +779,10 @@ function clearDailySections() {
   $("daily-details").open = false;
   $("daily-details-summary").textContent = "계산 근거와 전체 풀이 읽기";
   delete $("daily-result").dataset.structured;
+}
+function clearDailyMetadata() {
+  $("reading-date").removeAttribute("datetime");
+  ["reading-date", "reading-date-label", "reading-timezone", "keywords", "score", "day-pillar"].forEach(id => $(id).replaceChildren());
 }
 function drawDailySections(result) {
   clearDailySections();
@@ -815,11 +825,12 @@ let monthResizeObserver = null;
 function clearResults() {
   clearShare(); clearIntegrated(); hidePremiumInterest(); drawPremiumIntro(null);
   clearDailySections();
+  clearDailyMetadata();
   drawSolarBasis(null);
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
-  ["pillars", "natal-summary", "element-bars", "day-pillar", "chart-warning", "compat-text", "full-text", "month-text", "month-days", "month-day", "kline-chart", "reading-timezone"].forEach(id => $(id).replaceChildren());
+  ["pillars", "natal-summary", "element-bars", "chart-warning", "compat-text", "month-text", "month-days", "month-day", "kline-chart"].forEach(id => $(id).replaceChildren());
   resetChartDeck(); hideViewPager();
 }
 // Page-by-page reading. '나의 팔자' is a small card deck (one focused page at a
@@ -1071,6 +1082,7 @@ function drawIntegrated(result) {
   if (story && window.HarujidoReadingFlow) {
     attached = window.HarujidoReadingFlow.attach(result, {
       failureNotice,
+      afterLead: () => placeReadingInvite("integrated"),
       primaryLabel: "정밀 풀이 준비 상황 보기",
       onPrimary: () => {
         showPremiumInterest();
@@ -1087,6 +1099,7 @@ function drawIntegrated(result) {
       $("reading-lead").hidden = false;
     }
   }
+  if (!attached) placeReadingInvite("integrated");
   // Keep every disclosure in the list layout and only missing ones in the chapter layout.
   const shown = attached ? result.chapters.find(chapter => chapter.id === "limits")?.paragraphs : [];
   const remaining = result.limitations.filter(text => !shown?.includes(text));
@@ -1680,24 +1693,16 @@ function drawMonth(data) {
 const narrowReading = window.matchMedia("(max-width: 24rem)");
 function placeReadingInvite(view) {
   const controls = $("invite-controls"), focused = document.activeElement;
-  const eligible = view === "today" && !$("daily-guidance").hidden;
-  const compact = eligible && narrowReading.matches && todayInviteFirst;
-  document.body.classList.toggle("compact-today", compact);
-  if (compact) {
-    // Keep the guidance and score together. DOM order is also keyboard order.
-    $("daily-details").before(controls);
-  } else {
-    const anchor = view === "integrated"
-      ? $("reading-lead").firstElementChild || document.querySelector(".integrated-intro")
-      : $(view === "month" ? "month-result" : "daily-result");
-    anchor.after(controls);
-  }
+  const anchor = view === "integrated"
+    ? $("reading-lead").firstElementChild || document.querySelector(".integrated-intro")
+    : $(view === "month" ? "month-result" : "daily-result");
+  anchor.after(controls);
   if (controls.contains(focused)) focused.focus({preventScroll:true});
-  if (eligible) {
-    todayLayout = !narrowReading.matches ? "wide_evidence_first"
-      : compact ? "narrow_invite_first" : "narrow_evidence_first";
-    measure("today_layout_viewed", todayLayout);
-  }
+  if (view === "today" && !$("daily-guidance").hidden) measureTodayLayout();
+}
+function measureTodayLayout() {
+  todayLayout = narrowReading.matches ? "narrow_evidence_first" : "wide_evidence_first";
+  measure("today_layout_viewed", todayLayout);
 }
 $("daily-details").addEventListener("toggle", event => {
   if (event.currentTarget.open && todayLayout && !$("daily-evidence").hidden) {
@@ -1705,30 +1710,42 @@ $("daily-details").addEventListener("toggle", event => {
   }
 });
 narrowReading.addEventListener("change", () => {
-  if (shareSource?.view === "today") placeReadingInvite("today");
+  if (todayLayout) measureTodayLayout();
 });
 
 async function loadView(view) {
-  if (!profile || deleting || (view === "integrated" && !integratedEnabled)) return;
+  if (!profile || !sessionReady || deleting || (view === "integrated" && !integratedEnabled)) return;
+  saveRoutePosition(view);
+  const previous = document.body.dataset.route;
   const mine = cancelPending(); busy(true); showError("reading-error", "");
   $("empty-state").hidden = true; $("reading-panel").hidden = false; document.body.dataset.state = "reading";
-  $("reading-title").textContent = profile.display_name ? `${profile.display_name}님의 하루` : "나의 하루";
-  if (view === "integrated") $("reading-title").textContent = "여러 관점으로 읽는 나";
+  setReadingRoute(view);
   clearResults();
-  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
-  if (view === "dday" || view === "compat") {
-    document.querySelector(".special-readings").before($("invite-controls"));
-    updateInvite("GET");
-    const details = $(view + "-details");
-    details.open = true;
-    details.scrollIntoView({block:"start"});
-    busy(false);
-    return;
-  }
+  if (mobileReading.matches && previous && previous !== view) scrollTo({top:0});
   try {
+    if (view === "dday" || view === "compat") {
+      document.querySelector(".special-readings").before($("invite-controls"));
+      if (view === "compat") updateInvite("GET");
+      const details = $(view + "-details");
+      const saved = routePositions.get(view);
+      details.open = saved?.disclosureOpen ?? (view === "dday" || !mobileReading.matches);
+      if (saved?.result) {
+        if (view === "dday") {
+          $("target-date").value = saved.date;
+          $("scenario").value = saved.scenario;
+          drawDaily(saved.result, view, {recordView:false});
+        } else drawCompatibility(saved.result);
+      }
+      if (!mobileReading.matches && !routePositions.has(view)) details.scrollIntoView({block:"start"});
+      return;
+    }
+    if (view === "chart") {
+      const chart = await api("/api/chart");
+      if (mine === generation) drawChart(chart);
+      return;
+    }
     if (view === "integrated") {
-      // The integrated report does not render the chart, but chapter 01 of the
-      // paid outline needs the same free chart values. A failure leaves the note.
+      // Chapter 01 of the paid outline uses the same free chart values.
       api("/api/chart").then(chart => { if (mine === generation) drawPremiumIntro(chart); }).catch(() => {});
       const result = await api("/api/readings/integrated");
       if (mine !== generation) return;
@@ -1743,11 +1760,16 @@ async function loadView(view) {
       if (view === "month") { drawMonth(result); measure("reading_viewed", view); showPremiumInterest(); }
       else drawDaily(result, view);
     }
-    placeReadingInvite(view);
+    if (view !== "integrated") placeReadingInvite(view);
     updateInvite("GET");
     drawViewPager(view);
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }
-  finally { if (mine === generation) busy(false); }
+  finally {
+    if (mine === generation) {
+      restoreRoutePosition(view, mine);
+      busy(false);
+    }
+  }
 }
 let viewBeforeForm;
 document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventListener("click", () => {
@@ -1831,6 +1853,7 @@ $("birth-form").addEventListener("submit", async event => {
     notifyBrowserState();
     if (mine !== generation || saveOperation !== operation) return;
     profile = result.profile;
+    resetRouteState();
     savedCityChoice = birthLocationEnabled ? "" : cityChoice;
     fillForm(profile);
     resetInviteControls();
@@ -1839,13 +1862,14 @@ $("birth-form").addEventListener("submit", async event => {
     window.HarujidoReadingFlow?.forget();
     setReadingWindow(result.reading_window);
     $("status").textContent = "출생정보를 저장했습니다.";
-    const view = integratedEnabled && entryView ? entryView : defaultView;
+    const view = entryView && (entryView !== "integrated" || integratedEnabled) ? entryView : defaultView;
     forgetView();
-    if (integratedEnabled && entryView) rememberView(view);
+    if (entryView) rememberView(view);
     await loadView(view);
     if (saveOperation !== operation || !profile) return;
     $("reading-title").focus({preventScroll:true});
-    if (window.matchMedia("(max-width: 60rem)").matches) $("reading-panel").scrollIntoView({block:"start", behavior:"auto"});
+    if (mobileReading.matches && view !== "integrated") scrollTo({top:0});
+    else if (window.matchMedia("(max-width: 60rem)").matches) $("reading-panel").scrollIntoView({block:"start", behavior:"auto"});
   } catch (err) {
     if (mine !== null && (!Number.isInteger(err.status) || err.status >= 500)) notifyBrowserState();
     if (saveOperation === operation && err.name !== "AbortError" && (mine === null || mine === generation)) showProfileError(err);
@@ -1866,8 +1890,7 @@ document.querySelectorAll("[data-goto-view]").forEach(button => button.addEventL
   if (!VIEW_PAGES.includes(view) || busyState || deleting || !profile) return;
   rememberView(view, true);
   loadView(view);
-  // The next view starts at its own top, the way a turned page does.
-  $("reading-panel").scrollIntoView({block:"start", behavior:smoothScroll()});
+  if (!mobileReading.matches && !routePositions.has(view)) $("reading-panel").scrollIntoView({block:"start", behavior:smoothScroll()});
   $("reading-title").focus({preventScroll:true});
 }));
 document.querySelectorAll("[data-chart-page]").forEach(button => button.addEventListener("click", () => showChartPage(button.dataset.chartPage)));
@@ -2057,22 +2080,32 @@ $("download-integrated-share").addEventListener("click", () => {
   link.click();
   setTimeout(() => { URL.revokeObjectURL(url); integratedUrls.delete(url); }, 60000);
 });
+function drawCompatibility(text) {
+  $("compat-text").textContent = text;
+  $("compat-result").hidden = false;
+  showPremiumInterest();
+}
 async function loadSpecial(view, payload) {
   if (deleting || !profile) return;
+  saveRoutePosition(view);
   const mine = cancelPending(); busy(true); clearResults(); showError("reading-error", "");
-  rememberView(view);
+  rememberView(view, true);
+  setReadingRoute(view);
+  const saved = routePositions.get(view) ?? {};
+  delete saved.result;
   if (view === "dday") pendingDatedGeneration = mine;
-  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", "false"));
   try {
     const result = await api(view === "dday" ? "/api/readings/date" : "/api/compat", {method:"POST", body:JSON.stringify(payload)});
     if (mine !== generation) return;
     if (!result.ok || !result.computed) { showError("reading-error", result.text); return; }
     if (view === "dday") {
+      routePositions.set(view, {...saved, result, date:payload.date, scenario:payload.scenario});
       drawDaily(result, view); $("daily-result").scrollIntoView({block:"start", behavior:"auto"});
     } else {
-      $("compat-text").textContent = result.text; $("compat-result").hidden = false;
+      routePositions.set(view, {...saved, result:result.text});
+      drawCompatibility(result.text);
       $("compat-title").focus({preventScroll:true}); $("compat-result").scrollIntoView({block:"start", behavior:"auto"});
-      measure("reading_viewed", "compat"); showPremiumInterest();
+      measure("reading_viewed", "compat");
     }
   } catch (err) {
     if (err.name !== "AbortError" && mine === generation) { showError("reading-error", err.message); $("reading-error").scrollIntoView({block:"center"}); }
@@ -2081,6 +2114,8 @@ async function loadSpecial(view, payload) {
 $("date-form").addEventListener("input", () => {
   if (deleting || (pendingDatedGeneration !== generation && shareSource?.view !== "dday")) return;
   // A changed date or situation invalidates only its dated result, including a late reply.
+  const saved = routePositions.get("dday");
+  if (saved) delete saved.result;
   cancelPending(); busy(false); clearResults(); showError("reading-error", "");
 });
 $("date-form").addEventListener("submit", event => {
@@ -2435,9 +2470,8 @@ addEventListener("hashchange", event => {
   view ||= defaultView;
   // A traversal between different fragments fires hashchange as well as popstate.
   if (view === "integrated" && window.HarujidoReadingFlow?.restoreHash()) return;
-  // D-day and compatibility results have no pressed reading tab.
   if (fromForm && view === viewBeforeForm) return;
-  if (document.querySelector('[data-view][aria-pressed="true"]')?.dataset.view !== view) loadView(view);
+  if (document.body.dataset.route !== view) loadView(view);
 });
 $("cancel-profile").addEventListener("click", () => {
   discardProfileEdit();
@@ -2445,8 +2479,163 @@ $("cancel-profile").addEventListener("click", () => {
     if (profile && viewBeforeForm) rememberView(viewBeforeForm);
     else forgetView();
   }
-  (profile ? document.querySelector(".profile-actions a") : entryCta).focus();
+  (profile ? (mobileReading.matches ? moreButton : document.querySelector(".profile-actions a")) : entryCta).focus({preventScroll:true});
 });
+
+const mobileReading = window.matchMedia("(max-width: 45rem)");
+const bottomMenu = $("bottom-menu"), extraMenu = $("extra-menu");
+const navIcons = {
+  today:'<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.45 1.45m11.3 11.3 1.45 1.45m0-14.2-1.45 1.45m-11.3 11.3L4.9 19.1"/>',
+  integrated:'<path d="M10.2 3c.9 5.6 2.8 8 8.5 8.9-5.7.9-7.6 3.1-8.5 8.9-.9-5.8-3-8-8.4-8.9C7.2 11 9.3 8.6 10.2 3Z"/><path d="M19 2v5m-2.5-2.5h5M19.5 16.7v4.5m-2.25-2.25h4.5"/>',
+  compat:'<circle cx="8.4" cy="11.9" r="6.65"/><circle cx="15.6" cy="11.9" r="6.65"/>',
+  more:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+  month:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M7 14h2m3 0h1m3 0h1M7 17h2m3 0h1"/>',
+  tomorrow:'<path d="M2 17h20M5 21h14M6.5 14a5.5 5.5 0 0 1 11 0M12 2v2M4 6l1.5 1.5M20 6l-1.5 1.5M2 13h1m18 0h1"/>',
+  dday:'<path d="M5 21V4q3-2.3 7 0t7 0v10q-3.1 2-7 0t-7 0"/>',
+  chart:'<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M9 4v16m6-16v16M4 12h16"/>',
+  edit:'<circle cx="12" cy="8" r="4"/><path d="M4.2 20c.7-3.3 3-5 7.8-5s7.1 1.7 7.8 5"/>',
+  close:'<path d="m5.4 5.4 13.2 13.2m0-13.2L5.4 18.6"/>',
+  next:'<path d="m9 6 6 6-6 6"/>',
+  delete: '<path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/>',
+};
+function navIcon(key) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${navIcons[key]}</svg>`;
+}
+const dockItems = [["today", "오늘"], ["integrated", "내 성향"], ["compat", "궁합"], ["more", "더보기"]];
+const moreItems = [
+  ["tomorrow", "내일 풀이"], ["month", "이번 달 흐름"], ["dday", "중요한 날", "D-day"],
+  ["chart", "나의 팔자"], ["edit-profile", "출생정보 수정"], ["delete-profile", "내 정보 삭제"],
+];
+bottomMenu.innerHTML = dockItems.filter(([route]) => route !== "integrated" || integratedEnabled).map(([route, title]) =>
+  `<button type="button" data-dest="${route}"${route === "more" ? ' aria-haspopup="dialog" aria-controls="extra-menu" aria-expanded="false"' : ""}><span class="picture">${navIcon(route)}</span>${title}</button>`
+).join("");
+const moreButton = bottomMenu.querySelector('[data-dest="more"]');
+$("sheet-close").innerHTML = navIcon("close");
+$("more-rows").innerHTML = moreItems.map(([route, title, caption]) => {
+  const icon = route === "edit-profile" ? "edit" : route === "delete-profile" ? "delete" : route;
+  return `<button type="button" class="choice" data-dest="${route}"><span class="picture">${navIcon(icon)}</span>${title}${caption ? `<small>${caption}</small>` : ""}<span class="current-mark" hidden>보는 중</span>${navIcon("next")}</button>`;
+}).join("");
+
+const routePositions = new Map();
+function resetRouteState() {
+  routePositions.clear();
+  $("compat-form").reset(); $("partner-time").disabled = true; $("date-form").reset();
+  $("compat-details").open = false; $("dday-details").open = false;
+  setReadingRoute(null);
+}
+function saveRoutePosition(next) {
+  const route = document.body.dataset.route;
+  if (!route || route === next || busyState) return;
+  const saved = {...routePositions.get(route), scroll:window.scrollY};
+  if (["today", "tomorrow", "dday"].includes(route)) saved.evidenceOpen = $("daily-details").open;
+  if (route === "dday" || route === "compat") saved.disclosureOpen = $(route + "-details").open;
+  routePositions.set(route, saved);
+}
+function restoreRoutePosition(view, epoch) {
+  const saved = routePositions.get(view);
+  if (saved?.scroll === undefined || location.hash.startsWith("#chapter-")) return;
+  if (saved.evidenceOpen !== undefined) $("daily-details").open = saved.evidenceOpen && !$("daily-result").hidden;
+  document.fonts.ready.then(() => requestAnimationFrame(() => {
+    if (epoch === generation && document.body.dataset.route === view && $("profile-card").hidden && !extraMenu.open) {
+      scrollTo({top:saved.scroll});
+    }
+  }));
+}
+function syncRouteTitle(view) {
+  if (!profile || !view) return;
+  const title = {integrated:"여러 관점으로 읽는 나", compat:"궁합", dday:"중요한 날", chart:"나의 팔자",
+    ...(mobileReading.matches ? {tomorrow:"내일 풀이", month:"이번 달 흐름"} : {})}[view];
+  $("reading-title").textContent = title || (profile.display_name ? `${profile.display_name}님의 하루` : "나의 하루");
+}
+function setReadingRoute(view) {
+  if (view) document.body.dataset.route = view;
+  else delete document.body.dataset.route;
+  syncRouteTitle(view);
+  document.querySelectorAll("[data-view]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.view === view)));
+  const moreRoute = moreItems.some(([route]) => route === view);
+  bottomMenu.querySelectorAll("[data-dest]").forEach(button => {
+    if (button.dataset.dest === (moreRoute ? "more" : view)) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  extraMenu.querySelectorAll(".choice").forEach(button => {
+    button.querySelector(".current-mark").hidden = button.dataset.dest !== view;
+  });
+  moreButton.setAttribute("aria-expanded", String(extraMenu.open));
+}
+const viewContent = {today:"daily-result", tomorrow:"daily-result", month:"month-result", integrated:"integrated-result",
+  chart:"chart-section", dday:"dday-details", compat:"compat-details"};
+function navigateFromMenu(view) {
+  if (view === document.body.dataset.route && $("reading-error").hidden && !$(viewContent[view]).hidden) {
+    if (view === "chart") $("chart-section").scrollIntoView({block:"start", behavior:smoothScroll()});
+    else scrollTo({top:0, behavior:smoothScroll()});
+    return;
+  }
+  rememberView(view, true);
+  loadView(view);
+  $("reading-title").focus({preventScroll:true});
+}
+bottomMenu.addEventListener("click", event => {
+  const route = event.target.closest("[data-dest]")?.dataset.dest;
+  if (!route || !profile || deleting) return;
+  if (route === "more") {
+    extraMenu.returnValue = "";
+    extraMenu.showModal();
+    moreButton.setAttribute("aria-expanded", "true");
+  } else navigateFromMenu(route);
+});
+$("sheet-close").addEventListener("click", () => extraMenu.close());
+extraMenu.addEventListener("close", () => {
+  moreButton.setAttribute("aria-expanded", String(extraMenu.open));
+  if (!extraMenu.open && !extraMenu.returnValue && mobileReading.matches) moreButton.focus({preventScroll:true});
+});
+let deleteFromMenu = false;
+$("delete-dialog").addEventListener("close", () => {
+  if (deleteFromMenu && profile && mobileReading.matches) moreButton.focus({preventScroll:true});
+  deleteFromMenu = false;
+});
+$("more-rows").addEventListener("click", event => {
+  const route = event.target.closest("[data-dest]")?.dataset.dest;
+  if (!route || !profile || deleting) return;
+  extraMenu.close("selected");
+  moreButton.setAttribute("aria-expanded", "false");
+  if (route === "edit-profile") document.querySelector('.profile-actions a[href="#form-card"]').click();
+  else if (route === "delete-profile") {
+    deleteFromMenu = true;
+    $("delete-button").click();
+  } else {
+    navigateFromMenu(route);
+    $("reading-title").focus({preventScroll:true});
+  }
+});
+function syncMobileReading() {
+  const bar = $("read-cta");
+  if (mobileReading.matches) $("chapter-pager").after(bar);
+  else {
+    $("read-cta-status").before(bar);
+    if (extraMenu.open) extraMenu.close();
+  }
+  syncRouteTitle(document.body.dataset.route);
+  window.HarujidoReadingFlow?.refreshBar();
+}
+mobileReading.addEventListener("change", syncMobileReading);
+syncMobileReading();
+
+let restingHeight = window.innerHeight, viewportWidth = window.innerWidth;
+function syncReadingKeyboard() {
+  const viewport = window.visualViewport;
+  const focused = document.activeElement?.matches("input, select, textarea");
+  if (!focused || viewportWidth !== window.innerWidth) {
+    viewportWidth = window.innerWidth;
+    restingHeight = window.innerHeight;
+  }
+  if (viewport?.scale === 1 && viewport.height < Math.max(restingHeight, window.innerHeight) - 100) {
+    document.body.dataset.keyboard = "open";
+  } else delete document.body.dataset.keyboard;
+}
+document.addEventListener("focusout", () => requestAnimationFrame(syncReadingKeyboard));
+window.visualViewport?.addEventListener("resize", syncReadingKeyboard);
+window.visualViewport?.addEventListener("scroll", syncReadingKeyboard);
+
 connectBrowserState();
 bootstrap({handoff:takeInviteHandoff()}).catch(err => showError("form-error", err.name === "TimeoutError"
   ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));

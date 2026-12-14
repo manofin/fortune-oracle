@@ -8,7 +8,7 @@ import os
 import pytest
 from threading import Thread
 
-from harujido_web_browser_forms import open_birth_form, open_chart_page
+from harujido_web_browser_forms import open_birth_form, open_chart_page, open_special_form
 from playwright.sync_api import sync_playwright, expect
 from werkzeug.serving import make_server
 
@@ -73,7 +73,7 @@ def test_lunar_register_reload_edit_partner_and_solar_reset(tmp_path, width):
         with page.expect_response("**/api/profile"):
             page.locator('#birth-form button[type="submit"]').click()
         assert page.request.get(url + "/api/session").json()["profile"]["birth_date"] == "2023-03-22"
-        page.locator("#compat-details > summary").click()
+        open_special_form(page, "compat")
         page.locator("#partner-calendar").select_option("lunar")
         page.locator("#partner-date").fill("2017-05-01")
         page.locator("#partner-leap-month").check()

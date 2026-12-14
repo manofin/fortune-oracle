@@ -18,7 +18,7 @@ import tempfile
 import threading
 from urllib.parse import urlsplit
 
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_reading_view
 from playwright.sync_api import Error, expect, sync_playwright
 from werkzeug.serving import make_server
 
@@ -128,7 +128,7 @@ def main():
         expect(page.locator("#reading-error")).to_contain_text("가상 무료 풀이 실패")
         expect(section).to_be_hidden()
         page.unroute("**/api/readings/integrated")
-        page.locator('[data-view="today"]').click()
+        open_reading_view(page, "today")
         expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
         expect(section).to_be_visible()
         # Issue #18: one summary card with five topic chips, not priced cards per topic.
@@ -177,7 +177,7 @@ def main():
         passed.append("Daily view: the paid section (outline shown) fits 390x844 and chapter 01 is filled from the free chart")
 
         # Issue #13: the free/paid boundary on the reader's own integrated report.
-        page.locator('[data-view="integrated"]').click()
+        open_reading_view(page, "integrated")
         expect(page.locator("#integrated-result")).to_be_visible(timeout=90000)
         expect(page.locator("#reading-toc a[data-chapter]").first).to_be_visible(timeout=90000)
         expect(page.locator("#premium-outline")).to_be_visible(timeout=20000)
@@ -286,7 +286,7 @@ def main():
                       "link, the section fits one 390x844 screen, phones open chapter scope lines with one control; "
                       "no countdown, stars or certainty wording")
         # The interest-receipt contracts below use the daily view.
-        page.locator('[data-view="today"]').click()
+        open_reading_view(page, "today")
         expect(page.locator("#daily-result")).to_be_visible(timeout=30000)
         expect(section).to_be_visible()
 
@@ -403,7 +403,7 @@ def main():
         button("resources").click()
         expect(button("resources")).to_be_disabled()
         assert len(state["held"]) == 1
-        page.locator('[data-view="tomorrow"]').click()
+        open_reading_view(page, "tomorrow")
         expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
         expect(section).to_be_visible()
         try:
@@ -419,7 +419,7 @@ def main():
         assert len(state["held"]) == 1
         free_chapter.locator("summary").click()
         expect(page.locator("#premium-intro-basis")).to_be_visible()
-        page.locator("#delete-button").click()
+        open_delete_dialog(page)
         page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
         expect(page.locator("#delete-dialog")).to_be_hidden()

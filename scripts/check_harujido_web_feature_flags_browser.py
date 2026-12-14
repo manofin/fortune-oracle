@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_reading_view
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -63,7 +63,7 @@ def main():
         expect(page.locator("#daily-result")).to_be_visible(timeout=30000)
         expect(page.locator("#premium-interest")).to_be_visible()
         assert not set(saves[-1]) & {"latitude", "longitude", "birthplace_text"}
-        page.locator('[data-view="tomorrow"]').click()
+        open_reading_view(page, "tomorrow")
         expect(page.locator("#keyword-title")).to_have_text("내일을 바라보는 키워드")
         passed.append("default registration, daily and tomorrow readings work without location keys")
 
@@ -121,7 +121,7 @@ def main():
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.screenshot(path=str(args.output / f"default-off-{width}.png"), full_page=True, animations="disabled")
         passed.append("default screen fits 320px, 390px and desktop widths")
-        page.locator("#delete-button").click()
+        open_delete_dialog(page)
         page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
         expect(page.locator("#premium-interest")).to_be_hidden()

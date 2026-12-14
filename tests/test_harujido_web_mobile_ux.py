@@ -41,7 +41,7 @@ def test_view_address_accepts_only_fixed_screen_names():
 const assert = require('node:assert/strict');
 const location = new URL('https://example.test/');
 const history = {replaceState: (_, __, url) => {location.href = new URL(url, location);}};
-for (const view of ['today', 'tomorrow', 'month', 'integrated', 'compat', 'dday']) {
+for (const view of ['today', 'tomorrow', 'month', 'integrated', 'compat', 'dday', 'chart']) {
   rememberView(view);
   assert.equal(viewFromAddress(), view);
   location.hash = '#' + view;
@@ -54,3 +54,11 @@ assert.equal(location.hash, '');
 location.hash = '#view-unknown';
 assert.equal(viewFromAddress(), undefined);
 """], check=True)
+
+
+def test_reading_dock_has_safe_area_viewport_and_named_sheet():
+    page = (STATIC / "index.html").read_text()
+    assert 'content="width=device-width, initial-scale=1, viewport-fit=cover"' in page
+    assert '<nav id="bottom-menu" aria-label="주요 메뉴"></nav>' in page
+    assert '<dialog id="extra-menu" aria-labelledby="sheet-title">' in page
+    assert page.index('id="daily-details-summary"') < page.index('id="invite-controls"')

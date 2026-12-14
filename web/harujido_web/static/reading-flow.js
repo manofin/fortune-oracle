@@ -575,7 +575,7 @@ window.HarujidoReadingFlow = (() => {
       } catch (_) { /* History may be unavailable. Keep the reader on the selected chapter. */ }
     }
     const element = state.elements.get(id);
-    element.scrollIntoView({block: "start", behavior: smooth()});
+    element.scrollIntoView({block: "start", behavior: updateAddress ? smooth() : "auto"});
     element.focus({preventScroll: true});
     // Paged progress depends on the open chapter; a continuous report follows its scroll events,
     // so measuring here would briefly mark the chapter the reader is leaving.
@@ -672,18 +672,18 @@ window.HarujidoReadingFlow = (() => {
     if (!bar.hidden && ro) return;
     bar.hidden = false;
     document.body.classList.add("has-read-cta");
-    const apply = () => {
-      // A resize callback can still arrive after the bar was hidden; a hidden
-      // element measures 0, which would reserve space for nothing.
-      if (bar.hidden) return;
-      const height = bar.getBoundingClientRect().height;
-      document.documentElement.style.setProperty("--read-cta-space", `${Math.ceil(height + 12)}px`);
-    };
-    apply();
+    syncBarSpace();
     if (window.ResizeObserver) {
-      ro = new ResizeObserver(apply);
+      ro = new ResizeObserver(syncBarSpace);
       ro.observe(bar);
     }
+  }
+
+  function syncBarSpace() {
+    const bar = $("read-cta");
+    const height = bar && !bar.hidden && getComputedStyle(bar).position === "fixed"
+      ? bar.getBoundingClientRect().height : 0;
+    document.documentElement.style.setProperty("--read-cta-space", height ? `${Math.ceil(height + 12)}px` : "0px");
   }
 
   function hideBar() {
@@ -694,19 +694,25 @@ window.HarujidoReadingFlow = (() => {
     document.documentElement.style.setProperty("--read-cta-space", "0px");
   }
 
-  // The bar is a choice about what to read next, not a wall in front of the
-  // report: the whole report is already on screen and free, so the bar waits
-  // until the last theme (and only appears while the report is being read).
-  // Reading back before those chapters puts it away again without counting as
-  // a choice, so it can return; only the two buttons dismiss it for good.
   function maybeShowBar() {
-    if (!state || dismissed || isHidden()) return;
+    const bar = $("read-cta");
+    if (!bar || !state || dismissed || isHidden()) return;
     const index = state.chapters.findIndex(chapter => chapter.id === state.current);
-    // Below the report (including the profile form), current still names the last chapter.
-    // A paged report only lays out the open chapter, so that is the end in view.
-    const last = state.elements.get(paged ? state.current : state.chapters[state.chapters.length - 1].id);
-    if (index >= state.chapters.length - 3 && last.getBoundingClientRect().bottom > 0) showBar();
-    else if (!$("read-cta")?.hidden) hideBar();
+    const eligible = index >= state.chapters.length - 3;
+    if (getComputedStyle(bar).position === "static") {
+      // The inline choice follows the content and must stay in the document as it scrolls.
+      if (!paged || eligible) showBar();
+      else if (!bar.hidden) hideBar();
+    } else {
+      const last = state.elements.get(paged ? state.current : state.chapters.at(-1).id);
+      if (eligible && last.getBoundingClientRect().bottom > 0) showBar();
+      else if (!bar.hidden) hideBar();
+    }
+  }
+
+  function refreshBar() {
+    maybeShowBar();
+    syncBarSpace();
   }
 
   function wireBar(options) {
@@ -740,6 +746,7 @@ window.HarujidoReadingFlow = (() => {
     const stored = readStored(structure);
     if (stored && stored.groups) state.groups = Object.assign({}, stored.groups);
     leadMarkup(result);
+    options.afterLead?.();
     const host = $("integrated-chapters");
     host.replaceChildren();
     const remainingTerms = new Set(glossary);
@@ -799,5 +806,5 @@ window.HarujidoReadingFlow = (() => {
     state = null;
   }
 
-  return Object.freeze({attach, detach, restoreHash, forget: forgetPosition});
+  return Object.freeze({attach, detach, restoreHash, refreshBar, forget: forgetPosition});
 })();

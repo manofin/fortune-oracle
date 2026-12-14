@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_special_form
 
 
 # Fictional inputs, never an operator profile. Use a custom zone to distinguish
@@ -74,7 +74,7 @@ def main():
         assert len(pillars) == 4 and all(pillars)
         private = [SENDER_DATE[:4], SENDER_DATE, SENDER_TIME, SENDER_ZONE, SENDER_NAME, "female", *pillars]
 
-        owner.locator("#compat-details > summary").click()
+        open_special_form(owner, "compat")
         for term in ("5회", "72시간", "합·충"):
             expect(owner.locator("#invite-controls")).to_contain_text(term)
         owner.locator("#invite-create").click()
@@ -134,7 +134,7 @@ def main():
         assert replacement.startswith(base + "/invite/#")
         guest.goto(replacement)
         guest.locator("#invite-date").fill(RECIPIENT_DATE)
-        owner.locator("#delete-button").click()
+        open_delete_dialog(owner)
         with owner.expect_response(lambda res: res.request.method == "DELETE" and res.url.endswith("/api/profile")) as deletion:
             owner.locator("#confirm-delete").click()
         assert deletion.value.ok

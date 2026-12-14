@@ -12,7 +12,7 @@ from pathlib import Path
 import time
 from urllib.parse import urlsplit
 
-from harujido_web_browser_forms import open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_reading_view, open_special_form
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -247,7 +247,7 @@ def main():
             with page.expect_response(lambda response: urlsplit(response.url).path == "/api/readings/today") as captured:
                 page.locator("#save-button").click()
                 if page.locator('[data-view="integrated"]').count():
-                    page.locator('[data-view="today"]').click()
+                    open_reading_view(page, "today")
             today_result = captured.value.json()
             inspect_reading(page, today_result, "today", sample, semantic)
             card = page.locator("#daily-result")
@@ -298,18 +298,18 @@ def main():
             today = date.fromisoformat(today_result["date"])
             for view, offset in (("tomorrow", 1), ("today", 0)):
                 with page.expect_response(lambda response: urlsplit(response.url).path == f"/api/readings/{view}") as captured:
-                    page.locator(f'[data-view="{view}"]').click()
+                    open_reading_view(page, view)
                 result = captured.value.json()
                 assert result["date"] == (today + timedelta(days=offset)).isoformat()
                 inspect_reading(page, result, view, sample, semantic)
 
-            page.locator('details[data-icon="日"]').evaluate("el => { el.open = true; }")
-            # Editing a D-day form must not invalidate an unrelated visible today result.
+            open_special_form(page, "dday")
+            # The D-day route starts with inputs and displays a result only after submission.
             page.locator("#target-date").fill((today + timedelta(days=1)).isoformat())
             page.locator("#scenario").select_option("exam")
-            expect(card).to_be_visible()
-            expect(page.locator("#daily-action")).to_have_text(today_result["sections"]["action"]["text"])
-            state_checks.append({"sample": sample, "check": "editing_date_and_scenario_preserves_today", "passed": True})
+            expect(card).to_be_hidden()
+            expect(page.locator("#daily-action")).to_have_text("")
+            state_checks.append({"sample": sample, "check": "dated_route_waits_for_submission", "passed": True})
             page.locator("#scenario").select_option("general")
             for scenario, offset in (("general", 1), ("exam", 1), ("exam", 2), ("meeting", 2)):
                 changed = page.locator("#scenario").input_value() != scenario or page.locator("#target-date").input_value() != (today + timedelta(days=offset)).isoformat()
@@ -387,7 +387,7 @@ def main():
                         card.screenshot(path=str(args.output / f"ui-meeting-{width}-{'expanded' if opened else 'collapsed'}.png"))
                 page.set_viewport_size({"width": 390, "height": 844})
                 inspect_fallbacks(page, result, state_checks)
-            page.locator("#delete-button").click()
+            open_delete_dialog(page)
             page.locator("#confirm-delete").click()
             expect(page.locator("#empty-state")).to_be_visible()
             expect(page.locator("#daily-action")).to_have_text("")
