@@ -21,12 +21,15 @@ def test_evidence_and_full_invite_fit_above_dock(context, preview, width, height
     page = open_reading_at_top(context, preview, width, height, "today", now=now)
     evidence = page.locator("#daily-details-summary")
     share = page.locator("#open-share")
+    pager_prev = page.locator("#view-prev")
+    pager_next = page.locator("#view-next")
     button = page.locator("#invite-create")
     dock = page.locator("#bottom-menu")
     assert page.evaluate("[innerWidth, innerHeight, document.documentElement.scrollWidth]") == [width, height, width]
-    for control in (evidence, share, button, dock):
+    for control in (evidence, share, pager_prev, pager_next, button, dock):
         expect(control).to_be_in_viewport(ratio=1)
-    assert evidence.bounding_box()["y"] < button.bounding_box()["y"]
+    assert evidence.bounding_box()["y"] < pager_next.bounding_box()["y"] < button.bounding_box()["y"]
+    assert pager_next.bounding_box()["y"] + pager_next.bounding_box()["height"] <= dock.bounding_box()["y"]
     assert abs(evidence.bounding_box()["y"] - share.bounding_box()["y"]) < share.bounding_box()["height"]
     assert button.bounding_box()["y"] + button.bounding_box()["height"] <= dock.bounding_box()["y"]
     if now.year == 2027:
@@ -34,6 +37,10 @@ def test_evidence_and_full_invite_fit_above_dock(context, preview, width, height
     evidence.focus()
     page.keyboard.press("Tab")
     expect(share).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(pager_prev).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(pager_next).to_be_focused()
     page.keyboard.press("Tab")
     expect(button).to_be_focused()
 

@@ -199,6 +199,13 @@ def test_back_from_profile_edit_preserves_dated_reading(page):
 def test_disabled_pager(page):
     requests = []
     page.on("request", lambda req: requests.append(req.url))
+    expect(page.locator("#view-prev")).to_be_hidden()
+    assert (
+        page.locator("#daily-result").bounding_box()["y"]
+        < page.locator("#view-pager").bounding_box()["y"]
+        < page.locator("#invite-controls").bounding_box()["y"]
+        < page.locator("#chart-section").bounding_box()["y"]
+    )
     for button, count in [("next", 2), ("prev", 1), ("next", 2), ("next", 3), ("next", 1)]:
         page.locator("#view-" + button).tap()
         expect(page.locator("#view-count")).to_have_text(f"{count} / 3")

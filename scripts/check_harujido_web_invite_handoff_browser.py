@@ -322,12 +322,22 @@ def test_compact_today_resize_preserves_invite_and_tab_order(context, preview):
         expect(copy).to_be_focused()
         assert page.locator("#invite-url").input_value() == link
     for view, placement in (
-        ("tomorrow", "#daily-result + #invite-controls"),
+        ("tomorrow", "#daily-result:not([hidden]) ~ #view-pager:not([hidden]) + #invite-controls"),
         ("integrated", "#reading-lead > #invite-controls"),
-        ("today", "#daily-result + #invite-controls"),
+        ("today", "#daily-result:not([hidden]) ~ #view-pager:not([hidden]) + #invite-controls"),
     ):
         open_reading_view(page, view)
+        if view != "integrated":
+            expect(page.locator("#view-count")).to_have_text("3 / 4" if view == "tomorrow" else "2 / 4")
         expect(page.locator(placement)).to_be_visible()
+        if view != "integrated":
+            expect(page.locator("#view-pager")).to_be_visible()
+            expect(page.locator("#chart-section")).to_be_visible()
+            assert (
+                page.locator("#view-pager").bounding_box()["y"]
+                < page.locator("#invite-controls").bounding_box()["y"]
+                < page.locator("#chart-section").bounding_box()["y"]
+            )
         expect(page.locator("#invite-controls")).to_have_count(1)
         expect(page.locator("#invite-create")).to_be_enabled()
         expect(page.locator("#invite-revoke")).to_be_visible()
@@ -348,7 +358,7 @@ def test_compact_today_keeps_legacy_reading_ahead_of_invite(context, preview):
     context.route(preview[0] + "/api/readings/today", without_sections)
     page = open_reading_at_top(context, preview, 360, 740, "today")
     expect(page.locator("#daily-guidance")).to_be_hidden()
-    expect(page.locator("#daily-result + #invite-controls")).to_be_visible()
+    expect(page.locator("#daily-result ~ #view-pager + #invite-controls")).to_be_visible()
     page.locator("#daily-details-summary").tap()
     expect(page.locator("#full-text")).to_be_visible()
     assert "reading_viewed" in events and not any(name.startswith("today_") for name in events)

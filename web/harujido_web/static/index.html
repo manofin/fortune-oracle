@@ -134,6 +134,7 @@
           <button id="open-integrated-share" class="secondary" type="button">결과 원문을 이미지로 저장 ↗</button>
           <p class="field-note">결과 문구를 그대로 여러 장에 나눕니다. 이름·출생정보는 넣지 않지만, 명식에서 파생된 계산 근거와 해석은 포함됩니다.</p>
         </article>
+        <nav id="view-pager" class="view-pager" aria-label="다음 풀이로 넘기기" hidden><p class="view-pager-label"><span id="view-count"></span> 이 풀이를 다 읽었다면</p><button id="view-prev" class="text-button" type="button" data-goto-view=""></button><button id="view-next" class="view-pager-next" type="button" data-goto-view=""></button></nav>
         <section id="chart-section" class="birth-chart" hidden>
           <div class="section-top"><h3>나의 팔자</h3><span class="small-label">계산값</span></div>
           <div id="chart-deck-head" class="chart-deck-head" hidden><div class="chart-tabs" role="group" aria-label="나의 팔자 페이지"><button type="button" data-chart-page="origin" aria-pressed="true"><span class="chart-tab-num" aria-hidden="true"></span>원국 · 십성</button><button type="button" data-chart-page="markers" aria-pressed="false"><span class="chart-tab-num" aria-hidden="true"></span>신살 · 귀인</button><button type="button" data-chart-page="flow" aria-pressed="false"><span class="chart-tab-num" aria-hidden="true"></span>대운 · 세운 · 명궁</button></div><button id="chart-deck-mode" class="text-button" type="button">전체 보기</button></div>
@@ -180,7 +181,6 @@
           </div>
           <nav id="chart-pager" class="page-turn is-compact" aria-label="나의 팔자 넘기기" hidden><button id="chart-prev" class="page-turn-prev" type="button"></button><span id="chart-count" class="page-turn-count" aria-live="polite"></span><button id="chart-next" class="page-turn-next" type="button"></button></nav>
         </section>
-        <nav id="view-pager" class="view-pager" aria-label="다음 풀이로 넘기기" hidden><p class="view-pager-label"><span id="view-count"></span> 이 풀이를 다 읽었다면</p><button id="view-next" class="view-pager-next" type="button" data-goto-view=""></button><button id="view-prev" class="text-button" type="button" data-goto-view=""></button></nav>
         <fieldset id="invite-controls" class="invite-controls input-group">
           <legend>우리 둘이 여행 가면 잘 맞을까?</legend>
           <div id="invite-link" hidden><label for="invite-url">공유할 초대 링크</label><input id="invite-url" type="text" readonly autocomplete="off"></div>
