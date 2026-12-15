@@ -14,6 +14,33 @@ from .metrics import INVITE_FRIEND_READ, INVITE_READ, TODAY_ACTIONS, TODAY_VIEW
 
 INVITE_LIFETIME = 72 * 60 * 60
 INVITE_READ_LIMIT = 5
+SCHEMA_VERSION = 1
+
+
+def _ensure_v1_schema(db):
+    """Ensure the v1 baseline tables exist and upgrade legacy pre-read_count invites."""
+    db.execute("CREATE TABLE IF NOT EXISTS web_sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL, profile TEXT)")
+    db.execute("""CREATE TABLE IF NOT EXISTS metric_receipts (
+        session_id TEXT NOT NULL REFERENCES web_sessions(id) ON DELETE CASCADE,
+        day TEXT NOT NULL, event TEXT NOT NULL, view TEXT NOT NULL,
+        PRIMARY KEY (session_id, day, event, view))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS metric_counts (
+        day TEXT NOT NULL, event TEXT NOT NULL, view TEXT NOT NULL, count INTEGER NOT NULL,
+        PRIMARY KEY (day, event, view))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS compat_invites (
+        token_hash TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL UNIQUE REFERENCES web_sessions(id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL,
+        read_count INTEGER NOT NULL DEFAULT 0)""")
+    if "read_count" not in {row["name"] for row in db.execute("PRAGMA table_info(compat_invites)")}:
+        # Past use of unmetered links is unknowable. Retire those links
+        # in the same transaction that introduces the lifetime limit.
+        db.execute("ALTER TABLE compat_invites ADD COLUMN read_count INTEGER NOT NULL DEFAULT 0")
+        db.execute("DELETE FROM compat_invites")
+    db.execute("CREATE INDEX IF NOT EXISTS compat_invite_expiry ON compat_invites(expires_at)")
+
+
+_MIGRATIONS = ()
 
 
 class WebStore:
@@ -25,25 +52,20 @@ class WebStore:
         os.chmod(self.path, 0o600)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            db.execute("CREATE TABLE IF NOT EXISTS web_sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL, profile TEXT)")
-            db.execute("""CREATE TABLE IF NOT EXISTS metric_receipts (
-                session_id TEXT NOT NULL REFERENCES web_sessions(id) ON DELETE CASCADE,
-                day TEXT NOT NULL, event TEXT NOT NULL, view TEXT NOT NULL,
-                PRIMARY KEY (session_id, day, event, view))""")
-            db.execute("""CREATE TABLE IF NOT EXISTS metric_counts (
-                day TEXT NOT NULL, event TEXT NOT NULL, view TEXT NOT NULL, count INTEGER NOT NULL,
-                PRIMARY KEY (day, event, view))""")
-            db.execute("""CREATE TABLE IF NOT EXISTS compat_invites (
-                token_hash TEXT PRIMARY KEY,
-                session_id TEXT NOT NULL UNIQUE REFERENCES web_sessions(id) ON DELETE CASCADE,
-                expires_at INTEGER NOT NULL,
-                read_count INTEGER NOT NULL DEFAULT 0)""")
-            if "read_count" not in {row["name"] for row in db.execute("PRAGMA table_info(compat_invites)")}:
-                # Past use of unmetered links is unknowable. Retire those links
-                # in the same transaction that introduces the lifetime limit.
-                db.execute("ALTER TABLE compat_invites ADD COLUMN read_count INTEGER NOT NULL DEFAULT 0")
-                db.execute("DELETE FROM compat_invites")
-            db.execute("CREATE INDEX IF NOT EXISTS compat_invite_expiry ON compat_invites(expires_at)")
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA_VERSION:
+                raise RuntimeError(f"Unsupported web store schema version {version} (supported <= {SCHEMA_VERSION})")
+            if version <= 1:
+                # Re-verify baseline tables and legacy pre-counter upgrades idempotently.
+                _ensure_v1_schema(db)
+                if version < 1:
+                    db.execute("PRAGMA user_version = 1")
+                    version = 1
+            for target_version, migrate in _MIGRATIONS:
+                if version < target_version:
+                    migrate(db)
+                    db.execute(f"PRAGMA user_version = {target_version}")
+                    version = target_version
 
     @contextmanager
     def connect(self):

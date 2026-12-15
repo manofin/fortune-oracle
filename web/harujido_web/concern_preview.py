@@ -1,5 +1,6 @@
 """Project the daily calculation into one concern and one action to avoid."""
 
+import logging
 from typing import NamedTuple
 
 from hermes_ext.harujido.bazi_bridge import calculate_bazi_from_profile
@@ -199,6 +200,9 @@ def validate_concern(payload):
     raise ValueError("고민 항목을 다시 선택해 주세요.")
 
 
+LOGGER = logging.getLogger("harujido_web.concern_preview")
+
+
 def _calculate(profile, now):
     with reuse_runtime():
         today = local_today(profile, now=now)
@@ -214,7 +218,8 @@ def build_concern_preview(profile, payload, now=None):
     concern = {"id": concern_id, **CONCERNS[concern_id]}
     try:
         calculation = _calculate(profile, now)
-    except Exception:
+    except Exception as exc:
+        LOGGER.warning("harujido-web: concern preview calculation failed (%s)", type(exc).__name__)
         calculation = None
     if calculation is None:
         return {"ok": False, "computed": False, "error": "calculation_unavailable",
