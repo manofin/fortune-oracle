@@ -1,5 +1,6 @@
 """Explicit profile input; reuse the existing engines without gateway globals."""
 from datetime import date, timedelta
+import logging
 import re
 
 from hermes_ext.harujido.bazi_bridge import BaziInput, SHICHEN_HOURS, calculate_bazi_from_profile, shichen_boundary_notice
@@ -27,6 +28,10 @@ from .chart_boundary import (
 )
 from . import premium_intro
 from .concern_preview import build_concern_preview
+from .dday_copy import SCENARIO_CAUTIONS, SCENARIO_PRACTICES, ScenarioPractice
+
+
+LOGGER = logging.getLogger("harujido_web.service")
 
 
 ZONE_LABELS = {"Asia/Seoul": "한국 시간", "Asia/Tokyo": "일본 시간",
@@ -37,55 +42,8 @@ ZONE_VALUES = {label: zone for zone, label in ZONE_LABELS.items()}
 FIELDS = {"birth_date", "birth_time", "display_name", "timezone", "gender"}
 CALENDAR_FIELDS = {"birth_calendar", "birth_leap_month"}
 LOCATION_FIELDS = {"birthplace_text", "latitude", "longitude"}
-SCENARIO_PRACTICES = {
-    "meeting": {
-        "비견": ("만날 곳을 정할 때 가 보고 싶던 곳을 먼저 말해요.",
-               "“여긴 조용해서 얘기 나누기 좋아요”처럼 고른 이유도 들려주세요."),
-        "겁재": ("이번에도 같은 사람이 식당을 찾고 예약까지 맡는지 살펴요.",
-               "지난번에 친구가 예약했다면 “이번엔 내가 할게” 하고 먼저 나서 보세요."),
-        "식신": ("최근에 직접 만들거나 해 본 일이 있다면 근황을 물을 때 그 얘기를 꺼내요.",
-               "사진이나 기록이 있다면 가장 오래 손이 간 부분을 짚어 보세요."),
-        "상관": ("마주 앉아 묻고 답하기만 한다면 나란히 걸어 봐요.",
-               "눈에 띈 가게 앞에서 “여기 들어가 볼까요?” 하고 말을 건네 보세요."),
-        "편재": ("만날 곳을 고를 때는 헤어진 뒤 각자 집에 갈 길도 봐요.",
-               "후보를 두 곳쯤 놓고 각자 집에 가는 데 시간이 얼마나 걸리는지 살펴보세요."),
-        "정재": ("함께 낸 비용이 있다면 같이 쓴 몫과 각자 쓴 몫을 구분해요.",
-               "영수증이 있다면 함께 보며 어떻게 나눌지 물어보세요."),
-        "편관": ("약속에 늦으면 도착 시각부터 알려요.",
-               "친구가 벌써 도착했다면 “먼저 들어가 있을래?” 하고 물어보세요."),
-        "정관": ("‘역 앞’에서 만나기로 했다면 어느 출구인지도 정해요.",
-               "만날 출구 번호와 그 앞에 보이는 가게 이름을 함께 보내세요."),
-        "편인": ("“또 보자”가 다시 만나자는 뜻인지, 헤어질 때 건넨 인사인지 헷갈릴 때가 있어요.",
-               "다시 만나자는 뜻인지 알고 싶다면 “다음에 언제 볼까요?” 하고 물어보세요."),
-        "정인": ("지난번에 친구가 준비하던 일이 있다면 그 얘기부터 꺼내요.",
-               "“그때 말한 일은 어떻게 됐어?” 하고 안부를 건네 보세요."),
-    },
-    "exam": {
-        "비견": ("모범 답안을 펼치기 전에 내 힘으로 마지막 줄까지 써요.",
-               "두 답을 나란히 놓고 내 풀이에만 있는 근거를 표시해 보세요."),
-        "겁재": ("같은 문제를 각자 풀고 답안지를 바꿔 읽어요.",
-               "답이 같아도 풀이가 갈린 줄이 있다면 그 대목을 서로 설명해 보세요."),
-        "식신": ("외운 뜻을 내 주변에서 찾은 예로 풀어내요.",
-               "왜 그 예가 들어맞는지 책을 덮고 소리 내어 말해 보세요."),
-        "상관": ("설명이 길어지면 맨 끝에 쓴 결론을 첫 줄로 옮겨요.",
-               "첫 줄을 뒷받침하지 않는 문장은 덜어내 보세요."),
-        "편재": ("연습 문제를 고를 때 질문의 끝말을 눈여겨봐요.",
-               "‘비교하라’는 문제라면 같은 점과 다른 점을 나눠 적어 보세요."),
-        "정재": ("연습할 땐 마지막 답을 쓴 시각도 적어 둬요.",
-               "시간이 모자랐다면 같은 말을 두 번 쓴 곳부터 줄여 보세요."),
-        "편관": ("같은 줄에서 또 막히면 다음 문제로 넘어가요.",
-               "돌아와서 이어 풀 자리에 표시해 두세요."),
-        "정관": ("정해진 답변 형식이나 발표 순서가 있다면 그대로 연습해요.",
-               "안내문과 대조해 빠뜨린 항목이 있는지 살펴보세요."),
-        "편인": ("익숙한 문제도 조건 하나를 바꾸면 같은 풀이가 어디까지 통하는지 보여요.",
-               "원래 풀이에서 처음으로 막히는 줄을 짚고 이유를 말해 보세요."),
-        "정인": ("책을 덮고 배운 내용을 말하다 막히면 거기서 멈춰요.",
-               "말이 끊긴 곳의 앞뒤 두 문장만 다시 읽어 보세요."),
-    },
-}
-SCENARIO_CAUTIONS = {
-    "exam": "풀이 점수로 시험 결과를 예상하거나, 준비 계획을 무리하게 바꾸지 마세요.",
-    "meeting": "풀이 점수로 상대의 마음이나 만남의 결과를 단정하지 말고, 상대의 뜻은 대화로 확인하세요.",
+NON_STRING_FIELDS = {
+    "latitude", "longitude", "birth_leap_month", "unknown_time", "use_true_solar_time", "solar_longitude",
 }
 
 
@@ -95,16 +53,15 @@ class InvalidProfile(ValueError):
         self.field = field
 
 
-def validate_birth(payload, *, allow_location=False):
+def _validate_birth_payload(payload, *, allow_location):
+    """Ensure the request object has allowed keys, valid string types, and valid UTF-8."""
     accepted = FIELDS | CALENDAR_FIELDS | {"birth_time_precision", "unknown_time", "use_true_solar_time",
                                          "solar_longitude"}
     if allow_location is True:
         accepted |= LOCATION_FIELDS
     if not isinstance(payload, dict) or set(payload) - accepted:
         raise InvalidProfile("출생정보 입력 항목을 확인해 주세요.")
-    if any(not isinstance(value, str) for key, value in payload.items()
-           if key not in {"latitude", "longitude", "birth_leap_month", "unknown_time", "use_true_solar_time",
-                          "solar_longitude"}):
+    if any(not isinstance(value, str) for key, value in payload.items() if key not in NON_STRING_FIELDS):
         raise InvalidProfile("입력값의 형식을 확인해 주세요.")
     try:
         for value in payload.values():
@@ -112,10 +69,13 @@ def validate_birth(payload, *, allow_location=False):
                 value.encode("utf-8")
     except UnicodeEncodeError:
         raise InvalidProfile("입력값의 문자를 확인해 주세요.") from None
+
+
+def _validate_birth_time(payload, profile):
+    """Normalize unknown_time, HH:MM format, and optional shichen precision."""
     unknown_time = payload.get("unknown_time", False)
     if type(unknown_time) is not bool:
         raise InvalidProfile("출생시각 모름 여부를 확인해 주세요.", "birth_time")
-    profile = {field: payload.get(field, "").strip() for field in FIELDS}
     if unknown_time:
         profile["birth_time"] = ""
     clock = profile["birth_time"]
@@ -126,6 +86,11 @@ def validate_birth(payload, *, allow_location=False):
         raise InvalidProfile("출생시각 입력 방식과 시진의 대표 시각을 확인해 주세요.", "birth_time")
     if precision == "shichen":
         profile["birth_time_precision"] = precision
+    return clock
+
+
+def _validate_birth_identity(profile, clock):
+    """Validate nickname limits, IANA timezone, clock range, and gender."""
     if len(profile["display_name"]) > 30:
         raise InvalidProfile("날짜·시각·별명의 길이를 확인해 주세요.")
     if any(ord(ch) < 32 for ch in profile["display_name"]):
@@ -143,6 +108,10 @@ def validate_birth(payload, *, allow_location=False):
     profile["gender"] = profile["gender"] or "unknown"
     if profile["gender"] not in ("male", "female", "unknown"):
         raise InvalidProfile("성별 항목을 다시 선택해 주세요.")
+
+
+def _validate_birth_date(payload, profile):
+    """Validate solar/lunar calendar dates and Bazi clock consistency in timezone."""
     from korean_lunar_calendar import KoreanLunarCalendar
 
     calendar = payload.get("birth_calendar", "solar")
@@ -175,10 +144,13 @@ def validate_birth(payload, *, allow_location=False):
     if parsed_date > date.today():
         raise InvalidProfile("미래의 출생일은 입력할 수 없습니다.", "birth_date")
     profile.update(birth_calendar=calendar, birth_leap_month=leap, birth_date_input=original)
-    error = BaziInput(birth_date=profile["birth_date"], birth_time=profile["birth_time"],
-                      timezone=profile["timezone"], gender=profile["gender"]).validate()
-    if error:
+    if BaziInput(birth_date=profile["birth_date"], birth_time=profile["birth_time"],
+                 timezone=profile["timezone"], gender=profile["gender"]).validate():
         raise InvalidProfile("해당 시간대에서 유효한 출생시각을 입력해 주세요.", "birth_time")
+
+
+def _validate_birth_location(payload, profile):
+    """Validate optional true-solar-time longitude and optional birth location."""
     place = payload.get("birthplace_text", "").strip()
     if len(place) > 80 or any(ord(ch) < 32 for ch in place):
         raise InvalidProfile("출생지는 줄바꿈 없이 80자 이내로 입력해 주세요.")
@@ -203,6 +175,15 @@ def validate_birth(payload, *, allow_location=False):
         profile.update(latitude=float(lat), longitude=float(lon))
     if place:
         profile["birthplace_text"] = place
+
+
+def validate_birth(payload, *, allow_location=False):
+    _validate_birth_payload(payload, allow_location=allow_location)
+    profile = {field: payload.get(field, "").strip() for field in FIELDS}
+    clock = _validate_birth_time(payload, profile)
+    _validate_birth_identity(profile, clock)
+    _validate_birth_date(payload, profile)
+    _validate_birth_location(payload, profile)
     profile.update(language="ko", birth_year=int(profile["birth_date"][:4]))
     return profile
 
@@ -254,7 +235,9 @@ def chart(profile, now=None):
                 gender=profile["gender"],
                 target_date=today.isoformat(),
             )
-        except Exception:
+        except Exception as exc:
+            # Never log exception strings or profile inputs; record only the exception class.
+            LOGGER.warning("harujido-web: ziwei calculation failed (%s)", type(exc).__name__)
             ziwei_raw = None
     dayun = build_dayun_report(result.eight_char, result.dayun, profile.get("birth_date"),
                                profile.get("gender"), current_year=today.year)
@@ -316,7 +299,8 @@ def dated_reading(profile, payload, now=None):
         raise InvalidProfile("내 시간대의 오늘부터 365일 이내 날짜를 선택해 주세요.")
     try:
         reading = build_personalized_daily(profile, target_date=target, language="ko")
-    except Exception:
+    except Exception as exc:
+        LOGGER.warning("harujido-web: dated reading calculation failed (%s)", type(exc).__name__)
         reading = None
     if not reading:
         return {"ok": False, "computed": False, "error": "calculation_unavailable",
@@ -353,7 +337,8 @@ def validate_compat_partner(payload):
 def _compare_profiles(profile, partner):
     try:
         return build_compatibility(profile, partner)
-    except Exception:
+    except Exception as exc:
+        LOGGER.warning("harujido-web: compatibility calculation failed (%s)", type(exc).__name__)
         return {"ok": False}
 
 
