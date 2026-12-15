@@ -1695,7 +1695,7 @@ function placeReadingInvite(view) {
   const controls = $("invite-controls"), focused = document.activeElement;
   const anchor = view === "integrated"
     ? $("reading-lead").firstElementChild || document.querySelector(".integrated-intro")
-    : $(view === "month" ? "month-result" : "daily-result");
+    : $("view-pager");
   anchor.after(controls);
   if (controls.contains(focused)) focused.focus({preventScroll:true});
   if (view === "today" && !$("daily-guidance").hidden) measureTodayLayout();
@@ -1760,9 +1760,9 @@ async function loadView(view) {
       if (view === "month") { drawMonth(result); measure("reading_viewed", view); showPremiumInterest(); }
       else drawDaily(result, view);
     }
+    drawViewPager(view);
     if (view !== "integrated") placeReadingInvite(view);
     updateInvite("GET");
-    drawViewPager(view);
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }
   finally {
     if (mine === generation) {
