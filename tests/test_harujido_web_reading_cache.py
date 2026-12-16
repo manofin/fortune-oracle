@@ -1,14 +1,17 @@
 """Session-local RAM caching through the HTTP boundary and under invalidation."""
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import gzip
 from pathlib import Path
+import re
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
 
 from test_harujido_web import PROFILE, app, session
+import harujido_web.app as app_module
 from harujido_web import service
 from harujido_web.reading_cache import SessionReadingCache, profile_fingerprint
 
@@ -22,6 +25,12 @@ READINGS = {
 }
 SUCCESS = {"ok": True, "computed": True}
 EMPTY = {"sessions": 0, "entries": 0, "bytes": 0}
+DAILY = {**SUCCESS, "date": "2026-10-28", "text": "오늘의 풀이", "reading": {"keywords": ["회복"], "score": 50}}
+CHART = {**SUCCESS, "pillars": {"day": "壬午"}, "elements": {"水": 1}, "warnings": []}
+KLINE = {**SUCCESS, "text": "이번 달 흐름",
+         "candles": [{"date": "2026-10-28", "open": 50, "close": 52, "high": 54, "low": 49}]}
+INTEGRATED = {**SUCCESS, "text": "통합 성향", "methods": [{"method": "bazi", "used_in_reading": True}]}
+STATE = "X-Harujido-State"
 
 
 def register(app, profile=PROFILE):
@@ -38,7 +47,8 @@ def mocked_readings(app, monkeypatch):
 
     def result(name, profile):
         calls[name] += 1
-        return {**SUCCESS, "calculation": calls[name], "birth_date": profile["birth_date"]}
+        shape = {"chart": CHART, "kline": KLINE, "integrated": INTEGRATED}.get(name, DAILY)
+        return {**shape, "calculation": calls[name], "birth_date": profile["birth_date"]}
 
     monkeypatch.setattr(service, "daily", lambda profile, day, now: result(day, profile))
     monkeypatch.setattr(service, "kline", lambda profile, now: result("kline", profile))
@@ -74,6 +84,41 @@ def test_sessions_with_identical_profiles_do_not_share_results(app, mocked_readi
     for client, expected in ((first, 1), (second, 2), (first, 1), (second, 2)):
         assert client.get("/api/readings/today").json["calculation"] == expected
     assert app.extensions["harujido_reading_cache"].stats()["sessions"] == 2
+
+
+def test_state_header_distinguishes_sessions_and_updates_with_profile(app, mocked_readings):
+    first = app.test_client()
+    started = first.get("/api/session")
+    empty_tag = started.headers[STATE]
+    assert re.fullmatch(r"[0-9a-f]{32}", empty_tag)
+    expires = int(started.headers["X-Harujido-Session-Expires"])
+    token = first.get_cookie(app.config["COOKIE_NAME"]).value
+    assert expires == app.extensions["harujido_store"].session_expires(token)
+    headers = {"X-CSRF-Token": started.json["csrf"]}
+    saved = first.put("/api/profile", headers=headers, json=PROFILE)
+    first_tag = saved.headers[STATE]
+    second, _ = register(app)
+    assert len({empty_tag, first_tag, second.get("/api/chart").headers[STATE]}) == 3
+    assert first.get("/api/session").headers[STATE] == first_tag
+    assert int(first.get("/api/session").headers["X-Harujido-Session-Expires"]) == expires
+    for path in READINGS:
+        assert first.get(path).headers[STATE] == first.get(path).headers[STATE] == first_tag
+    for method, status in (("GET", 200), ("POST", 201), ("DELETE", 200)):
+        invite = first.open("/api/compat/invite", method=method, headers=headers)
+        assert invite.status_code == status and invite.headers[STATE] == first_tag
+    updated = first.put("/api/profile", headers=headers, json={**PROFILE, "birth_date": "1990-05-18"})
+    assert updated.headers[STATE] != first_tag
+    assert first.get("/api/chart").headers[STATE] == updated.headers[STATE]
+
+
+def test_bootstrap_state_tag_uses_legacy_stored_profile(app, mocked_readings):
+    client, _ = register(app)
+    store = app.extensions["harujido_store"]
+    token = client.get_cookie(app.config["COOKIE_NAME"]).value
+    assert store.save(token, PROFILE)
+    bootstrap = client.get("/api/session")
+    assert bootstrap.json["profile"]["birth_calendar"] == "solar"
+    assert bootstrap.headers[STATE] == client.get("/api/chart").headers[STATE]
 
 
 def test_profile_validation_preserves_cache_and_write_and_delete_clear_it(app, mocked_readings):
@@ -125,20 +170,23 @@ def test_expired_session_removes_cached_result(app, mocked_readings, cleanup):
     assert live.get("/api/chart").json["calculation"] == 2
 
 
-@pytest.mark.parametrize("method", ["DELETE", "PUT"])
-def test_inflight_reading_cannot_repopulate_invalidated_cache(app, monkeypatch, method):
+@pytest.mark.parametrize("method", ["DELETE", "PUT", "EXPIRE", "CLEAR_PROFILE"])
+def test_inflight_reading_cannot_repopulate_invalidated_cache(app, monkeypatch, mocked_readings, method):
     client, headers = register(app)
     name = app.config["COOKIE_NAME"]
     reader = app.test_client()
-    reader.set_cookie(name, client.get_cookie(name).value)
+    token = client.get_cookie(name).value
+    reader.set_cookie(name, token)
     cache = app.extensions["harujido_reading_cache"]
+    store = app.extensions["harujido_store"]
+    assert client.get("/api/readings/today").status_code == 200
     started, resume = threading.Event(), threading.Event()
     birth_date = "1990-05-18"
 
     def slow_chart(profile, now):
         started.set()
         assert resume.wait(10)
-        return {**SUCCESS, "birth_date": profile["birth_date"]}
+        return {**CHART, "birth_date": profile["birth_date"]}
 
     monkeypatch.setattr(service, "chart", slow_chart)
     responses = []
@@ -146,21 +194,31 @@ def test_inflight_reading_cannot_repopulate_invalidated_cache(app, monkeypatch, 
     worker.start()
     try:
         assert started.wait(10)
-        mutation = client.open("/api/profile", method=method, headers=headers, json={**PROFILE, "birth_date": birth_date})
-        assert mutation.status_code == 200
-        assert cache.stats() == EMPTY
+        if method in {"EXPIRE", "CLEAR_PROFILE"}:
+            change = "expires = 0" if method == "EXPIRE" else "profile = NULL"
+            with store.connect() as db:
+                db.execute(f"UPDATE web_sessions SET {change} WHERE id = ?", (store.key(token),))
+            assert cache.stats()["entries"] == 1
+        else:
+            mutation = client.open("/api/profile", method=method, headers=headers,
+                                   json={**PROFILE, "birth_date": birth_date})
+            assert mutation.status_code == 200
+            assert cache.stats() == EMPTY
     finally:
         resume.set()
         worker.join(10)
     assert not worker.is_alive()
-    assert responses[0].json["birth_date"] == PROFILE["birth_date"]
+    status, code = {"DELETE": (401, "session_required"), "EXPIRE": (401, "session_required"),
+                    "PUT": (409, "profile_changed"), "CLEAR_PROFILE": (409, "profile_required")}[method]
+    assert responses[0].status_code == status and responses[0].json["error"] == code
+    assert "birth_date" not in responses[0].json and STATE not in responses[0].headers
     assert cache.stats() == EMPTY
     latest = reader.get("/api/chart")
     if method == "PUT":
         assert latest.json["birth_date"] == birth_date
         assert cache.stats()["entries"] == 1
     else:
-        assert latest.status_code == 401
+        assert latest.status_code == status
 
 
 def test_profile_updated_before_token_registration_cannot_cache_old_profile(app, mocked_readings, monkeypatch):
@@ -177,7 +235,8 @@ def test_profile_updated_before_token_registration_cannot_cache_old_profile(app,
     name = app.config["COOKIE_NAME"]
     reader.set_cookie(name, client.get_cookie(name).value)
     monkeypatch.setattr(cache, "begin_compute", update_then_begin)
-    assert reader.get("/api/chart").json["birth_date"] == PROFILE["birth_date"]
+    response = reader.get("/api/chart")
+    assert response.status_code == 409 and response.json["error"] == "profile_changed"
     assert cache.stats() == EMPTY
 
 
@@ -193,15 +252,26 @@ def test_local_date_rollover_keeps_only_latest_scope_and_preserves_natal(app, mo
 
 @pytest.mark.parametrize("engine,path,result,status", [
     ("integrated", "/api/readings/integrated", {"ok": True, "computed": False}, 503),
-    ("integrated", "/api/readings/integrated", {**SUCCESS, "ok": False}, 200),
-    ("integrated", "/api/readings/integrated", {**SUCCESS, "methods": [
+    ("integrated", "/api/readings/integrated", {**INTEGRATED, "ok": False}, 200),
+    ("integrated", "/api/readings/integrated", {**INTEGRATED, "methods": [
         {"used_in_reading": False, "reason": "이 체계는 지금 계산하지 못했어요. 다시 시도해 주세요."}
     ]}, 200),
-    ("daily", "/api/readings/today", {**SUCCESS, "ok": False}, 200),
-    ("daily", "/api/readings/tomorrow", {**SUCCESS, "computed": False}, 200),
+    ("integrated", "/api/readings/integrated", {**SUCCESS, "text": "통합 성향"}, 200),
+    ("daily", "/api/readings/today", {**DAILY, "ok": False}, 200),
+    ("daily", "/api/readings/tomorrow", {**DAILY, "computed": False}, 200),
+    ("daily", "/api/readings/today", {**DAILY, "reading": {"keywords": ["회복"], "score": float("nan")}}, 503),
     ("kline", "/api/kline", {"ok": False}, 200),
-    ("chart", "/api/chart", {**SUCCESS, "computed": False}, 200),
-    ("chart", "/api/chart", {**SUCCESS, "ziwei": {"status": "unavailable"}}, 200),
+    ("kline", "/api/kline", {**KLINE, "computed": False}, 200),
+    ("kline", "/api/kline", {**KLINE, "candles": []}, 200),
+    ("kline", "/api/kline", {**KLINE, "candles": [{**KLINE["candles"][0], "close": True}]}, 200),
+    ("kline", "/api/kline", {**KLINE, "candles": [{**KLINE["candles"][0], "high": float("inf")}]}, 503),
+    ("chart", "/api/chart", {**CHART, "computed": False}, 200),
+    ("chart", "/api/chart", {**CHART, "ziwei": {"status": "unavailable"}}, 200),
+    ("chart", "/api/chart", {**CHART, "dayun": {"status": "unavailable"}}, 200),
+    ("chart", "/api/chart", {**CHART, "seun": {"status": "unavailable"}}, 200),
+    ("chart", "/api/chart", {**SUCCESS, "elements": {}, "warnings": []}, 200),
+    ("chart", "/api/chart", {**SUCCESS, "pillars": CHART["pillars"], "warnings": []}, 200),
+    ("chart", "/api/chart", {**SUCCESS, "pillars": CHART["pillars"], "elements": {}}, 200),
 ])
 def test_failed_and_partial_calculations_are_retried(app, mocked_readings, monkeypatch, engine, path, result, status):
     client, _ = register(app)
@@ -307,3 +377,88 @@ def test_purge_checks_liveness_outside_lock_and_uses_a_snapshot():
     assert not cache.put("expired", "profile", "chart", "today", b"{}", token=token)
     cache.clear()
     assert cache.stats() == EMPTY
+
+
+def test_cache_deadline_is_capped_by_session_expiry(app, mocked_readings):
+    client, _ = register(app)
+    store = app.extensions["harujido_store"]
+    cache = app.extensions["harujido_reading_cache"]
+    token = client.get_cookie(app.config["COOKIE_NAME"]).value
+    key = store.key(token)
+    expires = int(time.time()) + 120
+    with store.connect() as db:
+        db.execute("UPDATE web_sessions SET expires = ? WHERE id = ?", (expires, key))
+    assert client.get("/api/chart").status_code == 200
+    fp = profile_fingerprint(store.find(token)["profile"])
+    day = service.local_today(PROFILE, now=app.config["NOW"]).isoformat()
+    assert cache._sessions[key].entries["chart", day].expires_at == expires
+    # Exercise the boundary without putting the SQLite session into the future.
+    cache._clock = lambda: expires
+    assert cache.get(key, fp, "chart", day) is None
+
+
+@pytest.mark.parametrize("method,path,hook,payload", [
+    ("POST", "/api/events", "record_sample_event", {"event": "product_sample_viewed", "view": "precise_topic_v1"}),
+    ("POST", "/api/events", "record_event", {"event": "premium_interest", "view": "career"}),
+    ("POST", "/api/compat/invite", "create_invite", {}),
+    ("GET", "/api/compat/invite", "has_invite", None),
+])
+def test_mid_request_session_expiry_clears_cache(app, mocked_readings, monkeypatch, method, path, hook, payload):
+    client, headers = register(app)
+    store = app.extensions["harujido_store"]
+    cache = app.extensions["harujido_reading_cache"]
+    assert client.get("/api/chart").status_code == 200
+    original = getattr(store, hook)
+
+    def expire_before_operation(token, *args):
+        with store.connect() as db:
+            db.execute("UPDATE web_sessions SET expires = 0 WHERE id = ?", (store.key(token),))
+        return original(token, *args)
+
+    monkeypatch.setattr(store, hook, expire_before_operation)
+    response = client.open(path, method=method, headers={**headers, "Origin": "http://localhost"}, json=payload)
+    assert response.status_code == 401 and response.json["error"] == "session_expired"
+    assert cache.stats() == EMPTY
+
+
+def test_late_previous_day_calculation_preserves_new_scope_and_uses_original_now(app, mocked_readings, monkeypatch):
+    client, _ = register(app)
+    old = datetime(2026, 10, 28, 14, 59, tzinfo=timezone.utc)
+    new = old + timedelta(minutes=2)
+    clock = SimpleNamespace(now=old)
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return clock.now
+
+    monkeypatch.setattr(app_module, "datetime", Clock)
+    monkeypatch.setitem(app.config, "NOW", None)
+
+    name = app.config["COOKIE_NAME"]
+    reader = app.test_client()
+    reader.set_cookie(name, client.get_cookie(name).value)
+    started, resume = threading.Event(), threading.Event()
+    calls, responses = [], []
+
+    def chart(profile, now):
+        calls.append(now)
+        if now == old:
+            started.set()
+            assert resume.wait(10)
+        return {**CHART, "as_of": service.local_today(profile, now=now).isoformat()}
+
+    monkeypatch.setattr(service, "chart", chart)
+    worker = threading.Thread(target=lambda: responses.append(reader.get("/api/chart")))
+    worker.start()
+    try:
+        assert started.wait(10)
+        clock.now = new
+        assert client.get("/api/chart").json["as_of"] == "2026-10-29"
+    finally:
+        resume.set()
+        worker.join(10)
+    assert not worker.is_alive()
+    assert responses[0].json["as_of"] == "2026-10-28"
+    assert client.get("/api/chart").json["as_of"] == "2026-10-29"
+    assert calls == [old, new]
+    assert app.extensions["harujido_reading_cache"].stats()["entries"] == 1

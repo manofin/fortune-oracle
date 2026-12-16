@@ -3,8 +3,12 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 import hashlib
 import json
+import re
 import threading
 import time
+
+
+_DATE_SCOPE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 def profile_fingerprint(profile):
@@ -82,21 +86,29 @@ class SessionReadingCache:
                 if not tokens:
                     del self._inflight[session_id]
 
-    def put(self, session_id, profile_fp, endpoint_key, scope_key, payload: bytes, *, token, ttl=None) -> bool:
+    def put(self, session_id, profile_fp, endpoint_key, scope_key, payload: bytes, *,
+            token, ttl=None, expires_at=None) -> bool:
         effective_ttl = self._default_ttl if ttl is None else ttl
         with self._lock:
             if token not in self._inflight.get(session_id, ()):
                 return False
-            if not isinstance(payload, bytes) or len(payload) > self._max_entry_bytes or effective_ttl <= 0:
+            now = self._clock()
+            deadline = now + effective_ttl
+            if expires_at is not None:
+                deadline = min(deadline, expires_at)
+            if not isinstance(payload, bytes) or len(payload) > self._max_entry_bytes or deadline <= now:
                 return False
             bucket = self._sessions.get(session_id)
             if bucket is None or bucket.profile_fp != profile_fp:
                 self._remove_session(session_id)
                 bucket = self._sessions[session_id] = _SessionBucket(profile_fp)
-            for key in tuple(bucket.entries):
-                if key[0] == endpoint_key:
-                    self._remove_entry(bucket, key)
-            bucket.entries[endpoint_key, scope_key] = _CacheEntry(payload, self._clock() + effective_ttl)
+            previous = next((key for key in bucket.entries if key[0] == endpoint_key), None)
+            if previous is not None:
+                old_scope = previous[1]
+                if old_scope > scope_key and _DATE_SCOPE.fullmatch(old_scope) and _DATE_SCOPE.fullmatch(scope_key):
+                    return False
+                self._remove_entry(bucket, previous)
+            bucket.entries[endpoint_key, scope_key] = _CacheEntry(payload, deadline)
             bucket.size_bytes += len(payload)
             self._total_bytes += len(payload)
             self._sessions.move_to_end(session_id)

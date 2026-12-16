@@ -117,6 +117,14 @@ class WebStore:
                     live.update(row["id"] for row in rows)
         return live
 
+    def session_expires(self, token) -> int | None:
+        if not token or len(token) != 64:
+            return None
+        with self.connect() as db:
+            row = db.execute("SELECT expires FROM web_sessions WHERE id = ? AND expires > ?",
+                             (self.key(token), int(time.time()))).fetchone()
+        return row["expires"] if row is not None else None
+
     def find(self, token):
         if not token or len(token) != 64:
             return None

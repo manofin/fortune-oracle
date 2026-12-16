@@ -92,6 +92,15 @@ def check_failed_calculation(page, cache):
           }});
         }}"""), scheme
     page.locator("#reading-mode-toggle").click()
+    assert page.evaluate("!viewCache.has('integrated')")
+    open_reading_view(page, "today")
+    expect(page.locator("#daily-result")).to_be_visible()
+    with page.expect_response("**/api/readings/integrated") as retried:
+        open_reading_view(page, "integrated")
+    assert retried.value.json()["used_count"] == 5
+    expect(page.locator("#integrated-result")).to_be_visible()
+    expect(notice).to_be_hidden()
+    assert page.evaluate("viewCache.has('integrated')")
 
 
 def turn_to(page, chapter):
@@ -544,7 +553,7 @@ def main():
             passed.append("the report and its share cards use the local core and Hanja faces")
 
             check_failed_calculation(page, server.app.extensions["harujido_reading_cache"])
-            passed.append("a blocked Ziwei calculation is named above the report and in all four evidence folds in both themes")
+            passed.append("a failed Ziwei adapter is named in both themes and a same-document revisit recalculates the report")
 
             # --- an older server without the story still renders the list layout ---
             legacy = {key: value for key, value in data.items() if key not in {"chapters", "lead", "glossary"}}
