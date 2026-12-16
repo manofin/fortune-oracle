@@ -157,9 +157,12 @@ def test_cross_summary_stays_first_and_keeps_its_structured_block(monkeypatch):
     assert summary.endswith("‘새 시도’를 짚었어요.")
     assert "읽습니다" not in summary and "습니다" not in summary
     block = result["cross_summary_block"]
-    assert set(block) == {"text", "system", "systems"}
+    assert set(block) == {"text", "system", "systems", "highlights"}
     assert block["text"] == summary and block["system"] == "cross"
     assert block["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
+    quoted_poles = {f"‘{label}’" for label in story.POLE_LABELS.values()}
+    assert block["highlights"]
+    assert all(summary[item["start"]:item["end"]] in quoted_poles for item in block["highlights"])
     assert result["text"].split("\n")[3] == summary
 
 

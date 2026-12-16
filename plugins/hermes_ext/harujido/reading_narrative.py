@@ -1530,8 +1530,8 @@ def build_chapters(themes, methods, evidence, limitations, labels, scopes=None, 
     return chapters
 
 
-def build_cross_summary(themes, methods, evidence):
-    """Compare only temperament here. The adjacent lead covers all four themes."""
+def build_cross_summary_parts(themes, methods, evidence) -> tuple[str, list[dict]]:
+    """Compare temperament and mark each pole by its system and character offsets."""
     used = {row["method"] for row in methods if row["used_in_reading"]}
     theme = next(t for t in themes if t["id"] == "temperament")
     readings = []
@@ -1546,27 +1546,43 @@ def build_cross_summary(themes, methods, evidence):
         if claims:
             poles = list(dict.fromkeys(c["pole"] for c in claims))
             anchors = "·".join(dict.fromkeys(evidence[key]["label"] for c in claims for key in c["evidence_ids"]))
-            readings.append(f"{_with_topic_particle(label)} {anchors}에서 {_list_poles(poles)}")
+            readings.append((f"{_with_topic_particle(label)} {anchors}에서 ", _list_poles(poles), SYSTEM_IDS[method]))
         else:
             other_topics.append(label)
     sentences = []
+    highlights = []
     if readings:
         scope = f"기질 장에서 {count_word(len(readings))} 체계가 본 결과예요."
-        sentences.append(f"{scope} {', '.join(readings)}{_particle(readings[-1], '을', '를')} 짚었어요.")
+        offset = len(scope) + 1
+        clauses = []
+        for prefix, pole_text, system in readings:
+            pole_start = offset + len(prefix)
+            for match in re.finditer(r"‘[^’]+’", pole_text):
+                highlights.append({"system": system, "start": pole_start + match.start(),
+                                   "end": pole_start + match.end()})
+            clauses.append(prefix + pole_text)
+            offset = pole_start + len(pole_text) + len(", ")
+        sentences.append(f"{scope} {', '.join(clauses)}{_particle(clauses[-1], '을', '를')} 짚었어요.")
     if other_topics:
         sentences.append(f"{_with_topic_particle('·'.join(other_topics))} 기질 외 다른 장의 근거로 써요.")
     for reason, labels in exclusions.items():
         # The named systems replace the generic topic in the standalone reason.
         detail = reason_haeyo(reason).removeprefix("이 체계는 ")
         sentences.append(f"{_with_topic_particle('·'.join(labels))} {detail}")
-    return " ".join(sentences)
+    return " ".join(sentences), highlights
 
 
-def cross_summary_block(text, methods) -> dict:
+def build_cross_summary(themes, methods, evidence) -> str:
+    return build_cross_summary_parts(themes, methods, evidence)[0]
+
+
+def cross_summary_block(text, methods, highlights=None) -> dict:
     """The cross summary compares systems, so it is always ``cross``: neutral colour,
     one badge per system the summary actually read (excluded systems get no badge)."""
     block = system_block(text, [row["method"] for row in methods if row["used_in_reading"]])
     block["system"] = CROSS
+    if highlights is not None:
+        block["highlights"] = list(highlights)
     return block
 
 
