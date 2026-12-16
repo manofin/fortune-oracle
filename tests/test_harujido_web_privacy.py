@@ -65,10 +65,95 @@ def test_public_origin_requires_each_operator_field(tmp_path, key, value):
     assert not (tmp_path / "web.sqlite3").exists()
 
 
-def test_public_origin_rejects_invalid_effective_date(tmp_path):
-    config = {**PUBLIC_PRIVACY_CONFIG, "PRIVACY_EFFECTIVE_DATE": "2026-02-30"}
-    with pytest.raises(RuntimeError, match="HARUJIDO_WEB_PRIVACY_EFFECTIVE_DATE"):
+@pytest.mark.parametrize(("key", "value"), [
+    ("OPERATOR_BUSINESS_INFO", "상호, 대표자, 사업자등록번호, 주소"),
+    ("OPERATOR_BUSINESS_INFO", " 상호 / 대표자 / 사업자 등록 번호 / 주소 "),
+    ("OPERATOR_NAME", "가상\n운영자"),
+    ("PRIVACY_OFFICER", "가상\r책임자"),
+    ("HOSTING_INFO", "가상\x00호스팅"),
+    ("HOSTING_INFO", "가상\x1f호스팅"),
+    ("HOSTING_INFO", "가상\x7f호스팅"),
+    ("HOSTING_INFO", "가상\u0085호스팅"),
+    ("HOSTING_INFO", "가상\u2028호스팅"),
+    ("HOSTING_INFO", "가상\u2029호스팅"),
+    ("HOSTING_INFO", "가상HERMES_SETTING"),
+    ("HOSTING_INFO", "가상SETTING=synthetic-test-value"),
+    ("HOSTING_INFO", '가상 "호스팅'),
+    ("HOSTING_INFO", ' "가상 호스팅" '),
+    ("PRIVACY_OFFICER", "'가상 책임자'"),
+    ("PRIVACY_OFFICER", "'가상 책임자"),
+    ("PRIVACY_OFFICER", "가상 책임자'"),
+    ("PRIVACY_OFFICER", "O'Brien (가상 '책임자)"),
+    ("OPERATOR_NAME", "{{ operator_name }}"),
+    ("PRIVACY_OFFICER", "미기재"),
+    ("PRIVACY_OFFICER", "보호책임자 (운영 전 입력)"),
+    ("PRIVACY_OFFICER", "입력 예정"),
+    ("PRIVACY_OFFICER", "담당자 (TODO)"),
+    ("PRIVACY_OFFICER", "담당자 (TBD)"),
+    ("PRIVACY_OFFICER", "담당자 (FIXME)"),
+    ("PRIVACY_OFFICER", "Placeholder"),
+    ("PRIVACY_OFFICER", "changeme"),
+    ("PRIVACY_CONTACT", "privacy@example.invalid"),
+    ("PRIVACY_CONTACT", "문의 <privacy@harujido.INVALID>"),
+    ("PRIVACY_CONTACT", "contact@whoisprivacyservices.domains"),
+    ("PRIVACY_CONTACT", "문의 <contact@relay.privacyprotect.org>"),
+    ("PRIVACY_EFFECTIVE_DATE", "2026-02-30"),
+    ("PRIVACY_EFFECTIVE_DATE", "2026-12-03\u2028"),
+    ("PRIVACY_EFFECTIVE_DATE", "2026-12-03HARUJIDO_WEB_HOSTING_INFO=synthetic-test-value"),
+])
+def test_public_origin_rejects_malformed_privacy_setting(tmp_path, key, value):
+    config = {**PUBLIC_PRIVACY_CONFIG, key: value}
+    with pytest.raises(RuntimeError) as excinfo:
         make_app(tmp_path, PUBLIC_ORIGIN="https://harujido.example.test", **config)
+    assert str(excinfo.value) == (
+        "HARUJIDO_WEB_PUBLIC_ORIGIN requires valid, non-empty privacy settings: "
+        f"HARUJIDO_WEB_{key}"
+    )
+    assert not (tmp_path / "web.sqlite3").exists()
+
+
+def test_startup_rejects_adjacent_env_key_in_privacy_contact(tmp_path, monkeypatch):
+    monkeypatch.setenv("HARUJIDO_WEB_PUBLIC_ORIGIN", "https://harujido.example.test")
+    for key, value in PUBLIC_PRIVACY_CONFIG.items():
+        monkeypatch.setenv(f"HARUJIDO_WEB_{key}", value)
+    monkeypatch.setenv(
+        "HARUJIDO_WEB_PRIVACY_CONTACT",
+        'contact@relay.example.domainsHARUJIDO_WEB_HOSTING_INFO="iwinv-synthetic-test-value',
+    )
+    with pytest.raises(RuntimeError) as excinfo:
+        create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+                    "WEB_STORE": str(tmp_path / "web.sqlite3")})
+    assert str(excinfo.value) == (
+        "HARUJIDO_WEB_PUBLIC_ORIGIN requires valid, non-empty privacy settings: "
+        "HARUJIDO_WEB_PRIVACY_CONTACT"
+    )
+    assert not (tmp_path / "web.sqlite3").exists()
+
+
+@pytest.mark.parametrize("origin", [
+    "https://harujido.example.invalid",
+    "https://harujido.INVALID./",
+    "https://harujido.example.com",
+    '"https://harujido.example.test"',
+    "'https://harujido.example.test'",
+    'https://harujido.example.test"',
+    "https://haru\njido.example.test",
+    "https://harujido.example.test/\r",
+    "\x00https://harujido.example.test",
+    "https://harujido.example.test\u0085",
+    "https://harujido.example.test\u2028/",
+    "https://harujido.example.test\u2029",
+    "https://harujido.example.testHARUJIDO_WEB_HOSTING_INFO=synthetic-test-value",
+    "https://harujido.example.testHERMES_SETTING",
+    "https://harujido.example.testSETTING=synthetic-test-value",
+    "https://[synthetic-test-value]",
+    "/",
+])
+def test_public_origin_rejects_malformed_origin(tmp_path, origin):
+    with pytest.raises(RuntimeError) as excinfo:
+        make_app(tmp_path, PUBLIC_ORIGIN=origin, **PUBLIC_PRIVACY_CONFIG)
+    assert str(excinfo.value) == "HARUJIDO_WEB_PUBLIC_ORIGIN must be an HTTPS origin without a path"
+    assert not (tmp_path / "web.sqlite3").exists()
 
 
 @pytest.mark.parametrize("retention_days", [90, 45])
@@ -87,6 +172,25 @@ def test_public_origin_accepts_all_operator_fields(tmp_path, retention_days):
             f"해당 세션과 저장 정보는 생성일로부터 {retention_days}일이 지나면 자동 파기됩니다.") in text
     for number in ("1833-6972", "118", "1301", "182"):
         assert f": {number} ·" in text
+
+
+def test_public_origin_accepts_filled_labels_and_apostrophes(tmp_path):
+    business_info = "상호: (주)가상상사, 대표자: 김가상, 사업자등록번호: 123-45-67890, 주소: 서울특별시 중구 예시로 1"
+    config = {**PUBLIC_PRIVACY_CONFIG, "OPERATOR_BUSINESS_INFO": business_info,
+              "PRIVACY_OFFICER": "O'Brien", "HOSTING_INFO": 'Todorov "Test Cloud" (가상 호스팅)'}
+    app = make_app(tmp_path, PUBLIC_ORIGIN="https://harujido.example.test/", **config)
+    response = app.test_client().get("/privacy", base_url="https://harujido.example.test")
+    assert response.status_code == 200
+    assert business_info in response.get_data(as_text=True)
+    assert "O&#39;Brien" in response.get_data(as_text=True)
+
+
+def test_empty_public_origin_allows_local_development(tmp_path):
+    app = make_app(tmp_path, PUBLIC_ORIGIN="", OPERATOR_NAME="TODO",
+                   PRIVACY_EFFECTIVE_DATE="2026-12-03\u2028")
+    assert app.config["PRIVACY_EFFECTIVE_DATE"] == ""
+    assert app.test_client().get("/privacy").status_code == 200
+    assert (tmp_path / "web.sqlite3").exists()
 
 
 @pytest.mark.parametrize("value", ["2026-2-01", "2026-02-30", "20261203", "<script>", "invalid"])

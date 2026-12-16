@@ -288,6 +288,52 @@ def _cacheable_integrated(result):
     return _records(result.get("themes"), valid_theme)
 
 
+_CONFIG_ENV_ARTIFACT = re.compile(r"[\x00-\x1f\x7f\u0085\u2028\u2029]|HARUJIDO_|HERMES_|[A-Z][A-Z0-9_]{2,}=")
+_CONFIG_PLACEHOLDER = re.compile(
+    r"미기재|운영\s*전\s*입력|입력\s*예정|\{\{.*?\}\}|\b(?:TODO|TBD|FIXME|PLACEHOLDER|CHANGEME)\b",
+    re.IGNORECASE,
+)
+_BUSINESS_LABELS = re.compile(r"(?:상호|대표자|사업자등록번호|주소){2,}")
+_INVALID_DOMAIN = re.compile(r"\.invalid(?![\w-]|\.[\w-])", re.IGNORECASE)
+_WHOIS_PROXY_EMAIL = re.compile(
+    r"@(?:[a-z0-9-]+\.)*(?:whoisprivacyservices|whoisguard|privacyprotect|domainsbyproxy|"
+    r"contactprivacy|withheldforprivacy|whoisproxy|privacyguardian)\.[a-z0-9-]+",
+    re.IGNORECASE,
+)
+_WORD_APOSTROPHE = re.compile(r"(?<=[A-Za-z])'(?=[A-Za-z])")
+
+
+def _valid_public_privacy_setting(value):
+    if not _nonempty_text(value) or _CONFIG_ENV_ARTIFACT.search(value):
+        return False
+    value = value.strip()
+    if (value.startswith("'") or value.endswith("'")
+            or (value.startswith('"') and value.endswith('"'))
+            or value.count('"') % 2 or _WORD_APOSTROPHE.sub("", value).count("'") % 2):
+        return False
+    return not (_CONFIG_PLACEHOLDER.search(value)
+                or _BUSINESS_LABELS.fullmatch(re.sub(r"[\W_]+", "", value))
+                or _INVALID_DOMAIN.search(value) or _WHOIS_PROXY_EMAIL.search(value))
+
+
+def _public_origin_host(origin):
+    error = "HARUJIDO_WEB_PUBLIC_ORIGIN must be an HTTPS origin without a path"
+    # urlsplit strips some control characters, so inspect the original setting first.
+    if (not isinstance(origin, str) or _CONFIG_ENV_ARTIFACT.search(origin)
+            or _CONFIG_PLACEHOLDER.search(origin) or re.search(r"""[\s"'?#]""", origin)):
+        raise RuntimeError(error)
+    try:
+        parsed = urlsplit(origin.rstrip("/"))
+    except ValueError:
+        raise RuntimeError(error) from None
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.path or parsed.query or parsed.fragment):
+        raise RuntimeError(error)
+    if ("." + parsed.hostname.rstrip(".")).endswith((".invalid", ".example.com", ".example.net", ".example.org")):
+        raise RuntimeError(error)
+    return parsed.hostname
+
+
 def create_app(config=None):
     static = Path(__file__).parent / "static"
     app = Flask(__name__, static_folder=None, template_folder="static")
@@ -313,37 +359,33 @@ def create_app(config=None):
                     "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
     app.config.update({key: os.environ.get("HARUJIDO_WEB_" + key, "") for key in privacy_keys})
     app.config.update(config or {})
-    effective = app.config["PRIVACY_EFFECTIVE_DATE"]
-    try:
-        if date.fromisoformat(effective).isoformat() != effective:
-            raise ValueError
-    except (ValueError, TypeError):
-        app.config["PRIVACY_EFFECTIVE_DATE"] = ""
+    valid_effective_date = _iso_day(app.config["PRIVACY_EFFECTIVE_DATE"])
     # Environment opt-in is exactly "1"; Python callers must supply actual True.
     # A non-empty string such as "false" must never publish a reserved feature.
     for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED"):
         app.config[flag] = app.config[flag] is True
     if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
         raise RuntimeError("Set HARUJIDO_WEB_SECRET (at least 32 characters) and a separate HARUJIDO_WEB_STORE path")
-    public_origin = app.config["PUBLIC_ORIGIN"].rstrip("/")
-    if public_origin:
-        parsed = urlsplit(public_origin)
-        if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
-                or parsed.path or parsed.query or parsed.fragment):
-            raise RuntimeError("HARUJIDO_WEB_PUBLIC_ORIGIN must be an HTTPS origin without a path")
+    public_origin = app.config["PUBLIC_ORIGIN"]
+    if public_origin != "":
+        hostname = _public_origin_host(public_origin)
+        public_origin = public_origin.rstrip("/")
         # Configure the public address explicitly; never trust client-supplied proxy headers.
-        app.config["TRUSTED_HOSTS"] = [parsed.hostname, "127.0.0.1", "localhost"]
+        app.config["TRUSTED_HOSTS"] = [hostname, "127.0.0.1", "localhost"]
         if not app.config["COOKIE_SECURE"]:
             raise RuntimeError("Public hosting requires secure session cookies")
-        missing_privacy = [
+        invalid_privacy = [
             f"HARUJIDO_WEB_{key}" for key in privacy_keys
-            if not isinstance(app.config[key], str) or not app.config[key].strip()
+            if not _valid_public_privacy_setting(app.config[key])
+            or (key == "PRIVACY_EFFECTIVE_DATE" and not valid_effective_date)
         ]
-        if missing_privacy:
+        if invalid_privacy:
             raise RuntimeError(
                 "HARUJIDO_WEB_PUBLIC_ORIGIN requires valid, non-empty privacy settings: "
-                + ", ".join(missing_privacy)
+                + ", ".join(invalid_privacy)
             )
+    if not valid_effective_date:
+        app.config["PRIVACY_EFFECTIVE_DATE"] = ""
     limiter = FixedWindowLimiter(
         app.config["RATE_LIMIT_REQUESTS"], app.config["RATE_LIMIT_WINDOW"],
         app.config["RATE_LIMIT_CAPACITY"],
