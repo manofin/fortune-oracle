@@ -262,11 +262,20 @@ def test_one_different_confirmed_pillar_distinguishes_same_conclusions(
         assert label in fact and "기미(己未)일" in fact and "흙을 뜻해요" in fact
         assert all(private not in fact for private in (birth_date, birth_time, profile["display_name"]))
         assert fact not in report["text"] and all(fact not in text for text in report["summary"])
-        headlines = [c["paragraph_blocks"][0]["headline"] for c in report["chapters"] if c["group"] == "themes"]
-        results.append((report["lead"], headlines, chart.json["pillars"], chart.json["time_frame"]))
+        top_poles = []
+        for c in report["chapters"]:
+            if c["group"] == "themes":
+                b = c["paragraph_blocks"][0]
+                top_poles.append(b["top_pole"])
+                if b["top_pole"] is not None:
+                    if b["system_count"] > 1 and b["top_count"] * 2 <= b["system_count"]:
+                        assert b["headline"] == "갈림"
+                    else:
+                        assert b["headline"] != "갈림"
+        results.append((report["lead"], top_poles, chart.json["pillars"], chart.json["time_frame"]))
 
-    (left, left_headlines, left_pillars, left_frame), (right, right_headlines, right_pillars, right_frame) = results
-    assert left["conclusion"] == right["conclusion"] and left_headlines == right_headlines
+    (left, left_poles, left_pillars, left_frame), (right, right_poles, right_pillars, right_frame) = results
+    assert left["conclusion"] == right["conclusion"] and left_poles == right_poles
     assert left["personal_fact"] != right["personal_fact"]
     assert [key for key in left_pillars if left_pillars[key] != right_pillars[key]] == [position]
     assert left_frame["annual"] == right_frame["annual"]
@@ -292,7 +301,7 @@ def test_equal_real_chapter_conclusions_yield_different_facts_and_time_frames(ap
         chart = client.get("/api/chart").json
         assert report["used_count"] == 2
         assert [c["paragraph_blocks"][0]["headline"] for c in report["chapters"]
-                if c["group"] == "themes"] == ["꾸준함"] * 3 + ["체계마다 갈림"]
+                if c["group"] == "themes"] == ["갈림"] * 3 + ["체계마다 갈림"]
         assert chart["pillars"]["day"] == pillar and korean in report["lead"]["personal_fact"]
         assert report["lead"]["personal_fact"] not in report["text"] and "time_frame" not in report
         leads.append(report["lead"])

@@ -128,20 +128,23 @@ D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_re
   --from-day 2026-12-01 --to-day 2026-12-07 --deployed-commit "$DEPLOYED_COMMIT"
 ```
 
-보고서는 `metric_counts`만 읽는다. 배포 SHA는 보고용 태그이며 날짜별 합계에서는 배포를 식별할 수 없다. 날짜·이벤트·화면별 세션 합계와 고유 풀이 세션 수의 하한을 함께 제공한다. `product_click_to_view`에는 `precise_topic_v1`과 `single_question_v1`의 관심 합계(`interest`), 열람 합계(`views`), 관심/열람 비율(`ratio`)이 나란히 나온다. 계측 행이 없으면 0건이며, 상품별 열람 합계가 100 미만이면 비율은 `null`, 상태는 `표본 부족`이다. 판정 기준과 해석 범위는 [가격 클릭 시험 사전 판정 기준](../docs/PRICING_EXPERIMENT_PROTOCOL.md)을 따른다.
+보고서는 `metric_counts`만 읽는다. 배포 SHA는 보고용 태그이며 날짜별 합계에서는 배포를 식별할 수 없다. 날짜·이벤트·화면별 세션 합계와 고유 풀이 세션 수의 하한을 함께 제공한다. `product_click_to_view`에는 `new_year_2027_v1`과 기존 두 샘플의 관심 합계(`interest`), 열람 합계(`views`), 관심/열람 비율(`ratio`)이 나란히 나온다. 계측 행이 없으면 0건이며, 상품별 열람 합계가 100 미만이면 비율은 `null`, 상태는 `표본 부족`이다. [기존 가격 클릭 시험](../docs/PRICING_EXPERIMENT_PROTOCOL.md)의 판정 기준은 신년 리포트에 적용하지 않는다.
 
 ## 상품 샘플·관심 표시
 
-`/samples`는 가치 → 가격 → 근거 순서다. 먼저 같은 고민을 가진 가상 인물 두 사람의 해석·실천·멈출 지점을 나란히 보여 주고, 두 상품 카드(가설 가격과 샘플)를 둔 뒤, 계산값 16개 항목 표와 두 사람의 5장 예시를 둔다. 비교 영역은 `scripts/build_harujido_web_sample_comparison.py`가 `sample-comparison-lead`(상단)와 `sample-comparison-proof`(하단) 두 블록으로 만든다(`--check` / `--write`). 가상 인물의 대운은 계산값과 예시용 규칙표만 사용한다. 두 인물의 대운 해석과 실천 문장은 무료 HTML에서 제외한다.
+`/2027`은 양력 생일로 키워드를 계산한다. `POST /api/2027/keyword`는 같은 출처에서 CSRF 검증을 거친 `birth_date` 하나만 받고 저장하거나 기존 프로필을 수정하지 않는다. 별도 계측 없이 키워드와 질문, 계산 근거만 돌려준다. [가상 인물 PDF 3쪽](../docs/NEWYEAR_REPORT.md#웹-미리보기)은 키워드 계산 없이도 열 수 있다.
+
+`/samples`는 먼저 같은 고민을 가진 가상 인물 두 사람의 해석·실천·멈출 지점을 나란히 보여 주고, 두 상품 카드를 둔 뒤, 계산값 16개 항목 표와 두 사람의 5장 예시를 둔다. 비교 영역은 `scripts/build_harujido_web_sample_comparison.py`가 `sample-comparison-lead`(상단)와 `sample-comparison-proof`(하단) 두 블록으로 만든다(`--check` / `--write`). 가상 인물의 대운은 계산값과 예시용 규칙표만 사용한다. 두 인물의 대운 해석과 실천 문장은 무료 HTML에서 제외한다.
 
 종합 정밀 풀이 상품 카드는 5장 목차와 첫 단락을 보여 준다. 가상 성인 인물 ‘하루’의 출생정보(1992-03-08 09:15 양력·여성·한국 시간, 기준 연도 2027년)로 `premium_intro`를 계산한 결과를 정적 HTML에 옮겼다. `tests/test_harujido_web_paywall_boundary.py`가 이 문단과 엔진 출력을 대조한다. 한 주제 정밀 풀이(#22)는 다섯 주제(연애운·금전운·일·진로·공부·준비·질문 하나)와 공통 5장 목차를 보여 주고, 일·진로 질문 하나로 쓴 2장 미리보기를 둔다. 페이지 조회는 사주·자미두수·서양·베딕·외부 모델을 호출하지 않는다. 샘플 열람에 출생정보나 연락처는 필요하지 않다.
 
-| 버전 라벨 | 상품 | 가설 가격 |
+| 버전 라벨 | 상품 | 관심 표시 대상 |
 | --- | --- | --- |
-| `precise_topic_v1` | 종합 정밀 풀이 | 9,900원 |
-| `single_question_v1` | 한 주제 정밀 풀이 (5종) | 주제당 3,900원 |
+| `new_year_2027_v1` | 2027 신년 리포트 12쪽 PDF | 14,900원에 대한 관심 |
+| `precise_topic_v1` | 종합 정밀 풀이 | 샘플 내용 |
+| `single_question_v1` | 한 주제 정밀 풀이 (5종) | 샘플 내용 |
 
-라벨은 가격 클릭 시험(#22)의 비교를 잇기 위해 그대로 둔다. 상품 이름과 구성이 바뀐 배포 전후의 합계는 같은 기간으로 합치지 않는다.
+신년 리포트는 `view=new_year_2027_v1`의 열람과 관심만 따로 본다. 기존 샘플은 가격을 내린 배포일 전후의 수치를 합치지 않는다. 채널 집계는 상품 행동과 연결되지 않으므로 지인 유입을 별도로 분리해 시험한다.
 
 이전 샘플 라벨 `self_manual_v1`(9,900원)·`conversation_guide_v1`(12,900원)·`four_perspectives_v1`(19,900원)은 #20에서 내렸다. 새 이벤트로는 받지 않고, 이미 쌓인 날짜별 합계는 집계 복원에서 그대로 읽는다.
 
@@ -151,7 +154,7 @@ D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_re
 
 두 이벤트는 위 버전 라벨만 허용한다. 같은 세션·KST 날짜·상품별로 중복 제거하며 내 프로필은 필요하지 않다. 열람 없이 관심 전송은 409, 세션 없음·만료는 401, 저장 실패는 503이다. 저장 또는 당일 중복 확인에 성공해야 `202 {"ok":true}`를 반환한다. 기록 삭제는 같은 브라우저의 출생정보가 있으면 함께 지우므로 확인 화면에서 설명한다. 가격·내용을 바꾸는 실험은 새 버전 라벨을 사용한다.
 
-무료 풀이 후 다섯 주제의 `premium_interest`도 제공한다: `relationships`(연애운)·`resources`(금전운)·`career`(일·진로)·`study`(공부·준비)·`question`(질문 하나). 앞의 네 라벨은 이전 합계와 이어진다. 서양 점성술·자미두수 상세 테마는 #20에서 뺐다. 이 경로는 기존 내 프로필 요구를 유지하고 추가 연락처를 수집하지 않는다. 세션·KST 날짜·테마별 집계이며 새 상품 샘플 관심과 합치지 않는다. 서버 확인 202 이후에만 완료를 표시하고 503·401·8초 확인 제한에는 재시도와 늦은 응답 차단을 제공한다. 관심/열람 비율은 탐색 지표이며 사람 수·구매 전환·알림 구독자 수가 아니다.
+다섯 주제의 `premium_interest` API 계측(`relationships`·`resources`·`career`·`study`·`question`)은 서버 계약으로 유지하되, 홈 화면의 종합 정밀 풀이·한 주제 카드는 `/2027` 안내 한 줄로 대체했다. `/samples`의 두 상품(종합·한 주제) 샘플 및 `product_sample_viewed`/`product_sample_interest` 경로는 그대로 유지한다. 이 라벨들은 세션·KST 날짜·항목별 집계이며 서로 합치지 않는다.
 
 ## 추가 API
 
@@ -231,6 +234,7 @@ HARUJIDO_EPHEMERIS_PATH=/path/to/de440s.bsp \
 - `HARUJIDO_WEB_PRIVACY_CONTACT`: 권리 요청·문의 연락처
 - `HARUJIDO_WEB_HOSTING_INFO`: 호스팅·CDN 업체와 서버 국가
 - `HARUJIDO_WEB_PRIVACY_EFFECTIVE_DATE`: 시행일 (실제 날짜인 YYYY-MM-DD만 허용)
+- `HARUJIDO_WEB_MAIL_ORDER_NUMBER` (선택): 통신판매업 신고번호. 설정하면 공개 환경에서 자리표시자·제어문자를 거부하고, `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`·`HARUJIDO_WEB_PRIVACY_CONTACT`와 함께 `/`, `/2027`, `/samples`, `/terms` 하단 및 `/terms#business`에 표시합니다. 비어 있으면 하단 사업자 줄을 숨기고 `/terms#business`에는 판매 전 안내 목록을 유지합니다.
 
 공개 전 법률 검토와 운영 정보 입력, 구제 기관 연락처 재확인이 필요합니다.
 판매 전 환불 조건과 구매 복구 설계, 런타임 라이선스는 [판매 전 신뢰 정책](../docs/TRUST_AND_REFUND_POLICY.md)에서 확인합니다.

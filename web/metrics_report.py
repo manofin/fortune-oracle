@@ -11,7 +11,7 @@ import sqlite3
 MIN_SAMPLE = 100
 FUNNEL_EVENTS = ("visit", "profile_saved", "reading_viewed")
 BREAKDOWN_EVENTS = ("channel_visit", "product_sample_viewed", "product_sample_interest", "premium_interest")
-EXPERIMENT_PRODUCTS = ("precise_topic_v1", "single_question_v1")
+EXPERIMENT_PRODUCTS = ("precise_topic_v1", "single_question_v1", "new_year_2027_v1")
 
 
 def read_counts(path):

@@ -33,7 +33,7 @@ def post(client, headers, event=EVENTS[0], view=SAMPLES[0]):
     return client.post("/api/events", headers=headers, json=payload(event, view))
 
 
-@pytest.mark.parametrize("path", ["/samples", "/samples/"])
+@pytest.mark.parametrize("path", ["/samples", "/samples/", "/2027", "/2027/"])
 def test_public_samples_do_not_touch_session_database_or_calculation(app, monkeypatch, path):
     from harujido_web import service
     store = app.extensions["harujido_store"]
@@ -42,7 +42,7 @@ def test_public_samples_do_not_touch_session_database_or_calculation(app, monkey
         pytest.fail("Public samples must only read the static document")
 
     monkeypatch.setattr(store, "connect", forbidden)
-    for name in ("daily", "chart", "kline", "dated_reading", "compatibility", "reading_window"):
+    for name in ("new_year_keyword", "daily", "chart", "kline", "dated_reading", "compatibility", "reading_window"):
         monkeypatch.setattr(service, name, forbidden)
     client = app.test_client()
     response = client.get(path)
@@ -55,7 +55,7 @@ def test_public_samples_do_not_touch_session_database_or_calculation(app, monkey
     assert "script-src 'self'" in response.headers["Content-Security-Policy"]
 
 
-@pytest.mark.parametrize("view", SAMPLES)
+@pytest.mark.parametrize("view", (*SAMPLES, "new_year_2027_v1"))
 def test_anonymous_view_then_interest_and_duplicates_are_acknowledged_once(app, view):
     client, headers = anonymous(app)
     for event in EVENTS:
@@ -125,7 +125,7 @@ def test_interest_needs_same_product_and_same_browser_receipt(app):
         (event, product, 1) for event in EVENTS for product in SAMPLES}
 
 
-@pytest.mark.parametrize("view", SAMPLES)
+@pytest.mark.parametrize("view", (*SAMPLES, "new_year_2027_v1"))
 def test_kst_boundary_requires_fresh_view_and_separates_daily_counts(app, view):
     client, headers = anonymous(app)
     app.config["NOW"] = datetime(2026, 11, 7, 14, 59, tzinfo=timezone.utc)

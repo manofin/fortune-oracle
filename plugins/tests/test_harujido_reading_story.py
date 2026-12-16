@@ -594,7 +594,9 @@ def test_tied_bazi_elements_share_one_card_that_names_both_and_says_why(monkeypa
     if with_others:
         # 자미두수·베딕 also read structure, so it leads; 사주's card restates that side
         # once and adds its second element with 에서도.
-        assert chapter["paragraph_blocks"][0]["headline"] == "꾸준함"
+        assert chapter["paragraph_blocks"][0]["top_pole"] == "structure"
+        assert chapter["paragraph_blocks"][0]["headline"] == "갈림"
+        assert chapter["paragraph_blocks"][0]["basis_line"] == "4개 체계 중 2개가 꾸준함"
         assert "자미두수·베딕 점성술(2개)에서 ‘꾸준함’" in chapter["paragraph_blocks"][0]["basis_detail"]
         assert "사주는 ‘새 시도’와 ‘꾸준함’ 두 방향" in chapter["paragraph_blocks"][0]["basis_detail"]
         assert "‘꾸준함’과 함께 ‘새 시도’ 쪽에서도 봐요." in text

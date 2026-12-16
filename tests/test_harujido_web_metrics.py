@@ -181,6 +181,7 @@ def test_experiment_report_aggregates_inclusive_window_without_mutation(experime
     assert report["product_click_to_view"] == {
         "precise_topic_v1": {"interest": 10, "views": 100, "ratio": 0.1, "status": "탐색 지표"},
         "single_question_v1": {"interest": 6, "views": 99, "ratio": None, "status": "표본 부족"},
+        "new_year_2027_v1": {"interest": 0, "views": 0, "ratio": None, "status": "표본 부족"},
         "self_manual_v1": {"interest": 1, "views": 0, "ratio": None, "status": "표본 부족"},
     }
     assert any("구매 전환율이 아님" in note for note in report["caveats"])
@@ -202,6 +203,7 @@ def test_experiment_sample_uses_largest_reading_bucket_and_handles_empty_window(
     assert empty["product_click_to_view"] == {
         "precise_topic_v1": {"interest": 0, "views": 0, "ratio": None, "status": "표본 부족"},
         "single_question_v1": {"interest": 0, "views": 0, "ratio": None, "status": "표본 부족"},
+        "new_year_2027_v1": {"interest": 0, "views": 0, "ratio": None, "status": "표본 부족"},
     }
 
 
@@ -264,7 +266,7 @@ def test_the_fifth_topic_is_accepted_without_dropping_the_earlier_labels_or_samp
     from harujido_web import metrics
     for theme in ("relationships", "resources", "career", "study", "question"):
         assert metrics.parse_event({"event": "premium_interest", "view": theme}) == ("premium_interest", theme)
-    # The #22 click test still compares the same two price labels.
-    assert metrics.PRODUCT_SAMPLES == {"precise_topic_v1", "single_question_v1"}
+    # The year offer has its own label alongside the two unpriced samples.
+    assert metrics.PRODUCT_SAMPLES == {"precise_topic_v1", "single_question_v1", "new_year_2027_v1"}
     with pytest.raises(ValueError):
         metrics.parse_event({"event": "product_sample_interest", "view": "question"})

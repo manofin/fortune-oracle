@@ -857,12 +857,12 @@ def main():
             && !el.open""")
         expect(page.locator("#integrated-methods")).to_have_count(0)
         invite = page.locator("#reading-lead + #invite-controls")
-        toc = page.locator("#time-frame + #premium-jump + #reading-toc")
+        toc = page.locator("#time-frame + #reading-toc")
         expect(invite).to_be_visible()
         expect(toc).to_be_visible()
-        jump_box, toc_box = page.locator("#premium-jump").bounding_box(), toc.bounding_box()
-        assert 0 <= toc_box["y"] - (jump_box["y"] + jump_box["height"]) < 120, (jump_box, toc_box)
-        passed.append("one-line summary leads, then the invite, timing card, preview link, and TOC")
+        frame_box, toc_box = page.locator("#time-frame").bounding_box(), toc.bounding_box()
+        assert 0 <= toc_box["y"] - (frame_box["y"] + frame_box["height"]) < 120, (frame_box, toc_box)
+        passed.append("one-line summary leads, then the invite, timing card, and TOC")
         for private in ("가상<나>", "1996-04-18", "09:30"):
             assert private not in actual["text"]
         check_cross_anchor(page, args.output, passed)
@@ -916,8 +916,26 @@ def main():
         expect(panels.locator("details[open]")).to_have_count(0)
         passed.append("keyboard selection opens one method with its own takeaway and linked calculation values")
         why = page.locator("#chapter-temperament .chapter-why")
+        why_style = why.locator("summary").evaluate("""el => {
+            const s = getComputedStyle(el), before = getComputedStyle(el, '::before');
+            return {
+                cursor: s.cursor, content: before.content,
+                width: parseFloat(before.borderLeftWidth), transform: before.transform,
+            };
+        }""")
+        assert why_style["cursor"] == "pointer" and why_style["content"] != "none" and why_style["width"] >= 6, why_style
+        glossary_style = page.locator("#reading-glossary > summary").evaluate("""el => {
+            const s = getComputedStyle(el), after = getComputedStyle(el, '::after');
+            return {
+                cursor: s.cursor, content: after.content,
+                borderBottom: parseFloat(after.borderBottomWidth),
+            };
+        }""")
+        assert glossary_style["cursor"] == "pointer" and glossary_style["content"] != "none" and glossary_style["borderBottom"] >= 1.5, glossary_style
         why.locator("summary").click()
+        expect(why).to_have_attribute("open", "")
         expect(why.locator("ul").first).to_be_visible()
+        assert why.locator("li").count() >= 5
         passed.append("real integrated API shows five ready systems and their sourced natal themes")
 
         for width, height, name in ((320, 640, "small-phone"), (390, 844, "mobile"), (1280, 900, "desktop")):

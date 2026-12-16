@@ -108,13 +108,13 @@ def main():
         assert not set(saves[-1]) & {"latitude", "longitude", "birthplace_text"}
         passed.append("returning browser and ordinary profile edit work with location controls absent")
 
-        button = page.locator('[data-premium-interest="study"]')
-        button.click()
-        expect(button).to_have_attribute("data-confirmed", "true")
-        expect(button).to_have_attribute("aria-label", "공부·준비 관심 보냈어요")
-        expect(page.locator(".premium-privacy")).to_contain_text("브라우저 세션 기준")
-        expect(page.locator(".premium-privacy")).to_contain_text("정보 삭제나 만료 후에는 날짜별 합계만")
-        passed.append("interest acknowledgement and corrected session-retention notice remain available")
+        notice = page.locator("#new-year-notice-link")
+        expect(notice).to_be_visible()
+        expect(notice).to_have_attribute("href", "/2027")
+        expect(notice).to_contain_text("2027 신년 리포트")
+        expect(page.locator("[data-premium-interest]")).to_have_count(0)
+        assert notice.bounding_box()["height"] >= 44 - 0.01
+        passed.append("single-line /2027 notice link appears without retired interest chips")
 
         for width, height in ((320, 640), (390, 844), (1280, 900)):
             page.set_viewport_size({"width": width, "height": height})

@@ -10,7 +10,8 @@ from hermes_ext.harujido.daily_fortune_engine import (
 )
 from hermes_ext.harujido.bazi_relations import SAN_HE
 from hermes_ext.harujido.compatibility import build_compatibility
-from hermes_ext.harujido.dayun_report import build_dayun_report
+from hermes_ext.harujido.dayun_report import STEM_KOREAN, build_dayun_report
+from hermes_ext.harujido.natal_pillars import is_valid_pillar
 from hermes_ext.harujido.localization import local_today, reading_zone
 from hermes_ext.harujido.seun_report import build_seun_report
 from hermes_ext.harujido.natal_summary import build_natal_summary
@@ -28,7 +29,7 @@ from .chart_boundary import (
 )
 from .concern_preview import build_concern_preview
 from .dday_copy import SCENARIO_CAUTIONS, SCENARIO_PRACTICES, ScenarioPractice
-from .time_frame import annual_contacts
+from .time_frame import YEAR, annual_contacts
 
 
 LOGGER = logging.getLogger("harujido_web.service")
@@ -219,6 +220,45 @@ def concern_preview(profile, payload, now=None):
         return build_concern_preview(profile, payload, now=now)
     except ValueError as exc:
         raise InvalidProfile(str(exc)) from exc
+
+
+# Free prompts use the same annual ten-god label as page 2 of the report.
+# The paid interpretation, monthly rows and raw chart never cross this boundary.
+_YEAR_PROMPTS = {
+    "비견": ("내 속도", "다른 사람의 진도와 상관없이 매주 꾸준히 할 수 있는 분량은 얼마인가요?"),
+    "겁재": ("몫 나누기", "함께하는 일에서 준비와 뒷정리는 늘 누가 맡고 있나요?"),
+    "식신": ("다시 시작", "한동안 덮어 둔 작업을 다시 펼친다면 어디부터 손대고 싶나요?"),
+    "상관": ("순서 바꾸기", "늘 하던 일에서 한 단계를 덜어 낸다면 무엇을 빼고 싶나요?"),
+    "편재": ("기회 고르기", "두 제안이 같은 날 들어오면 준비 시간까지 따져 어느 쪽을 고를까요?"),
+    "정재": ("고정 지출", "매달 돈이 나가는 것 중 지난달에 한 번도 쓰지 않은 건 무엇인가요?"),
+    "편관": ("우선순위", "마감이 겹친 날, 가장 먼저 시간을 비워 둘 일은 무엇인가요?"),
+    "정관": ("마무리 기준", "다음 사람이 내 일을 이어받을 때 가장 먼저 필요한 건 무엇일까요?"),
+    "편인": ("다른 관점", "같은 일에 대한 두 사람의 의견은 어디에서 갈리기 시작했나요?"),
+    "정인": ("배움의 쓰임", "최근에 배운 것 중 이번 주에 직접 써 볼 만한 것은 무엇인가요?"),
+}
+
+
+def new_year_keyword(payload):
+    if not isinstance(payload, dict) or set(payload) != {"birth_date"}:
+        raise InvalidProfile("양력 생년월일만 입력해 주세요.")
+    profile = validate_birth(payload)
+    # As in the PDF builder, choose a day safely inside the first solar month.
+    reference = f"{YEAR}-02-06"
+    chart = calculate_bazi_from_profile(profile, reference_date=reference)
+    if (chart.ok is not True or not isinstance(chart.eight_char, dict)
+            or not is_valid_pillar(chart.eight_char.get("day"))):
+        return None
+    report = build_seun_report(chart.eight_char, chart.seun, reference)
+    if report["status"] != "ready":
+        return None
+    annual = report["seun"]
+    name = annual["ten_god"]
+    if annual["year"] != YEAR or annual["pillar"] != "丁未" or name not in _YEAR_PROMPTS:
+        return None
+    keyword, question = _YEAR_PROMPTS[name]
+    stem = STEM_KOREAN[chart.eight_char["day"][0]]
+    return {"keyword": keyword, "question": question,
+            "basis": f"태어난 날의 첫 글자가 ‘{stem}’일 때, 사주에서 정미년의 ‘정’은 ‘{name}’에 해당해요."}
 
 
 def chart(profile, now=None):

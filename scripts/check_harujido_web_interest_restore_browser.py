@@ -1,12 +1,11 @@
-"""Issue #29: today's '관심 완료' labels survive a reload; deletion resets them.
+"""Issue #29: today's sample interest receipts survive a reload; deletion and KST midnight reset them.
 
 Starts the preview app in this process (loopback only, temporary DB) and uses an
-invented profile (1990-05-17 12:30, 가상<복원검증>). The done state is read back
-from the server's existing same-day receipts in `GET /api/session`; the check
-asserts that a reload keeps the labels without re-sending `/api/events`, that a
-second browser session sees nothing, that the KST day boundary and profile
-deletion reset the labels, and that no browser storage or URL state is written.
-All ordered subsets of the original four themes also exercise the same UI round trip.
+invented profile (1990-05-17 12:30, 가상<복원검증>). Checks that the home page shows only
+the single-line /2027 notice without retired theme chips, and verifies server-receipt
+restoration across /samples and /2027 via `GET /api/session` (`Cache-Control: no-store`):
+reload keeps confirmations without duplicate `/api/events`, a second session sees nothing,
+KST midnight and profile deletion reset receipts, and no browser storage or URL state is written.
 
     python3 scripts/check_harujido_web_interest_restore_browser.py --output qa-out/issue29
 """
@@ -30,14 +29,13 @@ for folder in ("plugins", "web"):
     sys.path.insert(0, str(REPO / folder))
 from harujido_web import create_app  # noqa: E402
 
-ORIGINAL_THEMES = ("relationships", "resources", "career", "study")
-THEMES = (*ORIGINAL_THEMES, "question")
 SAMPLES = ("precise_topic_v1", "single_question_v1")
-CONFIRMED = "관심을 기록했어요. 알림은 발송되지 않아요."
+NEW_YEAR = "new_year_2027_v1"
+PRODUCTS = (*SAMPLES, NEW_YEAR)
+CONFIRMED = "관심을 기록했어요. 결제나 알림 신청은 진행되지 않아요."
 # Browser and server wall clocks move together; 14:50Z is 23:50 KST.
 DAY_ONE = datetime(2026, 11, 7, 14, 50, tzinfo=timezone.utc)
 DAY_TWO = datetime(2026, 11, 7, 15, 5, tzinfo=timezone.utc)
-# Counts every write a page could use to remember the state on its own.
 STORAGE_SPY = """(() => {
   const writes = [];
   for (const name of ["setItem", "removeItem", "clear"]) {
@@ -91,8 +89,7 @@ def main():
             page.on("pageerror", lambda error: errors.append(str(error)))
 
             def capture(request):
-                path = urlsplit(request.url).path
-                if path == "/api/events":
+                if urlsplit(request.url).path == "/api/events":
                     events.append(request.post_data_json)
 
             def session_response(response):
@@ -104,11 +101,21 @@ def main():
             page.on("response", session_response)
             return context, page
 
-        def interest_events(event="premium_interest"):
+        def interest_events(event="product_sample_interest"):
             return [item for item in events if item.get("event") == event]
 
-        def button(page, theme):
-            return page.locator(f'[data-premium-interest="{theme}"]')
+        def sample_control(page, control, product):
+            return page.locator(f'[data-sample-{control}="{product}"]')
+
+        def page_for_product(product):
+            return base + ("/2027" if product == NEW_YEAR else "/samples")
+
+        def open_product(page, product):
+            target = page_for_product(product)
+            if page.url != target:
+                page.goto(target)
+                page.wait_for_load_state("networkidle")
+            sample_control(page, "open", product).click()
 
         def register(page, name):
             page.goto(base)
@@ -122,9 +129,8 @@ def main():
             page.locator("#save-button").click()
             expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
             expect(page.locator("#premium-interest")).to_be_visible()
-
-        def done(page):
-            return {theme for theme in THEMES if button(page, theme).get_attribute("data-confirmed") == "true"}
+            expect(page.locator("#new-year-notice-link")).to_have_attribute("href", "/2027")
+            expect(page.locator("[data-premium-interest]")).to_have_count(0)
 
         def no_browser_state(page):
             assert page.evaluate("localStorage.length + sessionStorage.length") == 0
@@ -134,105 +140,77 @@ def main():
 
         context, page = open_context()
         register(page, "가상<복원검증>")
-        assert done(page) == set()
-        selected_topics = ("career", "study", "question")
-        for theme in selected_topics:
-            button(page, theme).click()
-            expect(page.locator(f"#premium-status-{theme}")).to_have_text(CONFIRMED)
-        assert len(interest_events()) == len(selected_topics)
-        passed.append("The local server acknowledges theme interests including the question topic")
-
-        before_events, before_sessions = len(events), len(sessions)
-        page.reload()
-        expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
-        expect(page.locator("#premium-interest")).to_be_visible()
-        expect(button(page, "career")).to_have_attribute("data-confirmed", "true")
-        assert done(page) == set(selected_topics), done(page)
-        assert "관심 보냈어요" in button(page, "study").get_attribute("aria-label")
-        restored = sessions[before_sessions]
-        assert restored["cache"] == "no-store", restored
-        assert restored["interest"] == {"day": "2026-11-07", "premium_interest": sorted(selected_topics),
-                                        "product_sample_interest": []}, restored
-        assert len(interest_events()) == len(selected_topics), "a reload must not re-send interest"
-        button(page, "career").click()
-        expect(page.locator("#premium-status-career")).to_contain_text("하루 한 번")
-        assert len(interest_events()) == len(selected_topics), "an already-done label must not POST again"
-        assert all(item.get("event") != "premium_interest" for item in events[before_events:])
+        assert sessions[-1]["cache"] == "no-store"
+        assert sessions[-1]["interest"] == {
+            "day": "2026-11-07", "premium_interest": [], "product_sample_interest": [],
+        }, sessions[-1]
         no_browser_state(page)
-        passed.append("Reload restores today's done labels from GET /api/session (no-store); pressing one again sends nothing")
+        passed.append("Home shows single-line /2027 notice without retired theme chips and GET /api/session is no-store")
 
-        other_context, other = open_context()
-        register(other, "가상<다른세션>")
-        assert done(other) == set()
-        assert sessions[-1]["interest"]["premium_interest"] == [], sessions[-1]
-        other.reload()
-        expect(other.locator("#premium-interest")).to_be_visible(timeout=20000)
-        assert done(other) == set()
-        no_browser_state(other)
-        other_context.close()
-        passed.append("A second browser session sees none of the first session's labels")
-
-        # Product sample interest is restored only after the visitor opens the sample
-        # again: /samples makes no API request on load.
-        def sample_control(page, control, product):
-            return page.locator(f'[data-sample-{control}="{product}"]')
-
-        page.goto(base + "/samples")
-        for product in SAMPLES:
-            sample_control(page, "open", product).click()
-            expect(sample_control(page, "status", product)).to_contain_text("샘플 조회를 기록했어요", timeout=10000)
+        # Product sample & /2027 interest restore only after deliberate open; page load makes no API call.
+        for product in PRODUCTS:
+            open_product(page, product)
+            expected_view_msg = "조회를 기록했어요" if product == NEW_YEAR else "샘플 조회를 기록했어요"
+            expect(sample_control(page, "status", product)).to_contain_text(expected_view_msg, timeout=10000)
             sample_control(page, "adult", product).check()
             sample_interest = sample_control(page, "interest", product)
             sample_interest.click()
             expect(sample_interest).to_have_attribute("data-confirmed", "true")
-        receipts = [{"event": "product_sample_interest", "view": product} for product in SAMPLES]
-        assert interest_events("product_sample_interest") == receipts
-        session_count = len(sessions)
-        page.reload()
-        page.wait_for_load_state("networkidle")
-        assert len(sessions) == session_count, "the samples page must not look up the session on load"
-        for product in SAMPLES:
-            sample_interest = sample_control(page, "interest", product)
-            expect(sample_interest).to_have_attribute("data-confirmed", "false")
-            sample_control(page, "open", product).click()
-            expect(sample_interest).to_have_attribute("data-confirmed", "true", timeout=10000)
-            expect(sample_control(page, "status", product)).to_contain_text("오늘 이미 관심을 남겼어요")
-            expect(sample_interest).to_be_disabled()
-        assert len(sessions) == session_count + 1
-        assert sessions[-1]["interest"]["product_sample_interest"] == list(SAMPLES), sessions[-1]
-        assert interest_events("product_sample_interest") == receipts
+            expect(sample_control(page, "status", product)).to_have_text(CONFIRMED)
+        receipts = [{"event": "product_sample_interest", "view": product} for product in PRODUCTS]
+        assert interest_events() == receipts
+
+        for url, group in ((base + "/samples", SAMPLES), (base + "/2027", (NEW_YEAR,))):
+            session_count = len(sessions)
+            page.goto(url)
+            page.wait_for_load_state("networkidle")
+            assert len(sessions) == session_count, f"{url} must not look up session on load"
+            for product in group:
+                sample_interest = sample_control(page, "interest", product)
+                expect(sample_interest).to_have_attribute("data-confirmed", "false")
+                sample_control(page, "open", product).click()
+                expect(sample_interest).to_have_attribute("data-confirmed", "true", timeout=10000)
+                expect(sample_control(page, "status", product)).to_contain_text("오늘 이미 관심을 남겼어요")
+                expect(sample_interest).to_be_disabled()
+        assert sessions[-1]["cache"] == "no-store"
+        assert sessions[-1]["interest"]["product_sample_interest"] == sorted(PRODUCTS), sessions[-1]
+        assert interest_events() == receipts, "reopen after reload must not re-send interest"
         no_browser_state(page)
-        passed.append("Each product's interest is restored after reopening its sample, without a second interest POST")
+        passed.append("Each product sample and /2027 interest is restored on reopen without a second interest POST")
 
         other_context, other = open_context()
-        other.goto(base + "/samples")
-        for product in SAMPLES:
-            sample_control(other, "open", product).click()
-            expect(sample_control(other, "status", product)).to_contain_text("샘플 조회를 기록했어요", timeout=10000)
+        for product in PRODUCTS:
+            open_product(other, product)
+            expect(sample_control(other, "status", product)).to_contain_text("조회를 기록했어요", timeout=10000)
             expect(sample_control(other, "interest", product)).to_have_attribute("data-confirmed", "false")
         assert sessions[-1]["interest"]["product_sample_interest"] == [], sessions[-1]
         no_browser_state(other)
         other_context.close()
-        passed.append("Opening the same samples in a new browser session sees no previous confirmations")
+        passed.append("Opening /samples and /2027 in a second session sees no previous confirmations")
 
         # KST midnight: the same session's receipts belong to yesterday.
         app.config["NOW"] = DAY_TWO
         page.clock.set_fixed_time(DAY_TWO)
-        page.goto(base)
-        expect(page.locator("#premium-interest")).to_be_visible(timeout=20000)
-        assert sessions[-1]["interest"] == {"day": "2026-11-08", "premium_interest": [],
-                                            "product_sample_interest": []}, sessions[-1]
-        assert done(page) == set()
+        for product in PRODUCTS:
+            open_product(page, product)
+            expect(sample_control(page, "status", product)).to_contain_text("조회를 기록했어요", timeout=10000)
+            expect(sample_control(page, "interest", product)).to_have_attribute("data-confirmed", "false")
+        assert sessions[-1]["interest"] == {
+            "day": "2026-11-08", "premium_interest": [], "product_sample_interest": [],
+        }, sessions[-1]
+
         app.config["NOW"] = DAY_ONE
         page.clock.set_fixed_time(DAY_ONE)
-        page.reload()
-        expect(page.locator("#premium-interest")).to_be_visible(timeout=20000)
-        expect(button(page, "career")).to_have_attribute("data-confirmed", "true")
-        passed.append("After KST midnight the labels reset; the previous day's receipts are not offered")
+        page.goto(base + "/2027")
+        page.wait_for_load_state("networkidle")
+        sample_control(page, "open", NEW_YEAR).click()
+        expect(sample_control(page, "interest", NEW_YEAR)).to_have_attribute("data-confirmed", "true", timeout=10000)
+        passed.append("After KST midnight the labels reset; previous day receipts remain isolated to DAY_ONE")
 
+        # Profile deletion from home resets all receipts across reload and re-registration.
+        page.goto(base)
+        expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
         open_delete_dialog(page)
-        # The page clears the old profile before requesting the new session.
-        # Wait for that response so the assertion cannot read the old receipts.
         with page.expect_response("**/api/session") as fresh:
             page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
@@ -240,60 +218,61 @@ def main():
             "day": "2026-11-07", "premium_interest": [], "product_sample_interest": [],
         }
         expect(page.locator("#status")).to_have_text("출생정보를 삭제했습니다.")
-        assert done(page) == set()
-        assert sessions[-1]["interest"]["premium_interest"] == [], sessions[-1]
         page.reload()
         expect(page.locator("#empty-state")).to_be_visible()
         register(page, "가상<삭제후>")
-        assert done(page) == set()
-        assert sessions[-1]["interest"]["premium_interest"] == [], sessions[-1]
         assert sessions[-1]["interest"]["product_sample_interest"] == [], sessions[-1]
         page.locator("#premium-interest").screenshot(path=str(args.output / "after-delete.png"), animations="disabled")
+        open_product(page, NEW_YEAR)
+        expect(sample_control(page, "interest", NEW_YEAR)).to_have_attribute("data-confirmed", "false", timeout=10000)
         no_browser_state(page)
-        passed.append("Profile deletion resets the labels, also after a reload and a new registration")
+        passed.append("Home deletion resets sample/2027 receipts across reload and re-registration")
 
-        # Regression 2cbce6c: restoration must depend only on today's receipts,
-        # regardless of which themes were chosen or the order of their clicks.
-        # Enumerate every ordered subset (65 traces), including no selection.
+        # Exhaustive ordered subset check across all 3 products (16 traces).
         generated_traces = 0
-        for size in range(len(ORIGINAL_THEMES) + 1):
-            for order in permutations(ORIGINAL_THEMES, size):
+        for size in range(len(PRODUCTS) + 1):
+            for order in permutations(PRODUCTS, size):
                 generated_traces += 1
                 case_context, case_page = open_context()
                 before = len(interest_events())
-                expected_events = [{"event": "premium_interest", "view": theme} for theme in order]
-                expected_receipt = {"day": "2026-11-07", "premium_interest": sorted(order),
-                                    "product_sample_interest": []}
+                expected_events = [{"event": "product_sample_interest", "view": product} for product in order]
+                expected_receipt = {"day": "2026-11-07", "premium_interest": [],
+                                    "product_sample_interest": sorted(order)}
                 try:
-                    register(case_page, f"가상<조합{generated_traces}>")
-                    assert done(case_page) == set(), order
-                    selected = set()
-                    for theme in order:
-                        button(case_page, theme).click()
-                        expect(case_page.locator(f"#premium-status-{theme}")).to_have_text(CONFIRMED)
-                        selected.add(theme)
-                        assert done(case_page) == selected, order
+                    if not order:
+                        case_page.goto(base + "/samples")
+                        case_page.wait_for_load_state("networkidle")
+                    for product in order:
+                        open_product(case_page, product)
+                        expect(sample_control(case_page, "status", product)).to_contain_text("조회를 기록했어요", timeout=10000)
+                        sample_control(case_page, "adult", product).check()
+                        btn = sample_control(case_page, "interest", product)
+                        btn.click()
+                        expect(btn).to_have_attribute("data-confirmed", "true")
                     no_browser_state(case_page)
-                    for duplicate_clicks in (True, False):
-                        case_page.reload()
-                        expect(case_page.locator("#premium-interest")).to_be_visible(timeout=20000)
-                        for theme in THEMES:
-                            expect(button(case_page, theme)).to_have_attribute(
-                                "data-confirmed", str(theme in selected).lower())
+                    for duplicate_open in (True, False):
+                        for url, group in ((base + "/samples", SAMPLES), (base + "/2027", (NEW_YEAR,))):
+                            case_page.goto(url)
+                            case_page.wait_for_load_state("networkidle")
+                            for product in group:
+                                sample_control(case_page, "open", product).click()
+                                expected_done = product in order
+                                expect(sample_control(case_page, "interest", product)).to_have_attribute(
+                                    "data-confirmed", str(expected_done).lower(), timeout=10000)
+                                if expected_done and duplicate_open:
+                                    expect(sample_control(case_page, "status", product)).to_contain_text("오늘 이미 관심을 남겼어요")
+                                    expect(sample_control(case_page, "interest", product)).to_be_disabled()
+                                elif not expected_done:
+                                    expect(sample_control(case_page, "status", product)).to_contain_text("조회를 기록했어요", timeout=10000)
                         assert sessions[-1]["cache"] == "no-store", order
                         assert sessions[-1]["interest"] == expected_receipt, order
-                        assert interest_events()[before:] == expected_events, order
-                        if duplicate_clicks:
-                            for theme in reversed(order):
-                                button(case_page, theme).click()
-                                expect(case_page.locator(f"#premium-status-{theme}")).to_contain_text("하루 한 번")
                         assert interest_events()[before:] == expected_events, order
                         no_browser_state(case_page)
                 except AssertionError as error:
                     raise AssertionError(f"Interest restoration trace {order!r} failed") from error
                 finally:
                     case_context.close()
-        passed.append(f"All {generated_traces} ordered theme subsets preserve only server receipts across two reloads and duplicate clicks")
+        passed.append(f"All {generated_traces} ordered product subsets preserve only server receipts across reloads")
 
         serialized = json.dumps(events, ensure_ascii=False)
         assert all(private not in serialized for private in ("1990-05-17", "12:30", "가상<"))

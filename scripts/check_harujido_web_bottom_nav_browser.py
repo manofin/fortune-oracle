@@ -431,6 +431,9 @@ def test_authoritative_401_clears_readings_and_session(context, preview, monkeyp
     assert page.evaluate("['dday', 'compat'].every(view => routePositions.get(view)?.result)")
     token = next(cookie["value"] for cookie in context.cookies() if cookie["name"] == "harujido_session")
 
+    if session_loss == "expired-interest":
+        open_reading_view(page, "today")
+        expect(page.locator("#open-share")).to_be_visible()
     if session_loss.startswith("missing-cookie"):
         assert page.evaluate("viewCache.has('today') && !viewCache.has('tomorrow') && cachedChart !== null")
         cached = session_loss == "missing-cookie"
@@ -450,11 +453,11 @@ def test_authoritative_401_clears_readings_and_session(context, preview, monkeyp
         future = storage.time.time() + timedelta(days=100).total_seconds()
         monkeypatch.setattr(storage, "time", SimpleNamespace(time=lambda: future))
         path, selector = ("/api/compat/invite", "#invite-create") if session_loss == "expired-session" else (
-            "/api/events", '[data-premium-interest="career"]')
+            "/api/events", "#open-share")
         with page.expect_response(lambda response: response.url.endswith(path)
                                   and response.request.method == "POST"
                                   and (path != "/api/events" or response.request.post_data_json == {
-                                      "event": "premium_interest", "view": "career",
+                                      "event": "share_card_opened", "view": "today",
                                   })) as failed:
             page.locator(selector).click()
         assert f"harujido_session={token}" in failed.value.request.all_headers().get("cookie", "")
@@ -745,8 +748,8 @@ def test_integrated_cache_hit_retries_chart_and_recovers_intro(context, preview,
         page.goto(base + "/#view-integrated")
     assert failed.value.status == 503
     expect(page.locator("#integrated-result")).to_be_visible()
-    expect(page.locator("#premium-intro-body")).to_contain_text("미리보기를 불러오지 못했어요")
     expect(page.locator("#time-frame-status")).to_contain_text("시간 계산값을 불러오지 못했어요")
+    expect(page.locator("#new-year-notice-link")).to_be_visible()
     page.wait_for_function("() => !chartFlight && !cachedChart && viewCache.has('integrated')")
 
     conclusion = page.locator("#integrated-result .lead-conclusion")
@@ -774,11 +777,10 @@ def test_integrated_cache_hit_retries_chart_and_recovers_intro(context, preview,
         expect(conclusion).to_have_attribute("data-retained", "yes")
     expect(page.locator("#time-frame-annual")).to_contain_text("丁未")
     expect(page.locator("#time-frame-status")).to_have_count(0)
-    expect(page.locator("#premium-intro-body > p")).to_have_text([shown])
+    expect(page.locator("#new-year-notice-link")).to_have_attribute("href", "/2027")
     rendered = page.content()
-    assert all(paragraph not in rendered for paragraph in paragraphs if paragraph != shown)
-    if shown not in paragraphs:
-        assert page.evaluate("!cachedChart")
+    assert all(paragraph not in rendered for paragraph in paragraphs)
+    assert page.evaluate("Boolean(cachedChart)") == (shown in paragraphs)
     assert requests.count("/api/chart") == 1
     assert "/api/readings/integrated" not in requests
 
@@ -807,7 +809,7 @@ def test_reselect_recovers_a_partial_annual_calendar_without_recomputing_the_rep
     page.goto(base + "/#view-integrated")
     expect(page.locator("#time-frame-annual-reason")).to_be_visible()
     expect(page.locator("#time-frame-current")).to_be_visible()
-    expect(page.locator("#premium-intro-body")).to_contain_text("첫 대운")
+    expect(page.locator("#new-year-notice-link")).to_be_visible()
     requests = []
     page.on("request", lambda request: requests.append(urlsplit(request.url).path))
     open_reading_view(page, "integrated")
@@ -878,7 +880,7 @@ def test_integrated_timing_rolls_over_without_reloading_natal_report(context, pr
     cycle = engine["dayun"]["cycles"][0]
     expect(next_cycle).to_have_text("다음 대운 시작 · 2037년")
     expect(page.locator("#time-frame-current")).to_contain_text(f"{cycle['start_year']}~{cycle['end_year']}년")
-    expect(page.locator("#premium-intro-body > p")).to_have_text(engine["premium_intro"]["paragraphs"])
+    expect(page.locator("#new-year-notice-link")).to_be_visible()
     expect(report.locator(".lead-conclusion")).to_have_attribute("data-retained", "yes")
     if trigger == "late-response":
         assert not page.evaluate("window.oldTimingPainted")
@@ -933,9 +935,11 @@ def test_integrated_rechecks_server_rollover_when_device_date_is_unchanged(conte
     engine = context.request.get(base + "/api/chart")
     assert engine.headers["x-harujido-reading-day"] == "2027-01-01"
     assert engine.json()["time_frame"]["next_change_year"] == 2037
-    page.locator("#premium-jump").click()
-    title = page.locator("#premium-title")
-    before_y = title.bounding_box()["y"]
+    anchor = page.locator("#new-year-notice-link")
+    anchor.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+    anchor.focus()
+    expect(anchor).to_be_focused()
+    before_y = anchor.bounding_box()["y"]
 
     held = []
     page.route("**/api/compat/invite", lambda route: held.append(route))
@@ -948,10 +952,10 @@ def test_integrated_rechecks_server_rollover_when_device_date_is_unchanged(conte
         held[0].continue_()
     assert refreshed.value.headers["x-harujido-reading-day"] == "2027-01-01"
     expect(next_cycle).to_have_text("다음 대운 시작 · 2037년")
-    expect(page.locator("#premium-intro-body > p")).to_have_text(engine.json()["premium_intro"]["paragraphs"])
+    expect(anchor).to_be_visible()
     expect(conclusion).to_have_attribute("data-retained", "yes")
     page.evaluate("document.fonts.ready")
-    assert abs(title.bounding_box()["y"] - before_y) < 2
+    assert abs(anchor.bounding_box()["y"] - before_y) < 2
     assert len(held) == 1 and requests.count("/api/compat/invite") == 1
 
     page.unroute("**/api/compat/invite")
@@ -987,7 +991,6 @@ def test_shichen_boundary_hides_only_integrated_dayun(context, preview):
     assert "절입" in chart["premium_intro"]["reason"]
     expect(page.locator("#time-frame-dayun-reason")).to_have_text("절입이 걸린 시진이라 대운은 보류했어요.")
     expect(page.locator("#time-frame-current, #time-frame-next")).to_have_count(0)
-    expect(page.locator("#premium-intro-body")).to_have_text(chart["premium_intro"]["reason"])
     expect(page.locator("#time-frame-annual")).to_contain_text(annual["pillar"])
     for key in ("clash", "harmony"):
         months = annual[f"{key}_months"]
@@ -1016,17 +1019,18 @@ def test_late_chart_preserves_the_readers_place(context, preview, native_anchor)
     if not native_anchor:
         page.evaluate("document.documentElement.style.overflowAnchor = 'none'")
     page.evaluate("document.fonts.ready")
-    page.locator("#premium-jump").click()
-    title = page.locator("#premium-title")
-    expect(title).to_be_focused()
-    before = title.bounding_box()["y"]
+    anchor = page.locator("#new-year-notice-link")
+    anchor.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+    anchor.focus()
+    expect(anchor).to_be_focused()
+    before = anchor.bounding_box()["y"]
     route, = pending
     route.fulfill(response=route.fetch())
     expect(page.locator("#time-frame-annual")).to_contain_text("丁未")
-    expect(page.locator("#premium-intro-body")).to_contain_text("첫 대운")
+    expect(anchor).to_be_visible()
     page.evaluate("document.fonts.ready")
-    assert abs(title.bounding_box()["y"] - before) < 2
-    expect(title).to_be_focused()
+    assert abs(anchor.bounding_box()["y"] - before) < 2
+    expect(anchor).to_be_focused()
 
 
 def test_chart_with_invalid_nested_data_is_not_retained_after_failed_draw(context, preview):
@@ -1217,7 +1221,7 @@ def test_rejected_timezone_edit_preserves_integrated_timing_and_interest(context
     assert rejected.json()["error"] == "invalid_profile" and rejected.json()["field"] == "timezone"
     expect(page.locator("#profile-card")).to_be_hidden()
     expect(page.locator("#premium-interest")).to_be_visible(timeout=5000)
-    expect(page.locator("#premium-intro-body")).to_contain_text("첫 대운")
+    expect(page.locator("#new-year-notice-link")).to_have_attribute("href", "/2027")
     expect(original).to_have_attribute("data-retained", "yes")
     expect(page).to_have_url(re.compile(f"#{re.escape(prior_hash)}$"))
     if origin == "chapter":
@@ -1226,8 +1230,8 @@ def test_rejected_timezone_edit_preserves_integrated_timing_and_interest(context
         page.wait_for_function("y => Math.abs(scrollY - y) <= 2", arg=prior_y, timeout=5000)
     assert requests.count("/api/chart") == (1 if exit_form == "visible" else 0)
     assert "/api/readings/integrated" not in requests
-    page.locator("#premium-jump").press("Enter")
-    expect(page.locator("#premium-title")).to_be_focused()
+    page.locator("#new-year-notice-link").focus()
+    expect(page.locator("#new-year-notice-link")).to_be_focused()
 
     if exit_form != "visible":
         app.config["NOW"] = after
@@ -1242,12 +1246,13 @@ def test_rejected_timezone_edit_preserves_integrated_timing_and_interest(context
     expect(original).to_have_attribute("data-retained", "yes")
     assert requests.count("/api/chart") == 1
     assert "/api/readings/integrated" not in requests
-    topic = page.locator('[data-premium-interest="relationships"]')
-    with page.expect_response(lambda r: r.url.endswith("/api/events")
-                              and r.request.post_data_json.get("event") == "premium_interest") as receipt:
-        topic.press("Enter")
-    assert receipt.value.status == 202
-    expect(topic).to_have_attribute("data-confirmed", "true")
+    invite_create = page.locator("#invite-create")
+    invite_create.scroll_into_view_if_needed()
+    with page.expect_response(lambda r: r.url.endswith("/api/compat/invite")
+                              and r.request.method == "POST") as created:
+        invite_create.press("Enter")
+    assert created.value.ok
+    expect(page.locator("#invite-url")).to_be_visible()
 
 
 def test_rate_limited_profile_edit_can_reopen_the_integrated_reading(context, preview, monkeypatch):
@@ -1427,11 +1432,11 @@ def test_unchanged_profile_after_uncertain_save_restores_the_integrated_reading(
     assert renewed.value.json()["time_frame"]["next_change_year"] == 2037
     expect(page.locator("#time-frame-next")).to_have_text("다음 대운 시작 · 2037년")
     expect(page.locator("#premium-interest")).to_be_visible()
-    expect(page.locator("#premium-intro-body")).to_contain_text("첫 대운")
+    expect(page.locator("#new-year-notice-link")).to_have_attribute("href", "/2027")
     expect(page.locator(".lead-conclusion")).to_have_attribute("data-retained", "yes")
     assert requests.count("/api/chart") == 1 and "/api/readings/integrated" not in requests
-    page.locator("#premium-jump").press("Enter")
-    expect(page.locator("#premium-title")).to_be_focused()
+    page.locator("#new-year-notice-link").focus()
+    expect(page.locator("#new-year-notice-link")).to_be_focused()
 
 
 @pytest.mark.parametrize("held_check", [False, True], ids=["verified", "late-verification"])
@@ -1961,11 +1966,11 @@ def test_unverified_integrated_and_intro_cannot_mix_in_either_arrival_order(cont
             }
             return record(result, state);
           };
-          const integrated = drawIntegrated, intro = drawPremiumIntro;
+          const integrated = drawIntegrated, timeFrame = drawTimeFrame;
           drawIntegrated = (...args) => { window.paintedParts.push("integrated"); return integrated(...args); };
-          drawPremiumIntro = chart => {
+          drawTimeFrame = (chart, failed = false) => {
             if (chart) window.paintedParts.push("chart");
-            return intro(chart);
+            return timeFrame(chart, failed);
           };
         }""")
 

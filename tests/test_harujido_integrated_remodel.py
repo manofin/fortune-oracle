@@ -141,7 +141,8 @@ def test_reviewed_copy_inventory(theme):
     blocks = [*story.SOLO_COPY[theme].values(), *story.DIRECTIONAL_COPY[theme].values()]
     assert len({practice for _, practice in blocks}) == 25
     for reading, _ in blocks:
-        assert reading.endswith("?"), reading
+        assert reading.endswith("요.") and not reading.endswith("?"), reading
+        assert "?" not in reading and reading.count(".") == 1, reading
     text = "\n".join(line for block in blocks for line in block)
     for line in text.splitlines():
         check_copy(line)
@@ -158,7 +159,7 @@ def test_reviewed_copy_inventory(theme):
         assert set(text.splitlines()).isdisjoint(line for block in other_blocks for line in block)
 
 
-def test_question_endings_avoid_interrogation_repetition():
+def test_declarative_endings_stay_single_sentence_and_varied():
     all_readings = [
         line
         for table in (story.SOLO_COPY, story.DIRECTIONAL_COPY)
@@ -166,11 +167,8 @@ def test_question_endings_avoid_interrogation_repetition():
         for line, _ in entries.values()
     ]
     assert len(all_readings) == 108
-    assert sum(line.endswith("적 있나요?") for line in all_readings) <= 16
-
-    buckets = ("적 있나요?", "편인가요?", "쪽인가요?", "물어보나요?", "찾아보나요?", "곤 하나요?", "기도 하나요?")
-    def ending_bucket(text):
-        return next((b for b in buckets if text.endswith(b)), text.split()[-1])
+    assert all("?" not in line and line.endswith("요.") and line.count(".") == 1 for line in all_readings)
+    assert sum(line.endswith(("편이에요.", "쪽이에요.")) for line in all_readings) <= 20
 
     for pole in story.POLE_LABELS:
         solo_readings = [
@@ -178,17 +176,40 @@ def test_question_endings_avoid_interrogation_repetition():
             for (top, _), (line, _) in story.SOLO_COPY[theme].items()
             if top == pole
         ]
-        assert sum(line.endswith("적 있나요?") for line in solo_readings) <= 1
-        assert Counter(ending_bucket(line) for line in solo_readings).most_common(1)[0][1] <= 2
+        assert Counter(line.split()[-1] for line in solo_readings).most_common(1)[0][1] <= 2
 
         dir_readings = [
             line for theme in story.CHAPTERS
             for (top, _), (line, _) in story.DIRECTIONAL_COPY[theme].items()
             if top == pole
         ]
-        assert sum(line.endswith("적 있나요?") for line in dir_readings) <= 3
-        assert sum(line.endswith("물어보나요?") for line in dir_readings) <= 5
-        assert Counter(ending_bucket(line) for line in dir_readings).most_common(1)[0][1] <= 5
+        assert Counter(line.split()[-1] for line in dir_readings).most_common(1)[0][1] <= 4
+
+
+@pytest.mark.parametrize("poles, expected_headline, expected_basis", [
+    (("adaptation",), "유연함", "사주 1개 체계가 유연함"),
+    (("adaptation", ("initiative", "structure")), "갈림", "2개 체계 중 1개가 유연함"),
+    (("adaptation", "adaptation"), "유연함", "2개 체계 중 2개가 유연함"),
+    (("adaptation", "adaptation", "initiative"), "유연함", "3개 체계 중 2개가 유연함"),
+    (("adaptation", ("initiative", "structure"), ("connection", "reflection")), "갈림", "3개 체계 중 1개가 유연함"),
+    (("adaptation", "adaptation", "initiative", "structure"), "갈림", "4개 체계 중 2개가 유연함"),
+    (("adaptation", "adaptation", "adaptation", "initiative"), "유연함", "4개 체계 중 3개가 유연함"),
+    (("adaptation", "adaptation", "initiative", "structure", "connection"), "갈림", "5개 체계 중 2개가 유연함"),
+    (("adaptation", "adaptation", "adaptation", "initiative", "structure"), "유연함", "5개 체계 중 3개가 유연함"),
+])
+def test_strict_majority_headline_and_basis_line(poles, expected_headline, expected_basis):
+    claims = [
+        {"method": method, "pole": pole, "id": f"{i}-{pole}"}
+        for i, (method, vote) in enumerate(zip(story.SYSTEM_IDS, poles))
+        for pole in ((vote,) if isinstance(vote, str) else vote)
+    ]
+    chapter, = story.build_theme_chapters([{"id": "temperament", "title": "temperament", "claims": claims}],
+                                          [], story.METHOD_LABELS)
+    block = chapter["paragraph_blocks"][0]
+    assert block["headline"] == expected_headline
+    assert chapter["question"] == f"선택 앞에서: {expected_headline}"
+    assert block["basis_line"] == expected_basis
+    assert "갈림" not in block["basis_line"]
 
 def test_tie_self_check_inventory():
     assert set(story.TIE_SELF_CHECK) == set(story.CHAPTERS)
@@ -240,7 +261,7 @@ def test_pop_pattern_has_one_outlier_and_a_tied_relationship_chapter():
     assert intro["closing"] == "전통 해석은 참고용이에요. 맞는 장만 가져가도 돼요."
     summaries = [chapter["paragraph_blocks"][0] for chapter in chapters[1:5]]
     assert [chapter["question"] for chapter in (temperament, relationships, work, resources)] == [
-        "선택 앞에서: 유연함", "관계: 체계마다 갈림", "일과 공부: 꾸준함", "돈과 시간: 유연함",
+        "선택 앞에서: 갈림", "관계: 체계마다 갈림", "일과 공부: 꾸준함", "돈과 시간: 유연함",
     ]
     assert [block["basis_line"] for block in summaries] == [
         "5개 체계 중 2개가 유연함", "", "5개 체계 중 3개가 꾸준함", "5개 체계 중 3개가 유연함",

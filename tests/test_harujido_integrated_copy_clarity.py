@@ -199,11 +199,12 @@ def test_free_report_and_single_paid_card_explain_their_scope_separately():
     assert all(title in note for title in integrated_report.THEMES.values())
     assert "정밀 풀이" not in note and "유료" not in note
     card, = re.findall(r'<section id="premium-interest"[^>]*>(.*?)</section>', html, flags=re.S)
-    paid = re.sub(r"<[^>]+>", " ", card)
-    for added in ("대운 요약", "미리보기", "다음 대운", "12개월", "해석", "여기까지 무료"):
-        assert added in paid and added not in note
-    assert "유료" in paid and "준비 중" in paid
-    assert [word for word in CERTAINTY if word in note + paid] == []
+    notice = re.sub(r"<[^>]+>", " ", card)
+    assert 'href="/2027"' in card
+    assert "2027 신년 리포트" in notice and "무료 키워드와 미리보기" in notice
+    for retired in ("종합 정밀 풀이", "한 주제 정밀 풀이", "여기까지 무료", "9,900", "3,900", "유료"):
+        assert retired not in notice and retired not in note
+    assert [word for word in CERTAINTY if word in note + notice] == []
     assert "—" not in note
 
 
@@ -593,12 +594,14 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
         assert summary["headline"] == "여러 방향" and not summary["basis_line"]
         assert all(story.POLE_LABELS[p] in summary["reading"] for p in set.union(*poles.values()))
     elif len(leaders) == 1:
-        assert summary["label"] == "큰 줄기"
-        assert summary["headline"] == story.POLE_LABELS[leaders[0]]
+        assert summary["label"] == ("큰 줄기" if summary["mode"] == "solo" else "두 방향 비교")
+        pole_label = story.POLE_LABELS[leaders[0]]
+        expected_headline = "갈림" if len(computed) > 1 and peak * 2 <= len(computed) else pole_label
+        assert summary["headline"] == expected_headline
         if len(computed) == 1:
-            assert summary["basis_line"] == f"{story.METHOD_LABELS[next(iter(computed))]} 1개 체계가 {summary['headline']}"
+            assert summary["basis_line"] == f"{story.METHOD_LABELS[next(iter(computed))]} 1개 체계가 {pole_label}"
         else:
-            assert summary["basis_line"] == f"{len(computed)}개 체계 중 {peak}개가 {summary['headline']}"
+            assert summary["basis_line"] == f"{len(computed)}개 체계 중 {peak}개가 {pole_label}"
     else:
         assert summary["label"] == "동률 비교"
         assert summary["headline"] == "체계마다 갈림" and not summary["basis_line"]

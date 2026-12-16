@@ -20,7 +20,7 @@ QUESTION = "single_question_v1"
 PRODUCTS = (PRECISE, QUESTION)
 VIEWED = "product_sample_viewed"
 INTEREST = "product_sample_interest"
-EXPERIMENT_NOTICE = "가설 가격 · 시험 중 · 청구되지 않음"
+CONTENT_NOTICE = "풀이 내용에 대한 관심만 기록해요."
 
 
 def check_fonts(page, path):
@@ -192,18 +192,18 @@ def main():
         assert page.locator('input[type="date"], input[type="email"], input[type="tel"]').count() == 0
         assert page.locator("[data-sample-open]").count() == len(PRODUCTS)
         body = page.locator("body").inner_text()
-        for text in ("종합 정밀 풀이", "9,900원", "한 주제 정밀 풀이", "3,900원", "질문 하나 (맞춤 고민)", EXPERIMENT_NOTICE):
+        for text in ("종합 정밀 풀이", "한 주제 정밀 풀이", "질문 하나 (맞춤 고민)", CONTENT_NOTICE):
             assert text in body
-        for text in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점"):
+        for text in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점", "9,900", "3,900", "14,900", "이 가격"):
             assert text not in body, text
         expect(page.locator("#sample-question .topic-list li")).to_have_count(5)
         expect(page.locator('#sample-question [aria-label="한 주제 풀이 목차"] li')).to_have_count(5)
         expect(page.locator(".cmp-pair [data-block=refl] h4").filter(has_text="먼저 실천할 점")).to_have_count(2)
         expect(page.locator('.cmp-chapter[data-chapter="05"] [data-block=refl] h4').filter(
             has_text="실천할 점")).to_have_count(2)
-        passed.append("Both samples and their hypothesis prices load without birth inputs, cookies, or API calls")
+        passed.append("Both unpriced samples load without birth inputs, cookies, or API calls")
 
-        # Value first, then price, then the calculation proof: document order and
+        # Value first, then samples, then the calculation proof: document order and
         # painted order, on a phone and a desktop.
         for width, height in ((390, 844), (1280, 960)):
             page.set_viewport_size({"width": width, "height": height})
@@ -225,10 +225,10 @@ def main():
                 range.setEndBefore(document.querySelector('#sample-list'));
                 return range.toString();
             }""")
-            assert "한 주제 3,900원" in before_price and "종합 9,900원" in before_price and "판매 전" in before_price
+            assert "한 주제 풀이" in before_price and "종합 풀이" in before_price and "2027 신년 리포트" in before_price
             assert "그래서 같은 고민이 이렇게 다르게 읽혀요" in before_price
             strip_links = page.locator("#sample-price-strip a")
-            assert [a.get_attribute("href") for a in strip_links.all()] == ["#sample-question", "#sample-precise"]
+            assert [a.get_attribute("href") for a in strip_links.all()] == ["#sample-question", "#sample-precise", "/2027"]
             for target_id in ("#sample-question", "#sample-precise"):
                 expect(page.locator(target_id)).to_be_visible()
             between = page.evaluate("""() => {
@@ -240,7 +240,7 @@ def main():
             assert "3,900" not in between and "9,900" not in between
             page.screenshot(path=str(args.output / f"first-screen-{width}.png"))
         page.set_viewport_size({"width": 390, "height": 844})
-        passed.append("The A/B takeaway comes before both price cards; the 16-item table and both 5-chapter proofs come after them")
+        passed.append("The A/B takeaway comes before both example cards; the 16-item table and both 5-chapter proofs come after them")
 
         def opener(product):
             return page.locator(f'[data-sample-open="{product}"]')
@@ -315,7 +315,7 @@ def main():
             }""")
             price = article.locator(".price-line")
             expect(price).to_be_visible()
-            assert "9,900원" in price.inner_text() and EXPERIMENT_NOTICE in price.inner_text()
+            assert "판매 준비 중" in price.inner_text() and "9,900" not in article.inner_text()
             expect(article.locator(f'[data-sample-interest="{product}"]')).to_be_visible()
             assert article.locator(".price-terms a").evaluate_all(
                 "links => links.map(link => link.getAttribute('href'))") == [
@@ -341,7 +341,7 @@ def main():
             assert "준비하고 있어요" not in offer_text and "3,900" not in offer_text
             assert offer.get_by_role("link").get_attribute("href") == "#sample-question"
             passed.append("The precise outline marks 미리보기 and 2-5장 잠김 with titles kept, reads one summary paragraph as "
-                          "real text, ends it with 여기까지 무료, prices its own interest button and links the four notices")
+                          "real text, ends it with 여기까지 무료, offers unpriced feedback and links the four notices")
 
         for width, height in ((320, 640), (390, 844), (1280, 960)):
             page.set_viewport_size({"width": width, "height": height})
@@ -424,8 +424,8 @@ def main():
         question_report.screenshot(path=str(args.output / "single-question-390.png"))
         expect(button(QUESTION)).to_be_enabled()
         expect(button(QUESTION)).to_have_accessible_description(
-            f"3,900원 {EXPERIMENT_NOTICE} 예시를 읽고 성인 확인을 하면 관심을 표시할 수 있어요. "
-            "샘플 조회를 기록했어요. 성인 확인 후 이 가격에 관심을 표시할 수 있어요.")
+            f"{CONTENT_NOTICE} 예시를 읽고 성인 확인을 하면 관심을 표시할 수 있어요. "
+            "샘플 조회를 기록했어요. 성인 확인 후 관심을 표시할 수 있어요.")
         summary.press("Space")
         expect(button(QUESTION)).to_be_disabled()
         summary.press("Space")
@@ -436,7 +436,7 @@ def main():
         button(QUESTION).evaluate("node => node.click()")
         assert len(matching(INTEREST, QUESTION)) == 1
         expect(button(PRECISE)).to_have_attribute("data-confirmed", "true")
-        passed.append("The single-question sample supports native keyboard opening, shows its own price and "
+        passed.append("The single-question sample supports native keyboard opening, shows its own "
                       "notice, and records one independent view and interest")
 
         # Server KST boundaries have separate HTTP tests; here move only the UI
