@@ -761,7 +761,7 @@ def create_app(config=None):
                     return error("csrf_invalid", "요청을 확인하지 못했습니다. 화면을 새로고침해 주세요.", 403)
             origin = request.headers.get("Origin")
             expected_origin = public_origin or request.host_url.rstrip("/")
-            if (origin or request.endpoint == "invite_reading") and (origin or "").rstrip("/") != expected_origin:
+            if (origin or request.endpoint in {"invite_reading", "new_year_keyword"}) and (origin or "").rstrip("/") != expected_origin:
                 return error("origin_invalid", "요청한 화면의 주소를 확인해 주세요.", 403)
 
     def accepts_gzip():
@@ -772,7 +772,7 @@ def create_app(config=None):
         # These first-screen bodies contain public markup or the calculated
         # reading. The session bootstrap has its own response with a CSRF token.
         if (request.endpoint in {"index", "chart", "reading", "integrated_reading",
-                                 "concern_preview_page", "concern_reading"}
+                                 "concern_preview_page", "concern_reading", "new_year_page"}
                 and response.status_code == 200 and response.content_length):
             response.vary.add("Accept-Encoding")
             if accepts_gzip():
@@ -900,7 +900,9 @@ def create_app(config=None):
 
     @app.get("/assets/<path:filename>", endpoint="static")
     def asset(filename):
-        if posixpath.normpath(filename) == "concern-preview.html":
+        path = posixpath.normpath(filename)
+        if (path in {"concern-preview.html", "new-year.html"} or path.startswith("fragments/")
+                or (path.startswith("2027/") and not path.endswith(".webp"))):
             return error("feature_unavailable", "아직 제공하지 않는 프리뷰입니다.", 404)
         if filename not in text_assets:
             return send_from_directory(static, filename)
@@ -940,6 +942,11 @@ def create_app(config=None):
     def invite_page():
         # The opaque invite is in the fragment; this document is identical for everyone.
         return render_template("invite.html")
+
+    @app.get("/2027")
+    @app.get("/2027/")
+    def new_year_page():
+        return render_template("new-year.html", channels=sorted(metrics.ENTRY_CHANNELS))
 
     @app.get("/samples")
     @app.get("/samples/")
@@ -992,6 +999,20 @@ def create_app(config=None):
             response.set_cookie(app.config["COOKIE_NAME"], token, max_age=app.config["SESSION_LIFETIME"],
                                 secure=app.config["COOKIE_SECURE"], httponly=True, samesite="Lax", path="/")
         return state_response(response, token, stored_profile, day=window["min"])
+
+    @app.post("/api/2027/keyword")
+    @calculation_slot
+    def new_year_keyword():
+        # Single-use input, independent of any saved profile or reading cache.
+        try:
+            prompt = service.new_year_keyword(request.get_json(silent=True))
+        except service.InvalidProfile as exc:
+            return error("invalid_birth_date", str(exc), 400)
+        if not prompt:
+            return error("keyword_unavailable", "키워드를 계산하지 못했어요. 잠시 후 다시 시도해 주세요.", 503)
+        if store.find(g.token) is None:
+            return expired_session()
+        return jsonify(ok=True, computed=True, keyword=prompt["keyword"], question=prompt["question"], basis=prompt["basis"])
 
     @app.put("/api/profile")
     def save_profile():

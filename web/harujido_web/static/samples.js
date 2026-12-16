@@ -1,6 +1,7 @@
 "use strict";
 (() => {
-  const PRODUCTS = ["precise_topic_v1", "single_question_v1"];
+  const YEAR_REPORT = "new_year_2027_v1";
+  const PRODUCTS = ["precise_topic_v1", "single_question_v1", YEAR_REPORT];
   const TIMEOUT_MS = 8000;
   const dayKey = () => new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit"
@@ -18,6 +19,14 @@
       title: document.getElementById(`sp-title-${id}`)?.textContent || "리포트",
       viewed: false, confirmed: false, request: null, retry: false, nativeToggle: false
     })).filter(p => p.open && p.interest && p.adult && p.status && p.report);
+    const keywordForm = document.getElementById("keyword-form");
+    let resetKeyword, keywordRequest;
+    // Preserve the existing campaign attribution (including friend traffic)
+    // only after deliberate interaction. A public page load creates no session.
+    const markers = new URLSearchParams(location.search).getAll("c");
+    let channel = markers.length === 1 && keywordForm?.dataset.channels.split(" ").includes(markers[0])
+      ? markers[0] : null;
+    if (keywordForm && location.search) history.replaceState(history.state, "", location.pathname + location.hash);
     const deleteButton = document.getElementById("sp-delete-button");
     const dialog = document.getElementById("sp-delete-dialog");
     const confirm = document.getElementById("sp-delete-confirm");
@@ -60,17 +69,20 @@
         p.open.setAttribute("aria-controls", p.report.id);
         p.open.setAttribute("aria-expanded", String(isOpen(p)));
         p.open.setAttribute("aria-busy", String(busy && p.request.kind === "view"));
-        p.open.textContent = busy && p.request.kind === "view" ? "샘플 확인 중…"
-          : p.retry ? "샘플 다시 읽기" : isOpen(p) && p.viewed ? "샘플 닫기" : "샘플 읽기";
-        p.open.setAttribute("aria-label", `${p.title} · ${p.open.textContent}`);
+        const action = p.open.querySelector("[data-open-label]") || p.open;
+        const label = p.id === YEAR_REPORT ? "실제 PDF 3쪽 미리보기" : "샘플 읽기";
+        action.textContent = busy && p.request.kind === "view" ? "샘플 확인 중…"
+          : p.retry ? "샘플 다시 읽기" : isOpen(p) && p.viewed ? "샘플 닫기" : label;
+        p.open.setAttribute("aria-label", `${p.title} · ${action.textContent}`);
         p.adult.disabled = deleting || busy;
         p.interest.disabled = deleting || busy || !isOpen(p) || !p.viewed || !p.adult.checked || p.confirmed;
         p.interest.setAttribute("aria-busy", String(busy && p.request.kind === "interest"));
         p.interest.dataset.confirmed = String(p.confirmed);
         p.interest.textContent = busy && p.request.kind === "interest" ? "관심 기록 중…"
-          : p.confirmed ? "관심을 기록했어요" : "이 가격이면 관심 있어요";
+          : p.confirmed ? "관심을 기록했어요" : p.id === YEAR_REPORT ? "이 가격이면 관심 있어요" : "이런 풀이에 관심 있어요";
         p.interest.setAttribute("aria-label", `${p.title} · ${p.interest.textContent}`);
       });
+      if (keywordForm) keywordForm.querySelector("button").disabled = deleting || Boolean(keywordRequest);
       if (deleteButton) deleteButton.disabled = deleting;
       if (confirm) { confirm.disabled = deleting || deletionComplete; confirm.textContent = deleting ? "삭제 확인 중…" : "삭제하기"; }
       if (cancel) cancel.disabled = deleting;
@@ -78,7 +90,13 @@
     }
     function invalidate(text, forgetSession = true) {
       ++generation;
-      if (forgetSession) csrf = "";
+      if (forgetSession) {
+        csrf = "";
+        resetKeyword?.(true);
+      } else if (keywordRequest) {
+        // A day change invalidates the request too. Allow retry with the same input.
+        resetKeyword(false);
+      }
       products.forEach(p => {
         p.request?.controller.abort();
         p.request = null;
@@ -152,8 +170,90 @@
       }
       if (mine !== generation || deleting) throw new Error("stale");
       csrf = token;
+      if (channel) {
+        void requestJSON("/api/events", {
+          method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
+          body: JSON.stringify({event: "channel_visit", view: channel})
+        }).catch(() => {});
+        channel = null;
+      }
       return token;
     }
+    if (keywordForm) {
+      // The form shares the sample controller's CSRF bootstrap and deletion barrier.
+      // No saved profile is required, read into the form, or changed.
+      const input = document.getElementById("keyword-date");
+      const result = document.getElementById("keyword-result");
+      const error = document.getElementById("keyword-error");
+      const submit = document.getElementById("keyword-submit");
+      resetKeyword = clearInput => {
+        keywordRequest?.abort();
+        keywordRequest = null;
+        if (clearInput) input.value = "";
+        input.removeAttribute("aria-invalid");
+        error.textContent = "";
+        result.hidden = true;
+        document.getElementById("keyword-value").textContent = "";
+        document.getElementById("keyword-question").textContent = "";
+        document.getElementById("keyword-basis").textContent = "";
+        result.querySelector("details").open = false;
+        submit.textContent = "무료 키워드 보기";
+        keywordForm.setAttribute("aria-busy", "false");
+      };
+      input.addEventListener("input", () => { resetKeyword(false); render(); });
+      keywordForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (deleting || keywordRequest) return;
+        resetKeyword(false);
+        const date = /^(\d{4})(-?)(\d{2})\2(\d{2})$/.exec(input.value.trim());
+        const invalid = () => {
+          error.textContent = "양력 생년월일을 확인해 주세요. 예를 들어 1992년 3월 8일은 19920308로 입력해요.";
+          input.setAttribute("aria-invalid", "true");
+          input.focus();
+        };
+        if (!date) { invalid(); return; }
+        const mine = generation, attempt = new AbortController();
+        keywordRequest = attempt;
+        const current = () => keywordRequest === attempt && generation === mine && !deleting;
+        submit.textContent = "계산 중…";
+        keywordForm.setAttribute("aria-busy", "true");
+        render();
+        try {
+          const token = await ensureSession(mine);
+          if (!current()) return;
+          const {status, data} = await requestJSON("/api/2027/keyword", {
+            method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
+            body: JSON.stringify({birth_date: `${date[1]}-${date[3]}-${date[4]}`})
+          }, attempt.signal);
+          if (!current()) return;
+          if (status === 400) { invalid(); return; }
+          if (status === 401 || status === 403) {
+            invalidate("세션이 바뀌었어요. 샘플 다시 읽기로 확인해 주세요.");
+            error.textContent = "세션이 바뀌었어요. 생년월일을 다시 입력해 주세요.";
+            return;
+          }
+          if (status !== 200 || data?.ok !== true || data.computed !== true ||
+              ![data.keyword, data.question, data.basis].every(item => typeof item === "string" && item.trim())) {
+            throw new Error("unavailable");
+          }
+          document.getElementById("keyword-value").textContent = data.keyword;
+          document.getElementById("keyword-question").textContent = data.question;
+          document.getElementById("keyword-basis").textContent = data.basis;
+          result.hidden = false;
+          result.focus();
+        } catch (_) {
+          if (current()) error.textContent = "키워드를 계산하지 못했어요. 잠시 후 다시 눌러 주세요.";
+        } finally {
+          if (current()) {
+            keywordRequest = null;
+            submit.textContent = "무료 키워드 보기";
+            keywordForm.setAttribute("aria-busy", "false");
+            render();
+          }
+        }
+      });
+    }
+
     async function record(p, kind) {
       if (deleting || p.request) return;
       refreshDay();
@@ -189,7 +289,7 @@
           p.confirmed = interest?.day === requestDay && Array.isArray(interest.product_sample_interest)
             && interest.product_sample_interest.includes(p.id);
           message(p, p.confirmed ? "오늘 이미 관심을 남겼어요. 결제나 알림 신청은 진행되지 않아요."
-            : "샘플 조회를 기록했어요. 성인 확인 후 이 가격에 관심을 표시할 수 있어요.");
+            : "샘플 조회를 기록했어요. 성인 확인 후 관심을 표시할 수 있어요.");
         } else {
           p.confirmed = true;
           message(p, "관심을 기록했어요. 결제나 알림 신청은 진행되지 않아요.");
@@ -208,6 +308,8 @@
     }
 
     products.forEach(p => {
+      p.open.hidden = false;
+      if (p.id === YEAR_REPORT) document.body.classList.add("reader-ready");
       p.status.setAttribute("role", "status");
       p.status.setAttribute("aria-live", "polite");
       p.open.addEventListener("click", () => {
@@ -256,6 +358,10 @@
           if (!p.viewed) void record(p, "view");
         }
         render();
+        if (activated && !isOpen(p) && p.id === YEAR_REPORT && !p.open.disabled) {
+          // The collapsed reader hides its native summary. Return keyboard focus.
+          p.open.focus();
+        }
       });
     });
 

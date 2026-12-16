@@ -27,8 +27,8 @@ COMPREHENSIVE_TITLES = ["01 · 지금 내 위치와 시기 한눈에", "02 · �
                         "04 · 연애·인간관계의 습관", "05 · 10년 대운 흐름과 앞으로 12개월"]
 TOPIC_TITLES = ["01 · 지금 내 위치와 시기 한눈에", "02 · 이 주제에서 내가 반복하는 패턴", "03 · 기회로 잡을 선택 vs 피해야 할 실수",
                 "04 · 10년 대운과 앞으로 12개월 흐름", "05 · 지금 바로 실행할 행동과 멈출 지점"]
-PRICES = {"precise_topic_v1": "9,900원", "single_question_v1": "3,900원"}
-EXPERIMENT_NOTICE = "가설 가격 · 시험 중 · 청구되지 않음"
+SAMPLES = {"precise_topic_v1", "single_question_v1"}
+CONTENT_NOTICE = "풀이 내용에 대한 관심만 기록해요."
 NOTICE_LINKS = ("/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy")
 FORBIDDEN = ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지", "곧 마감",
              "조심", "위험", "흉", "액운", "불길", "손해", "경고")
@@ -121,17 +121,16 @@ def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
     assert 'if (note) note.hidden = false' in flow
 
 
-def test_one_summary_card_prices_each_tier_once_above_its_choice():
-    # Issue #18: one card, not a priced card per topic. Two tiers, each priced once.
+def test_one_summary_card_keeps_topic_preferences_without_pricing():
     premium = index_section(read("index.html"), "premium-interest")
     assert premium.count('class="premium-summary"') == 1
     assert 'class="premium-card"' not in premium and 'class="premium-grid"' not in premium
     card = premium[premium.index('class="premium-summary"'):]
-    assert premium.count("9,900") == 1 and premium.count("3,900") == 1
-    assert premium.count("가설 가격") == 2 and "가설 가격 · 판매 준비 중" in card
+    assert "가설 가격" not in premium and "판매 준비 중" in card
+    assert not re.search(r"[0-9,]+원", premium)
     topics = card[card.index('class="premium-topics"'):]
-    assert card.index('id="premium-price"') < card.index('class="premium-topics"')
-    assert "한 주제 정밀 풀이 · 주제당 3,900원" in topics and "5종 · 가설 가격" in topics
+    assert 'id="premium-price"' not in card
+    assert "한 주제 정밀 풀이" in topics and "관심 있는 주제" in topics
     chips = re.findall(r'<button type="button" class="premium-chip" data-premium-interest="([^"]+)" '
                        r'data-premium-label="([^"]+)"[^>]*>([^<]+)</button>', card)
     assert [theme for theme, _, _ in chips] == list(THEMES)
@@ -146,7 +145,7 @@ def test_chips_match_the_labels_the_client_and_server_accept():
     assert metrics.PREMIUM_THEMES == set(THEMES)
     declared = re.search(r"const PREMIUM_THEMES = new Set\(\[([^\]]+)\]\)", read("app.js")).group(1)
     assert set(re.findall(r'"(\w+)"', declared)) == set(THEMES)
-    assert metrics.PRODUCT_SAMPLES == set(PRICES)
+    assert metrics.PRODUCT_SAMPLES == SAMPLES | {"new_year_2027_v1"}
 
 
 def test_preview_card_links_to_the_single_topic_sample():
@@ -154,7 +153,7 @@ def test_preview_card_links_to_the_single_topic_sample():
     premium = index_section(html, "premium-interest")
     assert premium.count('href="/samples#sample-question"') == 1
     assert premium.index('id="premium-outline"') < premium.index('href="/samples#sample-question"')
-    assert html.count("3,900") == 1
+    assert 'href="/2027"' in html and "3,900" not in html and "9,900" not in html
 
 
 def test_the_payment_card_links_once_to_the_notice_page():
@@ -191,7 +190,7 @@ def test_sample_preview_reads_one_paragraph_then_stops_at_the_boundary():
 
 
 def test_home_and_samples_show_the_same_representative_product():
-    # Issue #20 acceptance 3: the precise report has the same name, outline and price.
+    # Home and sample retain the same name and outline, with prices removed.
     home = index_section(read("index.html"), "premium-interest")
     article = article_blocks(read("samples.html"))["precise_topic_v1"]
     name = "종합 정밀 풀이"
@@ -203,8 +202,8 @@ def test_home_and_samples_show_the_same_representative_product():
     sample_notes = re.findall(r'이 장에서 다루는 것 · ([^<]+)</p>', article)
     assert home_notes[1:] == sample_notes
     assert re.findall(r'<span class="toc-item-note">([^<]+)</span>', article) == home_notes
-    assert "9,900원" in home and "판매 준비 중" in home
-    assert "9,900원" in article and EXPERIMENT_NOTICE in article
+    assert "9,900원" not in home and "판매 준비 중" in home
+    assert "9,900원" not in article and CONTENT_NOTICE in article
     samples = read("samples.html")
     for retired in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점"):
         assert retired not in samples, retired
@@ -237,7 +236,7 @@ def test_comprehensive_sample_links_to_the_single_topic_sample():
     offer = re.search(r'<p class="sample-question-offer[^"]*">(.*?)</p>', report, flags=re.S).group(1)
     assert 'href="#sample-question"' in offer and "준비하고 있어요" not in offer and "3,900" not in offer
     strip = re.search(r'<nav[^>]*id="sample-price-strip"[^>]*>(.*?)</nav>', html, flags=re.S).group(1)
-    assert "한 주제 3,900원" in strip and "종합 9,900원" in strip and "판매 전" in strip
+    assert "한 주제 풀이" in strip and "종합 풀이" in strip and 'href="/2027"' in strip
     assert 'href="#sample-question"' in strip and 'href="#sample-precise"' in strip
     ids = set(re.findall(r'\bid="([^"]+)"', html))
     fragments = set(re.findall(r'href="#([^"]+)"', html))
@@ -251,7 +250,7 @@ def test_single_topic_card_lists_five_topics_the_outline_and_a_preview():
     assert 'id="sample-question"' in question and ">한 주제 정밀 풀이</h3>" in question
     topics = re.findall(r"<li><strong>([^<]+)</strong>", question)
     assert topics == ["연애운", "금전운", "일·진로", "공부·준비", "질문 하나 (맞춤 고민)"]
-    assert "각 3,900원" in question and "주제당 <strong" in question
+    assert "3,900" not in question and "주제당" not in question
     outline = question[question.index('aria-label="한 주제 풀이 목차"'):]
     assert re.findall(r"<li>([^<]+)</li>", outline[:outline.index("</ul>")]) == TOPIC_TITLES
     assert 'data-sample-open="single_question_v1"' in question
@@ -262,22 +261,21 @@ def test_single_topic_card_lists_five_topics_the_outline_and_a_preview():
     assert set(re.findall(r"<h3[^>]*>([^<]+)</h3>", sample)) <= set(TOPIC_TITLES)
 
 
-def test_sample_card_prices_and_notices_sit_with_the_interest_button():
+def test_sample_feedback_keeps_notices_without_suggesting_a_price():
     articles = article_blocks(read("samples.html"))
-    assert articles.keys() == PRICES.keys()
+    assert articles.keys() == SAMPLES
     for product, article in articles.items():
         offer, interest = article.split('<div class="interest-row">')
-        price = f'<strong id="sp-price-{product}">{PRICES[product]}</strong>'
-        assert offer.index(price) < offer.index(f'data-sample-open="{product}"')
-        assert EXPERIMENT_NOTICE in offer
-        assert f'id="sp-note-{product}">{EXPERIMENT_NOTICE}</p>' in interest
-        assert f'data-sample-interest="{product}" aria-describedby="sp-price-{product} sp-note-{product} ' in interest
+        assert "판매 준비 중" in offer and f'data-sample-open="{product}"' in offer
+        assert "가설 가격" not in article and "sp-price-" not in article
+        assert f'id="sp-note-{product}">{CONTENT_NOTICE}</p>' in interest
+        assert f'data-sample-interest="{product}" aria-describedby="sp-note-{product} ' in interest
         for link in NOTICE_LINKS:
             assert f'href="{link}"' in article, (product, link)
         assert "결제 기능이 없어" in article
 
 
-@pytest.mark.parametrize("name", ["index.html", "samples.html", "terms.html"])
+@pytest.mark.parametrize("name", ["index.html", "samples.html", "terms.html", "new-year.html"])
 def test_no_countdown_stars_certainty_or_worry_wording_sells_the_product(name):
     html = read(name)
     for word in FORBIDDEN:

@@ -16,11 +16,11 @@ TODAY_VIEW = "today_layout_viewed"
 TODAY_EVIDENCE = "today_evidence_opened"
 TODAY_INVITE = "today_invite_created"
 TODAY_ACTIONS = (TODAY_EVIDENCE, TODAY_INVITE)
-# The five single-topic products (3,900원 each); "question" is the free-choice one.
+# Five topic preferences; "question" is the free-choice one.
 # 자미두수 12궁 and 서양 점성술 are not separate interest topics (issue #20).
 PREMIUM_THEMES = {"relationships", "resources", "career", "study", "question"}
-# Each label identifies a sample and its price hypothesis for the click test (#22).
-PRODUCT_SAMPLES = {"precise_topic_v1", "single_question_v1"}
+# Only the campaign sample presents a price. Keep its daily receipts separate.
+PRODUCT_SAMPLES = {"precise_topic_v1", "single_question_v1", "new_year_2027_v1"}
 RETIRED_PRODUCT_SAMPLES = {"self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"}
 PRODUCT_SAMPLE_EVENTS = {"product_sample_viewed", "product_sample_interest"}
 # Labels the browser may no longer send but that existing daily totals still hold.

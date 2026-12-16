@@ -110,15 +110,16 @@ def test_write_mode_refuses_a_page_without_markers(tmp_path, capsys):
     assert bare.read_text(encoding="utf-8") == "<main></main>\n"
 
 
-def test_page_shows_the_takeaway_then_prices_then_the_calculated_proof():
+def test_page_shows_the_takeaway_then_examples_then_the_calculated_proof():
     html = SAMPLES.read_text(encoding="utf-8")
     lead, proof = committed("lead"), committed("proof")
     assert html.index(lead) < html.index('id="sample-list"') < html.index(proof)
     body = html[html.index("<body>"):]
     assert body.index('id="sample-price-strip"') < body.index("그래서 같은 고민이 이렇게 다르게 읽혀요") < body.index('id="sample-list"') < body.index('data-compare="calculated"')
     list_start = body.index('id="sample-list"')
-    assert body.index("원</", list_start) < body.index('data-compare="calculated"')
-    assert "3,900" not in lead and "9,900" not in lead
+    assert body.index('data-sample-open="single_question_v1"', list_start) < body.index('data-compare="calculated"')
+    assert body.index('data-sample-open="precise_topic_v1"', list_start) < body.index('data-compare="calculated"')
+    assert "3,900" not in body and "9,900" not in body
     assert "<table" not in lead and "<details" not in lead
     for heading in ("<h4>해석</h4>", "<h4>먼저 실천할 점</h4>", "<h4>멈출 지점</h4>"):
         assert lead.count(heading) == 2, heading

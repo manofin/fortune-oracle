@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17231f" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <title>2027 신년 리포트 · 나의 한 해 사용설명서 — 하루지도</title>
+  <meta name="description" content="양력 생년월일로 2027년의 키워드를 무료로 찾아보세요. 한 해의 흐름과 12개월 실천을 담은 하루지도 PDF 중 세 쪽을 미리 읽어 볼 수 있어요.">
+  <link rel="canonical" href="{{ public_origin }}/2027">
+  <link rel="manifest" href="/assets/manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:site_name" content="하루지도">
+  <meta property="og:title" content="2027년, 무엇에 집중하면 좋을까?">
+  <meta property="og:description" content="무료로 나의 키워드를 찾고, 열두 달의 실천을 담은 신년 리포트를 미리 읽어 보세요.">
+  <meta property="og:url" content="{{ public_origin }}/2027">
+  <meta property="og:image" content="{{ public_origin }}/assets/2027/page-1.webp">
+  <meta property="og:image:alt" content="가상 인물 다온 님의 2027 하루지도 리포트 표지">
+  <link rel="stylesheet" href="/assets/fonts.css">
+  <link rel="stylesheet" href="/assets/samples.css">
+  <link rel="stylesheet" href="/assets/new-year.css">
+  <script src="/assets/samples.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#keyword-date">무료 키워드로 이동</a>
+  <header class="hero">
+    <div class="topbar">
+      <a class="brand" href="/" aria-label="하루지도 홈"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 44 44" width="26" height="26" fill="none" stroke-width="8"><circle cx="22" cy="22" r="17" stroke="#2e4b7c"/><path stroke="#3f9a6c" d="M22 5A17 17 0 0 1 38.2572 17.0297"/><path stroke="#d6513c" d="M38.168 16.7467A17 17 0 0 1 31.7508 35.9256"/><path stroke="#b4841f" d="M31.9923 35.7533A17 17 0 0 1 11.7691 35.5768"/><path stroke="#7d8794" d="M12.0077 35.7533A17 17 0 0 1 5.832 16.7467"/></svg></span> 하루지도</a>
+      <nav class="topnav" aria-label="페이지 이동"><a href="/">무료 풀이 홈 <span aria-hidden="true">↗</span></a></nav>
+    </div>
+  </header>
+  <main>
+    <div class="year-layout">
+      <section class="year-lead" aria-labelledby="year-title">
+        <p class="edition">하루지도 신년 리포트</p>
+        <h1 id="year-title">2027년, 무엇에<br><em>집중하면 좋을까?</em></h1>
+        <p class="year-intro">생일로 한 해의 키워드를 찾아보세요.<br>리포트에는 달마다 해 볼 일을 담았어요.</p>
+        <form id="keyword-form" data-channels="{{ channels|join(' ') }}" method="post" autocomplete="off" novalidate>
+          <label for="keyword-date">양력 생년월일 <span>숫자 8자리</span></label>
+          <div class="date-controls">
+            <input id="keyword-date" type="text" inputmode="numeric" placeholder="예) 19920308" maxlength="10" required aria-describedby="keyword-note keyword-error">
+            <button id="keyword-submit" type="submit" disabled>무료 키워드 보기</button>
+          </div>
+          <p id="keyword-note">한국 날짜 기준이며 생일은 저장하지 않아요.</p>
+          <p id="keyword-error" role="alert"></p>
+          <div id="keyword-result" tabindex="-1" hidden>
+            <h2>나의 2027 키워드 <strong id="keyword-value"></strong></h2>
+            <p id="keyword-question"></p>
+            <details class="keyword-basis"><summary>어떻게 골랐나요?</summary><p id="keyword-basis"></p></details>
+          </div>
+          <noscript>키워드를 계산하려면 자바스크립트를 켜 주세요. PDF 예시는 아래에서 읽을 수 있어요.</noscript>
+        </form>
+      </section>
+
+      <section class="year-book" aria-labelledby="sp-title-new_year_2027_v1">
+        <button type="button" data-sample-open="new_year_2027_v1" class="book-open" hidden>
+          <span class="book-art" aria-hidden="true">
+            <span class="orbit"></span>
+            {% for n in (9, 2, 1) %}
+            <img class="leaf leaf-{{ n }}" src="/assets/2027/thumb-{{ n }}.webp" width="387" height="548" loading="lazy" alt="">
+            {% endfor %}
+          </span>
+          <span class="book-link"><span data-open-label>실제 PDF 3쪽 미리보기</span><span aria-hidden="true">↓</span></span>
+        </button>
+        <div class="book-caption">
+          <h2 id="sp-title-new_year_2027_v1">2027 나의 한 해 사용설명서</h2>
+          <p>12쪽 PDF <span>·</span> <strong>14,900원</strong> <span>·</span> 판매 준비 중</p>
+        </div>
+      </section>
+    </div>
+
+    <details class="year-preview" id="sp-report-new_year_2027_v1">
+      <summary>실제 PDF 3쪽 미리보기<span aria-hidden="true">접기 ↑</span></summary>
+      <div class="year-spread">
+        <div class="reader">
+          <p class="reader-note">가상 인물 다온 님의 리포트에서 세 쪽을 골랐어요.</p>
+          <fieldset class="page-picker">
+            <legend class="sr-only">미리 볼 쪽 선택</legend>
+            {% set sheets = [(1, "표지"), (2, "한 해 요약"), (9, "12개월 흐름")] %}
+            {% for n, label in sheets %}
+            <input type="radio" class="sr-only" id="pick-{{ n }}" name="preview-page"{% if loop.first %} checked{% endif %}>
+            <label for="pick-{{ n }}">{{ n }}쪽 <span>{{ label }}</span></label>
+            {% endfor %}
+            {% for n, label in sheets %}
+            <div class="print-sheet" id="sheet-{{ n }}">
+              <a class="page-zoom" href="/assets/2027/page-{{ n }}.webp" target="_blank" rel="noopener">
+                <img src="/assets/2027/page-{{ n }}.webp" width="1488" height="2105" loading="lazy" alt="다온 님의 신년 리포트 {{ n }}쪽 {{ label }}">
+                <span>원본 크기로 보기 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></span>
+              </a>
+              <details class="transcript">
+                <summary>{{ n }}쪽을 글자로 읽기</summary>
+                {% include "2027/text-" ~ n ~ ".html" %}
+              </details>
+            </div>
+            {% endfor %}
+          </fieldset>
+        </div>
+
+        <section class="year-offer" aria-labelledby="offer-title">
+          <h2 id="offer-title">나의 한 해 사용설명서</h2>
+          <p>타고난 성향과 지금의 대운을 짚고, 입춘부터 열두 달 동안 해 볼 일과 분기마다 돌아볼 질문을 담아요.</p>
+          <p class="offer-scope">전체 리포트는 출생시각과 출생지 등 추가 정보가 필요해요.</p>
+          <p class="offer-price" id="offer-price">12쪽 PDF <strong>14,900원</strong></p>
+          <p class="offer-status" id="offer-status">가설 가격 · 판매 준비 중 · 청구되지 않음</p>
+          <label class="check"><input type="checkbox" data-sample-adult="new_year_2027_v1"> 만 19세 이상이며 가상 인물의 예시임을 확인했어요.</label>
+          <button type="button" class="sample-interest-button" data-sample-interest="new_year_2027_v1" aria-describedby="offer-price offer-status offer-note" disabled>이 가격이면 관심 있어요</button>
+          <p class="sample-status" data-sample-status="new_year_2027_v1" role="status" aria-live="polite"></p>
+          <p id="offer-note">관심만 기록해요. 결제나 예약, 출시 알림 신청은 진행되지 않아요.</p>
+          <nav aria-label="판매 관련 정책"><a href="/terms#refund">환불 조건</a><a href="/terms#terms">이용약관</a><a href="/terms#business">사업자 정보</a><a href="/terms#privacy">개인정보 처리</a></nav>
+        </section>
+      </div>
+    </details>
+    <div class="year-notes">
+      <p>예시 열람과 관심은 브라우저 세션별로 한국 날짜 기준 하루 한 번씩 집계해요. 세션이 끝나거나 기록을 지우면 날짜별 합계만 남아요.</p>
+      <button type="button" id="sp-delete-button" class="delete-link">이 브라우저 기록 삭제</button>
+    </div>
+  </main>
+  {% include "fragments/sample-delete.html" %}
+  <footer><span>하루지도</span><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a href="/terms">판매·환불·사업자·개인정보 안내</a> · <a href="/privacy">개인정보 처리방침</a></p></footer>
+</body>
+</html>

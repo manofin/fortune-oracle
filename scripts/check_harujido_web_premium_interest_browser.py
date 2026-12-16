@@ -3,7 +3,7 @@
 Starts the preview app in this process with the integrated report enabled,
 registers an invented profile and intercepts failure responses.
 It verifies the 미리보기/잠김 outline, the PDF preview paragraph and
-the `여기까지 무료` boundary, the price/interest card and the four linked notices,
+the `여기까지 무료` boundary, the topic interest card and the four linked notices,
 then the contact-free interest receipts. No launch notifications, payments or
 third-party requests.
 
@@ -32,7 +32,6 @@ THEME_LABELS = {"relationships": "연애운", "resources": "금전운", "career"
                 "study": "공부·준비", "question": "질문 하나"}
 CONFIRMED = "관심을 기록했어요. 알림은 발송되지 않아요."
 NOTICE_ANCHORS = ['id="refund"', 'id="terms"', 'id="business"', 'id="privacy"']
-PRICE_NOTE = "가설 가격 · 판매 준비 중"
 
 
 def start_preview():
@@ -143,7 +142,7 @@ def main():
         }""")
         text = section.inner_text()
         assert "준비 중" in text and "유료" in text
-        assert "종합 정밀 풀이" in text and "한 주제 정밀 풀이 · 주제당 3,900원" in text
+        assert "종합 정밀 풀이" in text and "한 주제 정밀 풀이" in text
         assert section.locator(".premium-privacy").inner_text() == (
             "연락처는 받지 않으며 알림도 보내지 않습니다. "
             "관심은 이 브라우저 세션 기준으로 테마별 하루 한 번 집계하고, "
@@ -200,7 +199,7 @@ def main():
         expect(intro).to_be_visible()
         assert intro.count() == 1
         assert page.locator("#premium-intro-basis").count() == 0
-        # Move by keyboard to the one card and keep the sample link and prices there.
+        # Move by keyboard to the one card and keep the sample link there.
         jump = page.locator("#premium-jump")
         jump.press("Enter")
         expect(page.locator("#premium-title")).to_be_focused()
@@ -247,15 +246,12 @@ def main():
         assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
         assert boundary.locator(".free-boundary-note").inner_text() == "돈·일·관계와 다음 대운, 12개월 흐름의 해석은 정밀 풀이에서"
         assert page.locator("text=여기까지 무료").count() == 1
-        # Issue #18: each tier's price is stated once, in the same card as the topic
-        # chips, and labelled hypothetical once per price instead of on every topic.
-        price = section.locator(".premium-price")
-        assert price.count() == 1
-        expect(price).to_be_visible()
-        assert "9,900원" in price.inner_text() and PRICE_NOTE in price.inner_text()
+        # The campaign is the only priced offer. The free reading still has its five preferences.
+        expect(section.locator(".premium-price")).to_have_count(0)
         section_text = section.inner_text()
-        assert section_text.count("9,900") == 1 and section_text.count("3,900") == 1, section_text
-        assert section_text.count("가설 가격") == 2, section_text
+        assert "가설 가격" not in section_text and "판매 준비 중" in section_text
+        assert all(price not in page.content() for price in ("9,900", "3,900", "14,900"))
+        expect(page.locator('.topnav a[href="/2027"]')).to_have_count(1)
         # One notice link; the four notices live on the one /terms page.
         terms = section.locator(".premium-terms a")
         assert terms.count() == 1 and terms.get_attribute("href") == "/terms"
@@ -301,7 +297,7 @@ def main():
         assert notes.evaluate_all("items => items.every(item => item.offsetParent !== null)")
         page.set_viewport_size({"width": 390, "height": 844})
         passed.append("Integrated report: titles and 미리보기/잠김 badges fit all widths in both themes; "
-                      "one visible PDF paragraph, one 여기까지 무료 boundary, one price per tier, one /terms "
+                      "one visible PDF paragraph, one 여기까지 무료 boundary, unpriced topic preferences, one /terms "
                       "link, the section fits one 390x844 screen, phones open chapter scope lines with one control; "
                       "no countdown, stars or certainty wording")
         # The interest-receipt contracts below use the daily view.
