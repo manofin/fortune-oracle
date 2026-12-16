@@ -420,13 +420,26 @@ def _stable_idna_spelling(value):
 def _valid_punycode_label(label):
     payload = label.removeprefix("xn--")
     decoded = payload.encode("ascii").decode("punycode")
-    return (bool(decoded) and not decoded.isascii()
-            and decoded.encode("punycode").decode("ascii") == payload
-            and decoded == normalize("NFC", decoded)
-            and not category(decoded[0]).startswith("M")
-            and not decoded.startswith("-") and not decoded.endswith("-") and decoded[2:4] != "--"
-            and not any(ch.isspace() or ch in "./\\?#%@" or category(ch) in _ORIGIN_FORBIDDEN_CATEGORIES
-                        for ch in decoded.translate(_DOMAIN_DOTS)))
+    if (not decoded or decoded.isascii() or decoded.encode("punycode").decode("ascii") != payload
+            or decoded != normalize("NFC", decoded) or category(decoded[0]).startswith("M")
+            or decoded.startswith("-") or decoded.endswith("-") or decoded[2:4] == "--"):
+        return False
+    for ch in decoded.translate(_DOMAIN_DOTS):
+        if ch.isascii():
+            if not ("a" <= ch <= "z" or "0" <= ch <= "9" or ch == "-"):
+                return False
+        elif (category(ch) in _ORIGIN_FORBIDDEN_CATEGORIES
+              or (ch not in ("\u00df", "\u03c2") and not _stable_idna_spelling(ch))):
+            return False
+
+    # Preserve sharp s and final sigma while checking the rest with the IDNA2003 codec.
+    masked = decoded.replace("\u00df", "a").replace("\u03c2", "a")
+    if masked.isascii():
+        return True
+    try:
+        return masked.encode("idna").decode("idna") == masked
+    except UnicodeError:
+        return False
 
 
 def _ascii_origin_label(label):
