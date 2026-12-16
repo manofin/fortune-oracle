@@ -27,6 +27,12 @@ SUCCESS = {"ok": True, "computed": True}
 EMPTY = {"sessions": 0, "entries": 0, "bytes": 0}
 DAILY = {**SUCCESS, "date": "2026-10-28", "text": "오늘의 풀이", "reading": {"keywords": ["회복"], "score": 50}}
 CHART = {**SUCCESS, "pillars": {"day": "壬午"}, "elements": {"水": 1}, "warnings": []}
+NATAL_PROFILE = {
+    "pillars": {"day": {"stem_ten_god": "비견", "branch_ten_god": "정재", "stage": {"name": "태", "hanja": "胎"}}},
+    "day_master": {"name": "임수", "stem": "壬", "image": "물"},
+    "day_pillar_nayin": {"name": "양류목", "hanja": "楊柳木", "image": "버들"},
+    "group_counts": {"비겁": 0, "식상": 1, "재성": 1, "관성": 1, "인성": 0},
+}
 KLINE = {**SUCCESS, "text": "이번 달 흐름",
          "candles": [{"date": "2026-10-28", "open": 50, "close": 52, "high": 54, "low": 49}]}
 INTEGRATED = {
@@ -53,7 +59,8 @@ def mocked_readings(app, monkeypatch):
 
     def result(name, profile):
         calls[name] += 1
-        shape = {"chart": CHART, "kline": KLINE, "integrated": INTEGRATED}.get(name, DAILY)
+        shape = {"chart": {**CHART, "natal_profile": NATAL_PROFILE}, "kline": KLINE,
+                 "integrated": INTEGRATED}.get(name, DAILY)
         return {**shape, "calculation": calls[name], "birth_date": profile["birth_date"]}
 
     monkeypatch.setattr(service, "daily", lambda profile, day, now: result(day, profile))
@@ -311,8 +318,16 @@ def test_local_date_rollover_keeps_only_latest_scope_and_preserves_natal(app, mo
     ("chart", "/api/chart", {**SUCCESS, "pillars": CHART["pillars"], "elements": {}}, 200),
     ("chart", "/api/chart", {**CHART, "natal_summary": {"headline": "요약", "lines": None, "disclaimer": "한계"}}, 200),
     ("chart", "/api/chart", {**CHART, "natal_profile": {"pillars": {}}}, 200),
+    ("chart", "/api/chart", {**CHART, "natal_profile": {**NATAL_PROFILE, "pillars": {"day": {}}}}, 200),
+    ("chart", "/api/chart", {**CHART, "natal_profile": {**NATAL_PROFILE, "day_master": {"name": "임수"}}}, 200),
+    ("chart", "/api/chart", {**CHART, "natal_profile": {**NATAL_PROFILE, "group_counts": {"비겁": 1}}}, 200),
     ("chart", "/api/chart", {**CHART, "natal_markers": {"rules": None}}, 200),
+    ("chart", "/api/chart", {**CHART, "natal_markers": {
+        "coverage": {"available_positions": ["day"]},
+        "rules": [{"id": "wonjin_all_pairs", "status": "detected", "evidence": [{}]}]}}, 200),
     ("chart", "/api/chart", {**CHART, "natal_marker_reading": {"groups": None}}, 200),
+    ("chart", "/api/chart", {**CHART, "natal_marker_reading": {
+        "summary": {"headline": "요약", "text": "설명"}, "groups": [{"title": "신살", "items": None}]}}, 200),
     ("chart", "/api/chart", {**CHART, "solar_time_correction": {"applied": "false"}}, 200),
     ("chart", "/api/chart", {**CHART, "dayun": {"status": "ready", "cycles": None}}, 200),
     ("chart", "/api/chart", {**CHART, "elements": {"水": False}}, 200),
@@ -403,6 +418,9 @@ def test_scope_profile_ttl_and_payload_limits():
     assert cache.purge_expired() == 1
     assert cache.get("a", "profile", "integrated", "natal") == b"{}"
     assert cache.get("a", "different-profile", "integrated", "natal") is None
+    assert cache.get("a", "profile", "integrated", "natal") == b"{}"
+    now.value = 20
+    assert cache.purge_expired() == 1
     assert cache.stats() == EMPTY
 
 
@@ -564,3 +582,46 @@ def test_old_profile_finishing_preserves_new_profile_cache_and_inflight(app, moc
     assert results["new"].status_code == 200
     assert client.get("/api/readings/today").json == results["new"].json
     assert mocked_readings == {"chart": 2, "today": 1}
+
+
+def test_old_profile_entering_cache_lookup_preserves_new_profile_hit(app, mocked_readings, monkeypatch):
+    client, headers = register(app)
+    cache = app.extensions["harujido_reading_cache"]
+    cookie = app.config["COOKIE_NAME"]
+    token = client.get_cookie(cookie).value
+    stored = app.extensions["harujido_store"].find(token)["profile"]
+    old_fp = profile_fingerprint(stored)
+    get, chart = cache.get, service.chart
+    started, resume = threading.Event(), threading.Event()
+    calls = Counter()
+
+    def delayed_lookup(session_id, fp, endpoint, scope):
+        if fp == old_fp:
+            started.set()
+            assert resume.wait(10)
+        return get(session_id, fp, endpoint, scope)
+
+    def counted_chart(profile, now):
+        calls[profile["birth_date"]] += 1
+        return chart(profile, now)
+
+    monkeypatch.setattr(cache, "get", delayed_lookup)
+    monkeypatch.setattr(service, "chart", counted_chart)
+    reader = app.test_client()
+    reader.set_cookie(cookie, token)
+    result = []
+    thread = threading.Thread(target=lambda: result.append(reader.get("/api/chart")))
+    thread.start()
+    updated = {**PROFILE, "birth_date": "1990-05-18"}
+    try:
+        assert started.wait(10)
+        assert client.put("/api/profile", headers=headers, json=updated).status_code == 200
+        fresh = client.get("/api/chart")
+        assert fresh.status_code == 200
+    finally:
+        resume.set()
+        thread.join(10)
+    assert not thread.is_alive()
+    assert result[0].status_code == 409 and result[0].json["error"] == "profile_changed"
+    assert client.get("/api/chart").json == fresh.json
+    assert calls[updated["birth_date"]] == 1

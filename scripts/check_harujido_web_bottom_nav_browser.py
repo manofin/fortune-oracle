@@ -920,3 +920,165 @@ def test_server_day_remains_authoritative_when_device_clock_is_ahead(context, pr
         open_reading_view(page, "today")
     expect(page.locator("#reading-date")).to_have_attribute("datetime", "2026-12-16")
     assert page.evaluate("serverReadingDay === '2026-12-16' && !viewCache.size && !cachedChart")
+
+
+def test_missing_bootstrap_state_tag_disables_client_cache(context, preview):
+    def strip_session_state(route):
+        response = route.fetch()
+        headers = dict(response.headers)
+        assert headers.pop("x-harujido-state")
+        route.fulfill(response=response, headers=headers)
+
+    context.route("**/api/session", strip_session_state)
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    assert page.evaluate("!browserStateTag && viewCache.size === 0 && cachedChart === null")
+
+    for _ in range(2):
+        open_reading_view(page, "compat")
+        with page.expect_response("**/api/readings/today") as reading, page.expect_response("**/api/chart") as chart:
+            open_reading_view(page, "today")
+        assert reading.value.ok and chart.value.ok
+        assert reading.value.headers["x-harujido-state"]
+        expect(page.locator("#daily-result")).to_be_visible()
+        assert page.evaluate("!browserStateTag && viewCache.size === 0 && cachedChart === null")
+
+
+def test_daily_without_score_is_retried_on_revisit(context, preview):
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    page.evaluate("clearReadingCache()")
+
+    def remove_score(route):
+        response = route.fetch()
+        result = response.json()
+        del result["reading"]["score"]
+        headers = {name: value for name, value in response.headers.items() if name.startswith("x-harujido-")}
+        route.fulfill(json=result, headers=headers)
+
+    page.route("**/api/readings/today", remove_score)
+    with page.expect_response("**/api/readings/today"):
+        open_reading_view(page, "today")
+    expect(page.locator("#daily-result")).to_be_visible()
+    assert page.evaluate("!!browserStateTag && !viewCache.has('today')")
+    page.unroute("**/api/readings/today", remove_score)
+    open_reading_view(page, "compat")
+    with page.expect_response("**/api/readings/today") as retried:
+        open_reading_view(page, "today")
+    assert "score" in retried.value.json()["reading"]
+    expect(page.locator("#daily-result")).to_be_visible()
+    assert page.evaluate("viewCache.has('today')")
+
+
+@pytest.mark.parametrize("conflict", ["same-session", "other-session", "other-session-same-input"])
+def test_uncertain_profile_save_requires_same_session_and_matching_profile(context, browser, preview, conflict):
+    base, _ = preview
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    original_csrf = page.evaluate("csrf")
+    other = None if conflict == "same-session" else browser.new_context()
+    conflicting_context = other or context
+    replacement_csrf = other.request.get(base + "/api/session").json()["csrf"] if other else original_csrf
+
+    def lose_reply(route):
+        if conflict == "other-session-same-input":
+            replacement = route.request.post_data_json
+        else:
+            replacement = {"birth_date": "1988-08-21", "display_name": "다른곳저장"}
+        saved = conflicting_context.request.put(
+            base + "/api/profile", data=replacement,
+            headers={"Origin": base, "X-CSRF-Token": replacement_csrf},
+        )
+        assert saved.ok
+        if other:
+            context.add_cookies(other.cookies())
+        route.abort("failed")
+
+    try:
+        page.route("**/api/profile", lose_reply)
+        open_birth_form(page)
+        page.locator("#display-name").fill("내가작성한별명")
+        page.locator("#birth-date").fill("1994-01-20")
+        with page.expect_response("**/api/session"):
+            page.locator("#save-button").click()
+        expect(page.locator("#form-error")).to_contain_text("다른 탭이나 세션에서 출생정보가 바뀌었어요")
+        expect(page.locator("#status")).not_to_contain_text("출생정보가 저장된 것을 확인했어요")
+        expect(page.locator("#display-name")).to_have_value("내가작성한별명")
+        expect(page.locator("#birth-date")).to_have_value("1994-01-20")
+        expect(page.locator("#reading-panel")).to_be_hidden()
+        assert page.evaluate("!shareSource && !viewCache.size && !cachedChart && !routePositions.size")
+    finally:
+        if other:
+            other.close()
+
+
+@pytest.mark.parametrize("loss", ["expired", "changed"])
+def test_cached_chart_independently_verifies_session_while_invite_delete_waits(context, browser, preview, loss):
+    base, app = preview
+    context.add_init_script("window.BroadcastChannel = undefined")
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    page.locator("#invite-create").click()
+    expect(page.locator("#invite-revoke")).to_be_visible()
+    open_reading_view(page, "compat")
+    expect(page.locator("#invite-revoke")).to_be_enabled()
+    held_delete, verification = [], []
+
+    def hold_mutation_and_check(route):
+        if route.request.method == "DELETE":
+            held_delete.append(route)
+        else:
+            verification.append((route, route.fetch()))
+
+    page.route("**/api/compat/invite", hold_mutation_and_check)
+    with page.expect_request(lambda request: request.url.endswith("/api/compat/invite") and request.method == "DELETE"):
+        page.locator("#invite-revoke").click()
+    assert held_delete
+    page.evaluate("window.inviteMutation = inviteRequest")
+    if loss == "expired":
+        store = app.extensions["harujido_store"]
+        token = next(cookie["value"] for cookie in context.cookies() if cookie["name"] == app.config["COOKIE_NAME"])
+        with store.connect() as db:
+            db.execute("UPDATE web_sessions SET expires = 0 WHERE id = ?", (store.key(token),))
+    else:
+        other = browser.new_context()
+        try:
+            csrf = other.request.get(base + "/api/session").json()["csrf"]
+            assert other.request.put(base + "/api/profile", data={"birth_date": "1988-08-21"},
+                                     headers={"Origin": base, "X-CSRF-Token": csrf}).ok
+            context.add_cookies(other.cookies())
+        finally:
+            other.close()
+    with page.expect_request(lambda request: request.url.endswith("/api/compat/invite") and request.method == "GET"):
+        open_reading_view(page, "chart")
+    expect(page.locator("#chart-section")).to_be_visible()
+    assert page.evaluate("inviteRequest === window.inviteMutation && !inviteRequest.signal.aborted && !!sessionVerifyRequest")
+    assert page.evaluate("document.getElementById('invite-controls').disabled")
+    route, response = verification[0]
+    assert response.status == (401 if loss == "expired" else 200)
+    route.fulfill(response=response)
+    expect(page.locator("#empty-state")).to_be_visible()
+    expect(page.locator("#chart-section")).to_be_hidden()
+    assert page.evaluate("!profile && !browserStateTag && !cachedChart && !sessionVerifyRequest")
+
+
+def test_device_day_ahead_restores_valid_dday_after_server_confirmation(context, preview):
+    before = datetime(2026, 12, 16, 14, 59, tzinfo=timezone.utc)
+    page = open_reading_at_top(context, preview, 390, 844, "today", now=before)
+    open_reading_view(page, "dday")
+    page.locator("#target-date").fill("2026-12-16")
+    page.locator("#scenario").select_option("exam")
+    page.locator("#date-submit").click()
+    expect(page.locator("#daily-result")).to_be_visible()
+    open_reading_view(page, "compat")
+    page.wait_for_function("() => inviteRequest === null")
+    page.clock.set_fixed_time(before + timedelta(days=1))
+    verification = []
+    page.route("**/api/compat/invite", lambda route: verification.append((route, route.fetch())))
+    with page.expect_request("**/api/compat/invite"):
+        open_reading_view(page, "dday")
+    expect(page.locator("#daily-result")).to_be_hidden()
+    assert page.evaluate("pendingDdayRestore && readingDayKey() === '2026-12-17'")
+    route, response = verification[0]
+    assert response.headers["x-harujido-reading-day"] == "2026-12-16"
+    route.fulfill(response=response)
+    expect(page.locator("#daily-result")).to_be_visible()
+    expect(page.locator("#reading-date")).to_have_attribute("datetime", "2026-12-16")
+    expect(page.locator("#scenario")).to_have_value("exam")
+    assert page.evaluate("!pendingDdayRestore && serverReadingDay === '2026-12-16'")

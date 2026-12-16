@@ -79,6 +79,127 @@ def _cacheable_kline(result):
             and bool(candles))
 
 
+def _valid_natal_profile(section):
+    pillars = section.get("pillars")
+    master = section.get("day_master")
+    nayin = section.get("day_pillar_nayin")
+    counts = section.get("group_counts")
+    return (isinstance(pillars, dict) and all(
+        isinstance(pillar, dict) and _string_fields(pillar, "stem_ten_god", "branch_ten_god")
+        and isinstance(pillar.get("stage"), dict) and _string_fields(pillar["stage"], "name", "hanja")
+        for pillar in pillars.values())
+        and isinstance(master, dict) and _string_fields(master, "name", "stem", "image")
+        and isinstance(nayin, dict) and _string_fields(nayin, "name", "hanja", "image")
+        and isinstance(counts, dict) and all(_finite_number(counts.get(key))
+                                             for key in ("비겁", "식상", "재성", "관성", "인성")))
+
+
+def _valid_marker_reading(section):
+    summary = section.get("summary")
+    return (isinstance(summary, dict) and _string_fields(summary, "headline", "text")
+            and _records(section.get("groups"), lambda group: _string_fields(group, "title")
+                         and _records(group.get("items"), lambda item: _string_fields(item, "label", "pillar_label", "reading"))))
+
+
+def _valid_marker_rule(rule):
+    status = rule.get("status")
+    evidence = rule.get("evidence")
+    marker = rule.get("id")
+    positions = ("year", "month", "day", "time")
+    if (not isinstance(marker, str) or status not in ("detected", "not_detected", "insufficient_input", "unsupported")
+            or not isinstance(evidence, list) or (status == "detected") != bool(evidence)):
+        return False
+
+    def valid_match(match):
+        if marker in ("wonjin_all_pairs", "special_gwimun", "noble_samgi"):
+            sequence = marker == "noble_samgi"
+            count = 3 if sequence else 2
+            characters = "stems" if sequence else "branches"
+            return (_strings(match.get("positions")) and len(match["positions"]) == count
+                    and all(position in positions for position in match["positions"])
+                    and _strings(match.get(characters)) and len(match[characters]) == count
+                    and (not sequence or isinstance(match.get("kind"), str))
+                    and (marker != "special_gwimun" or isinstance(match.get("adjacent"), bool)))
+        if marker in ("special_goegang", "special_baekho"):
+            return match.get("position") == "day" and _nonempty_text(match.get("pillar"))
+        return (match.get("position") in positions
+                and (_nonempty_text(match.get("branch")) or _nonempty_text(match.get("stem"))))
+
+    return _records(evidence, valid_match)
+
+
+def _integer_fields(record, *keys):
+    return all(type(record.get(key)) is int for key in keys)
+
+
+def _period_pillar(record):
+    return _string_fields(record, "pillar", "pillar_korean", "ten_god", "stem_element", "branch_element")
+
+
+def _valid_dayun(section):
+    cycles = section.get("cycles")
+    index = section.get("current_index")
+    return (_strings(section.get("summary")) and _integer_fields(section, "current_year")
+            and "current_index" in section
+            and _records(cycles, lambda cycle: _period_pillar(cycle)
+                         and _integer_fields(cycle, "index", "start_year", "end_year", "age_from", "age_to")
+                         and cycle.get("is_current") is True and cycle["index"] == index
+                         and cycle["start_year"] <= section["current_year"] <= cycle["end_year"])
+            and (len(cycles) == 0 if index is None else type(index) is int and len(cycles) == 1))
+
+
+def _valid_seun(section):
+    year, months = section.get("seun"), section.get("months")
+    index, as_of = section.get("current_month_index"), section.get("as_of")
+    return (isinstance(year, dict) and _period_pillar(year) and _integer_fields(year, "year")
+            and _iso_day(year.get("start_date")) and _iso_day(year.get("end_date"))
+            and type(index) is int and 0 <= index <= 11 and _iso_day(as_of)
+            and _strings(section.get("summary"))
+            and _records(months, lambda month: _period_pillar(month) and _nonempty_text(month.get("label"))
+                         and _integer_fields(month, "index", "order") and month["index"] == index
+                         and month["order"] == index + 1 and month.get("is_current") is True
+                         and _iso_day(month.get("start_date")) and _iso_day(month.get("end_date"))
+                         and year["start_date"] <= month["start_date"] <= as_of <= month["end_date"] <= year["end_date"])
+            and len(months) == 1)
+
+
+def _valid_ziwei(section):
+    palaces = section.get("palaces")
+    age, reference = section.get("nominal_age"), section.get("reference_date")
+    return (((reference == "" and age is None) or (_iso_day(reference) and type(age) is int and age >= 1))
+            and _records(palaces, lambda palace: palace.get("id") == "ming"
+                         and _string_fields(palace, "name", "hanja", "domain", "branch", "branch_korean", "ganzhi",
+                                            "ganzhi_korean", "daxian_ganzhi", "daxian_ganzhi_korean", "reading")
+                         and _integer_fields(palace, "order", "branch_index", "daxian_age_from", "daxian_age_to")
+                         and palace["order"] == 1 and 0 <= palace["branch_index"] <= 11
+                         and palace["daxian_age_from"] <= palace["daxian_age_to"]
+                         and all(isinstance(palace.get(key), bool)
+                                 for key in ("is_body_palace", "is_empty", "is_current_daxian"))
+                         and _records(palace.get("main_stars"), lambda star: _nonempty_text(star.get("hanja"))
+                                      and _nonempty_text(star.get("korean"))
+                                      and _string_fields(star, "brightness", "brightness_label", "sihua"))
+                         and palace["is_empty"] == (not palace["main_stars"])
+                         and (not palace["is_current_daxian"] or
+                              age is not None and palace["daxian_age_from"] <= age <= palace["daxian_age_to"]))
+            and len(palaces) == 1)
+
+
+def _valid_solar_correction(section):
+    if not isinstance(section.get("applied"), bool):
+        return False
+    if section.get("civil_time") and not isinstance(section["civil_time"], str):
+        return False
+    if not section["applied"]:
+        return True
+    changes = section.get("pillar_changes")
+    return (_string_fields(section, "true_solar_time")
+            and all(_finite_number(section.get(key)) for key in (
+                "longitude", "standard_meridian", "longitude_offset_minutes", "equation_of_time_minutes",
+                "daylight_saving_minutes", "total_offset_minutes"))
+            and isinstance(changes, dict) and all(isinstance(change, dict) and _string_fields(change, "before", "after")
+                                                  for change in changes.values()))
+
+
 def _cacheable_chart(result):
     elements = result.get("elements")
     if (result.get("ok") is not True or result.get("computed") is not True
@@ -86,20 +207,21 @@ def _cacheable_chart(result):
             or not isinstance(elements, dict) or not all(_finite_number(value) for value in elements.values())
             or not _strings(result.get("warnings"))):
         return False
-    for key, rows in (("dayun", "cycles"), ("seun", "months"), ("ziwei", "palaces")):
+    for key, valid in (("dayun", _valid_dayun), ("seun", _valid_seun), ("ziwei", _valid_ziwei)):
         section = result.get(key)
         if section is not None and (not isinstance(section, dict) or section.get("status") == "unavailable"
-                                    or (section.get("status") == "ready" and not isinstance(section.get(rows), list))):
+                                    or (section.get("status") == "ready" and not valid(section))):
             return False
 
     validators = {
         "natal_summary": lambda section: _string_fields(section, "headline", "disclaimer")
         and _records(section.get("lines"), lambda row: _string_fields(row, "label", "text", "basis")),
-        "natal_profile": lambda section: all(isinstance(section.get(key), dict)
-                                            for key in ("pillars", "day_master", "day_pillar_nayin", "group_counts")),
-        "natal_markers": lambda section: isinstance(section.get("rules"), list),
-        "natal_marker_reading": lambda section: isinstance(section.get("groups"), list),
-        "solar_time_correction": lambda section: isinstance(section.get("applied"), bool),
+        "natal_profile": _valid_natal_profile,
+        "natal_markers": lambda section: isinstance(section.get("coverage"), dict)
+        and _strings(section["coverage"].get("available_positions"))
+        and _records(section.get("rules"), _valid_marker_rule),
+        "natal_marker_reading": _valid_marker_reading,
+        "solar_time_correction": _valid_solar_correction,
     }
     return all(key not in result or result[key] is None or (isinstance(result[key], dict) and valid(result[key]))
                for key, valid in validators.items())

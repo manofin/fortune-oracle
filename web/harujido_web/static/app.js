@@ -60,6 +60,7 @@ const viewCache = new Map(), measuredViews = new Map();
 let cachedChart = null, cachedChartDay = "", chartFlight = null;
 const chartControllers = new Set();
 let inviteRequest = null, inviteRequestMethod = null, cachedRender = null;
+let sessionVerifyRequest = null, pendingDdayRestore = false;
 let todayLayout = null;
 let inviteReadingBirth = null;
 let shareSource = null, shareFile = null, shareVersion = 0, dateAvailable = false, formStartedDay = "";
@@ -265,7 +266,11 @@ function clearShare() {
   $("download-share").disabled = true; $("native-share").hidden = true;
   downloadUrls.forEach(url => URL.revokeObjectURL(url)); downloadUrls.clear();
 }
-function cancelPending() { pending.abort(); pending = new AbortController(); pendingDatedGeneration = null; hidePremiumInterest(); return ++generation; }
+function cancelPending() {
+  pending.abort(); pending = new AbortController(); pendingDatedGeneration = null;
+  cancelSessionVerification(); pendingDdayRestore = false;
+  hidePremiumInterest(); return ++generation;
+}
 function invalidateBrowserState(message = "") {
   cancelPending(); ++sessionGeneration; sessionController?.abort(); sessionController = null;
   sessionInitialization = null; sessionReady = false; csrf = ""; profile = null; formStartedDay = "";
@@ -488,6 +493,7 @@ function clearReadingCache() {
   viewCache.clear();
   cachedChart = null; cachedChartDay = "";
   cachedRender = null;
+  pendingDdayRestore = false;
   abortChartRequests();
 }
 function clearSavedReadings() {
@@ -495,6 +501,7 @@ function clearSavedReadings() {
   routePositions.forEach(position => { delete position.result; });
 }
 function getCachedChart() {
+  if (!browserStateTag) return null;
   return currentReadingDay(cachedChartDay) ? cachedChart : null;
 }
 function isObject(value) {
@@ -513,7 +520,14 @@ function isCacheableMonth(result) {
 function isCacheableDaily(result) {
   return result?.ok === true && result.computed === true && typeof result.date === "string" && !!result.date.trim()
     && typeof result.text === "string" && !!result.text.trim() && isObject(result.reading)
-    && Array.isArray(result.reading.keywords) && result.reading.keywords.length > 0;
+    && Array.isArray(result.reading.keywords) && result.reading.keywords.length > 0
+    && typeof result.reading.score === "number" && Number.isFinite(result.reading.score);
+}
+function setCachedChart(chart, day) {
+  if (!browserStateTag) return;
+  if (currentReadingDay(day) && isCacheableChart(chart)) {
+    cachedChart = chart; cachedChartDay = day;
+  }
 }
 function renderChart(chart, day, options) {
   try {
@@ -523,12 +537,17 @@ function renderChart(chart, day, options) {
     $("chart-section").hidden = true;
     throw err;
   }
-  const chartDay = responseDay(chart, day);
-  if (currentReadingDay(chartDay) && isCacheableChart(chart)) {
-    cachedChart = chart; cachedChartDay = chartDay;
+  setCachedChart(chart, responseDay(chart, day));
+}
+function setCachedView(view, result, day) {
+  if (!browserStateTag) return;
+  if (view === "integrated" ? isCacheableIntegrated(result)
+    : currentReadingDay(day) && (view === "month" ? isCacheableMonth(result) : isCacheableDaily(result))) {
+    viewCache.set(view, {day, result});
   }
 }
 function getCachedView(view) {
+  if (!browserStateTag) return null;
   const entry = viewCache.get(view);
   return entry && (view === "integrated" || currentReadingDay(entry.day)) ? entry.result : null;
 }
@@ -1914,23 +1933,23 @@ async function loadView(view) {
       document.querySelector(".special-readings").before($("invite-controls"));
       const details = $(view + "-details");
       const saved = routePositions.get(view);
-      let awaitingDay = false;
       if (view === "dday") {
         const date = serverReadingDay || day;
         advanceDateWindow(date);
         if (saved?.result && saved.date < date) delete saved.result;
-        awaitingDay = day > date && saved?.date < day;
+        pendingDdayRestore = !!(browserStateTag && saved?.result && day > date && saved.date < day);
       }
+      const fromCache = !!(browserStateTag && saved?.result);
       details.open = saved?.disclosureOpen ?? (view === "dday" || !mobileReading.matches);
-      if (saved?.result && !awaitingDay) {
+      if (fromCache) {
         cachedRender = {generation:mine};
         if (view === "dday") {
-          $("target-date").value = saved.date;
-          $("scenario").value = saved.scenario;
-          drawDaily(saved.result, view, {recordView:false});
+          if (!pendingDdayRestore) restoreDday(saved);
         } else drawCompatibility(saved.result);
       }
-      if (view === "compat" || saved?.result || (day && day !== serverReadingDay)) updateInvite("GET");
+      if (view === "compat" || fromCache || (day && day !== serverReadingDay)) {
+        updateInvite("GET", {fromCache});
+      }
       if (!mobileReading.matches && !routePositions.has(view)) details.scrollIntoView({block:"start"});
       return;
     }
@@ -1958,7 +1977,7 @@ async function loadView(view) {
       if (result.ok !== true || result.computed !== true) { showError("reading-error", typeof result.text === "string" ? result.text : "통합 풀이에 사용할 계산 근거가 없습니다."); return; }
       drawIntegrated(result);
       if (cachedView || chartResult) cachedRender = {generation:mine, day:chartResult ? day : ""};
-      if (!cachedView && isCacheableIntegrated(result)) viewCache.set(view, {day:responseDay(result, day), result});
+      if (!cachedView) setCachedView(view, result, responseDay(result, day));
     } else {
       const path = view === "month" ? "/api/kline" : `/api/readings/${view}`;
       let [result, chart] = cacheHit ? [cachedView, chartResult] : await Promise.all([
@@ -1985,13 +2004,11 @@ async function loadView(view) {
         recordReadingView(view);
         showPremiumInterest();
       } else drawDaily(result, view);
-      if (result !== cachedView && currentReadingDay(resultDay) && (month ? isCacheableMonth(result) : isCacheableDaily(result))) {
-        viewCache.set(view, {day:resultDay, result});
-      }
+      if (result !== cachedView) setCachedView(view, result, resultDay);
     }
     drawViewPager(view);
     if (view !== "integrated") placeReadingInvite(view);
-    updateInvite("GET");
+    updateInvite("GET", {fromCache:cachedRender?.generation === mine});
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }
   finally {
     if (mine === generation) {
@@ -2045,7 +2062,25 @@ $("birth-form").addEventListener("input", () => {
   const day = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
   if (csrf && formStartedDay !== day) { formStartedDay = day; measure("form_started", "entry"); }
 });
-async function reconcileProfileSave(isCurrent, originalError, view, refillForm) {
+function submittedProfileMatches(submitted, saved) {
+  if (!isObject(saved)) return false;
+  const text = (value, fallback = "") => (typeof value === "string" && value.trim()) || fallback;
+  const zone = value => Object.keys(TZ_LABEL).find(id => TZ_LABEL[id] === text(value)) || text(value, "Asia/Seoul");
+  const calendar = text(submitted.birth_calendar, "solar");
+  const savedDate = calendar === "lunar" ? saved.birth_date_input : saved.birth_date;
+  const clock = submitted.unknown_time === true ? "" : text(submitted.birth_time);
+  const precision = clock ? text(submitted.birth_time_precision, "exact") : "exact";
+  return calendar === text(saved.birth_calendar, "solar") && text(submitted.birth_date) === savedDate
+    && (submitted.birth_leap_month === true) === (saved.birth_leap_month === true)
+    && clock === text(saved.birth_time) && precision === text(saved.birth_time_precision, "exact")
+    && zone(submitted.timezone) === zone(saved.timezone)
+    && text(submitted.gender, "unknown") === text(saved.gender, "unknown")
+    && text(submitted.display_name) === text(saved.display_name)
+    && (submitted.use_true_solar_time === true) === (saved.use_true_solar_time === true)
+    && text(submitted.birthplace_text) === text(saved.birthplace_text)
+    && ["latitude", "longitude", "solar_longitude"].every(key => (submitted[key] ?? null) === (saved[key] ?? null));
+}
+async function reconcileProfileSave(isCurrent, originalError, view, refillForm, {requestCsrf, submittedProfile}) {
   clearSavedReadings();
   let synced;
   try {
@@ -2055,13 +2090,15 @@ async function reconcileProfileSave(isCurrent, originalError, view, refillForm) 
   const tag = responseState.get(synced)?.tag;
   const changed = tag && browserStateTag ? tag !== browserStateTag
     : JSON.stringify(synced?.profile) !== JSON.stringify(profile);
-  if (!isObject(synced) || typeof synced.csrf !== "string" || (browserStateTag && !tag && !changed)) {
+  if (!isObject(synced) || typeof synced.csrf !== "string"
+      || (synced.csrf === requestCsrf && browserStateTag && !tag && !changed)) {
     clearResults();
     $("reading-title").textContent = "나의 하루";
     showProfileError(originalError);
     return;
   }
-  if (synced.profile && !changed) {
+  const sameSession = synced.csrf === requestCsrf;
+  if (sameSession && synced.profile && !changed) {
     applySessionHeaders(synced);
     showProfileError(originalError);
     return;
@@ -2077,11 +2114,12 @@ async function reconcileProfileSave(isCurrent, originalError, view, refillForm) 
   csrf = synced.csrf;
   applySessionHeaders(synced);
   setReadingWindow(synced.reading_window);
-  if (!profile) {
+  if (!sameSession || !submittedProfileMatches(submittedProfile, profile)) {
     $("reading-panel").hidden = true; $("empty-state").hidden = false;
     document.body.dataset.state = "empty";
     $("reading-title").textContent = "나의 하루";
-    showProfileError(originalError);
+    const conflict = new Error("다른 탭이나 세션에서 출생정보가 바뀌었어요. 입력 내용을 확인한 뒤 다시 저장해 주세요.");
+    showProfileError(!sameSession || profile ? conflict : originalError);
     return;
   }
   if (refillForm()) fillForm(profile);
@@ -2125,6 +2163,11 @@ $("birth-form").addEventListener("submit", async event => {
       }
     }
     if (saveOperation !== operation || deleting || !sessionReady) return;
+    operation.requestCsrf = csrf;
+    operation.submittedProfile = {...data};
+    if (!birthLocationEnabled) {
+      for (const key of ["birthplace_text", "latitude", "longitude"]) operation.submittedProfile[key] = profile?.[key];
+    }
     mine = cancelPending(); busy(true); operation.writing = true;
     // A GET from the previous view can observe the new profile before this PUT
     // receives its acknowledgement. Keep the rendered result until the PUT settles.
@@ -2163,7 +2206,8 @@ $("birth-form").addEventListener("submit", async event => {
     if (uncertain) {
       notifyBrowserState();
       if (isCurrent()) {
-        await reconcileProfileSave(isCurrent, err, view, () => new URLSearchParams(new FormData(form)).toString() === formValues);
+        await reconcileProfileSave(isCurrent, err, view,
+          () => new URLSearchParams(new FormData(form)).toString() === formValues, operation);
         return;
       }
     }
@@ -2382,6 +2426,12 @@ function drawCompatibility(text) {
   $("compat-result").hidden = false;
   showPremiumInterest();
 }
+function restoreDday(saved) {
+  $("target-date").value = saved.date;
+  $("scenario").value = saved.scenario;
+  drawDaily(saved.result, "dday", {recordView:false});
+  $("daily-details").open = !!saved.evidenceOpen;
+}
 async function loadSpecial(view, payload) {
   if (deleting || !profile) return;
   saveRoutePosition(view);
@@ -2396,10 +2446,10 @@ async function loadSpecial(view, payload) {
     if (mine !== generation) return;
     if (!result.ok || !result.computed) { showError("reading-error", result.text); return; }
     if (view === "dday") {
-      routePositions.set(view, {...saved, result, date:payload.date, scenario:payload.scenario});
+      routePositions.set(view, {...saved, result:browserStateTag ? result : null, date:payload.date, scenario:payload.scenario});
       drawDaily(result, view); $("daily-result").scrollIntoView({block:"start", behavior:"auto"});
     } else {
-      routePositions.set(view, {...saved, result:result.text});
+      routePositions.set(view, {...saved, result:browserStateTag ? result.text : null});
       drawCompatibility(result.text);
       $("compat-title").focus({preventScroll:true}); $("compat-result").scrollIntoView({block:"start", behavior:"auto"});
       measure("reading_viewed", "compat");
@@ -2428,6 +2478,40 @@ function displayInvite(active, url = "") {
   $("invite-revoke").hidden = $("invite-replace-note").hidden = !active;
   $("invite-create").textContent = active ? "초대 링크 새로 만들기" : "친구와 여행 궁합 보기";
 }
+function cancelSessionVerification() {
+  const controller = sessionVerifyRequest;
+  sessionVerifyRequest = null;
+  controller?.abort();
+}
+function verifiedCachedReading(data, mine) {
+  if (mine !== generation) return;
+  const view = document.body.dataset.route;
+  if (pendingDdayRestore && view === "dday" && responseState.get(data)?.day === serverReadingDay && serverReadingDay) {
+    pendingDdayRestore = false;
+    const saved = routePositions.get(view);
+    if (browserStateTag && saved?.result && saved.date >= serverReadingDay) restoreDday(saved);
+  }
+  if (cachedRender?.generation === mine && cachedRender.day && serverReadingDay > cachedRender.day) loadView(view);
+}
+function hideUnverifiedReading(err, mine) {
+  if (mine !== generation) return;
+  clearResults();
+  clearSavedReadings();
+  showError("reading-error", err.message || "세션 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+}
+async function verifyCachedReading() {
+  cancelSessionVerification();
+  const controller = new AbortController(), mine = generation;
+  sessionVerifyRequest = controller;
+  try {
+    const data = await api("/api/compat/invite", {signal:controller.signal, requireStateTag:true});
+    if (sessionVerifyRequest === controller) verifiedCachedReading(data, mine);
+  } catch (err) {
+    if (err.name !== "AbortError" && sessionVerifyRequest === controller) hideUnverifiedReading(err, mine);
+  } finally {
+    if (sessionVerifyRequest === controller) sessionVerifyRequest = null;
+  }
+}
 function cancelInviteRequest() {
   const controller = inviteRequest;
   inviteRequest = null; inviteRequestMethod = null;
@@ -2439,10 +2523,14 @@ function resetInviteControls() {
   displayInvite(false);
   $("invite-owner-status").textContent = "";
 }
-async function updateInvite(method) {
+async function updateInvite(method, {fromCache = cachedRender?.generation === generation} = {}) {
   if (!profile || deleting || (method === "GET" && saveOperation?.writing)) return;
   if (inviteRequest) {
-    if (method !== "GET" || inviteRequestMethod !== "GET") return;
+    if (method !== "GET") return;
+    if (inviteRequestMethod !== "GET") {
+      if (fromCache) await verifyCachedReading();
+      return;
+    }
     cancelInviteRequest();
   }
   const controller = new AbortController();
@@ -2459,10 +2547,7 @@ async function updateInvite(method) {
     if (controller !== inviteRequest) return;
     if (method === "GET") {
       displayInvite(data.active, data.active ? $("invite-url").value : "");
-      if (mine === generation && cachedRender?.generation === mine && cachedRender.day
-          && serverReadingDay > cachedRender.day) {
-        loadView(document.body.dataset.route);
-      }
+      verifiedCachedReading(data, mine);
     } else {
       const created = method === "POST";
       displayInvite(created, created ? new URL(data.url, location.origin).href : "");
@@ -2473,11 +2558,7 @@ async function updateInvite(method) {
     }
   } catch (err) {
     if (err.name === "AbortError" || controller !== inviteRequest) return;
-    if (method === "GET" && mine === generation && cachedRender?.generation === mine) {
-      clearResults();
-      clearSavedReadings();
-      showError("reading-error", err.message || "세션 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
-    }
+    if (method === "GET" && fromCache) hideUnverifiedReading(err, mine);
     // A lost mutation response can follow a committed write. Keep revoke available.
     if (method !== "GET") displayInvite(![401, 404, 409].includes(err.status));
     status.textContent = err.status ? err.message : "초대 링크 상태를 확인하지 못했어요. 다시 시도해 주세요.";
@@ -2838,6 +2919,7 @@ $("more-rows").innerHTML = moreItems.map(([route, title, caption]) => {
 
 const routePositions = new Map();
 function resetRouteState() {
+  cancelSessionVerification();
   clearReadingCache();
   measuredViews.clear();
   routePositions.clear();

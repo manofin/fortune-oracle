@@ -638,6 +638,21 @@ def main():
         page.unroute("**/api/profile", drop_completed_put)
         passed.append("a committed PUT with a lost reply revalidates the session and replaces the old rendered profile")
 
+        submitted = {
+            "birth_calendar": "lunar", "birth_leap_month": True, "birth_date": "2023-02-01",
+            "birth_time": "10:30", "timezone": "한국 시간", "display_name": " 가상 별명 ",
+            "gender": "", "use_true_solar_time": True, "solar_longitude": 126.5,
+            "birthplace_text": " 가상 지역 ", "latitude": 37, "longitude": 127,
+        }
+        saved = {**submitted, "birth_date": "2023-03-22", "birth_date_input": submitted["birth_date"],
+                 "timezone": "Asia/Seoul", "display_name": "가상 별명", "gender": "unknown",
+                 "birthplace_text": "가상 지역"}
+        assert page.evaluate("([submitted, saved]) => submittedProfileMatches(submitted, saved)", [submitted, saved])
+        for key, value in {"solar_longitude": 127, "birth_leap_month": False, "birth_date_input": "2023-02-02"}.items():
+            assert not page.evaluate("([submitted, saved]) => submittedProfileMatches(submitted, saved)",
+                                     [submitted, {**saved, key: value}])
+        passed.append("profile reconciliation compares normalized lunar input and exact location and solar settings")
+
         page.route("**/api/profile", lambda route: route.abort("failed"))
         page.route("**/api/session", lambda route: route.abort("failed"))
         page.locator("#display-name").fill("오프라인입력")

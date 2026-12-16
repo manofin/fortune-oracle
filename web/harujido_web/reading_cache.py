@@ -55,10 +55,7 @@ class SessionReadingCache:
     def get(self, session_id, profile_fp, endpoint_key, scope_key) -> bytes | None:
         with self._lock:
             bucket = self._sessions.get(session_id)
-            if bucket is None:
-                return None
-            if bucket.profile_fp != profile_fp:
-                self._remove_session(session_id)
+            if bucket is None or bucket.profile_fp != profile_fp:
                 return None
             key = (endpoint_key, scope_key)
             entry = bucket.entries.get(key)
