@@ -67,7 +67,7 @@ def _transaction_child(path, token, phase, operation):
         raise ValueError(operation)
 
 
-def _snapshot_child(source, destination, phase, operation):
+def _snapshot_child(source, destination, phase, operation, option, credential):
     from harujido_web import snapshots
 
     link = snapshots.os.link
@@ -81,7 +81,40 @@ def _snapshot_child(source, destination, phase, operation):
         return result
 
     snapshots.os.link = at_publication
-    getattr(snapshots, operation)(source, destination)
+    if phase == "active-encryption":
+        run = snapshots.subprocess.run
+
+        def supervise_encryption(command, *args, **kwargs):
+            if command[1:3] == ["cms", "-encrypt"]:
+                # Give the test supervisor the command and a partial input, so it
+                # can own and reap both processes after the crash.
+                _ready(boundary="active-encryption", command=command, prefix=kwargs["input"][:16].hex())
+                raise AssertionError("Encryption barrier unexpectedly released")
+            return run(command, *args, **kwargs)
+
+        snapshots.subprocess.run = supervise_encryption
+    elif phase == "processing" and operation == "backup":
+        run = snapshots.subprocess.run
+
+        def during_encryption(command, *args, **kwargs):
+            if command[1:3] == ["cms", "-encrypt"]:
+                _ready(boundary="encryption")
+            return run(command, *args, **kwargs)
+
+        snapshots.subprocess.run = during_encryption
+    elif phase == "processing":
+        copy = snapshots._copy_aggregates
+
+        def during_extraction(src, *args):
+            def trace(statement):
+                if statement.startswith("SELECT day, event, view, count FROM metric_counts"):
+                    _ready(boundary="aggregate-extraction")
+
+            src.set_trace_callback(trace)
+            return copy(src, *args)
+
+        snapshots._copy_aggregates = during_extraction
+    getattr(snapshots, operation)(source, destination, **{option: credential})
 
 
 def _server_child(path):
@@ -212,7 +245,9 @@ def test_sigkill_profile_deletion_keeps_session_receipt_cascade_atomic(tmp_path,
 @pytest.mark.skipif(os.name != "posix", reason="Uses POSIX SIGKILL and private hardlink publication")
 @pytest.mark.parametrize("phase", ["before", "after"])
 @pytest.mark.parametrize("operation", ["backup", "restore_aggregates"])
-def test_sigkill_snapshot_never_publishes_an_incomplete_database(tmp_path, phase, operation):
+def test_sigkill_snapshot_never_publishes_an_incomplete_database(
+    tmp_path, phase, operation, snapshot_credentials, decrypt_snapshot,
+):
     from harujido_web import snapshots
 
     tmp_path.chmod(0o700)
@@ -220,38 +255,135 @@ def test_sigkill_snapshot_never_publishes_an_incomplete_database(tmp_path, phase
     token = store.create(86400)
     assert store.save(token, PROFILE)
     assert store.record_event(token, DAY, "visit", "entry")
-    destination = tmp_path / "published.sqlite3"
-    with _child(tmp_path, "snapshot", store.path, destination, phase, operation) as process:
+    cert, key = snapshot_credentials
+    source = store.path
+    if operation == "backup":
+        filename, option, credential = "data.cms", "recipient_cert", cert
+    else:
+        source = tmp_path / "source.cms"
+        snapshots.backup(store.path, source, recipient_cert=cert)
+        filename, option, credential = "data.sqlite3", "private_key", key
+    destination = tmp_path / ("published" + Path(filename).suffix)
+    with _child(tmp_path, "snapshot", source, destination, phase, operation, option, credential) as process:
         assert _message(process)["boundary"] == f"{phase}-publication"
         assert destination.exists() is (phase == "after")
         _kill(process)
 
     _healthy(store.path)
-    # SIGKILL cannot run TemporaryDirectory cleanup. Any remaining staging
-    # database must still be private and complete, never a public partial file.
+    # SIGKILL at publication leaves only the completed output in staging.
     stages = list(tmp_path.glob(".harujido-snapshot-*"))
     assert len(stages) == 1
     assert stages[0].stat().st_mode & 0o777 == 0o700
-    staged = stages[0] / "data.sqlite3"
+    staged = stages[0] / filename
+    assert list(stages[0].iterdir()) == [staged]
+    assert b"display_name" not in staged.read_bytes()
     assert staged.stat().st_mode & 0o777 == 0o600
-    _healthy(staged)
+    staged_db = decrypt_snapshot(staged, key, "staged.sqlite3") if operation == "backup" else staged
+    _healthy(staged_db)
     if phase == "before":
         assert not destination.exists()
-        getattr(snapshots, operation)(store.path, destination)
+        getattr(snapshots, operation)(source, destination, **{option: credential})
     else:
         before = destination.read_bytes()
         with pytest.raises(FileExistsError):
-            getattr(snapshots, operation)(store.path, destination)
+            getattr(snapshots, operation)(source, destination, **{option: credential})
         assert destination.read_bytes() == before
-    _healthy(destination)
+    database = decrypt_snapshot(destination, key) if operation == "backup" else destination
+    _healthy(database)
     assert destination.stat().st_mode & 0o777 == 0o600
-    assert _rows(destination, "SELECT day, event, view, count FROM metric_counts") == [(DAY, "visit", "entry", 1)]
+    assert _rows(database, "SELECT day, event, view, count FROM metric_counts") == [(DAY, "visit", "entry", 1)]
     if operation == "backup":
-        assert WebStore(destination).find(token)["profile"] == PROFILE
+        assert WebStore(database).find(token)["profile"] == PROFILE
     else:
         assert _rows(destination, "SELECT * FROM web_sessions") == []
         assert _rows(destination, "SELECT * FROM metric_receipts") == []
         assert PROFILE["display_name"].encode() not in destination.read_bytes()
+
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Uses POSIX SIGKILL")
+@pytest.mark.parametrize("operation, boundary", [
+    ("backup", "encryption"),
+    ("restore_aggregates", "aggregate-extraction"),
+])
+def test_sigkill_during_snapshot_work_leaves_no_private_plaintext(
+    tmp_path, operation, boundary, snapshot_credentials,
+):
+    from harujido_web import snapshots
+
+    store = WebStore(tmp_path / "live.sqlite3")
+    token = store.create(86400)
+    assert store.save(token, PROFILE)
+    assert store.record_event(token, DAY, "visit", "entry")
+    cert, key = snapshot_credentials
+    source, option, credential = store.path, "recipient_cert", cert
+    if operation == "restore_aggregates":
+        source, option, credential = tmp_path / "source.cms", "private_key", key
+        snapshots.backup(store.path, source, recipient_cert=cert)
+    destination = tmp_path / "not-published"
+
+    with _child(tmp_path, "snapshot", source, destination, "processing", operation, option, credential) as process:
+        assert _message(process)["boundary"] == boundary
+        _kill(process)
+
+    assert not destination.exists()
+    stages = list(tmp_path.glob(".harujido-snapshot-*"))
+    assert len(stages) == 1
+    files = [tmp_path] if operation == "backup" else stages
+    for directory in files:
+        for path in directory.rglob("*"):
+            if path.is_file() and path != store.path:
+                contents = path.read_bytes()
+                assert PROFILE["display_name"].encode() not in contents
+                if operation == "backup":
+                    assert b"SQLite format 3\x00" not in contents
+
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Uses POSIX SIGKILL")
+def test_sigkill_while_real_openssl_is_reading_snapshot(tmp_path, snapshot_credentials):
+    store = WebStore(tmp_path / "live.sqlite3")
+    token = store.create(86400)
+    assert store.save(token, PROFILE)
+    cert, _ = snapshot_credentials
+    destination = tmp_path / "not-published"
+
+    with _child(tmp_path, "snapshot", store.path, destination, "active-encryption",
+                "backup", "recipient_cert", cert) as snapshot:
+        barrier = _message(snapshot)
+        assert barrier["boundary"] == "active-encryption"
+        read_fd, write_fd = os.pipe()
+        with os.fdopen(read_fd, "rb") as reader, os.fdopen(write_fd, "wb") as writer:
+            with subprocess.Popen(barrier["command"], stdin=reader, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, env=_environment(tmp_path)) as openssl:
+                try:
+                    writer.write(bytes.fromhex(barrier["prefix"]))
+                    writer.flush()
+                    with selectors.DefaultSelector() as pending:
+                        pending.register(reader, selectors.EVENT_READ)
+                        deadline = time.monotonic() + 5
+                        while pending.select(timeout=0):
+                            assert openssl.poll() is None and time.monotonic() < deadline
+                            time.sleep(0.01)
+                    # Only OpenSSL can drain the input pipe. Keep it open so
+                    # OpenSSL is still waiting for the rest of the database.
+                    assert openssl.poll() is None
+                    assert not destination.exists()
+                    _kill(snapshot)
+                    _kill(openssl)
+                finally:
+                    if openssl.poll() is None:
+                        openssl.kill()
+
+    assert not destination.exists()
+    stages = list(tmp_path.glob(".harujido-snapshot-*"))
+    assert len(stages) == 1
+    assert (stages[0] / "data.cms").exists()
+    for path in stages[0].rglob("*"):
+        if path.is_file():
+            contents = path.read_bytes()
+            assert PROFILE["display_name"].encode() not in contents
+            assert b"SQLite format 3\x00" not in contents
 
 
 def _http_child(port, path, method):

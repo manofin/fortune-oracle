@@ -116,7 +116,10 @@ def test_invite_needs_successful_server_creation_in_current_layout(app):
     assert b"PRIVATE_CANARY" not in store.path.read_bytes()
 
 
-def test_concurrent_pairing_and_backup_keep_counts_without_restoring_sessions(tmp_path):
+def test_concurrent_pairing_and_backup_keep_counts_without_restoring_sessions(
+    tmp_path, snapshot_credentials, decrypt_snapshot,
+):
+    cert, key = snapshot_credentials
     store = WebStore(tmp_path / "live.sqlite3")
     token = store.create(3600)
     store.save(token, PROFILE)
@@ -129,9 +132,10 @@ def test_concurrent_pairing_and_backup_keep_counts_without_restoring_sessions(tm
         assert sum(results) == 3
     expected = {(day, action, layout): 1 for action in (VIEW, OPEN, CREATE) for layout in (BASE, NEXT, WIDE)}
     assert totals(store) == expected
-    snapshot, restored = tmp_path / "snapshot.sqlite3", tmp_path / "restored.sqlite3"
-    snapshots.backup(store.path, snapshot)
-    snapshots.restore_aggregates(snapshot, restored)
+    snapshot, restored = tmp_path / "snapshot.cms", tmp_path / "restored.sqlite3"
+    snapshots.backup(store.path, snapshot, recipient_cert=cert)
+    assert totals(WebStore(decrypt_snapshot(snapshot, key))) == expected
+    snapshots.restore_aggregates(snapshot, restored, private_key=key)
     recovered = WebStore(restored)
     assert not recovered.find(token)
     assert totals(recovered) == expected

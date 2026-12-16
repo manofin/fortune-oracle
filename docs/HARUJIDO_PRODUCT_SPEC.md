@@ -47,7 +47,6 @@
 - `/voice_fortune`: 지원 환경에서 TTS, 그 외 텍스트 fallback.
 - `/도움말`: 한국어 도움말.
 
-`HARUJIDO_PUBLIC_TELEGRAM=1`의 하루지도 전용 공개 native handler는 일반 gateway 명령이나 agent 권한을 개방하지 않는다. 공개 경로의 심층·궁합·음성은 이용 불가 안내를 반환할 수 있다. 이 문서는 실제 Telegram 두 계정 격리나 메시지 수신 검증의 증거가 아니다.
 
 ## 기본 비활성 기능
 

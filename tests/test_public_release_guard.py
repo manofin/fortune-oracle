@@ -109,7 +109,7 @@ def test_accepts_independent_initial_snapshot(snapshot: Path, state: str) -> Non
         "web/instance/session.json", "sessions/session.md", "state.db",
         "web/state.sqlite3-wal", "cron/jobs.json", "cron/output/result.txt",
         "worker.log.1", "events.jsonl", "crontab", "id_ed25519", "state.db.gz",
-        "credentials.json.save", "profiles_backup.json", "session-export.zip",
+        "credentials.json.save", "private.cms", "private.p7m", "profiles_backup.json", "session-export.zip",
     ],
 )
 def test_runtime_and_secret_paths_are_blocked_even_with_safe_content(snapshot: Path, relative: str) -> None:

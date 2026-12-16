@@ -24,7 +24,6 @@
 - `HARUJIDO_DEEP_MODEL`, `HARUJIDO_DEEP_MODEL_LABEL`: 선택한 모델과 출력 출처 라벨. 자신의 provider 설정과 맞춘다.
 - `HARUJIDO_DEEP_TIMEOUT_SEC`: provider timeout, 기본 30초.
 - `HARUJIDO_DEEP_QOPUS_API_KEY`: 호환 endpoint 자격증명. 실제 값은 private `runtime.env`에 보관하고 기본값을 운영 인증수단으로 쓰지 않는다.
-- `HARUJIDO_PUBLIC_TELEGRAM`: 정확히 `1`일 때 하루지도 전용 공개 native handler를 등록한다. 일반 agent 권한 개방 설정이 아니다.
 - `HARUJIDO_DAILY_ENABLED`: 실제 일일 발송은 이 값 `1`과 실행 시 `--send`를 함께 요구한다. 기본은 dry-run이다.
 
 웹 전용 변수와 기본 비활성 기능은 [웹 안내](../web/README.md)에 정리했다. 환경변수 목록만으로 활성화를 권장하거나 서비스 설정을 변경하지 않는다.

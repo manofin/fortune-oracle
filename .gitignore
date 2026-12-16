@@ -143,3 +143,6 @@ node_modules/
 !*.env.example
 !*.env.sample
 !*.env.template
+
+*.cms
+*.p7m

@@ -1,4 +1,5 @@
 """Synthetic recovery regressions; never use operator stores or credentials."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,7 @@ import secrets
 import sqlite3
 import subprocess
 import sys
+import textwrap
 import time
 
 import pytest
@@ -28,24 +30,39 @@ def state(tmp_path):
     return store, token, profile
 
 
+def backup_options(operation, credentials):
+    return {"recipient_cert": credentials[0]} if operation is backup else {}
+
+
 def read(path, sql):
     with sqlite3.connect(path) as db:
         return db.execute(sql).fetchall()
 
 
-def test_full_backup_is_consistent_private_and_does_not_modify_source(state, tmp_path):
+@pytest.mark.parametrize("algorithm, option", [("ec", "ec_paramgen_curve:prime256v1"), ("rsa:2048", None)])
+def test_full_backup_is_consistent_private_and_does_not_modify_source(
+    state, tmp_path, make_snapshot_credentials, decrypt_snapshot, algorithm, option,
+):
+    cert, key = make_snapshot_credentials(algorithm, option)
     store, token, profile = state
     before = store.path.read_bytes()
-    snapshot = tmp_path / "snapshot.sqlite3"
-    assert backup(store.path, snapshot)["contains_private_session_data"] is True
+    snapshot = tmp_path / "snapshot.cms"
+    assert backup(store.path, snapshot, recipient_cert=cert) == {
+        "ok": True, "operation": "backup", "contains_private_session_data": True,
+        "encrypted": True, "encryption": "cms-aes-256-gcm",
+    }
+    assert not snapshot.read_bytes().startswith(b"SQLite format 3\x00")
+    assert b"display_name" not in snapshot.read_bytes()
+    plain = decrypt_snapshot(snapshot, key)
     assert store.path.read_bytes() == before
-    assert WebStore(snapshot).find(token)["profile"] == profile
-    assert read(snapshot, "PRAGMA integrity_check") == [("ok",)]
+    assert WebStore(plain).find(token)["profile"] == profile
+    assert read(plain, "PRAGMA integrity_check") == [("ok",)]
     assert snapshot.stat().st_mode & 0o777 == 0o600
     assert not list(tmp_path.glob(".harujido-snapshot-*"))
 
 
-def test_wal_commits_are_included_in_standalone_snapshot(state, tmp_path):
+def test_wal_commits_are_included_in_standalone_snapshot(state, tmp_path, snapshot_credentials, decrypt_snapshot):
+    cert, key = snapshot_credentials
     store, token, _ = state
     with sqlite3.connect(store.path) as writer:
         assert writer.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
@@ -53,17 +70,19 @@ def test_wal_commits_are_included_in_standalone_snapshot(state, tmp_path):
         writer.execute("UPDATE web_sessions SET profile=?", (json.dumps({"display_name": "WAL synthetic person"}),))
         writer.commit()
         assert Path(str(store.path) + "-wal").stat().st_size > 0
-        snapshot = tmp_path / "standalone.sqlite3"
-        backup(store.path, snapshot)
-        assert read(snapshot, "PRAGMA journal_mode") == [("delete",)]
-        assert WebStore(snapshot).find(token)["profile"]["display_name"] == "WAL synthetic person"
-        assert not Path(str(snapshot) + "-wal").exists()
+        snapshot = tmp_path / "standalone.cms"
+        backup(store.path, snapshot, recipient_cert=cert)
+        plain = decrypt_snapshot(snapshot, key)
+        assert read(plain, "PRAGMA journal_mode") == [("delete",)]
+        assert WebStore(plain).find(token)["profile"]["display_name"] == "WAL synthetic person"
+        assert not Path(str(plain) + "-wal").exists()
 
 
 @pytest.mark.parametrize("schema", ["with-read-cap", "before-read-cap", "before-invites"])
-def test_aggregate_recovery_does_not_revive_deleted_cookie_even_with_new_secret(state, tmp_path, schema):
+def test_aggregate_recovery_does_not_revive_deleted_cookie_even_with_new_secret(state, tmp_path, schema, snapshot_credentials, decrypt_snapshot):
+    cert, key = snapshot_credentials
     store, token, profile = state
-    snapshot, restored = tmp_path / "old.sqlite3", tmp_path / "recovered.sqlite3"
+    snapshot, restored = tmp_path / "old.cms", tmp_path / "recovered.sqlite3"
     with store.connect() as db:
         if schema == "before-invites":
             db.execute("DROP TABLE compat_invites")
@@ -72,9 +91,9 @@ def test_aggregate_recovery_does_not_revive_deleted_cookie_even_with_new_secret(
                 db.execute("ALTER TABLE compat_invites DROP COLUMN read_count")
             db.execute("INSERT INTO compat_invites(token_hash, session_id, expires_at) VALUES (?, ?, ?)",
                        (store.key("synthetic invite"), store.key(token), int(time.time()) + 600))
-    backup(store.path, snapshot)
+    backup(store.path, snapshot, recipient_cert=cert)
     store.delete(token)
-    result = restore_aggregates(snapshot, restored)
+    result = restore_aggregates(snapshot, restored, private_key=key)
     assert result == {"ok": True, "operation": "restore-aggregates", "aggregate_rows": 1,
                       "sessions_restored": 0, "profiles_restored": 0, "receipts_restored": 0}
     assert read(restored, "SELECT * FROM web_sessions") == []
@@ -91,25 +110,25 @@ def test_aggregate_recovery_does_not_revive_deleted_cookie_even_with_new_secret(
     assert response.status_code == 200 and response.json["profile"] is None
     assert profile["display_name"] not in response.get_data(as_text=True)
     assert client.get_cookie("harujido_session").value != token
-    assert WebStore(snapshot).find(token)["profile"] == profile
+    assert WebStore(decrypt_snapshot(snapshot, key)).find(token)["profile"] == profile
 
 
 @pytest.mark.parametrize("operation", [backup, restore_aggregates])
-def test_existing_target_and_source_cannot_be_overwritten(operation, state, tmp_path):
+def test_existing_target_and_source_cannot_be_overwritten(operation, state, tmp_path, snapshot_credentials):
     store, _, _ = state
     before = store.path.read_bytes()
     with pytest.raises(FileExistsError):
-        operation(store.path, store.path)
+        operation(store.path, store.path, **backup_options(operation, snapshot_credentials))
     destination = tmp_path / "existing.sqlite3"
     destination.write_bytes(b"synthetic existing file")
     with pytest.raises(FileExistsError):
-        operation(store.path, destination)
+        operation(store.path, destination, **backup_options(operation, snapshot_credentials))
     assert store.path.read_bytes() == before
     assert destination.read_bytes() == b"synthetic existing file"
 
 
 @pytest.mark.parametrize("kind", ["source-link", "target-link", "parent-link", "public-source", "public-source-parent", "public-parent", "git-source", "git-target"])
-def test_unsafe_locations_are_rejected_before_publication(kind, state, tmp_path, monkeypatch):
+def test_unsafe_locations_are_rejected_before_publication(kind, state, tmp_path, monkeypatch, snapshot_credentials):
     store, _, _ = state
     source, destination = store.path, tmp_path / "output.sqlite3"
     private = tmp_path / "private"
@@ -136,12 +155,12 @@ def test_unsafe_locations_are_rejected_before_publication(kind, state, tmp_path,
         monkeypatch.setattr(snapshots, "SOURCE_ROOT", private)
         destination = private / "new.sqlite3"
     with pytest.raises(ValueError):
-        backup(source, destination)
+        backup(source, destination, recipient_cert=snapshot_credentials[0])
     assert not list(tmp_path.glob(".harujido-snapshot-*"))
 
 
 @pytest.mark.parametrize("mutation", ["corrupt", "foreign-key", "extra-table", "trigger", "columns"])
-def test_invalid_snapshot_never_leaves_partial_destination(mutation, state, tmp_path):
+def test_invalid_snapshot_never_leaves_partial_destination(mutation, state, tmp_path, snapshot_credentials):
     store, _, _ = state
     if mutation == "corrupt":
         store.path.write_bytes(b"not a database")
@@ -158,7 +177,7 @@ def test_invalid_snapshot_never_leaves_partial_destination(mutation, state, tmp_
     for operation in (backup, restore_aggregates):
         destination = tmp_path / (operation.__name__ + ".sqlite3")
         with pytest.raises((ValueError, sqlite3.DatabaseError)):
-            operation(store.path, destination)
+            operation(store.path, destination, **backup_options(operation, snapshot_credentials))
         assert not destination.exists()
         assert not list(tmp_path.glob(".harujido-snapshot-*"))
 
@@ -203,45 +222,49 @@ def test_historical_counts_survive_repeated_aggregate_only_restores(state, tmp_p
         source = restored
 
 
-def test_busy_source_has_bounded_backup_and_no_published_partial_file(state, tmp_path):
+def test_busy_source_has_bounded_backup_and_no_published_partial_file(state, tmp_path, snapshot_credentials):
     store, _, _ = state
     destination = tmp_path / "timeout.sqlite3"
     with sqlite3.connect(store.path) as lock:
         lock.execute("BEGIN EXCLUSIVE")
         start = time.monotonic()
         with pytest.raises(TimeoutError):
-            backup(store.path, destination, timeout=0.15)
+            backup(store.path, destination, recipient_cert=snapshot_credentials[0], timeout=0.15)
         assert time.monotonic() - start < 1.5
     assert not destination.exists()
     assert not list(tmp_path.glob(".harujido-snapshot-*"))
 
 
-def test_cli_errors_never_echo_private_path_or_sqlite_detail(tmp_path):
+@pytest.mark.parametrize("option, expected", [("--source", 1), ("--private-keey", 2), ("--timeout", 2)])
+def test_cli_errors_never_echo_private_path_or_sqlite_detail(tmp_path, snapshot_credentials, option, expected):
     path = Path(__file__).resolve().parents[1] / "scripts/harujido_web_snapshot.py"
     marker = "synthetic_private_filename"
-    environment = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
-    result = subprocess.run([sys.executable, str(path), "backup", "--source", str(tmp_path / marker),
-                             "--destination", str(tmp_path / "new.sqlite3")], capture_output=True, text=True, env=environment)
-    assert result.returncode == 1
+    cert, _ = snapshot_credentials
+    command = [sys.executable, "-B", str(path), "backup", "--recipient-cert", str(cert),
+               "--destination", str(tmp_path / "new.sqlite3")]
+    if option != "--source":
+        command.extend(["--source", str(tmp_path / "absent.sqlite3")])
+    result = subprocess.run([*command, option, str(tmp_path / marker)], capture_output=True, text=True, timeout=10)
+    assert result.returncode == expected
     assert json.loads(result.stdout)["error"] == "snapshot_failed"
-    assert marker not in result.stdout + result.stderr
-    assert "Traceback" not in result.stdout + result.stderr
+    assert marker not in result.stdout
+    assert result.stderr == ""
 
 
 @pytest.mark.parametrize("suffix", ["-wal", "-shm", "-journal"])
 @pytest.mark.parametrize("operation", [backup, restore_aggregates])
-def test_absent_destination_with_old_sidecars_is_not_a_fresh_target(operation, suffix, state, tmp_path):
+def test_absent_destination_with_old_sidecars_is_not_a_fresh_target(operation, suffix, state, tmp_path, snapshot_credentials):
     store, _, _ = state
     destination = tmp_path / "new.sqlite3"
     sidecar = Path(str(destination) + suffix)
     sidecar.write_bytes(b"synthetic stale bookkeeping")
     with pytest.raises(FileExistsError):
-        operation(store.path, destination)
+        operation(store.path, destination, **backup_options(operation, snapshot_credentials))
     assert not destination.exists()
     assert sidecar.read_bytes() == b"synthetic stale bookkeeping"
 
 
-def test_weakened_schema_with_same_column_names_is_rejected(state, tmp_path):
+def test_weakened_schema_with_same_column_names_is_rejected(state, tmp_path, snapshot_credentials):
     store, _, _ = state
     with sqlite3.connect(store.path) as db:
         db.execute("DROP TABLE metric_receipts")
@@ -249,12 +272,12 @@ def test_weakened_schema_with_same_column_names_is_rejected(state, tmp_path):
     for operation in (backup, restore_aggregates):
         destination = tmp_path / (operation.__name__ + ".sqlite3")
         with pytest.raises(ValueError, match="Unsupported database"):
-            operation(store.path, destination)
+            operation(store.path, destination, **backup_options(operation, snapshot_credentials))
         assert not destination.exists()
 
 
 @pytest.mark.parametrize("operation", [backup, restore_aggregates])
-def test_directory_fsync_failure_rolls_back_our_new_destination(operation, state, tmp_path, monkeypatch):
+def test_directory_fsync_failure_rolls_back_our_new_destination(operation, state, tmp_path, monkeypatch, snapshot_credentials):
     store, _, _ = state
     destination = tmp_path / "failed.sqlite3"
     calls = []
@@ -266,12 +289,15 @@ def test_directory_fsync_failure_rolls_back_our_new_destination(operation, state
         return original(fd)
     monkeypatch.setattr(snapshots.os, "fsync", failing_directory_fsync)
     with pytest.raises(OSError, match="synthetic directory sync failure"):
-        operation(store.path, destination)
+        operation(store.path, destination, **backup_options(operation, snapshot_credentials))
     assert not destination.exists()
     assert not list(tmp_path.glob(".harujido-snapshot-*"))
 
 
-def test_cleanup_failure_after_publication_is_reported_as_uncertain(state, tmp_path, monkeypatch):
+def test_cleanup_failure_after_publication_is_reported_as_uncertain(
+    state, tmp_path, monkeypatch, snapshot_credentials, decrypt_snapshot,
+):
+    cert, key = snapshot_credentials
     store, _, _ = state
     destination = tmp_path / "published.sqlite3"
     original = os.rmdir
@@ -282,8 +308,8 @@ def test_cleanup_failure_after_publication_is_reported_as_uncertain(state, tmp_p
     with monkeypatch.context() as patch:
         patch.setattr(snapshots.os, "rmdir", fail_staging_cleanup)
         with pytest.raises(snapshots.PublicationUncertainError):
-            backup(store.path, destination)
-    assert read(destination, "PRAGMA integrity_check") == [("ok",)]
+            backup(store.path, destination, recipient_cert=cert)
+    assert read(decrypt_snapshot(destination, key), "PRAGMA integrity_check") == [("ok",)]
     assert destination.stat().st_mode & 0o777 == 0o600
 
 
@@ -299,7 +325,7 @@ def test_restore_allowlist_covers_every_current_metric_label():
         assert views <= snapshots.EVENTS[event]
 
 
-def test_invite_funnel_counts_survive_backup_and_aggregate_restore(tmp_path):
+def test_invite_funnel_counts_survive_backup_and_aggregate_restore(tmp_path, snapshot_credentials):
     from test_harujido_web import PROFILE, session
 
     live, snapshot, restored = [tmp_path / (name + ".sqlite3") for name in ("live", "snapshot", "restored")]
@@ -319,11 +345,190 @@ def test_invite_funnel_counts_survive_backup_and_aggregate_restore(tmp_path):
     assert recipient.put("/api/profile", json=birth, headers={
         **recipient_auth, "X-Harujido-Profile-Source": "invite_recipient",
     }).status_code == 200
-    backup(live, snapshot)
-    restore_aggregates(snapshot, restored)
+    cert, key = snapshot_credentials
+    backup(live, snapshot, recipient_cert=cert)
+    restore_aggregates(snapshot, restored, private_key=key)
     counts = "SELECT event, count FROM metric_counts WHERE view = 'invite' ORDER BY event"
     assert read(restored, counts) == read(live, counts) == [
         ("invite_created", 1), ("invite_friend_read", 1), ("invite_profile_saved", 1),
         ("invite_read", 2), ("invite_reading_viewed", 1),
     ]
     assert read(restored, "SELECT * FROM metric_receipts") == []
+
+
+@pytest.mark.parametrize("kind", ["private-key", "combined", "weak-rsa", "ed25519", "writable", "writable-parent"])
+def test_invalid_recipient_fails_before_touching_sqlite(kind, tmp_path, make_snapshot_credentials, monkeypatch):
+    algorithm = {"weak-rsa": "rsa:1024", "ed25519": "ed25519"}.get(kind, "ec")
+    cert, key = make_snapshot_credentials(algorithm, "ec_paramgen_curve:prime256v1" if algorithm == "ec" else None)
+    if kind == "private-key":
+        cert = key
+    elif kind == "combined":
+        cert.write_bytes(cert.read_bytes() + key.read_bytes())
+    elif kind == "writable":
+        cert.chmod(0o666)
+    elif kind == "writable-parent":
+        cert.parent.chmod(0o770)
+
+    def unexpected_source(*args):
+        pytest.fail("SQLite must not open before recipient validation")
+
+    monkeypatch.setattr(snapshots, "_source", unexpected_source)
+    destination = tmp_path / "snapshot.cms"
+    with pytest.raises(ValueError):
+        backup(tmp_path / "absent.sqlite3", destination, recipient_cert=cert)
+    assert not destination.exists()
+    assert not list(tmp_path.glob(".harujido-snapshot-*"))
+
+
+@pytest.mark.parametrize("kind", ["tampered", "wrong-key", "readable-key", "unkeyed"])
+def test_invalid_encrypted_restore_never_publishes(kind, state, tmp_path, make_snapshot_credentials):
+    store, _, _ = state
+    cert, key = make_snapshot_credentials()
+    encrypted = tmp_path / "snapshot.cms"
+    backup(store.path, encrypted, recipient_cert=cert)
+    if kind == "wrong-key":
+        _, key = make_snapshot_credentials(name="wrong")
+    elif kind == "tampered":
+        raw = bytearray(encrypted.read_bytes())
+        raw[len(raw) // 2] ^= 1
+        encrypted.write_bytes(raw)
+    elif kind == "readable-key":
+        key.chmod(0o644)
+    elif kind == "unkeyed":
+        key = None
+    restored = tmp_path / "restored.sqlite3"
+    error = sqlite3.DatabaseError if kind == "unkeyed" else ValueError
+    with pytest.raises(error):
+        restore_aggregates(encrypted, restored, private_key=key)
+    assert not restored.exists()
+    assert not list(tmp_path.glob(".harujido-snapshot-*"))
+
+
+@pytest.mark.parametrize("operation,options", [
+    ("backup", []),
+    ("backup", ["--recipient-cert", "--private-key"]),
+    ("restore-aggregates", ["--recipient-cert"]),
+])
+def test_cli_rejects_invalid_credential_options(operation, options, state, tmp_path, snapshot_credentials):
+    store, _, _ = state
+    cert, key = snapshot_credentials
+    paths = {"--recipient-cert": cert, "--private-key": key}
+    script = Path(__file__).resolve().parents[1] / "scripts/harujido_web_snapshot.py"
+    destination = tmp_path / "new-output"
+    result = subprocess.run(
+        [sys.executable, "-B", str(script), operation, "--source", str(store.path),
+         "--destination", str(destination), *(str(arg) for opt in options for arg in (opt, paths[opt]))],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 1
+    assert json.loads(result.stdout)["error"] == "snapshot_failed"
+    assert result.stderr == ""
+    assert str(tmp_path) not in result.stdout
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize("kind", ["trusted", "x509", "double", "trailing"])
+def test_recipient_must_be_exactly_one_conventional_pem(kind, state, tmp_path, snapshot_credentials):
+    store, _, _ = state
+    cert, _ = snapshot_credentials
+    pem = cert.read_bytes()
+    content = {
+        "trusted": pem.replace(b"CERTIFICATE", b"TRUSTED CERTIFICATE") + pem,
+        "x509": pem.replace(b"CERTIFICATE", b"X509 CERTIFICATE") + pem,
+        "double": pem + pem,
+        "trailing": pem + b"Unexpected trailing text",
+    }[kind]
+    cert.write_bytes(content)
+    destination = tmp_path / "snapshot.cms"
+    with pytest.raises(ValueError, match="Expected a single public recipient certificate"):
+        backup(store.path, destination, recipient_cert=cert)
+    assert not destination.exists()
+    assert not list(tmp_path.glob(".harujido-snapshot-*"))
+
+
+def test_encryption_uses_validated_cert_even_if_input_path_changes(
+    state, tmp_path, make_snapshot_credentials, decrypt_snapshot, monkeypatch,
+):
+    store, token, profile = state
+    cert, key = make_snapshot_credentials()
+    replacement, _ = make_snapshot_credentials(name="replacement")
+    run = snapshots._run_openssl
+
+    def replace_after_inspection(openssl, end, *args, **kwargs):
+        result = run(openssl, end, *args, **kwargs)
+        if args[0] == "x509" and "-text" in args:
+            cert.write_bytes(replacement.read_bytes())
+        return result
+
+    monkeypatch.setattr(snapshots, "_run_openssl", replace_after_inspection)
+    destination = tmp_path / "snapshot.cms"
+    backup(store.path, destination, recipient_cert=cert)
+    assert WebStore(decrypt_snapshot(destination, key)).find(token)["profile"] == profile
+
+
+
+@pytest.mark.parametrize("kind", ["second-certificate", "arbitrary", "private-key"])
+def test_recipient_rejects_trailing_decoded_bytes(kind, state, tmp_path, snapshot_credentials):
+    store, _, _ = state
+    cert, key = snapshot_credentials
+    der = subprocess.check_output(["openssl", "x509", "-in", str(cert), "-outform", "DER"], timeout=10)
+    trailing = b"unexpected bytes"
+    if kind == "second-certificate":
+        trailing = der
+    elif kind == "private-key":
+        trailing = subprocess.check_output(["openssl", "pkey", "-in", str(key), "-outform", "DER"], timeout=10)
+    encoded = base64.b64encode(der + trailing).decode("ascii")
+    cert.write_text("-----BEGIN CERTIFICATE-----\n" + textwrap.fill(encoded, width=64)
+                    + "\n-----END CERTIFICATE-----\n", encoding="ascii")
+    destination = tmp_path / "snapshot.cms"
+    with pytest.raises(ValueError, match="Expected a single public recipient certificate"):
+        backup(store.path, destination, recipient_cert=cert)
+    assert not destination.exists()
+    assert not list(tmp_path.glob(".harujido-snapshot-*"))
+
+
+@pytest.mark.parametrize("cipher", ["aes-256-cbc", "aes-128-gcm"])
+def test_restore_rejects_unsupported_cms_cipher(cipher, state, tmp_path, snapshot_credentials):
+    store, _, _ = state
+    cert, key = snapshot_credentials
+    encrypted, restored = tmp_path / "input.cms", tmp_path / "restored.sqlite3"
+    subprocess.run(
+        ["openssl", "cms", "-encrypt", "-binary", f"-{cipher}", "-outform", "DER",
+         "-in", str(store.path), "-out", str(encrypted), "-recip", str(cert)],
+        capture_output=True, stdin=subprocess.DEVNULL, check=True, timeout=10,
+    )
+    encrypted.chmod(0o600)
+    with pytest.raises(ValueError, match="Unsupported encrypted snapshot cipher"):
+        restore_aggregates(encrypted, restored, private_key=key)
+    assert not restored.exists()
+    assert not list(tmp_path.glob(".harujido-snapshot-*"))
+
+
+def test_restore_rejects_bytes_appended_to_cms(state, tmp_path, snapshot_credentials):
+    store, _, _ = state
+    cert, key = snapshot_credentials
+    encrypted, restored = tmp_path / "input.cms", tmp_path / "restored.sqlite3"
+    backup(store.path, encrypted, recipient_cert=cert)
+    with encrypted.open("ab") as stream:
+        stream.write(b"unexpected bytes")
+    with pytest.raises(ValueError, match="Unsupported encrypted snapshot format"):
+        restore_aggregates(encrypted, restored, private_key=key)
+    assert not restored.exists()
+    assert not list(tmp_path.glob(".harujido-snapshot-*"))
+
+
+def test_restore_decrypts_validated_bytes_even_if_input_path_changes(state, tmp_path, snapshot_credentials, monkeypatch):
+    store, _, _ = state
+    cert, key = snapshot_credentials
+    encrypted, restored = tmp_path / "input.cms", tmp_path / "restored.sqlite3"
+    backup(store.path, encrypted, recipient_cert=cert)
+    run = snapshots._run_openssl
+
+    def replace_after_inspection(openssl, end, *args, **kwargs):
+        result = run(openssl, end, *args, **kwargs)
+        if args[:2] == ("cms", "-cmsout") and "-print" in args:
+            encrypted.write_bytes(b"unexpected replacement")
+        return result
+
+    monkeypatch.setattr(snapshots, "_run_openssl", replace_after_inspection)
+    assert restore_aggregates(encrypted, restored, private_key=key)["aggregate_rows"] == 1

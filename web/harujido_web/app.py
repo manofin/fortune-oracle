@@ -6,7 +6,7 @@ import gzip
 import hashlib
 import hmac
 from io import BytesIO
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv6Address, IPv6Network, ip_address
 import json
 import math
 import os
@@ -315,6 +315,7 @@ _SECRET_ENV_NAME = "HARUJIDO_WEB_SECRET"
 _WEB_ENV_KEYS = {
     "SECRET_KEY": _SECRET_ENV_NAME,
     "WEB_STORE": "HARUJIDO_WEB_STORE",
+    "TRUSTED_PROXY_HOPS": "HARUJIDO_WEB_TRUSTED_PROXY_HOPS",
     **{key: f"HARUJIDO_WEB_{key}" for key in ("PUBLIC_ORIGIN", "VERSION", *_PRIVACY_KEYS, *_FEATURE_FLAGS)},
 }
 
@@ -399,7 +400,7 @@ def _validate_env_corruption(config, remaining_env, overrides):
     secret = config["SECRET_KEY"]
     if isinstance(secret, str) and _is_corrupted_secret(secret):
         corrupted.append(_SECRET_ENV_NAME)
-    for key in ("VERSION", "WEB_STORE", *_FEATURE_FLAGS):
+    for key in ("VERSION", "WEB_STORE", "TRUSTED_PROXY_HOPS", *_FEATURE_FLAGS):
         value = config[key]
         if key == "WEB_STORE" and isinstance(value, os.PathLike):
             value = os.fsdecode(value)
@@ -487,6 +488,71 @@ def _normalize_public_origin(origin):
     return hostname, f"https://{hostname}{port_part}"
 
 
+def _parse_trusted_proxy_hops(value, *, from_override: bool) -> int:
+    if from_override:
+        if type(value) is int and 0 <= value <= 8:
+            return value
+    elif isinstance(value, str):
+        if value == "":
+            return 0
+        if re.fullmatch(r"[0-8]", value):
+            return int(value)
+    raise RuntimeError("HARUJIDO_WEB_TRUSTED_PROXY_HOPS must be an integer between 0 and 8")
+
+
+def _parse_trusted_proxies(values) -> frozenset:
+    error = "TRUSTED_PROXIES must contain valid IP addresses"
+    if isinstance(values, (str, bytes)):
+        raise RuntimeError(error)
+    try:
+        proxies = set()
+        for raw in values:
+            if isinstance(raw, str):
+                ip = _parse_ip(raw)
+            elif isinstance(raw, (IPv4Address, IPv6Address)) and not getattr(raw, "scope_id", None):
+                ip = getattr(raw, "ipv4_mapped", None) or raw
+            else:
+                ip = None
+            if ip is None:
+                raise ValueError
+            proxies.add(ip)
+        return frozenset(proxies)
+    except (TypeError, ValueError):
+        raise RuntimeError(error) from None
+
+
+def _parse_ip(raw):
+    if not isinstance(raw, str) or not raw or raw != raw.strip() or "%" in raw:
+        return None
+    try:
+        ip = ip_address(raw)
+    except ValueError:
+        return None
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
+def _peer_bucket_key(ip):
+    if isinstance(ip, IPv4Address):
+        return str(ip)
+    return str(IPv6Network((ip, 64), strict=False))
+
+
+def _rate_limit_peer(remote_addr, xff_headers, trusted_proxy_hops, trusted_proxies) -> str:
+    remote_ip = _parse_ip(remote_addr)
+    if remote_ip is None:
+        return "unknown"
+    if trusted_proxy_hops == 0 or remote_ip not in trusted_proxies:
+        return _peer_bucket_key(remote_ip)
+    if sum(len(header) for header in xff_headers) > 8192:
+        return _peer_bucket_key(remote_ip)
+    entries = [part.strip(" \t") for header in xff_headers for part in header.split(",")]
+    if len(entries) >= trusted_proxy_hops:
+        candidate = _parse_ip(entries[-trusted_proxy_hops])
+        if candidate is not None:
+            return _peer_bucket_key(candidate)
+    return _peer_bucket_key(remote_ip)
+
+
 def create_app(config=None):
     static = Path(__file__).parent / "static"
     app = Flask(__name__, static_folder=None, template_folder="static")
@@ -500,6 +566,7 @@ def create_app(config=None):
         READING_CACHE_TTL_SECONDS=86400,
         RATE_LIMIT_REQUESTS=120, RATE_LIMIT_WINDOW=60, RATE_LIMIT_CAPACITY=4096,
         RATE_LIMIT_INGRESS_REQUESTS=3600,
+        TRUSTED_PROXY_HOPS=0, TRUSTED_PROXIES=("127.0.0.1", "::1"),
     )
     remaining_env = {key: value for key, value in os.environ.items() if key.startswith("HARUJIDO_")}
     for key, env_key in _WEB_ENV_KEYS.items():
@@ -525,6 +592,13 @@ def create_app(config=None):
             )
     # A broken EnvironmentFile value may absorb the origin or be erased by normalization.
     _validate_env_corruption(app.config, remaining_env, overrides)
+    trusted_proxy_hops = _parse_trusted_proxy_hops(
+        app.config["TRUSTED_PROXY_HOPS"], from_override="TRUSTED_PROXY_HOPS" in overrides,
+    )
+    trusted_proxies = _parse_trusted_proxies(app.config["TRUSTED_PROXIES"])
+    if trusted_proxy_hops and not trusted_proxies:
+        raise RuntimeError("TRUSTED_PROXIES must contain valid IP addresses")
+    app.config.update(TRUSTED_PROXY_HOPS=trusted_proxy_hops, TRUSTED_PROXIES=trusted_proxies)
     # Environment opt-in is exactly "1"; Python callers must supply actual True.
     for flag in _FEATURE_FLAGS:
         value = app.config[flag]
@@ -642,7 +716,10 @@ def create_app(config=None):
             return error("feature_unavailable", "아직 제공하지 않는 프리뷰입니다.", 404)
         # A separate, higher transport ceiling bounds database lookups, including
         # forged cookies. Normal sessions behind one proxy have distinct budgets.
-        peer = ("peer", request.remote_addr or "unknown")
+        peer = ("peer", _rate_limit_peer(
+            request.remote_addr, request.headers.getlist("X-Forwarded-For"),
+            trusted_proxy_hops, trusted_proxies,
+        ))
         ingress_decision = ingress.consume(peer)
         if ingress_decision.error:
             return limited_response(ingress_decision)
@@ -660,7 +737,7 @@ def create_app(config=None):
         if not session_free and token and g.record is None:
             reading_cache.invalidate(store.key(token))
         # Only a live server-side session earns its own budget. Forged/expired
-        # cookies stay in the transport-peer bucket, regardless of proxy headers.
+        # cookies stay in the peer budget selected above.
         identity = ("session", store.key(token)) if g.record is not None else peer
         decision = limiter.consume(identity)
         if decision.error:
