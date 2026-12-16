@@ -7,7 +7,7 @@ npm ci --prefix plugins/hermes_ext/harujido/scripts --ignore-scripts --no-audit 
 
 python -B scripts/build_harujido_new_year_pdf.py \
   --birth-date 1990-06-15 --birth-time 13:37 --gender female \
-  --ephemeris /tmp/lamprey-ephem/de440s.bsp --require-all-systems \
+  --ephemeris /path/to/de440s.bsp --require-all-systems \
   --output /tmp/harujido-new-year/known-time.pdf
 
 python -B scripts/build_harujido_new_year_pdf.py \
@@ -19,7 +19,7 @@ python -B scripts/build_harujido_new_year_pdf.py \
 
 python -B scripts/build_harujido_new_year_pdf.py \
   --samples-dir /tmp/harujido-new-year/samples \
-  --ephemeris /tmp/lamprey-ephem/de440s.bsp
+  --ephemeris /path/to/de440s.bsp
 ```
 
 - 단일 리포트에는 현지 시각 `--birth-time HH:MM` 또는 `--unknown-time` 중 하나를 지정합니다. 표지는 계산에 포함한 체계와 제외된 체계의 사유를 표시합니다. 시각 미상은 시주 제외와 3주 기준을 고지하며, 절기 경계일에는 확인된 기둥만 표시합니다. 대운을 구하지 못하면 표지에 사유를 표시합니다.
