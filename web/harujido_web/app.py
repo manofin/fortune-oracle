@@ -10,6 +10,7 @@ import math
 import os
 from pathlib import Path
 import posixpath
+import re
 import threading
 import time
 from urllib.parse import urlsplit
@@ -132,20 +133,29 @@ def _integer_fields(record, *keys):
     return all(type(record.get(key)) is int for key in keys)
 
 
+_CHART_PILLAR = re.compile(r"[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]")
+
+
+def _chart_pillar(value):
+    return isinstance(value, str) and _CHART_PILLAR.fullmatch(value) is not None
+
+
 def _period_pillar(record):
-    return _string_fields(record, "pillar", "pillar_korean", "ten_god", "stem_element", "branch_element")
+    return (_chart_pillar(record.get("pillar"))
+            and _string_fields(record, "pillar_korean", "ten_god", "stem_element", "branch_element"))
 
 
 def _valid_dayun(section):
     cycles = section.get("cycles")
     index = section.get("current_index")
+    # The chart can still explain that its reference year has no active cycle.
     return (_strings(section.get("summary")) and _integer_fields(section, "current_year")
-            and "current_index" in section
+            and type(index) is int
             and _records(cycles, lambda cycle: _period_pillar(cycle)
                          and _integer_fields(cycle, "index", "start_year", "end_year", "age_from", "age_to")
                          and cycle.get("is_current") is True and cycle["index"] == index
                          and cycle["start_year"] <= section["current_year"] <= cycle["end_year"])
-            and (len(cycles) == 0 if index is None else type(index) is int and len(cycles) == 1))
+            and len(cycles) == 1)
 
 
 def _valid_seun(section):
@@ -168,8 +178,10 @@ def _valid_ziwei(section):
     age, reference = section.get("nominal_age"), section.get("reference_date")
     return (((reference == "" and age is None) or (_iso_day(reference) and type(age) is int and age >= 1))
             and _records(palaces, lambda palace: palace.get("id") == "ming"
-                         and _string_fields(palace, "name", "hanja", "domain", "branch", "branch_korean", "ganzhi",
-                                            "ganzhi_korean", "daxian_ganzhi", "daxian_ganzhi_korean", "reading")
+                         and _nonempty_text(palace.get("name"))
+                         and _string_fields(palace, "hanja", "domain", "branch", "branch_korean",
+                                            "ganzhi_korean", "daxian_ganzhi_korean", "reading")
+                         and _chart_pillar(palace.get("ganzhi")) and _chart_pillar(palace.get("daxian_ganzhi"))
                          and _integer_fields(palace, "order", "branch_index", "daxian_age_from", "daxian_age_to")
                          and palace["order"] == 1 and 0 <= palace["branch_index"] <= 11
                          and palace["daxian_age_from"] <= palace["daxian_age_to"]
@@ -209,7 +221,9 @@ def _cacheable_chart(result):
         return False
     for key, valid in (("dayun", _valid_dayun), ("seun", _valid_seun), ("ziwei", _valid_ziwei)):
         section = result.get(key)
-        if section is not None and (not isinstance(section, dict) or section.get("status") == "unavailable"
+        if section is not None and (not isinstance(section, dict) or not _version_one(section)
+                                    or section.get("rule_version") != f"{key}-display-v1"
+                                    or section.get("status") not in ("ready", "insufficient_input")
                                     or (section.get("status") == "ready" and not valid(section))):
             return False
 

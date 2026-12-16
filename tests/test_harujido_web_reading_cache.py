@@ -625,3 +625,70 @@ def test_old_profile_entering_cache_lookup_preserves_new_profile_hit(app, mocked
     assert result[0].status_code == 409 and result[0].json["error"] == "profile_changed"
     assert client.get("/api/chart").json == fresh.json
     assert calls[updated["birth_date"]] == 1
+
+
+@pytest.mark.parametrize("section,field,invalid", [
+    ("dayun", "pillar", None),
+    ("dayun", "pillar", "?"),
+    ("seun", "pillar", "?"),
+    ("ziwei", "ganzhi", "?"),
+    ("ziwei", "daxian_ganzhi", None),
+])
+def test_invalid_chart_pillars_are_not_cached(app, monkeypatch, section, field, invalid):
+    client, _ = register(app)
+    calculate = service.chart
+    calls = []
+
+    def chart_with_bad_first_pillar(profile, now):
+        calls.append(True)
+        chart = calculate(profile, now)
+        if len(calls) == 1:
+            current = {"dayun": lambda: chart["dayun"]["cycles"][0],
+                       "seun": lambda: chart["seun"]["seun"],
+                       "ziwei": lambda: chart["ziwei"]["palaces"][0]}[section]()
+            current[field] = invalid
+        return chart
+
+    monkeypatch.setattr(service, "chart", chart_with_bad_first_pillar)
+    assert client.get("/api/chart").status_code == 200
+    assert app.extensions["harujido_reading_cache"].stats() == EMPTY
+    recovered = client.get("/api/chart")
+    assert recovered.status_code == 200
+    assert client.get("/api/chart").data == recovered.data
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("birth_date,birth_time,gender,empty_ming", [
+    ("1990-05-17", "12:30", "male", False),
+    ("1990-05-17", "12:30", "unknown", None),
+    ("1990-05-17", "", "female", None),
+    ("1990-05-17", "", "unknown", None),
+    ("1990-05-07", "09:30", "male", True),
+])
+def test_real_charts_are_cacheable_with_optional_birth_inputs(app, monkeypatch, birth_date, birth_time, gender, empty_ming):
+    client, _ = register(app, {**PROFILE, "birth_date": birth_date, "birth_time": birth_time, "gender": gender})
+    chart = client.get("/api/chart")
+    assert chart.status_code == 200
+    report = chart.json
+    if empty_ming is None:
+        assert report["ziwei"]["status"] == "insufficient_input"
+    else:
+        assert report["ziwei"]["status"] == "ready"
+        assert report["ziwei"]["palaces"][0]["is_empty"] is empty_ming
+    assert app.extensions["harujido_reading_cache"].stats()["entries"] == 1
+
+    def unexpected_calculation(*args):
+        pytest.fail("The chart should be served from cache")
+
+    monkeypatch.setattr(service, "chart", unexpected_calculation)
+    assert client.get("/api/chart").data == chart.data
+
+
+def test_chart_before_first_dayun_cycle_still_explains_the_empty_period(app):
+    app.config["NOW"] = datetime(1990, 5, 18, tzinfo=timezone.utc)
+    client, _ = register(app)
+    response = client.get("/api/chart")
+    assert response.status_code == 200
+    assert response.json["dayun"]["status"] == "ready"
+    assert response.json["dayun"]["cycles"] == []
+    assert app.extensions["harujido_reading_cache"].stats() == EMPTY

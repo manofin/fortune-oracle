@@ -244,7 +244,8 @@ def main():
             if state["hold"]:
                 state["held"].append(route)
             elif state["override"] is not None:
-                route.fulfill(status=200, json=deepcopy(state["override"]))
+                response = route.fetch()
+                route.fulfill(response=response, json=deepcopy(state["override"]))
             else:
                 route.fallback()
 

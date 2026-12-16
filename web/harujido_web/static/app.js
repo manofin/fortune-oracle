@@ -510,7 +510,8 @@ function isObject(value) {
 function isCacheableChart(chart) {
   return isObject(chart) && chart.ok === true && chart.computed === true
     && isObject(chart.pillars) && Object.keys(chart.pillars).length > 0 && isObject(chart.elements)
-    && Array.isArray(chart.warnings) && ["dayun", "seun", "ziwei"].every(key => chart[key]?.status !== "unavailable");
+    && Array.isArray(chart.warnings) && ["dayun", "seun", "ziwei"].every(key => chart[key]?.status !== "unavailable")
+    && (chart.dayun?.status !== "ready" || chart.dayun.cycles?.length === 1);
 }
 function isCacheableMonth(result) {
   return result?.ok === true && result.computed !== false && typeof result.text === "string"
@@ -531,13 +532,13 @@ function setCachedChart(chart, day) {
 }
 function renderChart(chart, day, options) {
   try {
-    drawChart(chart, options);
+    if (drawChart(chart, options) === true) setCachedChart(chart, responseDay(chart, day));
+    else if (cachedChart === chart) { cachedChart = null; cachedChartDay = ""; }
   } catch (err) {
     cachedChart = null; cachedChartDay = "";
     $("chart-section").hidden = true;
     throw err;
   }
-  setCachedChart(chart, responseDay(chart, day));
 }
 function setCachedView(view, result, day) {
   if (!browserStateTag) return;
@@ -559,6 +560,7 @@ function isCacheableIntegrated(result) {
 }
 async function fetchChart(signal = null, requireStateTag = false) {
   if (signal?.aborted) throw signal.reason;
+  if (!browserStateTag) return api("/api/chart", {signal});
   const cached = getCachedChart();
   if (cached) return cached;
   const day = readingDayKey(), epoch = sessionGeneration;
@@ -1483,11 +1485,12 @@ function markerBasis(rule) {
 }
 function drawNatalMarkers(data, reading) {
   clearNatalMarkers();
+  if (data == null) return reading == null;
   if (data?.schema_version !== 1 || data.rule_version !== "natal-markers-v4" ||
       !Array.isArray(data.coverage?.available_positions) || !Array.isArray(data.rules) ||
-      !data.rules.every(validMarkerRule)) return;
+      !data.rules.every(validMarkerRule)) return false;
   const rules = new Map(data.rules.map(rule => [rule.id, rule]));
-  if (rules.size !== data.rules.length || !Object.keys(MARKER_LABELS).every(id => rules.has(id))) return;
+  if (rules.size !== data.rules.length || !Object.keys(MARKER_LABELS).every(id => rules.has(id))) return false;
 
   const sections = [
     {title:"원진", ids:["wonjin_all_pairs"],
@@ -1519,8 +1522,12 @@ function drawNatalMarkers(data, reading) {
   const available = data.coverage.available_positions.map(key => PILLAR_LABELS[key]).join("·");
   $("natal-coverage").textContent = `판정 규칙 v4 · 확인한 자리 ${available || "없음"}. ` +
     (data.coverage.complete ? "" : "빠진 자리를 알게 되면 추가로 맞는 조합이 생길 수 있습니다.");
-  if (reading?.schema_version === 1 && reading.rule_version === "natal-marker-reading-v1" &&
-      reading.summary && Array.isArray(reading.groups)) {
+  const validReading = reading?.schema_version === 1 && reading.rule_version === "natal-marker-reading-v1"
+    && typeof reading.summary?.headline === "string" && typeof reading.summary?.text === "string"
+    && Array.isArray(reading.groups) && reading.groups.every(group =>
+      typeof group?.title === "string" && Array.isArray(group.items) && group.items.every(item =>
+        typeof item?.label === "string" && typeof item.pillar_label === "string" && typeof item.reading === "string"));
+  if (validReading) {
     const lead = reportElement("section", "marker-lead");
     lead.append(reportElement("h4", "", reading.summary.headline), reportElement("p", "", reading.summary.text));
     const hits = $("natal-hits");
@@ -1539,6 +1546,7 @@ function drawNatalMarkers(data, reading) {
   }
   $("natal-marker-results").replaceChildren(...nodes);
   $("natal-markers").hidden = false;
+  return reading == null || validReading;
 }
 const CHART_REPORT_STATUS = new Set(["ready", "insufficient_input", "unavailable"]);
 const CHART_SECTIONS = {
@@ -1547,6 +1555,9 @@ const CHART_SECTIONS = {
   ziwei: {body:"overview", summary:"계산값 · 명궁 배치", rule:"ziwei-display-v1", failure:"자미두수 명궁을 표시하지 못했습니다."},
 };
 const DAYUN_PILLAR = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
+function validChartPillar(value) {
+  return typeof value === "string" && value.length === 2 && DAYUN_PILLAR.test(value);
+}
 function clearChartSection(kind) {
   const section = CHART_SECTIONS[kind], details = $(`${kind}-details`), body = $(`${kind}-${section.body}`);
   details.open = false; details.hidden = true;
@@ -1557,14 +1568,15 @@ function clearChartSection(kind) {
 function clearDayun() { clearChartSection("dayun"); }
 function clearSeun() { clearChartSection("seun"); }
 function clearZiwei() { clearChartSection("ziwei"); }
-function chartSectionReady(kind, data) {
-  if (!data || data.schema_version !== 1 || data.rule_version !== CHART_SECTIONS[kind].rule ||
-      !CHART_REPORT_STATUS.has(data.status)) return false;
-  if (data.status === "ready") return true;
+function chartSectionStatus(kind, data) {
+  if (data == null) return null;
+  if (data.schema_version !== 1 || data.rule_version !== CHART_SECTIONS[kind].rule ||
+      !CHART_REPORT_STATUS.has(data.status)) return "invalid";
+  if (data.status === "ready") return "ready";
   $(`${kind}-details`).hidden = false;
   $(`${kind}-summary-label`).textContent = "계산 보류";
   $(`${kind}-lede`).textContent = typeof data.reason === "string" && data.reason ? data.reason : CHART_SECTIONS[kind].failure;
-  return false;
+  return data.status;
 }
 function chartSectionHeading(prefix, label, title, titleClass = "pillar") {
   const top = reportElement("div", `${prefix}-top`);
@@ -1572,7 +1584,7 @@ function chartSectionHeading(prefix, label, title, titleClass = "pillar") {
   return top;
 }
 function validDayunCycle(cycle, index) {
-  return cycle && cycle.index === index && DAYUN_PILLAR.test(cycle.pillar) &&
+  return cycle && cycle.index === index && validChartPillar(cycle.pillar) &&
     Number.isInteger(cycle.start_year) && Number.isInteger(cycle.end_year) &&
     cycle.end_year >= cycle.start_year && Number.isInteger(cycle.age_from) &&
     Number.isInteger(cycle.age_to) && typeof cycle.pillar_korean === "string" &&
@@ -1581,15 +1593,17 @@ function validDayunCycle(cycle, index) {
 }
 function drawDayun(data) {
   clearDayun();
-  if (!chartSectionReady("dayun", data)) return;
+  const status = chartSectionStatus("dayun", data);
+  if (status !== "ready") return status === null || status === "insufficient_input";
   if (!Array.isArray(data.cycles) || data.cycles.length > 1 ||
-      !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
+      !Number.isInteger(data.current_year) ||
+      !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return false;
   const [current] = data.cycles;
   if (data.current_index === null) {
-    if (data.cycles.length !== 0) return;
+    if (data.cycles.length !== 0) return false;
   } else if (!Number.isInteger(data.current_index) || !validDayunCycle(current, data.current_index) ||
       !current.is_current || !(current.start_year <= data.current_year && data.current_year <= current.end_year)) {
-    return;
+    return false;
   }
   $("dayun-details").hidden = false;
   $("dayun-summary-label").textContent = current
@@ -1604,6 +1618,7 @@ function drawDayun(data) {
     box.hidden = false;
   }
   $("dayun-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
+  return true;
 }
 const SEUN_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function seunShortDate(value) {
@@ -1611,30 +1626,31 @@ function seunShortDate(value) {
 }
 function validSeunMonth(month, index) {
   return month && month.index === index && month.order === index + 1 &&
-    typeof month.label === "string" && month.label.length > 0 &&
-    DAYUN_PILLAR.test(month.pillar) && typeof month.pillar_korean === "string" &&
+    typeof month.label === "string" && !!month.label.trim() &&
+    validChartPillar(month.pillar) && typeof month.pillar_korean === "string" &&
     typeof month.ten_god === "string" && typeof month.stem_element === "string" &&
-    typeof month.branch_element === "string" && SEUN_DATE.test(month.start_date || "") &&
-    SEUN_DATE.test(month.end_date || "") && month.start_date <= month.end_date &&
+    typeof month.branch_element === "string" && validChartDate(month.start_date) &&
+    validChartDate(month.end_date) && month.start_date <= month.end_date &&
     typeof month.is_current === "boolean";
 }
 function drawSeun(data) {
   clearSeun();
-  if (!chartSectionReady("seun", data)) return;
+  const status = chartSectionStatus("seun", data);
+  if (status !== "ready") return status === null || status === "insufficient_input";
   const seun = data.seun;
-  if (!seun || !Number.isInteger(seun.year) || !DAYUN_PILLAR.test(seun.pillar) ||
+  if (!seun || !Number.isInteger(seun.year) || !validChartPillar(seun.pillar) ||
       typeof seun.pillar_korean !== "string" || typeof seun.ten_god !== "string" ||
       typeof seun.stem_element !== "string" || typeof seun.branch_element !== "string" ||
-      !SEUN_DATE.test(seun.start_date || "") || !SEUN_DATE.test(seun.end_date || "") ||
-      seun.start_date > seun.end_date) return;
+      !validChartDate(seun.start_date) || !validChartDate(seun.end_date) ||
+      seun.start_date > seun.end_date) return false;
   const index = data.current_month_index;
   if (!Number.isInteger(index) || index < 0 || index > 11 ||
       !Array.isArray(data.months) || data.months.length !== 1 ||
-      !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
+      !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return false;
   const [current] = data.months;
-  if (!validSeunMonth(current, index) || !current.is_current || !SEUN_DATE.test(data.as_of) ||
+  if (!validSeunMonth(current, index) || !current.is_current || !validChartDate(data.as_of) ||
       !(seun.start_date <= current.start_date && current.start_date <= data.as_of &&
-        data.as_of <= current.end_date && current.end_date <= seun.end_date)) return;
+        data.as_of <= current.end_date && current.end_date <= seun.end_date)) return false;
 
   $("seun-details").hidden = false;
   $("seun-summary-label").textContent = `올해 ${seun.pillar} ${seun.pillar_korean} · 지금 ${current.label}`;
@@ -1646,26 +1662,27 @@ function drawSeun(data) {
   const monthLine = `이번 달은 ${current.label}(${seunShortDate(current.start_date)}~${seunShortDate(current.end_date)}) ${current.pillar} ${current.pillar_korean} · ${current.ten_god} · 천간 ${current.stem_element} · 지지 ${current.branch_element}입니다.`;
   $("seun-guide").textContent = monthLine;
   $("seun-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
+  return true;
 }
 function validZiweiStar(star) {
-  return star && typeof star.hanja === "string" && star.hanja.length > 0 &&
-    typeof star.korean === "string" && star.korean.length > 0 &&
+  return star && typeof star.hanja === "string" && !!star.hanja.trim() &&
+    typeof star.korean === "string" && !!star.korean.trim() &&
     typeof star.brightness === "string" && typeof star.brightness_label === "string" &&
     typeof star.sihua === "string";
 }
 function validZiweiPalace(palace) {
   return palace && palace.order === 1 && palace.id === "ming" &&
-    typeof palace.name === "string" && palace.name.length > 0 &&
+    typeof palace.name === "string" && !!palace.name.trim() &&
     typeof palace.hanja === "string" && typeof palace.domain === "string" &&
     Number.isInteger(palace.branch_index) && palace.branch_index >= 0 && palace.branch_index <= 11 &&
     typeof palace.branch === "string" && typeof palace.branch_korean === "string" &&
-    DAYUN_PILLAR.test(palace.ganzhi || "") && typeof palace.ganzhi_korean === "string" &&
+    validChartPillar(palace.ganzhi) && typeof palace.ganzhi_korean === "string" &&
     typeof palace.is_body_palace === "boolean" &&
     Array.isArray(palace.main_stars) && palace.main_stars.every(validZiweiStar) &&
     typeof palace.is_empty === "boolean" && palace.is_empty === (palace.main_stars.length === 0) &&
     Number.isInteger(palace.daxian_age_from) && Number.isInteger(palace.daxian_age_to) &&
     palace.daxian_age_to >= palace.daxian_age_from &&
-    DAYUN_PILLAR.test(palace.daxian_ganzhi || "") && typeof palace.daxian_ganzhi_korean === "string" &&
+    validChartPillar(palace.daxian_ganzhi) && typeof palace.daxian_ganzhi_korean === "string" &&
     typeof palace.is_current_daxian === "boolean" &&
     typeof palace.reading === "string";
 }
@@ -1675,22 +1692,23 @@ function formatZiweiStar(star) {
   if (star.sihua) details.push(star.sihua);
   return `${star.korean}(${details.join("·")})`;
 }
-function validZiweiReferenceDate(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+function validChartDate(value) {
+  if (typeof value !== "string" || !SEUN_DATE.test(value) || value.startsWith("0000-")) return false;
   const date = new Date(value + "T00:00:00Z");
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 function drawZiwei(data) {
   clearZiwei();
-  if (!chartSectionReady("ziwei", data)) return;
-  if (!Array.isArray(data.palaces) || data.palaces.length !== 1) return;
+  const status = chartSectionStatus("ziwei", data);
+  if (status !== "ready") return status === null || status === "insufficient_input";
+  if (!Array.isArray(data.palaces) || data.palaces.length !== 1) return false;
   const [ming] = data.palaces;
-  if (!validZiweiPalace(ming)) return;
+  if (!validZiweiPalace(ming)) return false;
   const missingReference = data.reference_date === "" && data.nominal_age === null;
-  if (!missingReference && (!validZiweiReferenceDate(data.reference_date) ||
-      !Number.isInteger(data.nominal_age) || data.nominal_age < 1)) return;
+  if (!missingReference && (!validChartDate(data.reference_date) ||
+      !Number.isInteger(data.nominal_age) || data.nominal_age < 1)) return false;
   if (ming.is_current_daxian && (missingReference || data.nominal_age < ming.daxian_age_from ||
-      data.nominal_age > ming.daxian_age_to)) return;
+      data.nominal_age > ming.daxian_age_to)) return false;
   const mingStarsLabel = ming.main_stars.length
     ? ming.main_stars.map(s => s.korean).join("·")
     : "공궁";
@@ -1709,6 +1727,7 @@ function drawZiwei(data) {
   if (ming.reading) box.append(reportElement("p", "ziwei-overview-reading", ming.reading));
   box.hidden = false;
   $("ziwei-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
+  return true;
 }
 function drawSolarBasis(basis) {
   const details = $("solar-basis"), body = $("solar-basis-body");
@@ -1754,7 +1773,7 @@ function drawChart(result, {visible = true} = {}) {
   $("pillars").replaceChildren(); $("natal-summary").replaceChildren(); $("element-bars").replaceChildren();
   drawPremiumIntro(result);
   drawSolarBasis(result.ok ? result.solar_time_correction : null);
-  if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei(); $("chart-section").hidden = true; return; }
+  if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei(); $("chart-section").hidden = true; return false; }
   const counts = {목:0, 화:0, 토:0, 금:0, 수:0};
   Object.entries(PILLAR_LABELS).forEach(([key, label]) => {
     const cell = document.createElement("div"); cell.className = "pillar";
@@ -1831,11 +1850,12 @@ function drawChart(result, {visible = true} = {}) {
     warning.append(" ", edit);
   }
   $("chart-section").hidden = !visible;
-  drawNatalMarkers(result.natal_markers, result.natal_marker_reading);
-  drawDayun(result.dayun);
-  drawSeun(result.seun);
-  drawZiwei(result.ziwei);
+  const renderedSections = [
+    drawNatalMarkers(result.natal_markers, result.natal_marker_reading),
+    drawDayun(result.dayun), drawSeun(result.seun), drawZiwei(result.ziwei),
+  ];
   syncChartDeck();
+  return renderedSections.every(Boolean);
 }
 function drawMonth(data) {
   monthResizeObserver?.disconnect();
@@ -1991,6 +2011,13 @@ async function loadView(view) {
         chart = await fetchChart(signal, true);
       }
       if (mine !== generation) return;
+      const readingTag = responseState.get(result)?.tag || "";
+      const chartTag = responseState.get(chart)?.tag || "";
+      if (readingTag !== chartTag) {
+        forgetView();
+        invalidateBrowserState(STATE_CHANGED_MESSAGE);
+        return;
+      }
       const resultDay = responseDay(result, day);
       if (resultDay !== responseDay(chart, day)) {
         throw new Error("풀이 기준일이 바뀌었어요. 다시 열어 주세요.");
@@ -2446,8 +2473,10 @@ async function loadSpecial(view, payload) {
     if (mine !== generation) return;
     if (!result.ok || !result.computed) { showError("reading-error", result.text); return; }
     if (view === "dday") {
-      routePositions.set(view, {...saved, result:browserStateTag ? result : null, date:payload.date, scenario:payload.scenario});
       drawDaily(result, view); $("daily-result").scrollIntoView({block:"start", behavior:"auto"});
+      if (browserStateTag && isCacheableDaily(result)) {
+        routePositions.set(view, {...saved, result, date:payload.date, scenario:payload.scenario});
+      }
     } else {
       routePositions.set(view, {...saved, result:browserStateTag ? result.text : null});
       drawCompatibility(result.text);
@@ -2458,13 +2487,16 @@ async function loadSpecial(view, payload) {
     if (err.name !== "AbortError" && mine === generation) { showError("reading-error", err.message); $("reading-error").scrollIntoView({block:"center"}); }
   } finally { if (mine === generation) { pendingDatedGeneration = null; busy(false); } }
 }
-$("date-form").addEventListener("input", () => {
-  if (deleting || (pendingDatedGeneration !== generation && shareSource?.view !== "dday")) return;
+function cancelDdayOnEdit() {
+  if (deleting || (!pendingDdayRestore && pendingDatedGeneration !== generation && shareSource?.view !== "dday")) return;
   // A changed date or situation invalidates only its dated result, including a late reply.
+  pendingDdayRestore = false;
   const saved = routePositions.get("dday");
   if (saved) delete saved.result;
   cancelPending(); busy(false); clearResults(); showError("reading-error", "");
-});
+}
+$("date-form").addEventListener("input", cancelDdayOnEdit);
+$("date-form").addEventListener("change", cancelDdayOnEdit);
 $("date-form").addEventListener("submit", event => {
   event.preventDefault(); loadSpecial("dday", Object.fromEntries(new FormData(event.currentTarget)));
 });

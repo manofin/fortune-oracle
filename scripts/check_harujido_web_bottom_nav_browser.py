@@ -6,7 +6,7 @@ import re
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
-from playwright.sync_api import expect
+from playwright.sync_api import Error, expect
 import pytest
 
 from check_harujido_web_invite_handoff_browser import browser, context, open_reading_at_top, preview
@@ -1058,7 +1058,8 @@ def test_cached_chart_independently_verifies_session_while_invite_delete_waits(c
     assert page.evaluate("!profile && !browserStateTag && !cachedChart && !sessionVerifyRequest")
 
 
-def test_device_day_ahead_restores_valid_dday_after_server_confirmation(context, preview):
+@pytest.mark.parametrize("edit", [None, "target-date", "scenario"], ids=["restore", "date-edited", "scenario-edited"])
+def test_device_day_ahead_restores_valid_dday_after_server_confirmation(context, preview, edit):
     before = datetime(2026, 12, 16, 14, 59, tzinfo=timezone.utc)
     page = open_reading_at_top(context, preview, 390, 844, "today", now=before)
     open_reading_view(page, "dday")
@@ -1077,8 +1078,131 @@ def test_device_day_ahead_restores_valid_dday_after_server_confirmation(context,
     assert page.evaluate("pendingDdayRestore && readingDayKey() === '2026-12-17'")
     route, response = verification[0]
     assert response.headers["x-harujido-reading-day"] == "2026-12-16"
+    if edit is not None:
+        if edit == "target-date":
+            page.locator("#target-date").fill("2026-12-18")
+        else:
+            page.locator("#scenario").select_option("general")
+        assert page.evaluate("!pendingDdayRestore && !routePositions.get('dday')?.result")
     route.fulfill(response=response)
+    page.wait_for_function("() => inviteRequest === null")
+    if edit is not None:
+        expect(page.locator("#daily-result")).to_be_hidden()
+        expect(page.locator("#target-date")).to_have_value("2026-12-18" if edit == "target-date" else "2026-12-16")
+        expect(page.locator("#scenario")).to_have_value("general" if edit == "scenario" else "exam")
+        return
     expect(page.locator("#daily-result")).to_be_visible()
     expect(page.locator("#reading-date")).to_have_attribute("datetime", "2026-12-16")
     expect(page.locator("#scenario")).to_have_value("exam")
     assert page.evaluate("!pendingDdayRestore && serverReadingDay === '2026-12-16'")
+
+
+@pytest.mark.parametrize("pair", ["both-matched", "different-states", "chart-untagged", "reading-untagged"])
+def test_untagged_bootstrap_does_not_share_pending_chart_or_mix_response_states(context, browser, preview, pair):
+    base, _ = preview
+    context.add_init_script("window.BroadcastChannel = undefined")
+    old_chart = []
+
+    def strip_state(route):
+        response = route.fetch()
+        headers = dict(response.headers)
+        assert headers.pop("x-harujido-state")
+        route.fulfill(response=response, headers=headers)
+
+    def chart_transport(route):
+        if not old_chart:
+            old_chart.append((route, route.fetch()))
+        elif pair == "different-states":
+            route.fulfill(response=old_chart[0][1])
+        elif pair == "chart-untagged":
+            strip_state(route)
+        else:
+            route.continue_()
+
+    context.route("**/api/session", strip_state)
+    context.route("**/api/chart", chart_transport)
+    page = open_reading_at_top(context, preview, 390, 844, "integrated")
+    assert old_chart and page.evaluate("!browserStateTag && chartFlight === null")
+    old_tag = old_chart[0][1].headers["x-harujido-state"]
+
+    other = browser.new_context()
+    try:
+        csrf = other.request.get(base + "/api/session").json()["csrf"]
+        saved = other.request.put(base + "/api/profile",
+                                  data={"birth_date": "1988-08-21", "display_name": "다른세션"},
+                                  headers={"Origin": base, "X-CSRF-Token": csrf})
+        assert saved.ok and saved.headers["x-harujido-state"] != old_tag
+        other_tag = saved.headers["x-harujido-state"]
+        context.add_cookies(other.cookies())
+    finally:
+        other.close()
+    if pair == "reading-untagged":
+        page.route("**/api/readings/tomorrow", strip_state)
+
+    page.evaluate("""() => {
+      window.renderedPair = [];
+      const chart = renderChart, daily = drawDaily;
+      renderChart = (...args) => { renderedPair.push(responseState.get(args[0])?.tag); return chart(...args); };
+      drawDaily = (...args) => { renderedPair.push(responseState.get(args[0])?.tag); return daily(...args); };
+    }""")
+    with page.expect_response("**/api/readings/tomorrow"), page.expect_response("**/api/chart"):
+        open_reading_view(page, "tomorrow")
+    try:
+        old_chart[0][0].fulfill(response=old_chart[0][1])
+    except Error:
+        pass
+    if pair == "both-matched":
+        expect(page.locator("#daily-result")).to_be_visible()
+        assert page.evaluate("window.renderedPair") == [other_tag, other_tag]
+        assert page.evaluate("!browserStateTag && chartFlight === null && !cachedChart && !viewCache.size")
+    else:
+        expect(page.locator("#empty-state")).to_be_visible()
+        expect(page.locator("#status")).to_contain_text("다른 탭에서")
+        expect(page.locator("#daily-result")).to_be_hidden()
+        expect(page.locator("#chart-section")).to_be_hidden()
+        assert page.evaluate("!profile && !window.renderedPair.length")
+
+
+@pytest.mark.parametrize("invalid", [None, "?"], ids=["null", "invalid-glyph"])
+def test_chart_with_invalid_dayun_pillar_is_never_cached(context, preview, invalid):
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    source = context.request.get(preview[0] + "/api/chart")
+    chart = source.json()
+    chart["dayun"] = {
+        "schema_version": 1, "rule_version": "dayun-display-v1", "status": "ready", "summary": [],
+        "current_year": 2026, "current_index": 0,
+        "cycles": [{"index": 0, "pillar": invalid, "pillar_korean": "갑자", "ten_god": "비견",
+                    "stem_element": "목", "branch_element": "수", "start_year": 2021, "end_year": 2030,
+                    "age_from": 25, "age_to": 34, "is_current": True}],
+    }
+    headers = {name: value for name, value in source.headers.items() if name.startswith("x-harujido-")}
+    page.evaluate("clearReadingCache()")
+    page.route("**/api/chart", lambda route: route.fulfill(json=chart, headers=headers))
+    open_reading_view(page, "chart")
+    expect(page.locator("#chart-section")).to_be_visible()
+    expect(page.locator("#dayun-details")).to_have_attribute("hidden", "")
+    assert page.evaluate("cachedChart === null")
+    page.unroute("**/api/chart")
+    with page.expect_response("**/api/chart") as recovered:
+        open_reading_view(page, "chart")
+    assert recovered.value.ok
+    expect(page.locator("#dayun-details")).not_to_have_attribute("hidden", "")
+    assert page.evaluate("!!cachedChart")
+
+
+def test_dday_without_score_is_not_restored_from_route_memory(context, preview):
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+
+    def remove_score(route):
+        response = route.fetch()
+        result = response.json()
+        del result["reading"]["score"]
+        route.fulfill(response=response, json=result)
+
+    page.route("**/api/readings/date", remove_score)
+    submit_dday(page)
+    expect(page.locator("#daily-result")).to_be_visible()
+    assert page.evaluate("!!browserStateTag && !routePositions.get('dday')?.result")
+    open_reading_view(page, "compat")
+    open_reading_view(page, "dday")
+    expect(page.locator("#daily-result")).to_be_hidden()
