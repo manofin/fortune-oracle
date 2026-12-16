@@ -470,12 +470,11 @@ def build_integrated_report(profile=None):
 
     def story_parts(name):
         chapters = build_chapters(themes, methods, list(findings.evidence.values()), limitations, METHODS,
-                                  scopes, limitation_methods, name)
-        return build_lead(chapters, name), chapters
+                                  scopes, limitation_methods, reader_name=name)
+        return build_lead(chapters, reader_name=name), chapters
 
-    # The name only addresses the reader on their own screen (lead and two chapter
-    # closings). The plain-text story feeds the shareable image, and the summary
-    # list is a recap, so both are always written without it.
+    # The lead, intro and limits can address the reader on their own screen.
+    # The shareable story and summary use the anonymous versions.
     plain_lead, plain_chapters = story_parts(None)
     lead, chapters = story_parts(reader_name) if reader_name else (plain_lead, plain_chapters)
     summary = [plain_lead["conclusion"]]

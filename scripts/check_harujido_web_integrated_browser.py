@@ -87,7 +87,8 @@ def check_visible_report_text(page, actual):
     expect(report.locator(".reading-chapter:visible")).to_have_count(len(actual["chapters"]))
     for panel in report.locator("details:not(.integrated-method)").all():
         panel.evaluate("el => el.open = true")
-        expect(panel).to_have_attribute("data-hydrated", "1")
+        if panel.get_attribute("class") != "cross-summary-fold":
+            expect(panel).to_have_attribute("data-hydrated", "1")
     for chapter in actual["chapters"]:
         why = chapter["why"]
         fold = report.locator(f'#chapter-{chapter["id"]} .chapter-why')
@@ -251,8 +252,9 @@ def check_evidence_fonts(page, cdp, chapter):
         assert sum(f["glyphCount"] for f in fonts) >= len("".join(line.split())), (line, fonts)
 
 
-def check_tie_layout(summary, options, output, scheme, chapter, width):
-    checks = summary.locator(".chapter-tie-check")
+def check_tie_layout(fold, options, output, scheme, chapter, width):
+    expect(fold.locator(".tie-compare")).to_have_text("방향별 비교")
+    checks = fold.locator(".chapter-tie-check:visible")
     assert len(options) == checks.count() >= 2
     for check, option in zip(checks.all(), options):
         expect(check.locator(".label-tag")).to_have_text(f"‘{option['label']}’에 가까울 때")
@@ -274,7 +276,7 @@ def check_tie_layout(summary, options, output, scheme, chapter, width):
         });
     }"""), (chapter, scheme)
     if width == 320:
-        summary.screenshot(path=output / f"{width}-{scheme}-{chapter}-tie.png", animations="disabled",
+        fold.locator(".chapter-tie-check").first.screenshot(path=output / f"{width}-{scheme}-{chapter}-tie.png", animations="disabled",
                            style="#reading-progress { visibility: hidden; }")
 
 
@@ -299,37 +301,40 @@ def check_body_system_colors(page, output, actual, passed):
                 body = page.locator(f'#chapter-{chapter["id"]} .chapter-body')
                 blocks = chapter["paragraph_blocks"]
                 summary = body.locator(":scope > .chapter-summary:first-child")
-                expect(summary.locator("h4")).to_have_text(blocks[0]["headline"])
-                expect(summary.locator(".chapter-summary-label")).to_have_text(
-                    " · ".join(filter(None, (blocks[0]["label"], blocks[0].get("meta")))))
+                core = blocks[0]
+                expect(summary.locator("h4, .chapter-summary-label, .chapter-tie-check")).to_have_count(0)
+                expect(page.locator(f'#chapter-title-{chapter["id"]}')).to_contain_text(chapter["question"])
                 fold = body.locator(".chapter-evidence-fold")
                 expect(fold).not_to_have_attribute("open", "")
-                expect(summary.locator(".chapter-basis-line")).to_have_text(
-                    "근거 " + blocks[0]["basis_line"], use_inner_text=True)
-                expect(summary.locator(".chapter-practice")).to_be_visible()
+                expect(summary.locator(".chapter-reading")).to_have_text(core["reading"], use_inner_text=True)
+                for selector, text in ((".chapter-contrast", core["contrast_note"]),
+                                       (".chapter-basis-line", "근거 " + core["basis_line"] if core["basis_line"] else "")):
+                    if text:
+                        expect(summary.locator(selector)).to_have_text(text, use_inner_text=True)
+                    else:
+                        expect(summary.locator(selector)).to_have_count(0)
                 expect(summary.locator(".chapter-practice")).to_have_text(
-                    "실천 제안 " + blocks[0]["practice"], use_inner_text=True)
-                if blocks[0]["mode"] == "tie":
-                    page.evaluate("document.fonts.ready")
-                    check_tie_layout(summary, blocks[0]["tie_options"], output, scheme, chapter["id"], width)
-                    if width == 320:
-                        ties.add(scheme)
-                else:
-                    expect(summary.locator(".chapter-reading")).to_have_text(
-                        "읽는 법 " + blocks[0]["reading"], use_inner_text=True)
+                    "해 볼 것 " + core["practice"], use_inner_text=True)
                 expect(fold.locator("summary")).to_have_text("다섯 체계가 각각 본 근거 보기")
                 fold.locator("summary").click()
+                expect(fold.locator(".chapter-basis-detail")).to_have_text(
+                    "상세 근거 " + core["basis_detail"], use_inner_text=True)
                 expect(fold.locator(".system-block[data-method]:visible")).to_have_count(5)
+                if core["mode"] == "tie":
+                    page.evaluate("document.fonts.ready")
+                    check_tie_layout(fold, core["tie_options"], output, scheme, chapter["id"], width)
+                    if width == 320:
+                        ties.add(scheme)
                 if width == 320:
                     check_evidence_fonts(page, cdp, chapter["id"])
                 roles = [b["role"] for b in blocks[1:]]
                 headings = {"majority": "큰 줄기에서 본 근거", "minority": "다른 시각 · 소수 의견",
                             "split": "여러 방향에 걸친 근거"}
-                assert body.locator(".chapter-evidence-heading").all_text_contents() == [
+                assert body.locator(".chapter-evidence-heading:not(.tie-compare)").all_text_contents() == [
                     headings[role] for role in dict.fromkeys(roles)]
                 layout = body.evaluate(f"""body => {{
                   const card = body.firstElementChild, css = getComputedStyle, contrast = {CONTRAST};
-                  const c = css(card), h = css(card.querySelector('h4')), label = css(card.firstElementChild);
+                  const c = css(card), h = css(body.previousElementSibling);
                   const badges = [...card.querySelectorAll('.system-badge')];
                   const titles = [...body.querySelectorAll('.chapter-evidence-heading')];
                   let surface = body;
@@ -337,18 +342,17 @@ def check_body_system_colors(page, output, actual, passed):
                   const bg = css(surface).backgroundColor;
                   const backdrop = n => css(n).backgroundColor === 'rgba(0, 0, 0, 0)'
                     ? backdrop(n.parentElement) : css(n).backgroundColor;
-                  const coreText = card.querySelectorAll('p, .label-tag');
-                  const edges = card.querySelectorAll('.chapter-practice, .chapter-tie-check');
+                  const coreText = body.querySelectorAll('.chapter-summary p, .chapter-summary .label-tag, .chapter-basis-detail, .chapter-basis-detail .label-tag, .chapter-tie-check p, .chapter-tie-check .label-tag, .chapter-evidence-fold > summary');
+                  const edges = body.querySelectorAll('.chapter-practice, .chapter-tie-check');
                   return [...coreText].every(n => contrast(css(n).color, backdrop(n)) >= 4.5)
                     && [...edges].every(n => contrast(css(n).borderLeftColor, backdrop(n)) >= 3)
                     && document.documentElement.scrollWidth === innerWidth && card.scrollWidth <= card.clientWidth
                     && titles.every(t => contrast(css(t).color, bg) >= 4.5)
                     && titles.filter(t => t.matches('.minority, .split')).every(t => contrast(css(t).borderTopColor, bg) >= 3)
                     && badges.every(b => b.offsetTop === badges[0].offsetTop && b.scrollWidth <= b.clientWidth)
-                    && c.boxShadow !== 'none' && c.borderLeftColor === css(body.querySelector('.majority')).color
-                    && parseFloat(h.fontSize) > parseFloat(css(card.querySelector('p')).fontSize)
+                    && c.boxShadow !== 'none' && contrast(c.borderLeftColor, c.backgroundColor) >= 3
+                    && parseFloat(h.fontSize) > parseFloat(css(card.querySelector('.chapter-reading')).fontSize)
                     && Number(h.fontWeight) >= 600 && contrast(h.color, c.backgroundColor) >= 4.5
-                    && contrast(label.color, label.backgroundColor) >= 4.5
                     && contrast(c.borderTopColor, c.backgroundColor) >= 3;
                 }}""")
                 assert layout, (scheme, width, chapter["id"])
@@ -368,7 +372,8 @@ def check_body_system_colors(page, output, actual, passed):
                 blocks: [...document.querySelectorAll('#reading-lead .system-block, #integrated-chapters .system-block:not(.chapter-basis-foot)')].map(b => {{
                   // The cross anchor sits flat inside the hero card, so the card carries its bar and surface.
                   const frame = b.classList.contains('cross-anchor') ? b.closest('#reading-lead') : b;
-                  const c = css(frame), text = b.querySelector(':scope > p'), behind = solid(frame.parentElement);
+                  const c = css(frame), text = b.querySelector(':scope > .chapter-reading, :scope > .cross-summary')
+                    || b.querySelector(':scope > p'), behind = solid(frame.parentElement);
                   const badges = [...b.querySelectorAll(':scope > .system-badges > .system-badge')].map(n => {{
                     const s = css(n);
                     return {{text: n.textContent, method: n.dataset.method, ink: contrast(s.color, s.backgroundColor),
@@ -402,7 +407,7 @@ def check_body_system_colors(page, output, actual, passed):
                 if b["chapter"] == "lead":
                     assert b["text"] == actual["cross_summary"], (label, b)
                 else:
-                    assert b["text"].strip() == block.get("basis_line", block["text"]).strip(), (label, b)
+                    assert b["text"].strip() == block.get("reading", block["text"]).strip(), (label, b)
                 assert b["method"] == (None if block["system"] == "cross" else SYSTEM_PALETTE[block["system"]]), (label, b)
                 assert b["bar"] >= 4 and b["body"] >= 4.5 and b["barTint"] >= 3 and b["barPage"] >= 3, (label, b)
                 assert all(x["ink"] >= 4.5 and x["edge"] >= 3 for x in b["badges"]), (label, b)
@@ -571,6 +576,14 @@ def check_system_palettes_in_body(page, output, passed):
 
 def check_cross_anchor(page, output, passed):
     """Measure the five badges in the live cross summary and the introduction."""
+    fold = page.locator("#reading-lead .cross-summary-fold")
+    toggle = fold.locator("summary")
+    expect(toggle).to_have_text("다섯 체계 교차 요약 보기")
+    expect(fold).not_to_have_attribute("open", "")
+    expect(fold.locator(".cross-anchor")).to_be_hidden()
+    assert toggle.bounding_box()["height"] >= 44
+    toggle.press("Enter")
+    expect(fold.locator(".cross-anchor")).to_be_visible()
     expect(page.locator("#reading-lead .cross-anchor .system-badge")).to_have_count(5)
     expect(page.locator("#chapter-intro")).to_be_visible()
     page.evaluate("document.fonts.ready.then(() => true)")
@@ -583,7 +596,8 @@ def check_cross_anchor(page, output, passed):
             facts = page.evaluate("""() => {
               const css = getComputedStyle;
               const lead = document.getElementById('reading-lead');
-              const anchor = lead.firstElementChild;
+              const fold = lead.querySelector('.cross-summary-fold');
+              const anchor = fold.querySelector('.cross-anchor');
               const rows = [anchor, ...document.querySelectorAll('#chapter-intro .system-block[data-system=cross]')]
                 .map(block => {
                   const row = block.querySelector('.system-badges');
@@ -604,14 +618,15 @@ def check_cross_anchor(page, output, passed):
               const lenses = [...document.querySelectorAll('#integrated-chapters .system-block:not(.chapter-summary)')];
               const kicker = anchor.querySelector(':scope > .cross-kicker');
               return {
-                first: anchor.matches('.cross-anchor.system-block[data-system=cross]'),
+                order: [...lead.children].map(el => el.className),
                 kicker: kicker ? kicker.textContent : null,
                 kickerFirst: anchor.firstElementChild === kicker,
                 rows,
                 shadow: a.boxShadow, radius: parseFloat(a.borderTopLeftRadius),
                 frame: parseFloat(a.borderTopWidth), bar: parseFloat(a.borderLeftWidth), surface: a.backgroundColor,
                 innerBars, ownShadow: own.boxShadow, ownFrame: parseFloat(own.borderTopWidth),
-                ownSurface: own.backgroundColor, divider: parseFloat(own.borderBottomWidth),
+                ownSurface: own.backgroundColor, ownBottom: parseFloat(own.borderBottomWidth),
+                divider: parseFloat(css(fold).borderTopWidth),
                 size: parseFloat(text.fontSize), weight: Number(text.fontWeight),
                 lensSize: Math.max(...lenses.map(b => parseFloat(css(b.querySelector(':scope > p')).fontSize))),
                 lensWeight: Math.max(...lenses.map(b => Number(css(b.querySelector(':scope > p')).fontWeight))),
@@ -621,7 +636,8 @@ def check_cross_anchor(page, output, passed):
               };
             }""")
             label = (scheme, width)
-            assert facts["documentWidth"] == width and facts["first"], (label, facts)
+            assert facts["documentWidth"] == width, (label, facts)
+            assert facts["order"] == ["lead-kicker", "lead-conclusion", "lead-analogy", "lead-boundary", "cross-summary-fold"]
             assert facts["kicker"] == "교차 요약" and facts["kickerFirst"], (label, facts)
             assert len(facts["rows"]) >= 2, (label, facts)
             for row in facts["rows"]:
@@ -638,10 +654,12 @@ def check_cross_anchor(page, output, passed):
             assert facts["size"] > facts["lensSize"] and facts["weight"] > facts["lensWeight"], (label, facts)
             assert facts["surface"] not in facts["lensTints"], (label, facts)
             assert facts["innerBars"] == [] and facts["ownShadow"] == "none" and facts["ownFrame"] == 0, (label, facts)
-            assert facts["ownSurface"] == "rgba(0, 0, 0, 0)" and facts["divider"] == 1, (label, facts)
+            assert facts["ownSurface"] == "rgba(0, 0, 0, 0)" and facts["divider"] == 1 and facts["ownBottom"] == 0, (label, facts)
             if width == 320:
                 page.locator("#reading-lead").screenshot(path=str(output / f"{width}-{scheme}-cross-anchor.png"),
                                                          animations="disabled")
+    toggle.press("Enter")
+    expect(fold.locator(".cross-anchor")).to_be_hidden()
     page.emulate_media(color_scheme="light")
     page.set_viewport_size({"width": 390, "height": 844})
     passed.append("five live badges 사주→자미→점성술→베딕→기문 fit one line inside the cross summary and chapter "
@@ -660,7 +678,10 @@ def check_cross_pole_text(summary, actual):
 
 def check_cross_pole_styles(page, output, actual):
     lead = page.locator("#reading-lead")
-    summary = lead.locator(".cross-summary")
+    fold = lead.locator(".cross-summary-fold")
+    fold.locator("summary").click()
+    summary = fold.locator(".cross-summary")
+    expect(summary).to_be_visible()
     expected = check_cross_pole_text(summary, actual)
     assert {item["method"] for item in expected} == set(PERSPECTIVES)
     assert [item["text"] for item in expected if item["method"] == "ziwei"] == ["‘꾸준함’", "‘새 시도’"]
@@ -712,6 +733,7 @@ def check_cross_pole_styles(page, output, actual):
       return style.borderBottomColor === style.color && style.borderBottomWidth === '2px';
     })""")
     page.emulate_media(forced_colors="none")
+    fold.locator("summary").click()
     minima = {key: round(min(row[key] for row in rows), 3)
               for key in ("text_bg", "underline_bg", "underline_card")}
     (output / "cross-pole-contrast.json").write_text(
@@ -802,7 +824,7 @@ def main():
         expect(page.locator('.tabs > button').first).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         expect(page.locator("#chart-section")).to_be_hidden()
-        disclosures = page.locator("#integrated-result details, #premium-free-chapter")
+        disclosures = page.locator("#integrated-result details:not(.cross-summary-fold), #premium-free-chapter")
         assert disclosures.evaluate_all("""nodes => nodes.every(d => !d.open && !d.dataset.hydrated
           && d.childNodes.length === 1 && d.firstChild.matches('summary'))""")
         expect(page.locator(".chapter-evidence-fold")).to_have_count(4)
@@ -813,12 +835,11 @@ def main():
         expect(page.locator("#integrated-failures")).to_be_hidden()
         expect(page.locator("#reading-lead .cross-summary")).to_have_text(actual["cross_summary"])
         check_cross_pole_text(page.locator("#reading-lead .cross-summary"), actual)
-        assert page.locator("#reading-lead > *").first.evaluate(
-            "el => el.matches('.cross-summary, .system-block[data-system=cross]')")
+        expect(page.locator("#reading-lead > *").first).to_have_class("lead-kicker")
         assert page.locator("#reading-lead").evaluate("""el =>
             ['#integrated-methods-section', '#integrated-chapters'].every(selector =>
               el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING)""")
-        assert page.locator("#integrated-result p").first.text_content() == actual["cross_summary"]
+        assert page.locator("#reading-lead > p").first.text_content() == actual["lead"]["conclusion"]
         # The reading comes first: TOC, chapters, pager and glossary all precede the
         # folded "풀이에 사용한 체계" block, which stays closed until asked for.
         assert page.locator("#integrated-methods-section").evaluate("""el =>
@@ -826,10 +847,13 @@ def main():
               el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_PRECEDING)
             && !el.open""")
         expect(page.locator("#integrated-methods")).to_have_count(0)
-        lead_box = page.locator("#reading-lead").bounding_box()
-        toc_box = page.locator("#reading-toc").bounding_box()
-        assert toc_box["y"] - (lead_box["y"] + lead_box["height"]) < 120, (lead_box, toc_box)
-        passed.append("cross-summary leads, the TOC follows it directly and method detail is folded below the chapters")
+        invite = page.locator("#reading-lead + #invite-controls")
+        toc = page.locator("#reading-lead + #invite-controls + #reading-toc")
+        expect(invite).to_be_visible()
+        expect(toc).to_be_visible()
+        invite_box, toc_box = invite.bounding_box(), toc.bounding_box()
+        assert 0 <= toc_box["y"] - (invite_box["y"] + invite_box["height"]) < 120, (invite_box, toc_box)
+        passed.append("one-line summary leads, then the invite and TOC, with method detail folded below the chapters")
         for private in ("가상<나>", "1996-04-18", "09:30"):
             assert private not in actual["text"]
         check_cross_anchor(page, args.output, passed)
@@ -952,7 +976,7 @@ def main():
         page.locator("#gender").select_option("male")
         page.locator("#save-button").click(); expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         saved = page.evaluate("fetch('/api/session').then(r=>r.json()).then(r=>r.profile)")
-        expect(page.locator(".lead-conclusion")).to_contain_text("새독자")
+        expect(page.locator("#reading-lead")).to_contain_text("새독자")
         assert "가상<나>" not in page.locator("#integrated-result").text_content()
         expect(page.locator("#integrated-result [data-hydrated], #premium-free-chapter[data-hydrated]")).to_have_count(0)
         replacement = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
@@ -961,13 +985,13 @@ def main():
         assert len(options) == 2
         page.locator('#reading-toc a[data-chapter="temperament"]').click()
         page.set_viewport_size({"width": 320, "height": 844})
+        fold = page.locator("#chapter-temperament .chapter-evidence-fold")
+        expect(fold.locator(".chapter-tie-check")).to_have_count(0)
+        fold.locator("summary").press("Enter")
         for scheme in ("light", "dark"):
             page.emulate_media(color_scheme=scheme)
             page.evaluate("document.fonts.ready")
-            check_tie_layout(page.locator("#chapter-temperament .chapter-summary"), options, args.output,
-                             scheme, chapter["id"], 320)
-        fold = page.locator("#chapter-temperament .chapter-evidence-fold")
-        fold.locator("summary").press("Enter")
+            check_tie_layout(fold, options, args.output, scheme, chapter["id"], 320)
         expect(fold.locator(".chapter-basis-foot")).to_be_visible()
         expect(fold.locator(".chapter-basis")).to_have_text("원국 근거 " + chapter["basis"], use_inner_text=True)
         page.emulate_media(color_scheme="light")

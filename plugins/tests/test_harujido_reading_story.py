@@ -81,37 +81,35 @@ def full_report(monkeypatch):
     return report.build_integrated_report(PROFILE)
 
 
-def test_conclusion_and_analogy_follow_the_cross_summary_before_detailed_terms(full_report):
+def test_conclusion_and_analogy_precede_the_cross_summary_and_detailed_terms(full_report):
     lead = full_report["lead"]
     text = full_report["text"]
     assert lead["conclusion"] and lead["analogy"]
     assert full_report["summary"][0] == lead["conclusion"]
-    after_summary = text.split(full_report["cross_summary"] + "\n\n", 1)[1]
-    assert after_summary.startswith(f"한 줄 결론: {lead['conclusion']}\n{lead['analogy']}\n")
-    assert after_summary.index(lead["analogy"]) < after_summary.index("일간")
+    opening = f"한 줄 요약: {lead['conclusion']}\n{lead['analogy']}\n"
+    assert text.index(opening) < text.index(full_report["cross_summary"]) < text.index("일간")
     for term in ("오행", "십성"):
         assert term not in lead["conclusion"] + lead["analogy"]
 
 
-def test_chapters_are_question_headings_with_scope_scene_and_closing(full_report):
+def test_chapter_headings_scope_scene_and_closing(full_report):
     chapters = full_report["chapters"]
     assert len(chapters) == 7
     ids = [chapter["id"] for chapter in chapters]
     assert ids[:2] == ["intro", "temperament"] and ids[-2:] == ["basis", "limits"]
     assert [chapter["number"] for chapter in chapters] == list(range(1, 8))
-    questions = [chapter["question"] for chapter in chapters]
-    # A reader's own question, not a noun label (까요/나요/건지 style, no full stop).
-    assert all(question.endswith(("까요", "나요", "지", "?")) and not question.endswith(".")
-               for question in questions)
-    for chapter in chapters:
-        if chapter["id"] in {"temperament", "relationships", "work", "resources"}:
-            assert chapter["scene"].endswith("했나요?")
-            assert chapter["practice"]
-            assert chapter["closing"]
-            assert chapter["basis"]
-            assert "지장간" in chapter["basis"]           # counting scope stated in the sentence
-            assert chapter["why"]["positions"] and chapter["why"]["rules"]
-            assert chapter["why"]["period"] == story.PERIOD_NOTE
+    assert chapters[0]["question"] == chapters[0]["title"] == "이 리포트 읽는 법"
+    for chapter in chapters[1:5]:
+        theme = chapter["id"]
+        headline = chapter["paragraph_blocks"][0]["headline"]
+        assert chapter["question"] == f"{story.CHAPTER_HEADING_LABEL[theme]}: {headline}"
+        assert chapter["scene"].endswith("했나요?")
+        assert chapter["practice"]
+        assert chapter["closing"]
+        assert chapter["basis"]
+        assert "지장간" in chapter["basis"]           # counting scope stated in the sentence
+        assert chapter["why"]["positions"] and chapter["why"]["rules"]
+        assert chapter["why"]["period"] == story.PERIOD_NOTE
 
 
 def test_closing_limits_chapter_is_named_as_the_limits_of_the_reading(full_report):
@@ -134,7 +132,7 @@ def test_story_text_puts_natal_basis_after_the_reading_like_the_screen(full_repo
             continue
         basis_at = text.index(f"원국 근거 — {chapter['basis']}")
         for later in (*chapter["paragraphs"], chapter["scene"] and f"생활 장면 예시 — {chapter['scene']}",
-                      chapter["practice"] and f"실천 제안 — {chapter['practice']}", chapter["closing"]):
+                      chapter["practice"] and f"해 볼 것 — {chapter['practice']}", chapter["closing"]):
             if later:
                 assert text.index(later, text.index(f"{chapter['number']}. {chapter['question']}")) < basis_at
 
@@ -201,8 +199,8 @@ def test_agreement_and_difference_are_connected_to_reflection_and_practice(monke
     result = build(monkeypatch, mixed_cards())
     chapter = next(c for c in result["chapters"] if c["id"] == "temperament")
     paragraphs = " ".join(chapter["paragraphs"])
-    assert "자미두수·서양 점성술" in paragraphs
-    assert chapter["paragraph_blocks"][0]["headline"] == "‘유연함’ 우세"
+    assert "자미두수·서양 점성술" in chapter["paragraph_blocks"][0]["basis_detail"]
+    assert chapter["paragraph_blocks"][0]["headline"] == "유연함"
     assert "사주에서는 " + story.METHOD_POLE_READING["bazi"]["temperament"]["structure"] in paragraphs
     assert "그런 만큼 ‘꾸준함’ 쪽으로 봐요." in paragraphs
     assert story.CAVEAT in paragraphs
@@ -328,10 +326,10 @@ def test_particles_follow_the_final_syllable(monkeypatch):
 def test_theme_opening_separates_the_leading_systems_from_the_minority(monkeypatch):
     result = build(monkeypatch, mixed_cards())
     chapter = next(chapter for chapter in result["chapters"] if chapter["id"] == "temperament")
-    opening = chapter["paragraphs"][0]
+    opening = chapter["paragraph_blocks"][0]["basis_detail"]
     assert opening.startswith("기질 장은 사주 일간·자미두수 명궁·서양 태양을 기준으로 봤어요. "
                               "자미두수·서양 점성술(2개)에서 ‘유연함’을 1순위로 꼽았어요.")
-    assert "‘유연함’" in chapter["paragraph_blocks"][0]["headline"]
+    assert chapter["paragraph_blocks"][0]["headline"] == "유연함"
     assert "그 밖에 사주(1개)는 ‘꾸준함’을 짚었어요." in opening
     later = chapter["paragraphs"][1:]
     # Each card opens with what its system saw and lands on its pole last; the
@@ -350,7 +348,7 @@ def test_each_differing_pole_is_kept_including_two_poles_from_one_system(monkeyp
     result = build(monkeypatch, two_pole_cards())
     chapter = next(chapter for chapter in result["chapters"] if chapter["id"] == "temperament")
     body = " ".join(chapter["paragraphs"])
-    opening = chapter["paragraph_blocks"][0]["basis_line"]
+    opening = chapter["paragraph_blocks"][0]["basis_detail"]
     assert "사주(1개)의 ‘꾸준함’, 서양 점성술(1개)의 ‘유연함’이 동률이에요." in opening
     assert "자미두수는 ‘소통’과 ‘유연함’ 두 방향에 걸쳐 어느 쪽에도 표를 더하지 않았어요." in opening
     assert "그래서 ‘꾸준함’ 쪽으로 봐요." in body
@@ -369,8 +367,7 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
     chapters = story.build_theme_chapters([{"id": "temperament", "title": "기질", "claims": claims}],
                                           [], report.METHODS)
     chapter = chapters[0]
-    assert "사주(1개)의 ‘꾸준함’, 자미두수(1개)의 ‘소통’" in chapter["paragraphs"][0]
-    body = " ".join(chapter["paragraphs"])
+    assert "사주(1개)의 ‘꾸준함’, 자미두수(1개)의 ‘소통’" in chapter["paragraph_blocks"][0]["basis_detail"]
     assert chapter["paragraphs"][1].startswith("사주에서는 ")
     assert chapter["paragraphs"][1].endswith(" 그래서 ‘꾸준함’ 쪽으로 봐요.")
     assert chapter["paragraphs"][2].startswith("자미두수에서는 ")
@@ -378,8 +375,9 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
     # The calculation does not pick a side; the reader's own record does.
     lead = story.build_lead(chapters)
     assert lead["pole"] is None and lead["poles"] == []
-    assert "기질은 ‘꾸준함’과 ‘소통’이 동률이에요." in lead["conclusion"]
-    assert "동률이에요." in chapter["paragraphs"][0]
+    assert lead["conclusion"] == "장면마다 체계들의 의견이 갈렸어요."
+    assert lead["analogy"] == "기질은 체계마다 의견이 갈렸어요."
+    assert chapter["paragraphs"][0].endswith("(소통)이 반반으로 나왔어요.")
     # A tied theme still gets its own scene and one action, not an empty page.
     assert chapter["scene"].endswith("했나요?") and chapter["practice"]
 
@@ -400,16 +398,30 @@ def test_lead_requires_three_outright_chapter_wins_for_every_split():
             claims = [{"id": str(i), "method": method, "pole": pole}
                       for i, (method, pole) in enumerate(zip(report.METHODS, poles))]
             examples[theme, choice] = _tie_chapter(theme, claims)
+    checked = 0
     for votes in product(choices, repeat=4):
-        lead = story.build_lead([examples[theme, vote] for theme, vote in zip(report.THEMES, votes)])
-        assert "(1개 장)" not in lead["conclusion"], votes
-        winners = [p for p in story.POLE_LABELS if votes.count(p) >= 3]
+        chapters = [examples[theme, vote] for theme, vote in zip(report.THEMES, votes)]
+        lead = story.build_lead(chapters)
+        distinct = set(votes) & story.POLE_LABELS.keys()
+        winners = [p for p in distinct if votes.count(p) >= 3]
         assert lead["poles"] == winners, votes
         assert lead["pole"] == (winners[0] if winners else None), votes
-        if winners:
-            assert f"{votes.count(winners[0])}개 장" in lead["conclusion"]
-        elif len(set(votes) - {None}) > 1:
-            assert "장마다 달라요" in lead["conclusion"], votes
+        conclusion = lead["conclusion"]
+        assert (", " in conclusion) == (len(distinct) == 2), votes
+        if len(distinct) == 1:
+            pole, = distinct
+            assert conclusion.endswith(story.LEAD_UNITY_CLAUSE[pole]), votes
+            if votes.count(pole) >= 3:
+                assert conclusion.startswith("네 장면 모두에서" if votes.count(pole) == 4 else "대부분의 장면에서")
+        elif len(distinct) >= 3:
+            assert conclusion == "장면마다 꺼내는 방식이 달라지는 사람."
+        if distinct:
+            one_system = story.build_lead([chapter for chapter, vote in zip(chapters, votes) if vote in distinct])
+            first = one_system["analogy"].split(". ")[0]
+            assert first.endswith("봤어요.") and "본 체계가 많았어요" not in first
+            assert ("본 체계가 많았어요." in lead["analogy"]) == ("tie" in votes)
+        checked += 1
+    assert checked == 7 ** 4
 
 
 def test_split_lead_names_chapters_and_does_not_count_repeated_claims():
@@ -423,9 +435,8 @@ def test_split_lead_names_chapters_and_does_not_count_repeated_claims():
     chapters = story.build_theme_chapters(themes, [], report.METHODS)
     lead = story.build_lead(chapters)
     assert lead["pole"] is None and not lead["poles"]
-    assert lead["conclusion"] == ("네 장을 비교하면 앞서는 성향이 장마다 달라요. "
-                                  "관계와 일·학습(2개 장)에서는 ‘꾸준함’, 자원 관리에서는 ‘유연함’이 앞서요. "
-                                  "기질은 ‘새 시도’와 ‘유연함’이 동률이에요.")
+    assert lead["conclusion"] == "평소엔 정한 순서대로 가고, 돈과 시간 앞에서는 상황에 맞춰 바꾸는 사람."
+    assert lead["analogy"] == "관계와 일·공부는 꾸준함, 돈과 시간은 유연함으로 본 체계가 많았어요. 기질은 체계마다 의견이 갈렸어요."
 
 
 @pytest.mark.parametrize("count", range(2, 6))
@@ -437,7 +448,10 @@ def test_tie_scene_uses_only_the_tied_actions_in_each_domain(count):
         chapter = _tie_chapter(theme, claims)
         actions = story.SCENES[theme]
         assert [p for p, action in actions.items() if action in chapter["scene"]] == poles
-        assert all(f"‘{story.POLE_LABELS[p]}’" in chapter["practice"] for p in poles)
+        if count == 2:
+            assert chapter["practice"] == story.TIE_SELF_CHECK[theme][tuple(poles)]
+        else:
+            assert all(f"‘{story.POLE_LABELS[p]}’" in chapter["practice"] for p in poles)
 
 
 def test_tie_paragraph_distinguishes_a_tie_inside_one_system_from_a_tie_across_systems():
@@ -447,17 +461,19 @@ def test_tie_paragraph_distinguishes_a_tie_inside_one_system_from_a_tie_across_s
     summary = _tie_chapter("resources", mixed)["paragraph_blocks"][0]
     split = "사주는 ‘새 시도’ · ‘꾸준함’ · ‘탐구’ 세 방향에 걸쳐 어느 쪽에도 표를 더하지 않았어요."
     assert summary["mode"] == "solo" and summary["top_pole"] == "connection"
-    assert summary["basis_line"] == "자미두수(1개)에서 ‘소통’을 1순위로 꼽았어요. " + split
+    assert summary["basis_line"] == "2개 체계 중 1개가 소통"
+    assert summary["basis_detail"] == "자미두수(1개)에서 ‘소통’을 1순위로 꼽았어요. " + split
     inside = _tie_chapter("resources", mixed[:3])
     summary = inside["paragraph_blocks"][0]
-    assert summary["mode"] == "split" and summary["basis_line"] == split
+    assert summary["mode"] == "split" and not summary["basis_line"]
+    assert summary["basis_detail"] == split
     assert summary["top_pole"] is None and not summary["tie_options"]
     assert inside["scene"] and inside["practice"]
     lead = story.build_lead([inside])
-    assert lead["pole"] is None and "순위를 매기지 않았어요" in lead["conclusion"]
+    assert lead["pole"] is None and "여러 방향이 함께 나왔어요." in lead["analogy"]
     assert "계산이 빠진" not in lead["analogy"]
     across = [{"id": "a", "method": "bazi", "pole": "adaptation"}, {"id": "b", "method": "ziwei", "pole": "connection"}]
-    opening = _tie_chapter("temperament", across)["paragraphs"][0]
+    opening = _tie_chapter("temperament", across)["paragraph_blocks"][0]["basis_detail"]
     assert "자미두수(1개)의 ‘소통’, 사주(1개)의 ‘유연함’" in opening
     assert "모두 사주 안에서" not in opening
 
@@ -469,12 +485,12 @@ def test_split_chapters_still_have_evidence_when_only_ziwei_ran():
         summary, card = chapter["paragraph_blocks"]
         assert summary["mode"] == card["role"] == "split"
         assert summary["systems"] == card["systems"] == ["ziwei"]
-        assert "자미두수는 ‘꾸준함’과 ‘유연함’" in summary["basis_line"]
+        assert "자미두수는 ‘꾸준함’과 ‘유연함’" in summary["basis_detail"]
         assert not summary["tie_options"] and not summary["top_pole"]
     lead = story.build_lead(chapters)
     assert lead["pole"] is None
-    assert "자원 관리에서는 ‘꾸준함’이 앞서요." in lead["conclusion"]
-    assert "기질, 관계와 일·학습은 한 방향만 꼽은 체계가 없어 순위를 매기지 않았어요." in lead["conclusion"]
+    assert lead["conclusion"] == "돈과 시간에서는 정한 순서대로 끝까지 가는 사람."
+    assert lead["analogy"] == "돈과 시간은 꾸준함으로 봤어요. 기질, 관계와 일·공부는 한 체계 안에서도 여러 방향이 함께 나왔어요."
     assert "부족" not in lead["conclusion"] and "제외" not in lead["conclusion"]
 
 
@@ -482,7 +498,7 @@ def test_single_dominant_pole_uses_that_poles_lead(monkeypatch):
     result = build(monkeypatch, four_cards())
     assert result["lead"]["pole"] == "adaptation"
     assert result["lead"]["poles"] == ["adaptation"]
-    assert "4개 장(기질, 관계, 일·학습과 자원 관리)에서 ‘유연함’이 앞서요." in result["lead"]["conclusion"]
+    assert result["lead"]["conclusion"] == "네 장면 모두에서 상황에 맞춰 움직이는 사람."
     assert not result["lead"]["conclusion"].startswith("당신은")
 
 
@@ -516,10 +532,10 @@ def test_no_unfounded_verdict_or_new_causal_claim_in_the_copy(monkeypatch):
 
 def test_intro_names_systems_without_a_particle_chain():
     intro = story.build_intro_chapter(["사주", "자미두수", "서양 점성술"], ["베딕 점성술"])["paragraphs"][0]
-    assert intro.startswith("사주, 자미두수와 서양 점성술로 계산한 값을")
+    assert intro.startswith("네 장면에서 어떻게 움직이는지 세 체계로 봤어요.")
     assert "베딕 점성술은 계산에서 빠져" in intro
     two = story.build_intro_chapter(["사주", "자미두수"], ["서양 점성술", "베딕 점성술"])["paragraphs"][0]
-    assert two.startswith("사주와 자미두수로 계산한 값을")
+    assert two.startswith("네 장면에서 어떻게 움직이는지 두 체계로 봤어요.")
     assert "서양 점성술과 베딕 점성술은 계산에서 빠져" in two
 
 
@@ -576,9 +592,9 @@ def test_tied_bazi_elements_share_one_card_that_names_both_and_says_why(monkeypa
     if with_others:
         # 자미두수·베딕 also read structure, so it leads; 사주's card restates that side
         # once and adds its second element with 에서도.
-        assert chapter["paragraph_blocks"][0]["headline"] == "‘꾸준함’ 우세"
-        assert "자미두수·베딕 점성술(2개)에서 ‘꾸준함’" in chapter["paragraphs"][0]
-        assert "사주는 ‘새 시도’와 ‘꾸준함’ 두 방향" in chapter["paragraphs"][0]
+        assert chapter["paragraph_blocks"][0]["headline"] == "꾸준함"
+        assert "자미두수·베딕 점성술(2개)에서 ‘꾸준함’" in chapter["paragraph_blocks"][0]["basis_detail"]
+        assert "사주는 ‘새 시도’와 ‘꾸준함’ 두 방향" in chapter["paragraph_blocks"][0]["basis_detail"]
         assert "‘꾸준함’과 함께 ‘새 시도’ 쪽에서도 봐요." in text
     else:
         assert "그래서 ‘새 시도’와 ‘꾸준함’ 쪽을 함께 봐요." in text
@@ -640,7 +656,7 @@ def test_repeated_claims_in_a_split_system_give_it_one_card_and_no_vote():
                                          [], report.METHODS)[0]
     summary = chapter["paragraph_blocks"][0]
     assert summary["mode"] == "solo" and summary["top_pole"] == "structure"
-    assert "사주(1개)" in summary["basis_line"] and "자미두수(1개)" not in summary["basis_line"]
+    assert "사주(1개)" in summary["basis_detail"] and "자미두수(1개)" not in summary["basis_detail"]
     assert _single_systems(chapter) == ["saju", "ziwei"]
     assert chapter["paragraphs"][1].startswith("사주에서는 일간이 ")
     ziwei = chapter["paragraphs"][2]

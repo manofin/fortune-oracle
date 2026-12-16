@@ -1,4 +1,5 @@
 """Check the character maps and metadata of the bundled WOFF2 faces."""
+from itertools import combinations, product
 from pathlib import Path
 import re
 import subprocess
@@ -9,7 +10,7 @@ import pytest
 from fontTools.ttLib import TTFont
 
 from _harujido_paths import repo_path
-from hermes_ext.harujido import integrated_report as report
+from hermes_ext.harujido import integrated_report as report, reading_narrative as story
 from test_harujido_integrated_boundary import qimen_card
 
 STATIC = Path(repo_path("web/harujido_web/static"))
@@ -164,7 +165,7 @@ def test_generated_report_characters_are_covered(cmaps, monkeypatch):
     assert sum(item["method"] == "qimen" for item in data["evidence"]) == 4
     # A single extra syllable in the visible lead can fetch a whole KS X 1001 chunk.
     intro = data["chapters"][0]
-    opening = "".join([data["cross_summary"], data["lead"]["conclusion"], data["lead"]["analogy"],
+    opening = "".join([data["cross_summary"], data["lead"]["kicker"], data["lead"]["conclusion"], data["lead"]["analogy"],
                        intro["question"], *intro["paragraphs"], intro["closing"]])
     initial = cmaps["pretendard-core.woff2"] | cmaps["pretendard-report.woff2"]
     assert not (extra := set(map(ord, opening)) - initial), "".join(map(chr, sorted(extra)))
@@ -177,6 +178,28 @@ def test_generated_report_characters_are_covered(cmaps, monkeypatch):
     covered = set.union(*cmaps.values())
     missing = sorted({char for char in text if ord(char) >= 0x20 and ord(char) not in covered})
     assert not missing, "".join(missing)
+
+
+def test_every_lead_and_intro_variant_uses_initial_font_syllables(cmaps):
+    initial = cmaps["pretendard-core.woff2"] | cmaps["pretendard-report.woff2"]
+    poles = story.POLE_LABELS
+    statuses = (*poles, "tie", "split", None)
+    for votes in product(statuses, repeat=4):
+        chapters = [
+            dict(id=theme, paragraph_blocks=[dict(top_pole=vote if vote in poles else None,
+                                                 mode=vote, systems=["saju", "ziwei"] if vote else [])])
+            for theme, vote in zip(story.CHAPTERS, votes, strict=True)
+        ]
+        lead = story.build_lead(chapters, "독자")
+        opening = [lead[key] for key in ("kicker", "conclusion", "analogy")]
+        opening.extend(item["text"] for item in lead["boundary"])
+        assert set(map(ord, "".join(opening))) <= initial, (votes, opening)
+
+    names = list(story.METHOD_LABELS.values())
+    for count in range(len(names) + 1):
+        for used in combinations(names, count):
+            intro = story.build_intro_chapter(used, [name for name in names if name not in used], "독자")
+            assert set(map(ord, intro["title"] + intro["closing"] + "".join(intro["paragraphs"]))) <= initial
 
 
 @pytest.mark.parametrize("subset_as_source", [False, True], ids=["missing-source", "already-subset"])

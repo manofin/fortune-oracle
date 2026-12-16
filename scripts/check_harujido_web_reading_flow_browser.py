@@ -224,8 +224,8 @@ def main():
             practices = [chapter for chapter in data["chapters"] if chapter["practice"]]
             assert practices
             for chapter in practices:
-                expect(page.locator(f"#chapter-{chapter['id']} .chapter-practice .label-tag")).to_have_text("실천 제안")
-                assert f"실천 제안 — {chapter['practice']}" in data["text"]
+                expect(page.locator(f"#chapter-{chapter['id']} .chapter-practice .label-tag")).to_have_text("해 볼 것")
+                assert f"해 볼 것 — {chapter['practice']}" in data["text"]
             limits = data["chapters"][-1]
             assert limits["id"] == "limits" and limits["title"] == "성향 분석의 한계", limits
             expect(page.locator('#reading-toc a[data-chapter="limits"]')).to_contain_text("성향 분석의 한계")
@@ -349,13 +349,16 @@ def main():
             assert page.locator(".reading-chapter:visible").count() == 1
             expect(page.locator("#chapter-intro")).to_be_visible()
             passed.append("the mode toggle shows all seven chapters in one scroll and returns to one chapter at a time")
+            expect(page.locator(".lead-kicker")).to_have_text(data["lead"]["kicker"])
+            expect(page.locator(".cross-summary-fold > summary")).to_have_text("다섯 체계 교차 요약 보기")
+            expect(page.locator(".cross-summary-fold .cross-anchor")).to_be_hidden()
             assert page.locator(".lead-conclusion").text_content() == data["lead"]["conclusion"]
             assert page.locator(".lead-analogy").text_content() == data["lead"]["analogy"]
             assert page.locator(".chapter-question").first.text_content().strip().startswith("01")
             # The bar is a choice about what comes next, not a wall at the start.
             expect(page.locator("#read-cta")).to_be_hidden()
             assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--read-cta-space').trim()") == "0px"
-            passed.append("issue #11 lead block and seven question chapters render without the bottom bar")
+            passed.append("issue #11 lead block and seven chapters render without the bottom bar")
 
             # --- folding table of contents --------------------------------------
             assert page.locator(".toc-group").count() == 3
@@ -576,15 +579,14 @@ def main():
             # --- privacy --------------------------------------------------------
             for private in (PROFILE["birth_date"], PROFILE["birth_time"]):
                 assert private not in json.dumps(data, ensure_ascii=False)
-            # The nickname greets the owner in the lead and two closings only; the
-            # plain-text story that becomes the share image never carries it.
             name = PROFILE["display_name"]
-            named = [data["lead"]["conclusion"], data["lead"]["analogy"],
-                     *(c["closing"] for c in data["chapters"] if c["id"] in ("intro", "limits"))]
+            intro = data["chapters"][0]
+            named = [data["lead"]["kicker"], data["lead"]["analogy"], intro["paragraphs"][0],
+                     intro["paragraph_blocks"][0]["text"], data["chapters"][-1]["closing"]]
             assert all(f"{name}님" in text for text in named), named
             encoded = json.dumps(data, ensure_ascii=False)
-            assert encoded.count(name) == sum(json.dumps(t, ensure_ascii=False).count(name) for t in named)
-            assert name not in data["text"] and all(name not in line for line in data["summary"])
+            assert encoded.count(name) == len(named)
+            assert "님" not in data["text"] and all("님" not in line for line in data["summary"])
             assert not external, external
             assert not errors, errors
 

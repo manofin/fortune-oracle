@@ -23,7 +23,7 @@ LABELS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성�
 
 def assert_visible_votes(claims, summary):
     # Short anchor names before this sentence boundary are not a vote attribution.
-    _, _, votes = summary["basis_line"].partition("기준으로 봤어요. ")
+    _, _, votes = summary["basis_detail"].partition("기준으로 봤어요. ")
     by_method = defaultdict(set)
     for claim in claims:
         by_method[claim["method"]].add(claim["pole"])
@@ -55,6 +55,10 @@ def assert_visible_votes(claims, summary):
     peak = max(map(len, singles.values()), default=0)
     leaders = {p for p, methods in singles.items() if len(methods) == peak}
     assert summary["top_pole"] == (next(iter(leaders)) if len(leaders) == 1 else None)
+    if summary["top_pole"]:
+        assert summary["basis_line"] == f"{len(by_method)}개 체계 중 {peak}개가 {POLES[summary['top_pole']]}"
+    else:
+        assert not summary["basis_line"]
     tied = leaders if len(leaders) > 1 else set()
     assert {o["pole"]: o["systems"] for o in summary["tie_options"]} == {
         p: [SYSTEM[m] for m in singles[p]] for p in tied
@@ -133,7 +137,7 @@ def test_split_ziwei_leaves_a_two_two_work_tie(monkeypatch):
     assert cards["bazi"]["eight_char"] == dict(year="甲子", month="丁丑", day="壬戌", time="丙午")
     work = result["chapters"][3]["paragraph_blocks"][0]
     assert work["mode"] == "tie"
-    assert "사주·서양 점성술(2개)의 ‘꾸준함’, 베딕 점성술·기문둔갑(2개)의 ‘유연함’" in work["basis_line"]
-    assert "자미두수는 ‘꾸준함’과 ‘유연함’ 두 방향에 걸쳐 어느 쪽에도 표를 더하지 않았어요." in work["basis_line"]
+    assert "사주·서양 점성술(2개)의 ‘꾸준함’, 베딕 점성술·기문둔갑(2개)의 ‘유연함’" in work["basis_detail"]
+    assert "자미두수는 ‘꾸준함’과 ‘유연함’ 두 방향에 걸쳐 어느 쪽에도 표를 더하지 않았어요." in work["basis_detail"]
     vedic = next(b for b in result["chapters"][5]["paragraph_blocks"] if b["system"] == "vedic")
     assert "기질에서는 달의 라시를 해석할 때 산책로가 공사 중이면 평소 걷던 길 대신 강변을 택하는지 확인해요." in vedic["text"]
