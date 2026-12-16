@@ -22,7 +22,7 @@ def no_astronomy(monkeypatch, tmp_path):
 @pytest.fixture
 def bundle():
     _, profile = pdf.SAMPLES[0]
-    return pdf.assemble_new_year_report(profile, integrated_report_fn=pdf.build_integrated_report)
+    return pdf.assemble_new_year_report(profile, allow_partial=True)
 
 
 def sheet(html, name):
@@ -31,7 +31,7 @@ def sheet(html, name):
 
 @pytest.mark.parametrize("name,profile", pdf.SAMPLES, ids=[name for name, _ in pdf.SAMPLES])
 def test_synthetic_adult_samples(name, profile):
-    bundle = pdf.assemble_new_year_report(profile, integrated_report_fn=pdf.build_integrated_report)
+    bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
     output = pdf.render_new_year_html(bundle)
     assert profile["display_name"] in output
     assert set(bundle["eight_char"]) == {"year", "month", "day", "time"}
@@ -62,22 +62,27 @@ def test_annual_span_and_actions(bundle):
     assert "<dt>세운</dt>" in html and "<dt>월운</dt>" in html
     assert "출생 성향만 다루므로" not in html
     months = sheet(html, "months")
-    assert "같은 십성이 다시 오는 달은 앞선 달의 실천을 이어 가도록 적었습니다." in months
+    assert "같은 십성이 다시 오는 달은 앞선 달의 실천을 점검하고 이어 가도록 연결했습니다." in months
+    assert ("앞서 살펴본 타고난 성향과 달리, 이 장에서는 사주 대운과 세운을 바탕으로 "
+            "2027년의 흐름을 읽습니다.") in months
+    assert "이 화면" not in html
     rows = re.findall(r"<tr><td>.*?</tr>", months, re.S)
     assert len(rows) == 12
     first = {}
-    repeated = 0
+    followups = []
     for month, row in zip(report["months"], rows, strict=True):
         god = month["ten_god"]
         assert months.count(escape(pdf.MONTH_PRACTICE[god])) == 1
         if god in first:
-            repeated += 1
-            expected = f"{first[god]}의 실천을 이어서 해 보고, 그때와 달라진 점을 적어 보세요."
+            first_month = f"{int(first[god]['start_date'].split('-')[1])}월"
+            expected = pdf.MONTH_FOLLOWUP[god].format(month=first_month)
+            followups.append(expected)
         else:
-            first[god] = month["label"]
+            first[god] = month
             expected = pdf.MONTH_PRACTICE[god]
         assert row.endswith(f"<td>{escape(expected)}</td></tr>")
-    assert repeated == 2
+    assert [text.split("에 ", 1)[0] for text in followups] == ["2월", "3월"]
+    assert set(pdf.MONTH_FOLLOWUP) == set(pdf.MONTH_PRACTICE)
 
 
 def test_calculation_scope_appears_only_on_basis_sheet(bundle):
@@ -106,6 +111,12 @@ def test_cover_cross_summary_privacy_and_notices(bundle):
         "#2e4b7c", "#3f9a6c", "#d6513c", "#b4841f", "#7d8794",
     ]
     assert re.search(r'<span class="cross-pole" data-method="bazi">‘[^’]+’</span>', html)
+    toc = re.search(r'<nav class="toc card".*?</nav>', sheet(html, "cover"), re.S)[0]
+    assert "이 리포트의 구성" in toc and "1부 성향" in toc and "2부 시기" in toc
+    assert re.findall(r"<li>(.*?)</li>", toc) == [
+        "한눈에 보기", "원국 요약", "기질", "관계", "일/학습", "자원 관리",
+        "현재 대운", "2027년 12개월 흐름", "분기별 실천 메모", "계산 근거", "용어와 한계",
+    ]
     raw = pdf.render_new_year_html(bundle, include_raw_birth=True)
     assert profile["birth_date"] in raw and profile["birth_time"] in raw
     assert pdf.validate_html_report(raw, profile, raw_birth_allowed=True)["raw_birth_allowed"]
@@ -115,7 +126,7 @@ def test_cover_cross_summary_privacy_and_notices(bundle):
 
 def test_unknown_clock_keeps_honest_limits():
     profile = {"birth_date": "1990-06-15", "birth_time": "13:37", "unknown_time": True, "gender": "male"}
-    bundle = pdf.assemble_new_year_report(profile, integrated_report_fn=pdf.build_integrated_report)
+    bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
     assert bundle["profile"]["birth_time"] == ""
     assert set(bundle["eight_char"]) == {"year", "month", "day"}
     assert bundle["dayun"]["status"] == bundle["ziwei"]["status"] == "insufficient_input"
@@ -129,11 +140,14 @@ def test_unknown_clock_keeps_honest_limits():
     assert "자미두수, 서양 점성술, 베딕 점성술, 기문둔갑 (출생시각 미상)" in cover
     assert "출생시각 미상으로 시주를 제외하고 생년·생월·생일 3주 기준으로 계산했습니다." in cover
     assert "<strong>사주 대운 미산출</strong> · 출생시각 미상" in cover
+    assert "<li>사주 대운 미산출</li>" in cover
+    assert "<li>현재 대운</li>" not in cover
     assert "<strong>현재 구간</strong> · 사주 대운" not in cover
+    assert "이 장에서는 사주 세운을 바탕으로 2027년의 흐름을 읽습니다." in sheet(html, "months")
 
 
 def test_cover_discloses_missing_gender_and_ephemeris():
-    bundle = pdf.assemble_new_year_report({"birth_date": "1990-06-15", "birth_time": "13:37"})
+    bundle = pdf.assemble_new_year_report({"birth_date": "1990-06-15", "birth_time": "13:37"}, allow_partial=True)
     cover = sheet(pdf.render_new_year_html(bundle), "cover")
     assert "해석 제외:" in cover
     assert "자미두수 (성별 미입력)" in cover
@@ -144,7 +158,7 @@ def test_cover_discloses_missing_gender_and_ephemeris():
 
 
 def test_unknown_clock_on_solar_term_boundary_only_claims_confirmed_pillars():
-    bundle = pdf.assemble_new_year_report({"birth_date": "1990-06-06", "unknown_time": True})
+    bundle = pdf.assemble_new_year_report({"birth_date": "1990-06-06", "unknown_time": True}, allow_partial=True)
     assert set(bundle["eight_char"]) == {"year", "day"}
     cover = sheet(pdf.render_new_year_html(bundle), "cover")
     assert "출생시각 미상으로 시주를 제외했습니다." in cover
@@ -155,7 +169,7 @@ def test_unknown_clock_on_solar_term_boundary_only_claims_confirmed_pillars():
 def test_korean_lunar_leap_month_with_shichen():
     profile = dict(birth_date="2001-04-02", birth_time="14:00", birth_time_precision="shichen",
                    gender="female", birth_calendar="lunar", birth_leap_month=True, timezone="한국 시간")
-    bundle = pdf.assemble_new_year_report(profile, integrated_report_fn=pdf.build_integrated_report)
+    bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
     normalized = bundle["profile"]
     assert normalized["birth_date"] == "2001-05-24"
     assert normalized["birth_date_input"] == profile["birth_date"]
@@ -194,11 +208,11 @@ def test_ephemeris_path_scope_restores_environment_after_failure(monkeypatch, tm
         raise RuntimeError("injected calculation error")
 
     with pytest.raises(RuntimeError):
-        pdf.assemble_new_year_report(profile, ephemeris=target, integrated_report_fn=integrated)
+        pdf.assemble_new_year_report(profile, ephemeris=target, integrated_report_fn=integrated, allow_partial=True)
     assert os.environ["HARUJIDO_EPHEMERIS_PATH"] == previous
     monkeypatch.delenv("HARUJIDO_EPHEMERIS_PATH")
     with pytest.raises(RuntimeError):
-        pdf.assemble_new_year_report(profile, ephemeris=target, integrated_report_fn=integrated)
+        pdf.assemble_new_year_report(profile, ephemeris=target, integrated_report_fn=integrated, allow_partial=True)
     assert "HARUJIDO_EPHEMERIS_PATH" not in os.environ
 
 
@@ -266,7 +280,20 @@ def test_html_qa_allows_one_long_sentence_recurrence_on_another_sheet():
             f'<section class="sheet chapter"><p>{LONG_SENTENCE} 기록해요. 이어 가요.</p></section>')
     qa = pdf.validate_html_report(html, {})
     assert qa["repeated_blocks"] == qa["repeated_long_sentences"] == 0
-    assert qa["repeated_short_sentences"] == 1
+    assert qa["repeated_short_sentences"] == 0
+
+
+def test_html_qa_counts_only_repeated_short_prose_sentences():
+    prose = "오늘 해 본 일을 한 줄로 적어 보세요."
+    badges = '<span class="badge">사주</span><span class="badge extra">자미두수</span>'
+    body = (f"<div>{badges}</div><table><tr><td>목</td></tr></table>"
+            f"<p>기록해요. {prose}</p><p>{prose.removesuffix('.')}</p>")
+    html = '<p>입춘 절기 교차 해석 예측하지 않음</p>' + f'<section class="sheet">{body}</section>' * 2
+    parser = pdf._HTMLText()
+    parser.feed(html)
+    parser.close()
+    assert all("사주 자미두수" in runs and "사주자미두수" not in runs for runs in parser.sheet_runs[1:])
+    assert pdf.validate_html_report(html, {})["repeated_short_sentences"] == 1
 
 
 def test_cli_requires_explicit_birth_time_choice(tmp_path, capsys):
@@ -278,22 +305,52 @@ def test_cli_requires_explicit_birth_time_choice(tmp_path, capsys):
     assert not output.exists()
 
 
-@pytest.mark.parametrize("clock_args,gender,reason", [
-    (["--unknown-time"], "female", "출생시각 입력"),
-    (["--birth-time", "13:37"], "unknown", "사주 대운과 자미두수 12궁"),
-    (["--birth-time", "13:37"], "female", "서양 점성술, 베딕 점성술, 기문둔갑"),
+@pytest.mark.parametrize("clock_args,gender,notice", [
+    (["--unknown-time"], "female", "출생시각 미상"),
+    (["--birth-time", "13:37"], "unknown", "성별 미입력"),
+    (["--birth-time", "13:37"], "female", "천체력 미연결"),
 ])
-def test_strict_cli_rejects_partial_reports_without_echoing_inputs(tmp_path, capsys, clock_args, gender, reason):
+def test_api_and_cli_require_opt_in_for_partial_reports(tmp_path, capsys, monkeypatch, clock_args, gender, notice):
     output = tmp_path / "report.pdf"
     name, birth_date = "가상 독자", "1990-06-15"
+    profile = dict(birth_date=birth_date, birth_time="13:37", display_name=name,
+                   gender=gender, unknown_time=clock_args[0] == "--unknown-time")
+    with pytest.raises(ValueError) as error:
+        pdf.assemble_new_year_report(profile)
+    assert str(error.value) == pdf.PARTIAL_REPORT_ERROR
+    assert not any(value in str(error.value) for value in (name, birth_date, "13:37"))
+
+    args = ["--birth-date", birth_date, *clock_args, "--gender", gender,
+            "--display-name", name, "--output", str(output)]
     with pytest.raises(SystemExit) as exc:
-        pdf.main(["--birth-date", birth_date, *clock_args, "--gender", gender, "--display-name", name,
-                  "--require-all-systems", "--output", str(output)])
+        pdf.main(args)
     assert exc.value.code == 1
     captured = capsys.readouterr()
-    assert reason in captured.err
+    assert captured.err.strip() == pdf.PARTIAL_REPORT_ERROR
     assert not any(value in captured.err + captured.out for value in (name, birth_date, "13:37"))
     assert not output.exists()
+
+    def check_cover(bundle, path, **_):
+        cover = sheet(pdf.render_new_year_html(bundle), "cover")
+        assert "해석 제외:" in cover and notice in cover
+        assert path == output
+        return {"passed": True}
+
+    monkeypatch.setattr(pdf, "_report_files", check_cover)
+    assert pdf.main([*args, "--allow-partial"]) == 0
+    assert '"passed": true' in capsys.readouterr().out
+
+
+def test_strict_report_rejects_unavailable_ziwei_before_integrated_reading(monkeypatch):
+    monkeypatch.setattr(pdf, "build_ziwei_report", lambda *_args, **_kwargs: {"status": "unavailable"})
+    _, profile = pdf.SAMPLES[0]
+
+    def never_called(_):
+        pytest.fail("an unavailable Ziwei chart reached the integrated engine")
+
+    with pytest.raises(ValueError) as error:
+        pdf.assemble_new_year_report(profile, integrated_report_fn=never_called)
+    assert str(error.value) == pdf.PARTIAL_REPORT_ERROR
 
 
 def _flate(data):

@@ -12,12 +12,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--ephemeris", type=Path, help="Verified local DE440s file")
-    parser.add_argument("--require-all-systems", action="store_true",
-                        help="Fail if any report lacks a system, Daewoon or Ziwei chart")
     args = parser.parse_args()
     try:
-        reports = generate_samples(args.output, ephemeris=args.ephemeris,
-                                   require_all_systems=args.require_all_systems)
+        reports = generate_samples(args.output, ephemeris=args.ephemeris)
     except ValueError as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(reports, ensure_ascii=False, indent=2))
