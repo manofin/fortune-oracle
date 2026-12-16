@@ -291,7 +291,7 @@ def _cacheable_integrated(result):
 
 _CONFIG_CONTROL = r"[\x00-\x1f\x7f-\x9f\u2028\u2029]"
 _CONFIG_ENV_ARTIFACT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_|HERMES_|[A-Z][A-Z0-9_]{{2,}}=")
-_SWALLOWED_ENV_ASSIGNMENT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_WEB_|[A-Z][A-Z0-9]*_[A-Z0-9_]+=(?!=*\Z)")
+_SWALLOWED_ENV_ASSIGNMENT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_WEB_|[A-Z][A-Z0-9]*_[A-Z0-9_]+=")
 _CONFIG_PLACEHOLDER = re.compile(
     r"미기재|운영\s*전\s*입력|입력\s*예정|\{\{.*?\}\}|\b(?:TODO|TBD|FIXME|PLACEHOLDER|CHANGEME)\b",
     re.IGNORECASE,
@@ -363,6 +363,14 @@ def _valid_public_privacy_setting(value):
     )
 
 
+def _is_corrupted_secret(value):
+    if re.search(rf"{_CONFIG_CONTROL}|HARUJIDO_WEB_|HERMES_", value):
+        return True
+    if not _SWALLOWED_ENV_ASSIGNMENT.search(value):
+        return False
+    return len(value) % 4 != 0 or re.fullmatch(r"[A-Za-z0-9+/_-]+={1,2}", value) is None
+
+
 def _validate_env_corruption(config, remaining_env, overrides):
     corrupted = []
     for key in _PRIVACY_KEYS:
@@ -371,7 +379,10 @@ def _validate_env_corruption(config, remaining_env, overrides):
             normalized, folded = _privacy_setting_forms(value)
             if _has_privacy_env_artifact(value, normalized, folded) or (not normalized and value.strip()):
                 corrupted.append(_WEB_ENV_KEYS[key])
-    for key in ("SECRET_KEY", "VERSION", "WEB_STORE", *_FEATURE_FLAGS):
+    secret = config["SECRET_KEY"]
+    if isinstance(secret, str) and _is_corrupted_secret(secret):
+        corrupted.append(_SECRET_ENV_NAME)
+    for key in ("VERSION", "WEB_STORE", *_FEATURE_FLAGS):
         value = config[key]
         if key == "WEB_STORE" and isinstance(value, os.PathLike):
             value = os.fsdecode(value)
@@ -395,22 +406,29 @@ def _normalize_public_origin(origin):
     try:
         parsed = urlsplit(origin)
         port = parsed.port
-        hostname = (parsed.hostname or "").encode("idna").decode("ascii").lower()
+        raw_host = parsed.hostname or ""
+        # Check the original spelling too, since urlsplit lowercases .hostname.
+        if not all(ch.isascii() or (ch == ch.casefold() and ch == normalize("NFKC", ch))
+                   for ch in parsed.netloc + raw_host):
+            raise RuntimeError(error)
+        hostname = raw_host.lower()
+        if not raw_host.isascii():
+            ascii_host = hostname.encode("idna").decode("ascii").lower()
+            if ascii_host.encode("ascii").decode("idna") != hostname:
+                raise RuntimeError(error)
+            hostname = ascii_host
     except ValueError:  # Includes UnicodeError from IDNA conversion.
         raise RuntimeError(error) from None
     if (parsed.scheme != "https" or not hostname or parsed.netloc.endswith(":")
             or parsed.path not in ("", "/") or (port is not None and not 1 <= port <= 65535)):
         raise RuntimeError(error)
-    if ":" not in hostname:  # urlsplit validates bracketed IPv6 literals.
-        domain = hostname.removesuffix(".")
-        if (parsed.netloc.startswith("[") or len(domain) > 253
-                or not all(_DNS_LABEL.fullmatch(label) for label in domain.split("."))
-                or ("." + domain).endswith((".invalid", ".example.com", ".example.net", ".example.org"))):
-            raise RuntimeError(error)
-    host_part = f"[{hostname}]" if ":" in hostname else hostname
+    domain = hostname.removesuffix(".")
+    if (parsed.netloc.startswith("[") or len(domain) > 253
+            or not all(_DNS_LABEL.fullmatch(label) for label in domain.split("."))
+            or ("." + domain).endswith((".invalid", ".example.com", ".example.net", ".example.org"))):
+        raise RuntimeError(error)
     port_part = f":{port}" if port is not None and port != 443 else ""
-    normalized_origin = f"https://{host_part}{port_part}"
-    return host_part, normalized_origin
+    return hostname, f"https://{hostname}{port_part}"
 
 
 def create_app(config=None):

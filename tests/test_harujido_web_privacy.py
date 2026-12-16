@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
 from harujido_web import create_app
 from test_harujido_web import PROFILE, PUBLIC_PRIVACY_CONFIG
+from test_harujido_web_sharing import Metadata
 
 KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
         "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
@@ -198,6 +199,8 @@ def test_local_startup_rejects_privacy_environment_artifacts(tmp_path, key, valu
     ("HARUJIDO_WEB_SECRET", "HARUJIDO_WEB_FOO="),
     ("HARUJIDO_WEB_SECRET", "\nFOO_BAR="),
     ("HARUJIDO_WEB_STORE", "\nsynthetic"),
+    ("HARUJIDO_WEB_STORE", "FOO_BAR="),
+    ("HARUJIDO_WEB_VERSION", "FOO_BAR="),
     ("HARUJIDO_WEB_VERSION", "HARUJIDO_WEB_PUBLIC_ORIGIN"),
     ("HARUJIDO_WEB_VERSION", "\u0080"),
     ("HARUJIDO_WEB_VERSION", "\u009f"),
@@ -205,19 +208,25 @@ def test_local_startup_rejects_privacy_environment_artifacts(tmp_path, key, valu
     ("HARUJIDO_WEB_BIRTH_LOCATION_ENABLED", "\rsynthetic"),
     ("HARUJIDO_WEB_QIMEN_ENABLED", "\u0085synthetic"),
     ("HARUJIDO_WEB_CONCERN_PREVIEW_ENABLED", "OTHER_SETTING=synthetic"),
+    ("HARUJIDO_WEB_CONCERN_PREVIEW_ENABLED", "FOO_BAR="),
     ("HARUJIDO_DEEP_MODEL_LABEL", "OTHER_SETTING=synthetic"),
+    ("HARUJIDO_DEEP_MODEL_LABEL", "FOO_BAR="),
 ])
 def test_local_startup_checks_raw_environment_settings(tmp_path, monkeypatch, key, suffix):
     monkeypatch.delenv("HARUJIDO_WEB_PUBLIC_ORIGIN", raising=False)
     defaults = {"HARUJIDO_WEB_SECRET": secrets.token_hex(32),
-                "HARUJIDO_WEB_STORE": str(tmp_path / "web.sqlite3")}
+                "HARUJIDO_WEB_STORE": str(tmp_path / "web.sqlite3"),
+                "HARUJIDO_WEB_VERSION": "build-23"}
     for env_key, value in defaults.items():
         monkeypatch.setenv(env_key, value)
-    monkeypatch.setenv(key, defaults.get(key, "1") + suffix)
+    value = defaults.get(key, "1") + suffix
+    monkeypatch.setenv(key, value)
     with pytest.raises(RuntimeError) as excinfo:
         create_app({"TESTING": True})
     assert str(excinfo.value) == f"Corrupted Harujido environment settings: {key}"
     assert not (tmp_path / "web.sqlite3").exists()
+    if key == "HARUJIDO_WEB_STORE":
+        assert not Path(value).exists()
 
 
 def test_local_startup_checks_pathlike_store_before_creating_it(tmp_path):
@@ -242,15 +251,34 @@ def test_local_startup_accepts_padded_secret_path_and_explicit_overrides(tmp_pat
     assert store.is_file()
 
 
+@pytest.mark.parametrize("encoder", [b64encode, urlsafe_b64encode], ids=["standard", "urlsafe"])
 @pytest.mark.parametrize(("digest_length", "padding"), [(32, "="), (31, "==")])
-def test_local_startup_accepts_urlsafe_base64_secret(tmp_path, monkeypatch, digest_length, padding):
+def test_local_startup_accepts_base64_secret(tmp_path, monkeypatch, encoder, digest_length, padding):
     digest = sha256(b"48").digest()[:digest_length]
-    secret = urlsafe_b64encode(digest).decode("ascii")
-    assert "_" in secret and len(secret) - len(secret.rstrip("=")) == len(padding)
+    secret = encoder(digest).decode("ascii")
+    assert len(secret) - len(secret.rstrip("=")) == len(padding)
+    if encoder is urlsafe_b64encode:
+        assert "_" in secret
     monkeypatch.setenv("HARUJIDO_WEB_SECRET", secret)
     app = create_app({"TESTING": True, "PUBLIC_ORIGIN": "", "WEB_STORE": tmp_path / "web.sqlite3"})
     assert app.config["SECRET_KEY"] == secret
     assert app.test_client().get("/api/session").status_code == 200
+
+
+@pytest.mark.parametrize("value", [
+    "a" * 33 + "FOO_BAR=",
+    "a" * 31 + " FOO_BAR=",
+    "a" * 31 + "=FOO_BAR=",
+    "a" * 31 + ".FOO_BAR=",
+    "a" * 25 + "HERMES_FOO=",
+    "a" * 32 + "HERMES_PREFIX",
+])
+def test_local_startup_rejects_corrupted_secret(tmp_path, monkeypatch, value):
+    monkeypatch.setenv("HARUJIDO_WEB_SECRET", value)
+    with pytest.raises(RuntimeError) as excinfo:
+        create_app({"TESTING": True, "PUBLIC_ORIGIN": "", "WEB_STORE": tmp_path / "web.sqlite3"})
+    assert str(excinfo.value) == "Corrupted Harujido environment settings: HARUJIDO_WEB_SECRET"
+    assert not (tmp_path / "web.sqlite3").exists()
 
 
 @pytest.mark.parametrize("origin", [
@@ -288,6 +316,15 @@ def test_local_startup_accepts_urlsafe_base64_secret(tmp_path, monkeypatch, dige
     "https://harujido.example.test\x80",
     "https://harujido.example.test\u00a0",
     "https://harujido.example.test\ue000",
+    "https://faß.test",
+    "https://ẞ.test",
+    "https://βόλος.test",
+    "https://İ.test",
+    "https://K.test",
+    "https://sample。test",
+    "https://n\u0303.test",
+    "https://[::1]",
+    "https://[2001:0db8::1]:8443",
     None,
     "/",
 ])
@@ -300,6 +337,7 @@ def test_public_origin_rejects_malformed_origin(tmp_path, origin):
 
 @pytest.mark.parametrize(("configured_origin", "browser_origin"), [
     ("https://하루지도.example.test:65535/", "https://xn--hq1bm1hv7qf3k.example.test:65535"),
+    ("https://xn--fa-hia.test", "https://xn--fa-hia.test"),
     ("https://harujido.test:443", "https://harujido.test"),
     ("https://HARUJIDO.test", "https://harujido.test"),
 ])
@@ -314,9 +352,15 @@ def test_public_origin_matches_browser_for_mutations(tmp_path, configured_origin
     event = client.post("/api/events", base_url=browser_origin, headers=headers,
                         json={"event": "product_sample_viewed", "view": "precise_topic_v1"})
     assert event.status_code == 202
-    page = client.get("/", base_url=browser_origin)
-    assert f'data-public-origin="{browser_origin}"' in page.text
     assert app.config["PUBLIC_ORIGIN"] == browser_origin
+    for path in ("/", "/privacy", "/samples", "/terms"):
+        page = client.get(path + "?ref=synthetic", base_url=browser_origin)
+        assert page.status_code == 200
+        metadata = Metadata(page.text)
+        assert metadata.canonical == metadata.meta["og:url"] == browser_origin + path
+        assert metadata.meta["og:image"] == browser_origin + "/assets/share/harujido-og.png"
+        if path == "/":
+            assert f'data-public-origin="{browser_origin}"' in page.text
 
 
 @pytest.mark.parametrize("retention_days", [90, 45])
