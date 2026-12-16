@@ -26,7 +26,7 @@ preview는 `127.0.0.1:8765`만 열고 임시 DB와 비밀키를 사용한다. �
 | `HARUJIDO_WEB_STORE` | 웹 전용 SQLite의 절대 경로. 기존 Telegram store와 분리한다. |
 | `HARUJIDO_WEB_SECRET` | 32자 이상 무작위 비밀값. 테스트·다른 앱과 공유하지 않는다. |
 | `HARUJIDO_WEB_VERSION` | 배포 소스 식별자. |
-| `HARUJIDO_WEB_PUBLIC_ORIGIN` | 정확한 HTTPS origin. 경로·사용자정보는 허용하지 않는다. |
+| `HARUJIDO_WEB_PUBLIC_ORIGIN` | 실제 서비스의 HTTPS origin. 경로·사용자정보·`example.invalid` 같은 예시 호스트는 허용하지 않는다. |
 
 실제 값은 소스 밖의 private `runtime.env`에 두며 비밀값을 Git·명령 인자·셸 기록·로그에 넣지 않는다. `.env.example`은 값 없는 목록이며 자동 로드되지 않는다. [생성 예시](../docs/PUBLIC_SETUP.md)는 값을 화면에 출력하지 않는다.
 
@@ -206,7 +206,9 @@ HARUJIDO_WEB_INTEGRATED_ENABLED=1 HARUJIDO_WEB_BIRTH_LOCATION_ENABLED=1 \
 ## 개인정보 처리방침과 운영자 정보
 
 공개 페이지 `/privacy`, `/privacy/`는 세션이나 이용 계측 없이 표시합니다.
-`HARUJIDO_WEB_PUBLIC_ORIGIN`을 설정하면 시작 시 아래 환경변수 6개에 모두 유효한 값이 필요합니다. 누락되거나 공백뿐인 값이 있거나 시행일이 유효하지 않으면 앱 시작이 실패합니다. 공개 origin을 설정하지 않은 환경에서는 빈 값을 “미기재 — 운영 전 입력 예정”으로 표시합니다. 입력값은 HTML에서 이스케이프합니다.
+공개 origin 설정 여부와 관계없이 DB를 열기 전에 설정값에 섞인 제어문자와 다른 환경변수 할당을 검사합니다. 개인정보·운영자 설정의 잘못된 따옴표도 거부합니다. 검증에 실패하면 시작이 중단되고 오류에는 문제 설정 키만 표시됩니다.
+
+`HARUJIDO_WEB_PUBLIC_ORIGIN`을 설정하면 시작 시 아래 환경변수 6개에 모두 유효한 한 줄 값이 필요합니다. 빈 값, 항목명만 나열한 사업자 정보, 자리표시자, WHOIS 프라이버시 프록시 주소는 거부합니다. 공개 origin을 설정하지 않은 환경에서는 빈 값을 “미기재 — 운영 전 입력 예정”으로 표시합니다. 입력값은 HTML에서 이스케이프합니다.
 
 - `HARUJIDO_WEB_OPERATOR_NAME`: 운영자 이름
 - `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`: 상호·대표자·사업자등록번호·주소 (하나의 자유 형식 문자열)
