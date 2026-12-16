@@ -161,9 +161,14 @@ def inspect_marker_cards(page, reading):
     expect(groups.locator("h4")).to_have_text([g["title"] for g in reading["groups"]])
     for index, group in enumerate(reading["groups"]):
         cards = groups.nth(index).locator(".marker-card")
-        for selector, key in (("h5", "label"), ("small", "pillar_label"), ("p", "reading")):
+        expected = [
+            ("h5", [item["title"] for item in group["items"]]),
+            ("small", [f"전통 용어: {item['label']} · {item['pillar_label']}" for item in group["items"]]),
+            ("p", [item["reading"] for item in group["items"]]),
+        ]
+        for selector, values in expected:
             elements = cards.locator(selector)
-            expect(elements).to_have_text([item[key] for item in group["items"]])
+            expect(elements).to_have_text(values)
             assert all(el.is_visible() for el in elements.all())
 
 

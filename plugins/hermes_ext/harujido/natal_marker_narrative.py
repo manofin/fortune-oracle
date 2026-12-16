@@ -61,6 +61,40 @@ READINGS = {
 }
 
 DOHWA = ("dohwa_year_triad", "dohwa_day_triad", "dohwa_broad_branches", "spirit_yeonsal")
+
+PLAIN_TITLES = {
+    "noble_cheoneul": "막힐 때 도움 청하기",
+    "noble_taegeuk": "같은 질문을 다시 꺼내 보기",
+    "noble_mungok": "말하기 전에 글로 정리하기",
+    "noble_cheonju": "모임 전에 먹을거리부터 챙기기",
+    "noble_jeongrok": "정해진 루틴을 꾸준히 이어 가기",
+    "noble_munchang": "긴 설명의 순서부터 세우기",
+    "noble_hakdang": "배운 것을 바로 써 보기",
+    "noble_amrok": "막힐 때 지난 기록부터 찾기",
+    "noble_geumyeo": "모임 전에 오가는 길 챙기기",
+    "noble_woldeok": "갈등에서도 합의점부터 찾기",
+    "noble_cheondeok": "실수 뒤에 다시 기회를 건네기",
+    "noble_samgi": "서로 다른 기술을 한 곳에 모으기",
+    "dohwa": "분위기를 여는 친근한 표현",
+    "spirit_hwagae": "하루를 글이나 그림으로 남기기",
+    "spirit_yeokma": "막히면 자리를 옮겨 풀기",
+    "spirit_jangseong": "함께할 일의 순서부터 제안하기",
+    "spirit_banan": "익힌 방법을 주변에 나누기",
+    "spirit_jisal": "익숙한 곳도 새 길로 가 보기",
+    "special_hyeonchim": "숫자와 세부를 꼼꼼히 보기",
+    "special_hongyeom": "이름과 기억으로 인사 건네기",
+    "wonjin_all_pairs": "서로의 약속 기록 다시 맞추기",
+    "special_gwimun": "말투 변화를 바로 확인하기",
+    "special_goegang": "꼭 지킬 조건과 바꿀 조건 나누기",
+    "special_baekho": "마무리 뒤 한 번 더 확인하기",
+    "special_yangin": "내 몫과 상대 몫을 분명히 나누기",
+    "spirit_geopsal": "새 요청 전에 잡힌 일정 먼저 보기",
+    "spirit_jaesal": "일정 하나가 늦어져도 나머지 지키기",
+    "spirit_cheonsal": "약속 사이에 이동 시간도 넣어 두기",
+    "spirit_wolsal": "끝난 부분을 다시 고치기 전 표시하기",
+    "spirit_mangsinsal": "보내기 전에 받는 사람 확인하기",
+    "spirit_yukhae": "쉬는 시간의 작은 일 덜어 내기",
+}
 LEADS = {
     "nobles": "{} 도움과 배움에 관한 귀인으로 나왔어요.",
     "expression": "{} 표현과 움직임을 다루는 카드에 있어요.",
@@ -133,8 +167,10 @@ def build_natal_marker_reading(markers):
                 label = "원진"
             else:
                 label = detected[rule_id]["label"]
+            card_id = "dohwa" if rule_id in DOHWA else rule_id
             items.append({
-                "id": "dohwa" if rule_id in DOHWA else rule_id,
+                "id": card_id,
+                "title": PLAIN_TITLES[card_id],
                 "label": label,
                 "pillar_label": " · ".join(AREAS[p][0] for p in ordered),
                 "reading": template.format(scene=AREAS[ordered[0]][1]),

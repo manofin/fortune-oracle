@@ -1,10 +1,12 @@
 """Same-origin mobile web API. All user data lives outside the Telegram store."""
+import base64
 from datetime import date, datetime, timezone
 from functools import lru_cache, wraps
 import gzip
 import hashlib
 import hmac
 from io import BytesIO
+from ipaddress import IPv4Address, IPv6Address, IPv6Network, ip_address
 import json
 import math
 import os
@@ -13,6 +15,7 @@ import posixpath
 import re
 import threading
 import time
+from unicodedata import category, normalize
 from urllib.parse import urlsplit
 
 from flask import Flask, g, jsonify, request, render_template, send_file, send_from_directory
@@ -99,7 +102,9 @@ def _valid_marker_reading(section):
     summary = section.get("summary")
     return (isinstance(summary, dict) and _string_fields(summary, "headline", "text")
             and _records(section.get("groups"), lambda group: _string_fields(group, "title")
-                         and _records(group.get("items"), lambda item: _string_fields(item, "label", "pillar_label", "reading"))))
+                         and _records(group.get("items"), lambda item: (
+                             _string_fields(item, "label", "pillar_label", "reading")
+                             and ("title" not in item or (isinstance(item["title"], str) and bool(item["title"].strip())))))))
 
 
 def _valid_marker_rule(rule):
@@ -288,62 +293,324 @@ def _cacheable_integrated(result):
     return _records(result.get("themes"), valid_theme)
 
 
+_CONFIG_CONTROL = r"[\x00-\x1f\x7f-\x9f\u2028\u2029]"
+_CONFIG_ENV_ARTIFACT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_|HERMES_|[A-Z][A-Z0-9_]{{2,}}=")
+_SWALLOWED_ENV_ASSIGNMENT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_WEB_|[A-Z][A-Z0-9]*_[A-Z0-9_]+=")
+_CONFIG_PLACEHOLDER = re.compile(
+    r"미기재|운영\s*전\s*입력|입력\s*예정|\{\{.*?\}\}|\b(?:TODO|TBD|FIXME|PLACEHOLDER|CHANGEME)\b",
+    re.IGNORECASE,
+)
+_BUSINESS_LABELS = re.compile(r"(?:상호|대표자|사업자등록번호|주소){2,}")
+_INVALID_DOMAIN = re.compile(r"\.invalid(?![A-Za-z0-9-]|\.[A-Za-z0-9-])", re.IGNORECASE | re.ASCII)
+_WHOIS_PROXY_EMAIL = re.compile(
+    r"@(?:[^\s@.]+\.)*(?:whoisprivacyservices|whoisguard|privacyprotect|domainsbyproxy|"
+    r"contactprivacy|withheldforprivacy|whoisproxy|privacyguardian)\.[a-z0-9-]+",
+    re.IGNORECASE,
+)
+_DOMAIN_DOTS = str.maketrans("\u3002\uff0e\uff61", "...")
+_DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_ORIGIN_FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs"}
+_PRIVACY_KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
+                 "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
+_FEATURE_FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED")
+_SECRET_ENV_NAME = "HARUJIDO_WEB_SECRET"
+_WEB_ENV_KEYS = {
+    "SECRET_KEY": _SECRET_ENV_NAME,
+    "WEB_STORE": "HARUJIDO_WEB_STORE",
+    "TRUSTED_PROXY_HOPS": "HARUJIDO_WEB_TRUSTED_PROXY_HOPS",
+    **{key: f"HARUJIDO_WEB_{key}" for key in ("PUBLIC_ORIGIN", "VERSION", *_PRIVACY_KEYS, *_FEATURE_FLAGS)},
+}
+
+
+def _privacy_setting_forms(value):
+    normalized = "".join(ch for ch in value if category(ch) != "Cf").translate(_DOMAIN_DOTS).strip()
+    folded = normalize("NFKC", normalized).translate(_DOMAIN_DOTS)
+    return normalized, folded
+
+
+def _has_unbalanced_single_quotes(value):
+    in_quote = False
+    for index, char in enumerate(value):
+        if char != "'":
+            continue
+        prev = value[index - 1] if index else ""
+        nxt = value[index + 1:index + 2]
+        if prev.isascii() and prev.isalpha() and nxt.isascii() and nxt.isalpha():
+            continue
+        prev2 = value[index - 2] if index >= 2 else ""
+        if (not in_quote and prev2.isascii() and prev2.isalpha() and prev in ("s", "S")
+                and nxt in (" ", "\t", ".", ",", ";", ":", ")")):
+            continue
+        in_quote = not in_quote
+    return in_quote
+
+
+def _has_broken_quotes(value):
+    return (value.startswith("'") or value.endswith("'")
+            or (value.startswith('"') and value.endswith('"'))
+            or value.count('"') % 2 != 0 or _has_unbalanced_single_quotes(value))
+
+
+def _has_privacy_env_artifact(raw, normalized, folded):
+    return (any(_CONFIG_ENV_ARTIFACT.search(value) for value in (raw, normalized, folded))
+            or _has_broken_quotes(normalized))
+
+
+def _valid_public_privacy_setting(value):
+    if not isinstance(value, str):
+        return False
+    normalized, folded = _privacy_setting_forms(value)
+    if not normalized or _has_privacy_env_artifact(value, normalized, folded):
+        return False
+    return not any(
+        _CONFIG_PLACEHOLDER.search(form) or _BUSINESS_LABELS.fullmatch(re.sub(r"[\W_]+", "", form))
+        or _INVALID_DOMAIN.search(form) or _WHOIS_PROXY_EMAIL.search(form)
+        for form in (normalized, folded)
+    )
+
+
+def _is_canonical_base64(value):
+    if not value.isascii() or len(value) % 4 != 0 or not value.endswith("="):
+        return False
+    encoded = value.encode("ascii")
+    for altchars, encoder in ((None, base64.b64encode), (b"-_", base64.urlsafe_b64encode)):
+        try:
+            raw = base64.b64decode(encoded, altchars=altchars, validate=True)
+        except ValueError:
+            continue
+        if encoder(raw) == encoded:
+            return True
+    return False
+
+
+def _is_corrupted_secret(value):
+    if re.search(rf"{_CONFIG_CONTROL}|HARUJIDO_WEB_|HERMES_", value):
+        return True
+    if not _SWALLOWED_ENV_ASSIGNMENT.search(value):
+        return False
+    return not _is_canonical_base64(value)
+
+
+def _validate_env_corruption(config, remaining_env, overrides):
+    corrupted = []
+    for key in _PRIVACY_KEYS:
+        value = config[key]
+        if isinstance(value, str) and value:
+            normalized, folded = _privacy_setting_forms(value)
+            if _has_privacy_env_artifact(value, normalized, folded) or (not normalized and value.strip()):
+                corrupted.append(_WEB_ENV_KEYS[key])
+    secret = config["SECRET_KEY"]
+    if isinstance(secret, str) and _is_corrupted_secret(secret):
+        corrupted.append(_SECRET_ENV_NAME)
+    for key in ("VERSION", "WEB_STORE", "TRUSTED_PROXY_HOPS", *_FEATURE_FLAGS):
+        value = config[key]
+        if key == "WEB_STORE" and isinstance(value, os.PathLike):
+            value = os.fsdecode(value)
+        if isinstance(value, str) and _SWALLOWED_ENV_ASSIGNMENT.search(value):
+            corrupted.append(_WEB_ENV_KEYS[key])
+    corrupted.extend(
+        key for key, value in sorted(remaining_env.items())
+        if key not in overrides and _SWALLOWED_ENV_ASSIGNMENT.search(value)
+    )
+    if corrupted:
+        raise RuntimeError("Corrupted Harujido environment settings: " + ", ".join(corrupted))
+
+
+def _stable_idna_spelling(value):
+    return all(ch.isascii() or (ch == ch.casefold() and ch == normalize("NFKC", ch)) for ch in value)
+
+
+def _valid_punycode_label(label):
+    payload = label.removeprefix("xn--")
+    decoded = payload.encode("ascii").decode("punycode")
+    if (not decoded or decoded.isascii() or decoded.encode("punycode").decode("ascii") != payload
+            or decoded != normalize("NFC", decoded) or category(decoded[0]).startswith("M")
+            or decoded.startswith("-") or decoded.endswith("-") or decoded[2:4] == "--"):
+        return False
+    for ch in decoded.translate(_DOMAIN_DOTS):
+        if ch.isascii():
+            if not ("a" <= ch <= "z" or "0" <= ch <= "9" or ch == "-"):
+                return False
+        elif (category(ch) in _ORIGIN_FORBIDDEN_CATEGORIES
+              or (ch not in ("\u00df", "\u03c2") and not _stable_idna_spelling(ch))):
+            return False
+
+    # Preserve sharp s and final sigma while checking the rest with the IDNA2003 codec.
+    masked = decoded.replace("\u00df", "a").replace("\u03c2", "a")
+    if masked.isascii():
+        return True
+    try:
+        return masked.encode("idna").decode("idna") == masked
+    except UnicodeError:
+        return False
+
+
+def _ascii_origin_label(label):
+    ascii_label = label.lower()
+    if not label.isascii():
+        if not _stable_idna_spelling(label):
+            raise ValueError
+        ascii_label = ascii_label.encode("idna").decode("ascii").lower()
+        if ascii_label.encode("ascii").decode("idna") != label.lower():
+            raise ValueError
+    if not _DNS_LABEL.fullmatch(ascii_label) or (ascii_label.startswith("xn--") and not _valid_punycode_label(ascii_label)):
+        raise ValueError
+    return ascii_label
+
+
+def _normalize_public_origin(origin):
+    error = "HARUJIDO_WEB_PUBLIC_ORIGIN must be an HTTPS origin without a path"
+    # urlsplit strips some control characters, so inspect the original setting first.
+    if (not isinstance(origin, str) or not origin or _CONFIG_ENV_ARTIFACT.search(origin)
+            or _CONFIG_PLACEHOLDER.search(origin) or re.search(r"""[\s"'\\%?#@]""", origin)
+            or any(category(ch) in _ORIGIN_FORBIDDEN_CATEGORIES for ch in origin)):
+        raise RuntimeError(error)
+    try:
+        parsed = urlsplit(origin)
+        port = parsed.port
+        raw_host = parsed.hostname or ""
+        # Check the original spelling too, since urlsplit lowercases .hostname.
+        if (parsed.scheme != "https" or parsed.netloc.startswith("[") or parsed.netloc.endswith(":")
+                or parsed.path not in ("", "/") or (port is not None and not 1 <= port <= 65535)
+                or not _stable_idna_spelling(parsed.netloc)):
+            raise ValueError
+        ascii_labels = [_ascii_origin_label(label) for label in raw_host.removesuffix(".").split(".")]
+        domain = ".".join(ascii_labels)
+        hostname = domain + ("." if raw_host.endswith(".") else "")
+        # Browsers also parse 0x with no following digits as an IPv4 number.
+        if re.fullmatch(r"[0-9]+|0x[0-9a-f]*", ascii_labels[-1]):
+            if str(IPv4Address(domain)) != domain:
+                raise ValueError
+            hostname = domain
+    except ValueError:  # Includes UnicodeError from hostname decoding.
+        raise RuntimeError(error) from None
+    if len(domain) > 253 or ("." + domain).endswith((".invalid", ".example.com", ".example.net", ".example.org")):
+        raise RuntimeError(error)
+    port_part = f":{port}" if port is not None and port != 443 else ""
+    return hostname, f"https://{hostname}{port_part}"
+
+
+def _parse_trusted_proxy_hops(value, *, from_override: bool) -> int:
+    if from_override:
+        if type(value) is int and 0 <= value <= 8:
+            return value
+    elif isinstance(value, str):
+        if value == "":
+            return 0
+        if re.fullmatch(r"[0-8]", value):
+            return int(value)
+    raise RuntimeError("HARUJIDO_WEB_TRUSTED_PROXY_HOPS must be an integer between 0 and 8")
+
+
+def _parse_trusted_proxies(values) -> frozenset:
+    error = "TRUSTED_PROXIES must contain valid IP addresses"
+    if isinstance(values, (str, bytes)):
+        raise RuntimeError(error)
+    try:
+        proxies = set()
+        for raw in values:
+            if isinstance(raw, str):
+                ip = _parse_ip(raw)
+            elif isinstance(raw, (IPv4Address, IPv6Address)) and not getattr(raw, "scope_id", None):
+                ip = getattr(raw, "ipv4_mapped", None) or raw
+            else:
+                ip = None
+            if ip is None:
+                raise ValueError
+            proxies.add(ip)
+        return frozenset(proxies)
+    except (TypeError, ValueError):
+        raise RuntimeError(error) from None
+
+
+def _parse_ip(raw):
+    if not isinstance(raw, str) or not raw or raw != raw.strip() or "%" in raw:
+        return None
+    try:
+        ip = ip_address(raw)
+    except ValueError:
+        return None
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
+def _peer_bucket_key(ip):
+    if isinstance(ip, IPv4Address):
+        return str(ip)
+    return str(IPv6Network((ip, 64), strict=False))
+
+
+def _rate_limit_peer(remote_addr, xff_headers, trusted_proxy_hops, trusted_proxies) -> str:
+    remote_ip = _parse_ip(remote_addr)
+    if remote_ip is None:
+        return "unknown"
+    if trusted_proxy_hops == 0 or remote_ip not in trusted_proxies:
+        return _peer_bucket_key(remote_ip)
+    if sum(len(header) for header in xff_headers) > 8192:
+        return _peer_bucket_key(remote_ip)
+    entries = [part.strip(" \t") for header in xff_headers for part in header.split(",")]
+    if len(entries) >= trusted_proxy_hops:
+        candidate = _parse_ip(entries[-trusted_proxy_hops])
+        if candidate is not None:
+            return _peer_bucket_key(candidate)
+    return _peer_bucket_key(remote_ip)
+
+
 def create_app(config=None):
     static = Path(__file__).parent / "static"
     app = Flask(__name__, static_folder=None, template_folder="static")
     app.config.update(
-        SECRET_KEY=os.environ.get("HARUJIDO_WEB_SECRET", ""),
-        WEB_STORE=os.environ.get("HARUJIDO_WEB_STORE", ""),
         COOKIE_SECURE=True, COOKIE_NAME="harujido_session", SESSION_LIFETIME=90 * 86400,
         MAX_CONTENT_LENGTH=8192, MAX_FORM_PARTS=20,
-        NOW=None, VERSION=os.environ.get("HARUJIDO_WEB_VERSION", "development"),
+        NOW=None,
         CLEANUP_INTERVAL=60,
         CALCULATION_WAIT_SECONDS=5.0,
         READING_CACHE_MAX_SESSIONS=256, READING_CACHE_MAX_BYTES=32 * 1024 * 1024,
         READING_CACHE_TTL_SECONDS=86400,
         RATE_LIMIT_REQUESTS=120, RATE_LIMIT_WINDOW=60, RATE_LIMIT_CAPACITY=4096,
         RATE_LIMIT_INGRESS_REQUESTS=3600,
-        PUBLIC_ORIGIN=os.environ.get("HARUJIDO_WEB_PUBLIC_ORIGIN", ""),
-        INTEGRATED_ENABLED=os.environ.get("HARUJIDO_WEB_INTEGRATED_ENABLED", "") == "1",
-        BIRTH_LOCATION_ENABLED=os.environ.get("HARUJIDO_WEB_BIRTH_LOCATION_ENABLED", "") == "1",
-        QIMEN_ENABLED=os.environ.get("HARUJIDO_WEB_QIMEN_ENABLED", "") == "1",
-        CONCERN_PREVIEW_ENABLED=os.environ.get("HARUJIDO_WEB_CONCERN_PREVIEW_ENABLED", "") == "1",
+        TRUSTED_PROXY_HOPS=0, TRUSTED_PROXIES=("127.0.0.1", "::1"),
     )
-    privacy_keys = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
-                    "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
-    app.config.update({key: os.environ.get("HARUJIDO_WEB_" + key, "") for key in privacy_keys})
-    app.config.update(config or {})
-    effective = app.config["PRIVACY_EFFECTIVE_DATE"]
-    try:
-        if date.fromisoformat(effective).isoformat() != effective:
-            raise ValueError
-    except (ValueError, TypeError):
-        app.config["PRIVACY_EFFECTIVE_DATE"] = ""
-    # Environment opt-in is exactly "1"; Python callers must supply actual True.
-    # A non-empty string such as "false" must never publish a reserved feature.
-    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED"):
-        app.config[flag] = app.config[flag] is True
-    if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
-        raise RuntimeError("Set HARUJIDO_WEB_SECRET (at least 32 characters) and a separate HARUJIDO_WEB_STORE path")
-    public_origin = app.config["PUBLIC_ORIGIN"].rstrip("/")
-    if public_origin:
-        parsed = urlsplit(public_origin)
-        if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
-                or parsed.path or parsed.query or parsed.fragment):
-            raise RuntimeError("HARUJIDO_WEB_PUBLIC_ORIGIN must be an HTTPS origin without a path")
+    remaining_env = {key: value for key, value in os.environ.items() if key.startswith("HARUJIDO_")}
+    for key, env_key in _WEB_ENV_KEYS.items():
+        app.config[key] = remaining_env.pop(env_key, "development" if key == "VERSION" else "")
+    overrides = config or {}
+    app.config.update(overrides)
+    valid_effective_date = _iso_day(app.config["PRIVACY_EFFECTIVE_DATE"])
+    public_origin = app.config["PUBLIC_ORIGIN"]
+    if public_origin != "":
+        host_for_trusted, public_origin = _normalize_public_origin(public_origin)
+        app.config["PUBLIC_ORIGIN"] = public_origin
         # Configure the public address explicitly; never trust client-supplied proxy headers.
-        app.config["TRUSTED_HOSTS"] = [parsed.hostname, "127.0.0.1", "localhost"]
-        if not app.config["COOKIE_SECURE"]:
-            raise RuntimeError("Public hosting requires secure session cookies")
-        missing_privacy = [
-            f"HARUJIDO_WEB_{key}" for key in privacy_keys
-            if not isinstance(app.config[key], str) or not app.config[key].strip()
+        app.config["TRUSTED_HOSTS"] = [host_for_trusted, "127.0.0.1", "localhost"]
+        invalid_privacy = [
+            _WEB_ENV_KEYS[key] for key in _PRIVACY_KEYS
+            if not _valid_public_privacy_setting(app.config[key])
+            or (key == "PRIVACY_EFFECTIVE_DATE" and not valid_effective_date)
         ]
-        if missing_privacy:
+        if invalid_privacy:
             raise RuntimeError(
                 "HARUJIDO_WEB_PUBLIC_ORIGIN requires valid, non-empty privacy settings: "
-                + ", ".join(missing_privacy)
+                + ", ".join(invalid_privacy)
             )
+    # A broken EnvironmentFile value may absorb the origin or be erased by normalization.
+    _validate_env_corruption(app.config, remaining_env, overrides)
+    trusted_proxy_hops = _parse_trusted_proxy_hops(
+        app.config["TRUSTED_PROXY_HOPS"], from_override="TRUSTED_PROXY_HOPS" in overrides,
+    )
+    trusted_proxies = _parse_trusted_proxies(app.config["TRUSTED_PROXIES"])
+    if trusted_proxy_hops and not trusted_proxies:
+        raise RuntimeError("TRUSTED_PROXIES must contain valid IP addresses")
+    app.config.update(TRUSTED_PROXY_HOPS=trusted_proxy_hops, TRUSTED_PROXIES=trusted_proxies)
+    # Environment opt-in is exactly "1"; Python callers must supply actual True.
+    for flag in _FEATURE_FLAGS:
+        value = app.config[flag]
+        app.config[flag] = value is True if flag in overrides else value == "1"
+    if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
+        raise RuntimeError("Set HARUJIDO_WEB_SECRET (at least 32 characters) and a separate HARUJIDO_WEB_STORE path")
+    if public_origin and not app.config["COOKIE_SECURE"]:
+        raise RuntimeError("Public hosting requires secure session cookies")
+    if not valid_effective_date:
+        app.config["PRIVACY_EFFECTIVE_DATE"] = ""
     limiter = FixedWindowLimiter(
         app.config["RATE_LIMIT_REQUESTS"], app.config["RATE_LIMIT_WINDOW"],
         app.config["RATE_LIMIT_CAPACITY"],
@@ -451,7 +718,10 @@ def create_app(config=None):
             return error("feature_unavailable", "아직 제공하지 않는 프리뷰입니다.", 404)
         # A separate, higher transport ceiling bounds database lookups, including
         # forged cookies. Normal sessions behind one proxy have distinct budgets.
-        peer = ("peer", request.remote_addr or "unknown")
+        peer = ("peer", _rate_limit_peer(
+            request.remote_addr, request.headers.getlist("X-Forwarded-For"),
+            trusted_proxy_hops, trusted_proxies,
+        ))
         ingress_decision = ingress.consume(peer)
         if ingress_decision.error:
             return limited_response(ingress_decision)
@@ -469,7 +739,7 @@ def create_app(config=None):
         if not session_free and token and g.record is None:
             reading_cache.invalidate(store.key(token))
         # Only a live server-side session earns its own budget. Forged/expired
-        # cookies stay in the transport-peer bucket, regardless of proxy headers.
+        # cookies stay in the peer budget selected above.
         identity = ("session", store.key(token)) if g.record is not None else peer
         decision = limiter.consume(identity)
         if decision.error:
@@ -684,7 +954,7 @@ def create_app(config=None):
         # Public privacy policy: no session lookup, no calculation, no metrics.
         return render_template(
             "privacy.html",
-            privacy={key: app.config[key] or "미기재 — 운영 전 입력 예정" for key in privacy_keys},
+            privacy={key: app.config[key] or "미기재 — 운영 전 입력 예정" for key in _PRIVACY_KEYS},
             birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
             retention_days=(lambda days: int(days) if days.is_integer() else round(days, 2))(
                 app.config["SESSION_LIFETIME"] / 86400),

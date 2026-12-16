@@ -126,7 +126,8 @@ def test_real_report_is_natal_provenanced_private_and_not_persisted(app):
     report = response.json
     assert report["computed"] and report["scope"] == "natal" and report["schema_version"] == 1
     assert [m["method"] for m in report["methods"]] == ["bazi", "ziwei", "western", "vedic", "qimen"]
-    assert report["title"] == "다섯 관점으로 읽는 나의 성향"
+    from hermes_ext.harujido.reading_narrative import report_title
+    assert report["title"] == report_title(report["methods"]) and report["used_count"] >= 2
     assert client.get("/api/qimen").status_code == 404
     ids = {e["id"] for e in report["evidence"]}
     claims = [c for t in report["themes"] for c in t["claims"]]
@@ -136,21 +137,18 @@ def test_real_report_is_natal_provenanced_private_and_not_persisted(app):
     body = json.dumps(report, ensure_ascii=False)
     for private in (PROFILE["birth_date"], LOCATED["birthplace_text"], "37.5665", "126.978"):
         assert private not in body
-    # The optional nickname only addresses the owner on their own screen: the lead
-    # and two chapter closings. The plain-text story (the share image source), the
-    # summary, evidence, claims and method rows never carry it.
     name = PROFILE["display_name"]
     closings = {c["id"]: c["closing"] for c in report["chapters"]}
-    assert f"{name}님" in report["lead"]["conclusion"] and f"{name}님" in report["lead"]["analogy"]
-    named = {"lead.conclusion", "lead.analogy", "intro.closing", "limits.closing"}
     scrubbed = json.loads(body)
-    scrubbed["lead"].pop("conclusion"), scrubbed["lead"].pop("analogy")
-    for chapter in scrubbed["chapters"]:
-        if chapter["id"] in {"intro", "limits"}:
-            assert name in chapter.pop("closing")
-    assert name not in json.dumps(scrubbed, ensure_ascii=False), named
+    assert scrubbed["lead"].pop("kicker") == f"{name}님의 한 줄 요약"
+    assert scrubbed["lead"].pop("analogy").startswith(f"{name}님의 ")
+    intro = scrubbed["chapters"][0]
+    assert f"{name}님이 " in intro.pop("paragraphs")[0]
+    assert f"{name}님이 " in intro.pop("paragraph_blocks")[0]["text"]
+    assert f"{name}님의 " in scrubbed["chapters"][-1].pop("closing")
+    assert name not in json.dumps(scrubbed, ensure_ascii=False)
     assert name not in report["text"] and "님" not in report["text"]
-    assert all(name not in text for text in report["summary"])
+    assert all(name not in text and "님" not in text for text in report["summary"])
     assert closings["temperament"] and name not in closings["temperament"]
     assert json.loads(body) == report
     assert Path(app.config["WEB_STORE"]).read_bytes() == before

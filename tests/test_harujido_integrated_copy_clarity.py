@@ -50,6 +50,7 @@ def _reader_prose(result):
     """Every sentence the reading page shows as prose (labels and evidence values excluded)."""
     lead = result["lead"]
     yield result["cross_summary"]
+    yield lead["kicker"]
     yield lead["conclusion"]
     yield lead["analogy"]
     for item in lead["boundary"]:
@@ -127,13 +128,21 @@ def test_narrative_linter_rejects_split_subject_in_a_later_sentence(sentence):
         check_narrative("계산 근거를 확인해요. " + sentence)
 
 
-def test_leads_only_quote_calculated_poles_and_scenes_use_their_own_domain():
-    for key, lead in _lead_variants(None):
-        quoted = re.findall("‘([^’]+)’", lead["conclusion"])
-        assert set(quoted) <= set(story.POLE_LABELS.values())
-        if key in story.POLE_LABELS:
-            assert quoted == [story.POLE_LABELS[key]]
-        assert "안정감" not in str(lead)
+@pytest.mark.parametrize(("word", "particles"), [
+    ("(새 시도)", ("와", "가", "는")),
+    ("(탐구)", ("와", "가", "는")),
+    ("(꾸준함)", ("과", "이", "은")),
+    ("(유연함)", ("과", "이", "은")),
+    ("(소통)", ("과", "이", "은")),
+])
+def test_particles_follow_the_last_syllable_inside_parentheses(word, particles):
+    and_, subject, topic = particles
+    assert story._and_particle(word) == and_
+    assert story._subject_particle(word) == subject
+    assert story._topic_particle(word) == topic
+
+
+def test_scenes_use_their_own_domain():
     for theme, scenes in story.SCENES.items():
         assert set(scenes) == set(story.POLE_LABELS)
         assert len(set(scenes.values())) == 5
@@ -148,7 +157,7 @@ def test_boundary_lines_are_plain_and_mark_interpretation_as_reference():
     ]
 
 
-def test_cross_summary_stays_first_and_keeps_its_structured_block(monkeypatch):
+def test_cross_summary_follows_the_lead_and_keeps_its_structured_block(monkeypatch):
     result = build(monkeypatch, complete_cards())
     summary = result["cross_summary"]
     assert summary.startswith("기질 장에서 다섯 체계가 본 결과예요.")
@@ -163,7 +172,7 @@ def test_cross_summary_stays_first_and_keeps_its_structured_block(monkeypatch):
     quoted_poles = {f"‘{label}’" for label in story.POLE_LABELS.values()}
     assert block["highlights"]
     assert all(summary[item["start"]:item["end"]] in quoted_poles for item in block["highlights"])
-    assert result["text"].split("\n")[3] == summary
+    assert result["text"].split("\n\n")[2] == summary
 
 
 def test_cross_summary_still_names_the_honest_exclusion_reason(monkeypatch):
@@ -217,9 +226,9 @@ def _lead_variants(reader_name):
 
 
 @pytest.mark.parametrize("reader_name", [None, "합성"])
-def test_lead_and_action_end_with_distinct_words(reader_name):
+def test_lead_and_explanation_are_distinct(reader_name):
     for pole, lead in _lead_variants(reader_name):
-        assert lead["conclusion"].split()[-1] != lead["analogy"].split()[-1], pole
+        assert lead["conclusion"] != lead["analogy"], pole
 
 
 def test_report_and_web_copy_omit_template_fillers(monkeypatch):
@@ -235,9 +244,10 @@ def test_report_and_web_copy_omit_template_fillers(monkeypatch):
 @pytest.mark.parametrize("pole", ALL_POLES)
 def test_named_lead_addresses_the_reader_warmly(pole):
     lead = _lead_with_votes([pole], NAME)
-    assert lead["conclusion"].startswith(f"{NAME}님의 네 장 중 4개 장")
-    assert lead["analogy"].startswith(f"{NAME}님, ") and "비교해 보세요." in lead["analogy"]
-    assert lead["conclusion"].count(NAME) == 1 and lead["analogy"].count(NAME) == 1
+    assert lead["kicker"] == f"{NAME}님의 한 줄 요약"
+    assert lead["conclusion"] == f"사주로만 읽으면 네 장면 모두에서 {story.LEAD_UNITY_CLAUSE[pole]}"
+    assert lead["analogy"] == (f"{NAME}님의 기질, 관계, 일·공부와 돈·시간은 "
+                               f"{story.POLE_LABELS[pole]}{story._particle(story.POLE_LABELS[pole], '을', '를')} 사주 1개 체계가 짚었어요.")
 
 
 def test_named_adaptation_lead_matches_the_requested_voice(monkeypatch):
@@ -245,11 +255,13 @@ def test_named_adaptation_lead_matches_the_requested_voice(monkeypatch):
     result = build(monkeypatch, complete_cards(), {**PROFILE, "display_name": NAME})
     lead = result["lead"]
     assert lead["pole"] == "adaptation"
-    assert lead["conclusion"] == (f"{NAME}님의 네 장 중 3개 장(기질, 관계와 일·학습)에서 ‘유연함’이 앞서요. "
-                                  "자원 관리는 ‘꾸준함’과 ‘유연함’이 동률이에요.")
-    assert lead["analogy"] == f"{NAME}님, {story.CHAPTERS['temperament']['check']}"
-    closings = {c["id"]: c["closing"] for c in result["chapters"]}
-    assert f"{NAME}님의 경험" in closings["intro"] and f"{NAME}님의 실제 행동" in closings["limits"]
+    assert lead["kicker"] == f"{NAME}님의 한 줄 요약"
+    assert lead["conclusion"] == "대부분의 장면에서 상황에 맞춰 움직이는 사람."
+    assert lead["analogy"] == (f"{NAME}님의 기질은 5개 중 4개가 유연함, 관계와 일·공부는 3개 중 2개가 유연함을 짚었어요. "
+                               "돈과 시간은 체계마다 의견이 갈렸어요.")
+    intro, *_, limits = result["chapters"]
+    assert intro["paragraphs"] == [f"네 장면에서 {NAME}님이 어떻게 움직이는지 다섯 체계로 봤어요."]
+    assert f"{NAME}님의 실제 행동" in limits["closing"]
     # Sparingly: the theme chapters do not repeat the name in every sentence.
     for chapter in result["chapters"]:
         if chapter["id"] not in {"intro", "limits"}:
@@ -266,8 +278,9 @@ def test_missing_name_falls_back_to_warm_copy_without_empty_honorific(monkeypatc
         profile["display_name"] = display_name
     result = build(monkeypatch, complete_cards(), profile)
     lead = result["lead"]
-    assert lead["conclusion"].startswith("네 장 중 3개 장(기질, 관계와 일·학습)에서 ‘유연함’이 앞서요.")
-    assert lead["analogy"] == story.CHAPTERS["temperament"]["check"]
+    assert lead["kicker"] == "한 줄 요약"
+    assert lead["conclusion"] == "대부분의 장면에서 상황에 맞춰 움직이는 사람."
+    assert lead["analogy"].startswith("기질은 5개 중 4개가 유연함, 관계와 일·공부는 3개 중 2개가 유연함을 짚었어요.")
     for text in _reader_prose(result):
         assert "님" not in text, text
         assert not re.search(r"(^|\s)(의|은|는|께) ", text), text
@@ -293,17 +306,16 @@ def test_display_name_never_changes_the_calculation(monkeypatch):
 
 
 @pytest.mark.parametrize("reader_name", [None, NAME], ids=["anonymous", "named"])
-def test_all_leads_are_warm_haeyo_without_stiff_or_certain_words(reader_name):
+def test_all_leads_have_no_stiff_or_certain_words(reader_name):
     for key, lead in _lead_variants(reader_name):
         for text in (lead["conclusion"], lead["analogy"]):
-            assert text.endswith(("요.", "에요.")), (key, text)
+            assert text.endswith(("요.", "사람.")), (key, text)
             assert [p for p in SLOP if p in text] == [], (key, text)
             assert [e for e in STIFF_ENDINGS if e in text] == [], (key, text)
             assert [w for w in CERTAINTY + CERTAINTY_EXTRA if w in text] == [], (key, text)
             assert "—" not in text and "–" not in text, (key, text)
-        # A name appears in every named conclusion and in every named analogy except the
-        # neutral one (no reading to compare with); an anonymous lead never prints 님.
-        assert ("님" in lead["conclusion"]) == bool(reader_name), key
+        assert ("님" in lead["kicker"]) == bool(reader_name), key
+        assert "님" not in lead["conclusion"], key
         assert ("님" in lead["analogy"]) == bool(reader_name and key != "neutral"), key
 
 
@@ -508,15 +520,14 @@ def _practice_for(theme_id, pairs):
 
 
 @pytest.mark.parametrize("theme_id", THEMES)
-def test_tie_practice_compares_its_leaders_once_even_when_systems_differ(theme_id):
+def test_tie_and_split_practices_check_recent_behavior(theme_id):
     same_system = _practice_for(theme_id, [("ziwei", "initiative"), ("ziwei", "structure")])
     different_systems = _practice_for(theme_id, [
         ("bazi", "initiative"), ("ziwei", "structure"), ("western", "structure"),
         ("vedic", "initiative"), ("qimen", "reflection"),
     ])
-    assert same_system == different_systems
-    assert same_system.count("‘새 시도’") == same_system.count("‘꾸준함’") == 1
-    assert "‘탐구’" not in different_systems
+    assert same_system == story.CHAPTERS[theme_id]["tie"].format(poles="‘새 시도’와 ‘꾸준함’")
+    assert different_systems == story.TIE_SELF_CHECK[theme_id]["initiative", "structure"]
 
 
 @pytest.mark.parametrize("theme_id", THEMES)
@@ -573,17 +584,23 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
     peak = max(map(len, support.values()))
     leaders = [p for p in POLES if peak and len(support[p]) == peak]
     assert summary["role"] == "summary" and summary["system"] == "cross"
-    assert all(story.POLE_LABELS[p] in summary["headline"] for p in leaders)
     supporting = {m for p in leaders for m in support[p]}
     if not leaders:
         assert summary["mode"] == "split" and not summary["top_pole"] and not summary["tie_options"]
         assert "동률" not in summary["text"] and "우세" not in summary["headline"]
-        assert all(story.POLE_LABELS[p] in summary["headline"] for p in set.union(*poles.values()))
+        assert summary["headline"] == "여러 방향" and not summary["basis_line"]
+        assert all(story.POLE_LABELS[p] in summary["reading"] for p in set.union(*poles.values()))
     elif len(leaders) == 1:
         assert summary["label"] == "큰 줄기"
-        assert f"({len(supporting)}개)" in summary["basis_line"]
+        assert summary["headline"] == story.POLE_LABELS[leaders[0]]
+        if len(computed) == 1:
+            assert summary["basis_line"] == f"{story.METHOD_LABELS[next(iter(computed))]} 1개 체계가 {summary['headline']}"
+        else:
+            assert summary["basis_line"] == f"{len(computed)}개 체계 중 {peak}개가 {summary['headline']}"
     else:
         assert summary["label"] == "동률 비교"
+        assert summary["headline"] == "체계마다 갈림" and not summary["basis_line"]
+        assert all(f"({story.POLE_LABELS[p]})" in summary["reading"] for p in leaders)
     groups = (("majority", supporting), ("minority", computed - supporting - split), ("split", split))
     expected = [(system, role) for role, methods in groups
                 for method, system in story.SYSTEM_IDS.items() if method in methods]
@@ -599,7 +616,7 @@ def test_two_two_tie_keeps_the_tie_frame_and_four_distinct_cards():
     blocks = story.build_theme_chapters([{"id": theme_id, "title": "기질", "claims": claims}],
                                         [], story.METHOD_LABELS)[0]["paragraph_blocks"]
     assert blocks[0]["system"] == "cross"
-    assert blocks[0]["basis_line"].startswith("베딕 점성술·기문둔갑(2개)의 ‘꾸준함’, 사주·서양 점성술(2개)의 ‘유연함’")
+    assert blocks[0]["basis_detail"].startswith("베딕 점성술·기문둔갑(2개)의 ‘꾸준함’, 사주·서양 점성술(2개)의 ‘유연함’")
     assert [b["system"] for b in blocks[1:]] == ["saju", "western", "vedic", "qimen"]
     texts = [b["text"] for b in blocks[1:]]
     assert len(set(texts)) == 4

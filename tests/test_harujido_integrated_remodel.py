@@ -1,11 +1,21 @@
 """Count distinct systems, verify directional chapter copy and lint every variant."""
+from collections import Counter
 from itertools import combinations, permutations
 
 import pytest
 
+from integrated_invariants import BAD_PROSE
 from _harujido_copy import ACCIDENT, check_copy, check_narrative
 
 from hermes_ext.harujido import reading_narrative as story
+
+
+FORBIDDEN = {
+    "temperament": ("마감", "약속", "지출", "예산"),
+    "relationships": ("도구", "절차", "과제", "예산"),
+    "work": ("약속", "거절", "만남", "지출"),
+    "resources": ("도구", "절차", "과제", "거절"),
+}
 
 
 def summary(*poles, repeat=None, theme="work"):
@@ -23,7 +33,8 @@ def summary(*poles, repeat=None, theme="work"):
 def test_empty_chapter_has_no_verdict_or_action():
     block = summary()
     assert block["mode"] is None and block["systems"] == []
-    assert block["basis_line"] == block["text"] and not block["practice"] and not block["tie_options"]
+    assert block["headline"] == "계산 근거 없음" and not block["contrast_note"]
+    assert block["basis_detail"] == block["basis_line"] == block["text"] and not block["practice"] and not block["tie_options"]
 
 
 def test_relationship_practices_address_contact_conversation_or_plans():
@@ -67,7 +78,8 @@ def test_solo_threshold_and_tied_runners(poles, mode):
         assert [o["pole"] for o in block["tie_options"]] == list(story.POLE_LABELS)
     if mode == "pair":
         assert (block["reading"], block["practice"]) == story.DIRECTIONAL_COPY["work"]["initiative", "structure"]
-        assert "‘꾸준함’" in block["basis_line"]  # canonical runner-up
+        assert block["basis_line"] == f"{len(poles)}개 체계 중 2개가 새 시도"
+        assert "‘꾸준함’" in block["basis_detail"]  # canonical runner-up
 
 
 @pytest.mark.parametrize("a,b", list(combinations(story.POLE_LABELS, 2)))
@@ -85,14 +97,17 @@ def test_directional_pairs_and_repeated_claims_in_ties(theme, a, b):
     assert tied["mode"] == "tie"
     assert tied == summary(a, a, b, b, theme=theme)
     assert [o["pole"] for o in tied["tie_options"]] == [a, b]
+    assert not tied["basis_line"]
+    assert tied["reading"].endswith("반반으로 나왔어요.")
+    assert tied["practice"] == story.TIE_SELF_CHECK[theme][a, b]
     for option, source in zip(tied["tie_options"], [ab, ba]):
         assert (option["reading"], option["practice"]) == (source["reading"], source["practice"])
         assert len(option["systems"]) == 2
-        assert option["reading"] in tied["text"] and option["practice"] in tied["text"]
+        assert option["reading"] not in tied["text"] and option["practice"] not in tied["text"]
 
 
 @pytest.mark.parametrize("top, first, second, cues", [
-    ("structure", "initiative", "adaptation", ("새 방법", "조건이 바뀌어도")),
+    ("structure", "initiative", "adaptation", ("하던 문제", "제출 조건이 바뀌어도")),
     ("reflection", "connection", "initiative", ("의견을 묻기", "시험해 보기")),
 ])
 def test_contrast_selects_matching_behavior(top, first, second, cues):
@@ -102,13 +117,13 @@ def test_contrast_selects_matching_behavior(top, first, second, cues):
             poles.append(other)
         block = summary(*poles)
         assert block["low_pole"] == expected and cue in block["reading"]
-        assert f"‘{story.POLE_LABELS[expected]}’" in block["basis_line"].split(". ")[-1]
-        assert block["basis_line"].endswith("1순위로 꼽은 체계는 없었어요.")
+        assert f"‘{story.POLE_LABELS[expected]}’" in block["basis_detail"].split(". ")[-1]
+        assert block["basis_detail"].endswith("1순위로 꼽은 체계는 없었어요.")
         if other:
-            assert f"베딕 점성술(1개)은 ‘{story.POLE_LABELS[other]}’" in block["basis_line"]
+            assert f"베딕 점성술(1개)은 ‘{story.POLE_LABELS[other]}’" in block["basis_detail"]
     block = summary(top, top, top, first, second)
-    assert f"베딕 점성술(1개)은 ‘{story.POLE_LABELS[first]}’" in block["basis_line"]
-    assert f"기문둔갑(1개)은 ‘{story.POLE_LABELS[second]}’" in block["basis_line"]
+    assert f"베딕 점성술(1개)은 ‘{story.POLE_LABELS[first]}’" in block["basis_detail"]
+    assert f"기문둔갑(1개)은 ‘{story.POLE_LABELS[second]}’" in block["basis_detail"]
 
 
 @pytest.mark.parametrize("word, banned", [
@@ -125,23 +140,117 @@ def test_reviewed_copy_inventory(theme):
     assert set(story.DIRECTIONAL_COPY[theme]) == set(permutations(story.POLE_LABELS, 2))
     blocks = [*story.SOLO_COPY[theme].values(), *story.DIRECTIONAL_COPY[theme].values()]
     assert len({practice for _, practice in blocks}) == 25
+    for reading, _ in blocks:
+        assert reading.endswith("?"), reading
     text = "\n".join(line for block in blocks for line in block)
     for line in text.splitlines():
         check_copy(line)
         check_narrative(line)
-    for banned in story.POLE_LABELS:
+    for banned in (*story.POLE_LABELS, *story.POLE_LABELS.values()):
         assert banned not in text
     for phrase in ("축", "비중", "쉬워요", "중심이고", "쪽으로 나와요"):
         assert text.count(phrase) <= 1
 
-    forbidden = {
-        "temperament": ("마감", "약속", "지출", "예산"),
-        "relationships": ("도구", "절차", "과제", "예산"),
-        "work": ("약속", "거절", "만남", "지출"),
-        "resources": ("도구", "절차", "과제", "거절"),
-    }
-    for word in forbidden[theme]:
+    for word in FORBIDDEN[theme]:
         assert word not in text
     for other in story.CHAPTERS.keys() - {theme}:
         other_blocks = [*story.SOLO_COPY[other].values(), *story.DIRECTIONAL_COPY[other].values()]
         assert set(text.splitlines()).isdisjoint(line for block in other_blocks for line in block)
+
+
+def test_question_endings_avoid_interrogation_repetition():
+    all_readings = [
+        line
+        for table in (story.SOLO_COPY, story.DIRECTIONAL_COPY)
+        for entries in table.values()
+        for line, _ in entries.values()
+    ]
+    assert len(all_readings) == 108
+    assert sum(line.endswith("적 있나요?") for line in all_readings) <= 16
+
+    buckets = ("적 있나요?", "편인가요?", "쪽인가요?", "물어보나요?", "찾아보나요?", "곤 하나요?", "기도 하나요?")
+    def ending_bucket(text):
+        return next((b for b in buckets if text.endswith(b)), text.split()[-1])
+
+    for pole in story.POLE_LABELS:
+        solo_readings = [
+            line for theme in story.CHAPTERS
+            for (top, _), (line, _) in story.SOLO_COPY[theme].items()
+            if top == pole
+        ]
+        assert sum(line.endswith("적 있나요?") for line in solo_readings) <= 1
+        assert Counter(ending_bucket(line) for line in solo_readings).most_common(1)[0][1] <= 2
+
+        dir_readings = [
+            line for theme in story.CHAPTERS
+            for (top, _), (line, _) in story.DIRECTIONAL_COPY[theme].items()
+            if top == pole
+        ]
+        assert sum(line.endswith("적 있나요?") for line in dir_readings) <= 3
+        assert sum(line.endswith("물어보나요?") for line in dir_readings) <= 5
+        assert Counter(ending_bucket(line) for line in dir_readings).most_common(1)[0][1] <= 5
+
+def test_tie_self_check_inventory():
+    assert set(story.TIE_SELF_CHECK) == set(story.CHAPTERS)
+    entries = []
+    for theme, prompts in story.TIE_SELF_CHECK.items():
+        assert list(prompts) == list(combinations(story.POLE_LABELS, 2))
+        for prompt in prompts.values():
+            check_copy(prompt)
+            check_narrative(prompt)
+            assert not BAD_PROSE.search(prompt) and "—" not in prompt and "–" not in prompt
+            assert prompt.count(".") == 2 and prompt.endswith("그 답이 이 장의 결과예요.")
+            assert not any(word in prompt for word in (*FORBIDDEN[theme], *story.POLE_LABELS.values()))
+            if theme == "relationships":
+                assert any(word in prompt for word in ("연락", "대화", "약속"))
+        entries.extend(prompts.values())
+    assert len(set(entries)) == 40
+
+
+def pop_themes():
+    votes = {
+        "temperament": ("adaptation", "initiative", "adaptation", "connection", "reflection"),
+        "relationships": ("structure", ("connection", "adaptation"), "adaptation", "structure", "adaptation"),
+        "work": ("structure", "initiative", "structure", "reflection", "structure"),
+        "resources": ("adaptation", "reflection", "adaptation", "initiative", "adaptation"),
+    }
+    return [
+        dict(id=theme, title=story.CHAPTERS[theme]["title"], claims=[
+            dict(id=f"{theme}-{method}-{pole}", method=method, pole=pole)
+            for method, vote in zip(story.SYSTEM_IDS, poll, strict=True)
+            for pole in ((vote,) if isinstance(vote, str) else vote)
+        ])
+        for theme, poll in votes.items()
+    ]
+
+
+def test_pop_pattern_has_one_outlier_and_a_tied_relationship_chapter():
+    methods = [dict(method=method, label=label, used_in_reading=True, status="ready",
+                    reason="계산된 출생 자료를 해석에 사용했어요.", calculation_basis="출생 자료를 사용했어요.")
+               for method, label in story.METHOD_LABELS.items()]
+    chapters = story.build_chapters(pop_themes(), methods, [], [], story.METHOD_LABELS, reader_name="Pop")
+    lead = story.build_lead(chapters, "Pop")
+    assert lead["kicker"] == "Pop님의 한 줄 요약"
+    assert lead["conclusion"] == "평소엔 상황에 맞춰 움직이고, 맡은 일 앞에서는 끝까지 가는 사람."
+    assert lead["analogy"] == "Pop님의 기질은 5개 중 2개가 유연함, 돈과 시간은 5개 중 3개가 유연함, 일과 공부는 5개 중 3개가 꾸준함을 짚었어요. 관계는 체계마다 의견이 갈렸어요."
+    assert lead["pole"] is None and lead["poles"] == []
+    intro, temperament, relationships, work, resources = chapters[:5]
+    assert intro["title"] == intro["question"] == "이 리포트 읽는 법"
+    assert intro["paragraphs"] == ["네 장면에서 Pop님이 어떻게 움직이는지 다섯 체계로 봤어요."]
+    assert intro["closing"] == "전통 해석은 참고용이에요. 맞는 장만 가져가도 돼요."
+    summaries = [chapter["paragraph_blocks"][0] for chapter in chapters[1:5]]
+    assert [chapter["question"] for chapter in (temperament, relationships, work, resources)] == [
+        "선택 앞에서: 유연함", "관계: 체계마다 갈림", "일과 공부: 꾸준함", "돈과 시간: 유연함",
+    ]
+    assert [block["basis_line"] for block in summaries] == [
+        "5개 체계 중 2개가 유연함", "", "5개 체계 중 3개가 꾸준함", "5개 체계 중 3개가 유연함",
+    ]
+    assert [block["contrast_note"] for block in summaries] == [
+        "", "", "다른 장면에선 유연한데, 여기서만 달라져요.", "",
+    ]
+    assert summaries[2]["text"].startswith(summaries[2]["contrast_note"] + " ")
+    assert relationships["paragraphs"][0] == "약속을 지키는 쪽(꾸준함)과 사정에 맞추는 쪽(유연함)이 반반으로 나왔어요."
+    assert relationships["practice"] == (
+        "최근 약속이 틀어졌을 때 원래 날을 지키자고 했는지, 다른 날을 찾았는지 떠올려 보세요. "
+        "그 답이 이 장의 결과예요."
+    )

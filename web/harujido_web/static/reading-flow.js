@@ -142,49 +142,13 @@ window.HarujidoReadingFlow = (() => {
         && [option.label, option.reading, option.practice].every(value => typeof value === "string"));
     function appendParagraph(text, i, terms) {
       const block = blocks?.[i];
-      const content = structured && i === 0 ? labeled("근거", block.basis_line, "chapter-basis-line", terms)
-        : paragraph(text, terms);
-      let card = systemBlock(content, block);
-      if (block?.role === "summary") {
-        if (!block.systems.length) {
-          const frame = document.createElement("div");
-          frame.append(card);
-          card = frame;
-        }
-        card.classList.add("chapter-summary");
-        const label = document.createElement("span");
-        label.className = "chapter-summary-label";
-        label.textContent = [block.label, block.meta].filter(Boolean).join(" · ");
-        const headline = document.createElement("h4");
-        headline.textContent = block.headline;
-        card.prepend(label, headline);
-        if (structured) {
-          if (block.reading) card.append(labeled("읽는 법", block.reading, "chapter-reading", terms));
-          for (const option of block.tie_options) {
-            const check = document.createElement("div");
-            check.className = "chapter-tie-check";
-            check.append(labeled(`‘${option.label}’에 가까울 때`, option.reading, "chapter-reading", terms),
-                         paragraph(option.practice, terms));
-            card.append(check);
-          }
-          card.append(labeled("실천 제안", block.practice, "chapter-practice", terms));
-          body.append(card);
-          const count = blocks.filter(b => Object.hasOwn(EVIDENCE_HEADINGS, b.role)).length;
-          evidence = document.createElement("details");
-          evidence.className = "chapter-evidence-fold";
-          const toggle = document.createElement("summary");
-          toggle.textContent = `${count === 5 ? "다섯" : count + "개"} 체계가 각각 본 근거 보기`;
-          evidence.append(toggle);
-          body.append(evidence);
-          return;
-        }
-      } else if (Object.hasOwn(EVIDENCE_HEADINGS, block?.role) && block.role !== blocks[i - 1]?.role) {
+      if (Object.hasOwn(EVIDENCE_HEADINGS, block?.role) && block.role !== blocks[i - 1]?.role) {
         const title = document.createElement("h4");
         title.className = `chapter-evidence-heading ${block.role}`;
         title.textContent = EVIDENCE_HEADINGS[block.role];
         evidence.append(title);
       }
-      evidence.append(card);
+      evidence.append(systemBlock(paragraph(text, terms), block));
     }
     function appendRest(terms) {
       if (chapter.group === "themes" && failureNotice) {
@@ -193,9 +157,25 @@ window.HarujidoReadingFlow = (() => {
         notice.textContent = failureNotice;
         evidence.append(notice);
       }
-      chapter.paragraphs.forEach((text, i) => {
-        if (i > 0) appendParagraph(text, i, terms);
-      });
+      if (structured) {
+        if (typeof core.basis_detail === "string" && core.basis_detail) {
+          evidence.append(labeled("상세 근거", core.basis_detail, "chapter-basis-detail", terms));
+        }
+        if (core.tie_options.length) {
+          const heading = document.createElement("h4");
+          heading.className = "chapter-evidence-heading tie-compare";
+          heading.textContent = "방향별 비교";
+          evidence.append(heading);
+          for (const option of core.tie_options) {
+            const check = document.createElement("div");
+            check.className = "chapter-tie-check";
+            check.append(labeled(`‘${option.label}’에 가까울 때`, option.reading, "chapter-reading", terms),
+                         paragraph(option.practice, terms));
+            evidence.append(check);
+          }
+        }
+      }
+      chapter.paragraphs.slice(1).forEach((text, i) => appendParagraph(text, i + 1, terms));
       if (chapter.scene) evidence.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", terms));
       if (!structured && chapter.practice) evidence.append(labeled("실천 제안", chapter.practice, "chapter-practice", terms));
       if (chapter.closing) {
@@ -212,16 +192,47 @@ window.HarujidoReadingFlow = (() => {
         evidence.append(foot);
       }
     }
-    if (chapter.paragraphs.length) appendParagraph(chapter.paragraphs[0], 0, glossary);
     if (structured) {
-      // Reserve first mentions in reading order, even if chapter 05 opens
-      // before 02. Only strings and glossary entries are needed for this pass.
+      const content = document.createDocumentFragment();
+      if (typeof core.contrast_note === "string" && core.contrast_note) {
+        const contrast = paragraph(core.contrast_note, glossary);
+        contrast.className = "chapter-contrast";
+        content.append(contrast);
+      }
+      if (core.reading) {
+        const reading = paragraph(core.reading, glossary);
+        reading.className = "chapter-reading";
+        content.append(reading);
+      }
+      if (core.basis_line) content.append(labeled("근거", core.basis_line, "chapter-basis-line", glossary));
+      if (core.practice) content.append(labeled("해 볼 것", core.practice, "chapter-practice", glossary));
+      const card = systemBlock(content, core);
+      // An untagged block can still use the summary layout.
+      const frame = card === content ? document.createElement("div") : card;
+      if (frame !== card) frame.append(card);
+      frame.classList.add("chapter-summary");
+      body.append(frame);
+
+      const count = blocks.filter(b => Object.hasOwn(EVIDENCE_HEADINGS, b.role)).length;
+      evidence = document.createElement("details");
+      evidence.className = "chapter-evidence-fold";
+      const toggle = document.createElement("summary");
+      toggle.textContent = count === 1
+        ? "이 체계가 본 근거 보기"
+        : `${count === 5 ? "다섯" : count + "개"} 체계가 각각 본 근거 보기`;
+      evidence.append(toggle);
+      body.append(evidence);
+
+      // Reserve first mentions in reading order, even if chapter 05 opens before 02.
       const available = new Set(glossary);
-      for (const text of [...chapter.paragraphs.slice(1), chapter.scene, chapter.closing, chapter.basis]) {
-        if (text) splitTerms(text, glossary);
+      const tieTexts = core.tie_options.flatMap(option => [option.reading, option.practice]);
+      for (const text of [core.basis_detail, ...tieTexts, ...chapter.paragraphs.slice(1),
+                          chapter.scene, chapter.closing, chapter.basis]) {
+        if (typeof text === "string" && text) splitTerms(text, glossary);
       }
       deferDisclosure(evidence, () => appendRest(available));
     } else {
+      if (chapter.paragraphs.length) appendParagraph(chapter.paragraphs[0], 0, glossary);
       appendRest(glossary);
     }
     section.append(body);
@@ -392,6 +403,28 @@ window.HarujidoReadingFlow = (() => {
   function leadMarkup(result) {
     const box = $("reading-lead");
     box.replaceChildren();
+    const lead = result.lead;
+    const kicker = document.createElement("div");
+    kicker.className = "lead-kicker";
+    kicker.textContent = lead.kicker || "한 줄 요약";
+    const conclusion = document.createElement("p");
+    conclusion.className = "lead-conclusion";
+    conclusion.append(document.createTextNode(lead.conclusion));
+    const analogy = document.createElement("p");
+    analogy.className = "lead-analogy";
+    analogy.append(document.createTextNode(lead.analogy));
+    box.append(kicker, conclusion, analogy);
+    const boundaries = document.createElement("dl");
+    boundaries.className = "lead-boundary";
+    lead.boundary.forEach(item => {
+      const dt = document.createElement("dt");
+      dt.textContent = item.label;
+      const dd = document.createElement("dd");
+      dd.textContent = item.text;
+      boundaries.append(dt, dd);
+    });
+    box.append(boundaries);
+    box.setAttribute("aria-label", "한 줄 요약");
     if (result.cross_summary) {
       const summary = document.createElement("p");
       summary.className = "cross-summary";
@@ -414,36 +447,28 @@ window.HarujidoReadingFlow = (() => {
       } else {
         summary.textContent = result.cross_summary;
       }
-      const lead = isCrossBlock ? systemBlock(summary, block) : summary;
-      // The cross summary is the card's anchor: a plain-text kicker names it before
-      // the badges, and style.css frames it above every single-system paragraph.
-      if (lead !== summary) {
+      const anchor = isCrossBlock ? systemBlock(summary, block) : summary;
+      const singleSystem = isCrossBlock && block.systems.length === 1;
+      const onlyLabel = singleSystem ? (SYSTEM_LABELS[block.systems[0]]?.[0] || "한 체계") : "";
+      if (anchor !== summary) {
         const kicker = document.createElement("div");
         kicker.className = "cross-kicker";
-        kicker.textContent = "교차 요약";
-        lead.prepend(kicker);
+        kicker.textContent = singleSystem ? `${onlyLabel} 요약` : "교차 요약";
+        anchor.prepend(kicker);
       }
-      lead.classList.add("cross-anchor");
-      box.append(lead);
+      anchor.classList.add("cross-anchor");
+      const fold = document.createElement("details");
+      fold.className = "cross-summary-fold";
+      const toggle = document.createElement("summary");
+      const countWord = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯"};
+      toggle.textContent = singleSystem
+        ? `${onlyLabel} 요약과 제외 사유 보기`
+        : (isCrossBlock && block.systems.length
+          ? `${countWord[block.systems.length]} 체계 교차 요약 보기` : "교차 요약 보기");
+      box.setAttribute("aria-label", singleSystem ? `한 줄 요약과 ${onlyLabel} 요약` : "한 줄 요약과 교차 요약");
+      fold.append(toggle, anchor);
+      box.append(fold);
     }
-    const lead = result.lead;
-    const conclusion = document.createElement("p");
-    conclusion.className = "lead-conclusion";
-    conclusion.append(document.createTextNode(lead.conclusion));
-    const analogy = document.createElement("p");
-    analogy.className = "lead-analogy";
-    analogy.append(document.createTextNode(lead.analogy));
-    box.append(conclusion, analogy);
-    const boundaries = document.createElement("dl");
-    boundaries.className = "lead-boundary";
-    lead.boundary.forEach(item => {
-      const dt = document.createElement("dt");
-      dt.textContent = item.label;
-      const dd = document.createElement("dd");
-      dd.textContent = item.text;
-      boundaries.append(dt, dd);
-    });
-    box.append(boundaries);
     box.hidden = false;
   }
 

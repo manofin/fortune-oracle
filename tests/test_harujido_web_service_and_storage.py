@@ -100,7 +100,8 @@ def test_service_exception_paths_log_class_without_pii(monkeypatch, caplog):
                for r in caplog.records)
 
 
-def test_store_sets_schema_version_and_works_with_snapshots(tmp_path):
+def test_store_sets_schema_version_and_works_with_snapshots(tmp_path, snapshot_credentials, decrypt_snapshot):
+    cert, key = snapshot_credentials
     store = WebStore(tmp_path / "fresh.sqlite3")
     with store.connect() as db:
         assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
@@ -108,10 +109,11 @@ def test_store_sets_schema_version_and_works_with_snapshots(tmp_path):
     store.save(token, {"display_name": "synthetic_person", "birth_date": "1990-05-17"})
     store.record_event(token, "2026-12-15", "visit", "entry")
 
-    snap = tmp_path / "backup.sqlite3"
+    snap = tmp_path / "backup.cms"
     restored = tmp_path / "restored.sqlite3"
-    assert backup(store.path, snap)["ok"] is True
-    assert restore_aggregates(store.path, restored)["aggregate_rows"] == 1
+    assert backup(store.path, snap, recipient_cert=cert)["ok"] is True
+    assert restore_aggregates(snap, restored, private_key=key)["aggregate_rows"] == 1
+    assert WebStore(decrypt_snapshot(snap, key)).find(token)["profile"]["display_name"] == "synthetic_person"
     with sqlite3.connect(restored) as db:
         assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
 
@@ -209,12 +211,14 @@ def test_operational_v0_store_upgrades_zero_to_one_preserving_all_data(tmp_path)
     assert upgraded.find(session_token)["profile"] == profile
 
 
-def test_v0_backup_snapshot_upgrades_zero_to_one_and_restores_aggregates(tmp_path):
+def test_v0_backup_snapshot_upgrades_zero_to_one_and_restores_aggregates(tmp_path, snapshot_credentials, decrypt_snapshot):
+    cert, key = snapshot_credentials
     v0_path = tmp_path / "live-v0.sqlite3"
     session_token, invite_token, profile = _create_operational_v0_db(v0_path)
 
-    full_snap = tmp_path / "full-v0-snapshot.sqlite3"
-    assert backup(v0_path, full_snap)["ok"] is True
+    encrypted = tmp_path / "full-v0-snapshot.cms"
+    assert backup(v0_path, encrypted, recipient_cert=cert)["ok"] is True
+    full_snap = decrypt_snapshot(encrypted, key)
     with sqlite3.connect(full_snap) as db:
         assert db.execute("PRAGMA user_version").fetchone()[0] == 0
 
@@ -230,7 +234,7 @@ def test_v0_backup_snapshot_upgrades_zero_to_one_and_restores_aggregates(tmp_pat
     assert restored_live.find(session_token)["profile"] == profile
 
     agg_snap = tmp_path / "aggregates-from-v0.sqlite3"
-    result = restore_aggregates(v0_path, agg_snap)
+    result = restore_aggregates(encrypted, agg_snap, private_key=key)
     assert result == {
         "ok": True, "operation": "restore-aggregates", "aggregate_rows": 1,
         "sessions_restored": 0, "profiles_restored": 0, "receipts_restored": 0,

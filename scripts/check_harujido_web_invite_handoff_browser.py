@@ -324,7 +324,7 @@ def test_compact_today_resize_preserves_invite_and_tab_order(context, preview):
         assert page.locator("#invite-url").input_value() == link
     for view, placement in (
         ("tomorrow", "#daily-result:not([hidden]) ~ #view-pager:not([hidden]) + #invite-controls"),
-        ("integrated", "#reading-lead > #invite-controls"),
+        ("integrated", "#reading-lead + #invite-controls"),
         ("today", "#daily-result:not([hidden]) ~ #view-pager:not([hidden]) + #invite-controls"),
     ):
         open_reading_view(page, view)

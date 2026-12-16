@@ -95,7 +95,8 @@ def test_missing_or_invalid_cross_highlights_render_plain_text():
     subprocess.run(["node", "-e", helpers + lead + """
 const assert = require("node:assert/strict");
 const createElement = () => ({
-  children: [], dataset: {}, classList: {add() {}}, setAttribute() {},
+  children: [], dataset: {}, attrs: {}, classList: {add() {}},
+  setAttribute(key, value) { this.attrs[key] = value; },
   append(...nodes) { this.children.push(...nodes); },
   prepend(node) { this.children.unshift(node); },
   replaceChildren() { this.children = []; },
@@ -114,11 +115,23 @@ for (const highlights of [
 ]) {
   leadMarkup({cross_summary: text, cross_summary_block: {...block, highlights},
               lead: {conclusion: "", analogy: "", boundary: []}});
-  const summary = box.children[0].children.at(-1);
+  assert.deepEqual(box.children.map(node => node.className),
+                   ["lead-kicker", "lead-conclusion", "lead-analogy", "lead-boundary", "cross-summary-fold"]);
+  assert.equal(box.children[0].textContent, "한 줄 요약");
+  const fold = box.children.at(-1);
+  assert.equal(fold.children[0].textContent, "사주 요약과 제외 사유 보기");
+  assert.equal(fold.children[1].children[0].textContent, "사주 요약");
+  assert.equal(box.attrs["aria-label"], "한 줄 요약과 사주 요약");
+  const summary = fold.children[1].children.at(-1);
   assert.equal(summary.className, "cross-summary");
   assert.equal(summary.textContent, text);
   assert.equal(summary.children.length, 0);
 }
+leadMarkup({cross_summary: text, cross_summary_block: {text, system: "cross", systems: ["saju", "ziwei"], highlights: []},
+            lead: {conclusion: "", analogy: "", boundary: []}});
+assert.equal(box.children.at(-1).children[0].textContent, "두 체계 교차 요약 보기");
+assert.equal(box.children.at(-1).children[1].children[0].textContent, "교차 요약");
+assert.equal(box.attrs["aria-label"], "한 줄 요약과 교차 요약");
 """], check=True)
 
 
@@ -133,8 +146,8 @@ def test_single_system_theme_paragraphs_are_written_by_that_system(monkeypatch):
     for chapter in result["chapters"]:
         for block in chapter["paragraph_blocks"]:
             if block["system"] == "cross" and block["systems"] and chapter["group"] == "themes":
-                named = [s for s in block["systems"] if LABEL[s] in block["text"]]
-                assert named == block["systems"] or "방향" in block["text"], block
+                named = [s for s in block["systems"] if LABEL[s] in block["basis_detail"]]
+                assert named == block["systems"], block
 
 
 def test_basis_and_limit_chapters_tag_each_method_and_its_limits(monkeypatch):

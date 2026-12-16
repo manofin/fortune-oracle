@@ -32,6 +32,11 @@ jobs:
         run: npm ci --prefix plugins/hermes_ext/harujido/scripts --ignore-scripts --no-audit --no-fund
       - name: Install local audio test tools
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
+      - name: Verify OpenSSL 3 or later
+        run: |
+          version="$(openssl version)"
+          printf '%s\n' "$version"
+          [[ "$version" =~ ^OpenSSL\ ([3-9]|[1-9][0-9]+)\. ]]
       - name: Run offline core and web contracts
         run: python -B scripts/run_harujido_tests.py --profile core
       - name: Run public source guard regressions

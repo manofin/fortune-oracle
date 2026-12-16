@@ -246,7 +246,7 @@ function clearIntegrated(resetReport = true) {
   $("integrated-page-number").textContent = ""; $("integrated-share-status").textContent = "";
   integratedUrls.forEach(url => URL.revokeObjectURL(url)); integratedUrls.clear();
   if (resetReport) {
-    if ($("reading-lead").contains($("invite-controls"))) {
+    if ($("integrated-result").contains($("invite-controls"))) {
       document.querySelector(".special-readings").before($("invite-controls"));
     }
     integratedReport = null; $("integrated-result").hidden = true;
@@ -609,6 +609,7 @@ function empty() {
   drawSolarBasis(null);
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   $("reading-panel").hidden = true; $("empty-state").hidden = false; document.body.dataset.state = "empty";
+  syncEntryLabels();
   $("reading-title").textContent = "나의 하루";
   ["month-text", "month-days", "month-day", "pillars", "natal-summary", "element-bars", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
@@ -913,6 +914,7 @@ async function bootstrap({handoff = null, data = null, existingInviteProfile = f
       // A slow session response can arrive after the user has opened the form.
       if (!viewFromAddress() || !integratedEnabled) forgetView();
       document.body.dataset.state = "empty";
+      syncEntryLabels();
       if (startReading && !$("entry-wizard").open && $("profile-card").hidden) entryCta.click();
     }
   })();
@@ -960,7 +962,7 @@ function drawDaily(result, view, {recordView = true} = {}) {
     $("day-pillar").replaceChildren(...dayGlyphs.map(tile), label);
   } else $("day-pillar").replaceChildren();
   drawDailySections(result);
-  $("score").textContent = String(reading.score);
+  $("score").textContent = String(Math.round(reading.score));
   $("low-score-guidance").hidden = reading.score >= 46;
   $("daily-result").hidden = false;
   shareSource = {date:result.date, keywords, score:reading.score, view, home:publicHomeAddress()};
@@ -1535,7 +1537,8 @@ function drawNatalMarkers(data, reading) {
     && typeof reading.summary?.headline === "string" && typeof reading.summary?.text === "string"
     && Array.isArray(reading.groups) && reading.groups.every(group =>
       typeof group?.title === "string" && Array.isArray(group.items) && group.items.every(item =>
-        typeof item?.label === "string" && typeof item.pillar_label === "string" && typeof item.reading === "string"));
+        (item?.title === undefined || typeof item.title === "string")
+        && typeof item?.label === "string" && typeof item.pillar_label === "string" && typeof item.reading === "string"));
   if (validReading) {
     const lead = reportElement("section", "marker-lead");
     lead.append(reportElement("h4", "", reading.summary.headline), reportElement("p", "", reading.summary.text));
@@ -1546,7 +1549,9 @@ function drawNatalMarkers(data, reading) {
       section.append(reportElement("h4", "", group.title));
       for (const item of group.items) {
         const card = reportElement("article", "marker-card");
-        card.append(reportElement("h5", "", item.label), reportElement("small", "", item.pillar_label),
+        const heading = item.title || item.label;
+        const subtitle = item.title ? `전통 용어: ${item.label} · ${item.pillar_label}` : item.pillar_label;
+        card.append(reportElement("h5", "", heading), reportElement("small", "", subtitle),
           reportElement("p", "", item.reading));
         section.append(card);
       }
@@ -1875,7 +1880,7 @@ function drawMonth(data) {
     if (c.close < c.open - 0.5) return {label:"▼ 하락", color:"var(--chart-down)"};
     return {label:"● 보합", color:"var(--muted)"};
   });
-  const dayLabels = data.candles.map((c, i) => `${c.date} · 일간 지수 ${c.close} · ${directions[i].label}`);
+  const dayLabels = data.candles.map((c, i) => `${c.date} · 일간 지수 ${Math.round(c.close)}점 · ${directions[i].label}`);
   $("month-days").replaceChildren(...dayLabels.map(label => reportElement("li", "", label)));
   $("month-day").textContent = "막대를 누르면 해당 날짜의 지수를 볼 수 있습니다.";
   let previousWidth = 0;
@@ -1924,10 +1929,9 @@ function drawMonth(data) {
 const narrowReading = window.matchMedia("(max-width: 24rem)");
 function placeReadingInvite(view) {
   const controls = $("invite-controls"), focused = document.activeElement;
-  const anchor = view === "integrated"
-    ? $("reading-lead").firstElementChild || document.querySelector(".integrated-intro")
-    : $("view-pager");
-  anchor.after(controls);
+  if (view === "integrated") {
+    ($("reading-lead").hidden ? document.querySelector(".integrated-intro") : $("reading-lead")).after(controls);
+  } else $("view-pager").after(controls);
   if (controls.contains(focused)) focused.focus({preventScroll:true});
   if (view === "today" && !$("daily-guidance").hidden) measureTodayLayout();
 }
@@ -2062,6 +2066,7 @@ let viewBeforeForm;
 document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventListener("click", () => {
   $("profile-card").hidden = false;
   if (location.hash !== "#form-card") viewBeforeForm = viewFromAddress();
+  if (typeof syncEntryLabels === "function") syncEntryLabels();
   // Keep native hash navigation and history, including repeated anchor clicks.
   // Focus the one required field; the nickname is optional (#19 folds optional fields).
   requestAnimationFrame(() => $("birth-date").focus({preventScroll:true}));
@@ -2189,8 +2194,8 @@ $("birth-form").addEventListener("submit", async event => {
   data.birth_leap_month = $("birth-calendar").value === "lunar" && $("birth-leap-month").checked;
   data.birth_time = $("unknown-time").checked ? "" : $("birth-time").value;
   if (data.birth_time && birthTimePrecision === "shichen") data.birth_time_precision = "shichen";
-  const entryView = viewFromAddress() || (!profile && location.hash === "#form-card" && viewBeforeForm);
-  const view = entryView && (entryView !== "integrated" || integratedEnabled) ? entryView : defaultView;
+  const entryView = requestedEntryView();
+  const view = plannedSubmitView();
   const operation = {writing:false}; saveOperation = operation;
   saving = true; syncSaveButton(); showError("form-error", "");
   let mine = null;
@@ -2910,6 +2915,7 @@ function discardProfileEdit() {
 addEventListener("hashchange", event => {
   const fromForm = new URL(event.oldURL).hash === "#form-card";
   if (fromForm && location.hash !== "#form-card" && !$("profile-card").hidden) discardProfileEdit();
+  syncEntryLabels();
   if (!profile || deleting || saving || location.hash === "#form-card") return;
   let view = viewFromAddress();
   if (!view && location.hash) return;
@@ -2926,8 +2932,39 @@ $("cancel-profile").addEventListener("click", () => {
     if (profile && viewBeforeForm) rememberView(viewBeforeForm);
     else forgetView();
   }
+  syncEntryLabels();
   (profile ? (mobileReading.matches ? moreButton : document.querySelector(".profile-actions a")) : entryCta).focus({preventScroll:true});
 });
+const ENTRY_LABELS = {
+  integrated: {cta: "내 사주로 성향 보기", save: "저장하고 내 성향 보기", wizard: "내 성향 보기"},
+  today: {cta: "내 사주로 오늘 보기", save: "저장하고 오늘의 풀이 보기", wizard: "내 풀이 보기"},
+  tomorrow: {cta: "내 사주로 내일 보기", save: "저장하고 내일의 풀이 보기", wizard: "내일 풀이 보기"},
+  month: {cta: "내 사주로 이번 달 흐름 보기", save: "저장하고 이번 달 흐름 보기", wizard: "이번 달 흐름 보기"},
+  dday: {cta: "내 사주로 중요한 날 보기", save: "저장하고 중요한 날 보기", wizard: "중요한 날 보기"},
+  compat: {cta: "내 사주로 궁합 보기", save: "저장하고 궁합 보기", wizard: "궁합 보기"},
+  chart: {cta: "내 사주로 팔자 보기", save: "저장하고 나의 팔자 보기", wizard: "나의 팔자 보기"},
+};
+function requestedEntryView() {
+  return viewFromAddress() || (!profile && location.hash === "#form-card" && viewBeforeForm);
+}
+function plannedSubmitView() {
+  const entryView = requestedEntryView();
+  return entryView && (entryView !== "integrated" || integratedEnabled) ? entryView : defaultView;
+}
+function setArrowLabel(node, text, arrow) {
+  if (!node) return;
+  const icon = document.createElement("span");
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = arrow;
+  node.replaceChildren(document.createTextNode(text + " "), icon);
+}
+function syncEntryLabels() {
+  const labels = ENTRY_LABELS[plannedSubmitView()] || ENTRY_LABELS[defaultView];
+  setArrowLabel(document.querySelector(".hero .cta"), labels.cta, "→");
+  setArrowLabel($("save-button"), labels.save, "↗");
+  setArrowLabel($("wizard-submit"), labels.wizard, "→");
+}
+syncEntryLabels();
 
 const mobileReading = window.matchMedia("(max-width: 45rem)");
 const bottomMenu = $("bottom-menu"), extraMenu = $("extra-menu");

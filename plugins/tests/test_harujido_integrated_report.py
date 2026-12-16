@@ -249,14 +249,13 @@ def test_roundtrip_evidence_contract_and_no_private_input(monkeypatch):
     assert "display_name" not in seen[0] and "birth_place" not in seen[0]
     for raw in (private["birth_place"], private["birth_date"], private["birth_time"], "37.5665", "126.978"):
         assert raw not in encoded
-    # The nickname only addresses the reader in the on-screen lead and two closings;
-    # the plain-text story (share image source) and the summary stay anonymous.
     name = private["display_name"]
-    shown = {"lead.conclusion": result["lead"]["conclusion"], "lead.analogy": result["lead"]["analogy"],
-             **{f"{c['id']}.closing": c["closing"] for c in result["chapters"] if name in c["closing"]}}
-    assert set(shown) == {"lead.conclusion", "lead.analogy", "intro.closing", "limits.closing"}
-    assert encoded.count(name) == sum(text.count(name) for text in shown.values())
-    assert name not in result["text"] and all(name not in line for line in result["summary"])
+    intro = result["chapters"][0]
+    named = [result["lead"]["kicker"], result["lead"]["analogy"], intro["paragraphs"][0],
+             intro["paragraph_blocks"][0]["text"], result["chapters"][-1]["closing"]]
+    assert all(f"{name}님" in text for text in named)
+    assert encoded.count(name) == len(named)
+    assert "님" not in result["text"] and all("님" not in line for line in result["summary"])
     assert result["computed"] and result["scope"] == "natal" and result["schema_version"] == 1
     assert [m["method"] for m in result["methods"]] == list(report.METHODS)
     assert all(m["used_in_reading"] for m in result["methods"])
@@ -305,7 +304,7 @@ def test_qimen_anchors_keep_both_the_reading_and_its_palace(monkeypatch):
         assert (fact["label"], fact["value"], claim["pole"]) == expected[theme["id"]]
         assert fact["method"] == claim["method"] == "qimen" and claim["time_scope"] == "natal"
         assert claim["text"].startswith("기문둔갑은") and claim["text"].endswith("요.")
-    assert result["title"] == "다섯 관점으로 읽는 나의 성향" and result["used_count"] == 1
+    assert result["title"] == "기문둔갑으로 읽는 나의 성향" and result["used_count"] == 1
     assert result["methods"][-1]["backend"] == "qimen-chaibu-v1"
     assert any(line.startswith("기문둔갑은") for line in result["limitations"])
     assert {"기문국", "직부·직사"} <= {entry["term"] for entry in result["glossary"]}
@@ -320,7 +319,17 @@ def test_real_de440s_five_perspectives():
     assert result["cross_summary_block"]["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
     for theme in result["themes"]:
         assert sum(claim["method"] == "qimen" for claim in theme["claims"]) == 1
-    # A real chart never prints two single-system cards for one system in a chapter,
+    # The lead, cross summary and theme readings all stay distinct when 1 vs 5 systems run.
+    unknown_time = report.build_integrated_report({**PROFILE, "birth_date": "1995-10-11", "birth_time": "", "birth_time_precision": "exact"})
+    busan_tst = report.build_integrated_report({
+        **PROFILE, "birth_date": "1995-10-11", "birth_time": "14:30",
+        "latitude": 35.1796, "longitude": 129.0756, "use_true_solar_time": True,
+    })
+    assert unknown_time["used_count"] == 1 and unknown_time["title"] == "사주로 읽는 나의 성향"
+    assert busan_tst["used_count"] == 5 and busan_tst["title"] == "다섯 관점으로 읽는 나의 성향"
+    assert unknown_time["lead"]["conclusion"] != busan_tst["lead"]["conclusion"]
+    assert unknown_time["lead"]["conclusion"].startswith("사주로만 읽으면 ")
+    assert busan_tst["lead"]["conclusion"] != "장면마다 꺼내는 방식이 달라지는 사람."
     # and no two systems share a body sentence.
     for chapter in result["chapters"]:
         singles = [block for block in chapter["paragraph_blocks"] if block["system"] != "cross"]

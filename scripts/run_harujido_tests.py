@@ -14,6 +14,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -125,6 +126,18 @@ def check_profile_requirements(profile, ephemeris_path=None):
         )
     if profile == "guard":
         return
+    if profile == "core":
+        openssl = shutil.which("openssl")
+        message = "OpenSSL 3 or later is required for core snapshot tests. See docs/PUBLIC_SETUP.md."
+        if not openssl:
+            raise ValueError(message)
+        try:
+            version = subprocess.check_output([openssl, "version"], stdin=subprocess.DEVNULL,
+                                              stderr=subprocess.PIPE, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            raise ValueError(message) from None
+        if not re.match(rb"^OpenSSL ([3-9]|[1-9][0-9]+)\.", version):
+            raise ValueError(message)
     if not shutil.which("node"):
         raise ValueError("Node.js 22 is required. Then run: npm ci --prefix "
                          "plugins/hermes_ext/harujido/scripts")
@@ -223,7 +236,7 @@ def main():
         if (path.parent not in (REPO / "tests", REPO / "plugins/tests")
                 or not path.is_file()
                 or not (path.name.startswith("test_harujido")
-                        or (args.profile == "guard" and value in GUARD_FILES))):
+                        or value in GUARD_FILES)):
             parser.error(f"Select an individual Harujido test file: {value}")
         paths.append(str(path))
     if not paths:

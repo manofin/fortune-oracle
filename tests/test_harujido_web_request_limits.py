@@ -164,3 +164,129 @@ def test_framework_retry_header_survives_private_json_body(limited_app):
     assert response.status_code == 429 and response.headers["Retry-After"] == "17"
     assert response.is_json and response.json["error"] == "request_failed"
     assert "PRIVATE_ERROR_DETAIL" not in response.get_data(as_text=True)
+
+
+@pytest.fixture
+def proxy_config(tmp_path):
+    return {"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+            "WEB_STORE": tmp_path / "web.sqlite3", "COOKIE_SECURE": False,
+            "START_CLEANUP": False, "TRUSTED_PROXY_HOPS": 1, "QIMEN_ENABLED": True}
+
+
+@pytest.mark.parametrize("remote", ["127.0.0.1", "::1", "::ffff:127.0.0.1"])
+@pytest.mark.parametrize("method,path,expected", [
+    ("GET", "/api/session", 200),
+    ("POST", "/api/compat/invite/preview", 404),
+    ("GET", "/api/qimen", 200),
+    ("GET", "/api/chart", 401),
+])
+@pytest.mark.parametrize("budget", ["RATE_LIMIT_REQUESTS", "RATE_LIMIT_INGRESS_REQUESTS"])
+def test_trusted_loopback_clients_have_independent_budgets(proxy_config, monkeypatch, remote, method, path, expected, budget):
+    from harujido_web import service
+
+    monkeypatch.setattr(service, "qimen_now", lambda *args, **kwargs: {"status": "ready"})
+    app = create_app({**proxy_config, budget: 1})
+    client = app.test_client(use_cookies=False)
+
+    def request_from(ip):
+        headers = {"X-Forwarded-For": ip}
+        if path == "/api/chart":
+            headers["Cookie"] = f"harujido_session={secrets.token_hex(32)}"
+        payload = {"json": {"token": secrets.token_urlsafe(24)}} if method == "POST" else {}
+        return client.open(path, method=method, headers=headers,
+                           environ_overrides={"REMOTE_ADDR": remote}, **payload)
+
+    assert request_from("198.51.100.10").status_code == expected
+    assert request_from("198.51.100.10").status_code == 429
+    assert request_from("198.51.100.11").status_code == expected
+    assert request_from("198.51.100.11").status_code == 429
+
+
+@pytest.mark.parametrize("remote,headers,hops,expected", [
+    ("127.0.0.1", ["1.2.3.4, 5.6.7.8, 198.51.100.10"], 1, "198.51.100.10"),
+    ("127.0.0.1", ["1.2.3.4", "5.6.7.8, 198.51.100.10"], 1, "198.51.100.10"),
+    ("203.0.113.99", ["198.51.100.10"], 1, "203.0.113.99"),
+    ("127.0.0.1", ["invalid"], 1, "127.0.0.1"),
+    ("127.0.0.1", [""], 1, "127.0.0.1"),
+    ("127.0.0.1", [], 1, "127.0.0.1"),
+    ("127.0.0.1", ["198.51.100.10,\t "], 1, "127.0.0.1"),
+    ("127.0.0.1", ["198.51.100.10:443"], 1, "127.0.0.1"),
+    ("127.0.0.1", ["x" * 8192 + ",198.51.100.10"], 1, "127.0.0.1"),
+    ("127.0.0.1", ["x" * 4096, "x" * 4096 + ",198.51.100.10"], 1, "127.0.0.1"),
+    ("127.0.0.1", ["2001:0DB8:0001:0002:ABCD::1"], 1, "2001:db8:1:2::/64"),
+    ("127.0.0.1", ["2001:db8:1:2::234"], 1, "2001:db8:1:2::/64"),
+    ("127.0.0.1", ["::ffff:198.51.100.10"], 1, "198.51.100.10"),
+    ("127.0.0.1", ["203.0.113.99, \t198.51.100.10, 127.0.0.1"], 2, "198.51.100.10"),
+    ("127.0.0.1", ["198.51.100.10"], 2, "127.0.0.1"),
+    ("fe80::1%eth0", ["198.51.100.10"], 1, "unknown"),
+    ("127.0.0.1", ["2001:db8::%a"], 1, "127.0.0.1"),
+    ("127.0.0.1", ["2001:db8::%b"], 1, "127.0.0.1"),
+    ("127.0.0.1", ["::ffff:198.51.100.1%eth0"], 1, "127.0.0.1"),
+    ("127.0.0.1", ["2001:db8::%\x00"], 1, "127.0.0.1"),
+    ("invalid", ["198.51.100.10"], 1, "unknown"),
+])
+def test_forwarded_for_selects_expected_peer_bucket(proxy_config, remote, headers, hops, expected):
+    app = create_app({**proxy_config, "TRUSTED_PROXY_HOPS": hops})
+    response = app.test_client().get("/api/session", headers=[("X-Forwarded-For", value) for value in headers],
+                                     environ_overrides={"REMOTE_ADDR": remote})
+    assert response.status_code == 200
+    for limiter in ("harujido_rate_limiter", "harujido_ingress_limiter"):
+        assert set(app.extensions[limiter]._buckets) == {("peer", expected)}
+
+
+def test_proxy_does_not_change_host_scheme_or_trusted_hosts(proxy_config):
+    from flask import request
+
+    app = create_app({**proxy_config, "TRUSTED_HOSTS": ["localhost"]})
+
+    @app.get("/api/probe")
+    def probe():
+        return {"host": request.host, "secure": request.is_secure}
+
+    headers = {"X-Forwarded-For": "198.51.100.10", "X-Forwarded-Host": "forwarded.example",
+               "X-Forwarded-Proto": "https"}
+    client = app.test_client()
+    assert client.get("/api/probe", headers=headers).json == {"host": "localhost", "secure": False}
+    headers["X-Forwarded-Host"] = "localhost"
+    assert client.get("/api/probe", base_url="http://forwarded.example", headers=headers).status_code == 400
+
+
+@pytest.mark.parametrize("value", ["-1", "9", "abc", " 1 ", "１", "1\nFOO=bar", "1FOO_BAR=x"])
+def test_invalid_proxy_hops_environment_fails_before_opening_store(proxy_config, monkeypatch, value):
+    proxy_config.pop("TRUSTED_PROXY_HOPS")
+    monkeypatch.setenv("HARUJIDO_WEB_TRUSTED_PROXY_HOPS", value)
+    with pytest.raises(RuntimeError, match="HARUJIDO_WEB_TRUSTED_PROXY_HOPS"):
+        create_app(proxy_config)
+    assert not proxy_config["WEB_STORE"].exists()
+
+
+@pytest.mark.parametrize("value", [True, 1.5, -1, 9, "1", None])
+def test_invalid_proxy_hops_override_fails_before_opening_store(proxy_config, value):
+    with pytest.raises(RuntimeError, match="HARUJIDO_WEB_TRUSTED_PROXY_HOPS"):
+        create_app({**proxy_config, "TRUSTED_PROXY_HOPS": value})
+    assert not proxy_config["WEB_STORE"].exists()
+
+
+@pytest.mark.parametrize("value", ["127.0.0.1", b"127.0.0.1", None, (), [True], [123],
+                                  ["::1%loopback"], [" 127.0.0.1"], ["127.0.0.1:443"]])
+def test_invalid_trusted_proxies_fail_before_opening_store(proxy_config, value):
+    with pytest.raises(RuntimeError, match="TRUSTED_PROXIES"):
+        create_app({**proxy_config, "TRUSTED_PROXIES": value})
+    assert not proxy_config["WEB_STORE"].exists()
+
+
+def test_proxy_hops_from_environment_and_mapped_proxy_config(proxy_config, monkeypatch):
+    from ipaddress import IPv6Address
+
+    proxy_config.pop("TRUSTED_PROXY_HOPS")
+    monkeypatch.setenv("HARUJIDO_WEB_TRUSTED_PROXY_HOPS", "1")
+    app = create_app({**proxy_config, "TRUSTED_PROXIES": [IPv6Address("::ffff:127.0.0.1")]})
+    assert app.config["TRUSTED_PROXY_HOPS"] == 1
+    assert app.test_client().get("/api/session", headers={"X-Forwarded-For": "198.51.100.10"}).status_code == 200
+    assert set(app.extensions["harujido_rate_limiter"]._buckets) == {("peer", "198.51.100.10")}
+
+
+def test_invalid_proxy_still_rejected_when_forwarding_is_disabled(proxy_config):
+    with pytest.raises(RuntimeError, match="TRUSTED_PROXIES"):
+        create_app({**proxy_config, "TRUSTED_PROXY_HOPS": 0, "TRUSTED_PROXIES": ["invalid"]})
+    assert not proxy_config["WEB_STORE"].exists()
