@@ -34,6 +34,7 @@ SWEEP_FILE = "tests/test_harujido_integrated_sweep.py"
 # Collection fails if an entry is renamed or removed: update this inventory
 # deliberately when changing the optional calculation contract.
 ASTRONOMY_TESTS = frozenset({
+    "tests/test_harujido_newyear_pdf.py::test_full_five_system_document_with_de440s",
     "tests/test_harujido_qimen_bridge.py::test_question_time_chart_and_reading_with_de440s",
     "tests/test_harujido_qimen_chaibu.py::test_timestamp_boards_with_de440s",
     "tests/test_harujido_qimen_chaibu.py::test_timestamp_revalidates_retargeted_kernel",
