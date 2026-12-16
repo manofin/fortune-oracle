@@ -9,6 +9,7 @@ fallback screenshots the A4 print layout, with the same margins and fonts.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from contextlib import contextmanager
 from html import escape, unescape
 from html.parser import HTMLParser
@@ -47,6 +48,7 @@ PILLARS = {"year": "년주", "month": "월주", "day": "일주", "time": "시주
 TERMS = ("입춘", "경칩", "청명", "입하", "망종", "소서", "입추", "백로", "한로", "입동", "대설", "소한")
 REQUIRED = ("입춘", "절기", "교차 해석", "예측하지 않")
 FORBIDDEN = ("교차 검증", "100%", "적중", "보장", "액운", "운명 확정")
+SCOPE_MARK = "계산 범위:"
 WEB_URL = re.compile(r"https?://|(?<![:/])//[a-z0-9][^/\s<>]*\.[a-z]{2,}", re.I)
 EPHEMERIS_LOCK = RLock()
 
@@ -79,13 +81,16 @@ def _ephemeris_scope(ephemeris):
                 os.environ[key] = previous
 
 
-def assemble_new_year_report(profile, *, year=2027, ephemeris=None, integrated_report_fn=None):
+def assemble_new_year_report(profile, *, year=2027, ephemeris=None, integrated_report_fn=None,
+                             require_all_systems=False):
     """Assemble calculated facts and their report copy using only local engines."""
     profile = validate_birth(profile, allow_location=True)
     if type(year) is not int or not 1801 <= year <= 2099:
         raise ValueError("리포트 연도는 1801~2099년이어야 합니다.")
     ref_date = f"{year}-02-04"
     birth_date, clock, gender = (profile[k] for k in ("birth_date", "birth_time", "gender"))
+    if require_all_systems and not clock:
+        raise ValueError("전체 체계 모드에는 출생시각 입력이 필요합니다.")
     with _ephemeris_scope(ephemeris), reuse_runtime():
         bazi = calculate_bazi_from_profile(profile, reference_date=ref_date)
         if not bazi.ok or not bazi.eight_char or not bazi.elements:
@@ -107,7 +112,14 @@ def assemble_new_year_report(profile, *, year=2027, ephemeris=None, integrated_r
                      if clock and gender in ("male", "female") else None)
         ziwei = build_ziwei_report(raw_ziwei, birth_date=birth_date, birth_time=clock,
                                    gender=gender, reference_date=ref_date)
+        if require_all_systems and (dayun["status"] != "ready" or ziwei["status"] != "ready"):
+            raise ValueError("전체 체계 모드에는 사주 대운과 자미두수 12궁 계산이 필요합니다.")
         integrated = (integrated_report_fn or build_integrated_report)(profile)
+    if require_all_systems:
+        used = {m.get("method") for m in integrated.get("methods", []) if m.get("used_in_reading")}
+        missing = ", ".join(label for method, label in SYSTEMS.items() if method not in used)
+        if missing:
+            raise ValueError(f"전체 체계 모드에서 해석에 사용하지 못한 체계: {missing}.")
     natal = build_natal_profile(eight_char)
     markers = evaluate_natal_markers(eight_char)
     confirmed = {key: eight_char[key] for key in markers["coverage"]["available_positions"]}
@@ -292,7 +304,42 @@ def _cover(bundle, include_raw_birth):
             calendar += " 윤달"
         values = (profile["birth_date_input"], profile["birth_time"])
         raw = _paragraph(f'{calendar} {" ".join(v for v in values if v)}', "출생정보")
-    used = [m["method"] for m in bundle["integrated"]["methods"] if m["used_in_reading"]]
+    methods = bundle["integrated"]["methods"]
+    used = [m["method"] for m in methods if m["used_in_reading"]]
+    omitted = {}
+    unknown_time = not profile["birth_time"]
+    missing_gender = profile["gender"] not in ("male", "female")
+    for method in methods:
+        if method["used_in_reading"]:
+            continue
+        reason = method["reason"]
+        if unknown_time:
+            reason = "출생시각 미상"
+        elif method["method"] == "ziwei" and missing_gender:
+            reason = "성별 미입력"
+        elif "천체력 미설치(DE440s)" in reason:
+            reason = "천체력 미연결"
+        omitted.setdefault(reason, []).append(method["label"])
+    dayun = bundle["dayun"]
+    coverage = _badges(used)
+    if omitted or unknown_time or dayun["status"] != "ready":
+        excluded = " / ".join(f'{", ".join(labels)} ({reason})' for reason, labels in omitted.items())
+        clock_note = ""
+        if unknown_time:
+            confirmed = [label for key, label in PILLARS.items() if bundle["eight_char"].get(key)]
+            if len(confirmed) == 3:
+                clock_note = "출생시각 미상으로 시주를 제외하고 생년·생월·생일 3주 기준으로 계산했습니다."
+            else:
+                pillars = "·".join(confirmed)
+                clock_note = ("출생시각 미상으로 시주를 제외했습니다. 절기 경계가 겹쳐 "
+                              f"확인된 {pillars}만으로 계산했습니다.")
+        coverage = (f'<div class="note"><div><strong>해석 포함:</strong> {coverage}</div>'
+                    + _paragraph(excluded or "없음", "해석 제외:") + _paragraph(clock_note) + "</div>")
+    current = _paragraph("· 사주 대운", "현재 구간")
+    if dayun["status"] != "ready":
+        reason = ("출생시각 미상" if unknown_time else
+                  "성별 미입력" if missing_gender else dayun["reason"])
+        current = _paragraph(f"· {reason}", "사주 대운 미산출")
     mark = """<svg class="ring" viewBox="0 0 44 44" fill="none" stroke-width="8" aria-hidden="true">
       <circle cx="22" cy="22" r="17" stroke="#2e4b7c"/>
       <path stroke="#3f9a6c" d="M22 5A17 17 0 0 1 38.2572 17.0297"/>
@@ -305,10 +352,10 @@ def _cover(bundle, include_raw_birth):
       <p class="period">{year} {annual["pillar_korean"]}({annual["pillar"]})년
       · 입춘부터 다음 입춘 전날까지<br>{annual["start_date"]} ~ {annual["end_date"]}</p>
       <h3>사주 원국</h3>{_pillar_table(bundle)}
-      <div>{_badges(used)}</div>
+      <div>{coverage}</div>
       <div class="note">
         <p><strong>타고난 성향</strong> · 5체계 교차 해석 틀에서 계산 가능한 관점을 사용합니다.</p>
-        <p><strong>현재 구간</strong> · 사주 대운</p>
+        {current}
         <p><strong>{year}년·12개월 흐름</strong> · 사주 세운·월운(입춘·절기 기준)</p>
         <p>일어날 사건을 예측하지 않는 자기성찰용 참고 자료입니다.</p>
       </div></div></section>"""
@@ -375,17 +422,17 @@ def _chapter(chapter):
             method = "cross"
         cards.append(f'<div class="method" data-method="{method}">'
                      + _badges(block.get("systems", [])) + _paragraph(block["text"]) + "</div>")
-    footnote = _paragraph(chapter["basis"], "원국 근거")
+    footnote = _paragraph(chapter["basis"].partition(SCOPE_MARK)[0].strip(), "원국 근거")
+    if footnote:
+        footnote = f'<div class="footnote small">{footnote}</div>'
+    practice = (_paragraph(chapter["scene"], "생활 장면 예시")
+                + _paragraph(chapter["practice"], "실천 제안") + _paragraph(chapter["closing"]))
+    if practice:
+        practice = f'<div class="card">{practice}</div>'
     return _sheet(chapter["id"], chapter["title"], f"""
       <div class="card"><h3>{escape(summary.get("headline") or chapter["question"])}</h3>
       {_paragraph(summary["text"])}</div>
-      {"".join(cards)}
-      <div class="card">
-        {_paragraph(chapter["scene"], "생활 장면 예시")}
-        {_paragraph(chapter["practice"], "실천 제안")}
-        {_paragraph(chapter["closing"])}
-      </div>
-      <div class="footnote small">{footnote}</div>""", "타고난 성향", css="chapter")
+      {"".join(cards)}{practice}{footnote}""", "타고난 성향", css="chapter")
 
 
 def _dayun(bundle):
@@ -410,16 +457,24 @@ def _dayun(bundle):
 def _months(bundle):
     seun, year = bundle["seun"], bundle["year"]
     rows = []
+    first = {}
     for term, month in zip(TERMS, seun["months"]):
+        god = month["ten_god"]
+        if god in first:
+            practice = f"{first[god]}의 실천을 이어서 해 보고, 그때와 달라진 점을 적어 보세요."
+        else:
+            first[god] = month["label"]
+            practice = month["practice"]
         rows.append([f"<strong>{term}</strong><br>{escape(month['label'])}",
                      f'<span class="dates">{month["start_date"]} – {month["end_date"]}</span>',
                      escape(f'{month["pillar"]} {month["pillar_korean"]}'),
                      escape(f'{month["stem_element"]} · {month["branch_element"]}'),
-                     escape(month["ten_god"]), escape(month["practice"])])
+                     escape(god), escape(practice)])
     table = _table(("절입", "양력 기간 (UTC+8)", "간지·한글", "오행", "십성", "월별 실천 제안"), rows, css="compact month-table")
     return _sheet("months", f"{year}년 세운과 12개월 절기별 흐름표", f"""
       <div class="note"><p>양력 1월 1일과 별도로 사주 연도는 입춘에 시작합니다.
-      표는 UTC+8 절입일을 기준으로 각 구간의 첫날과 마지막 날을 표시합니다.</p></div>
+      표는 UTC+8 절입일을 기준으로 각 구간의 첫날과 마지막 날을 표시합니다.
+      같은 십성이 다시 오는 달은 앞선 달의 실천을 이어 가도록 적었습니다.</p></div>
       {table}<div class="small muted">{_paragraphs(seun["limits"])}</div>""")
 
 
@@ -445,13 +500,25 @@ def _basis(bundle):
     chapter = next((c for c in integrated["chapters"] if c["id"] == "basis"), {})
     copy = chapter.get("paragraphs", [])
     cards = []
+    omitted = {}
     for index, method in enumerate(integrated["methods"]):
-        status = "해석에 사용" if method["used_in_reading"] else "해석에서 제외"
+        if not method["used_in_reading"]:
+            omitted.setdefault(method["reason"], []).append(method["method"])
+            continue
         detail = copy[index].partition(": ")[2] if index < len(copy) else method["calculation_basis"]
         cards.append(f'<div class="method" data-method="{escape(method["method"])}">'
-                     + _badge(method["method"]) + f' <strong>{status}</strong>'
-                     + _paragraph(detail)
-                     + (_paragraph(method["reason"]) if method["used_in_reading"] else "") + "</div>")
+                     + _badge(method["method"]) + ' <strong>해석에 사용</strong>'
+                     + _paragraph(detail) + "</div>")
+    for reason, methods in omitted.items():
+        cards.append('<div class="method">' + _badges(methods) + ' <strong>해석에서 제외</strong>'
+                     + _paragraph(reason) + "</div>")
+    scopes = {}
+    for theme in integrated["chapters"]:
+        if theme["group"] == "themes":
+            for scope in theme["basis"].partition(SCOPE_MARK)[2].strip().removesuffix(".").split(" / "):
+                if scope:
+                    scopes[scope] = None
+    scope_note = _paragraph(" / ".join(scopes) + ".", SCOPE_MARK) if scopes else ""
     versions = " · ".join(f'{label} {bundle[key]["rule_version"]}' for key, label in
                           (("integrated", "통합"), ("dayun", "대운"), ("seun", "세운"), ("ziwei", "자미두수")))
     clock = bundle["profile"]
@@ -460,7 +527,7 @@ def _basis(bundle):
     calendar = ("한국 음력 윤달" if clock["birth_leap_month"] else "한국 음력"
                 if clock["birth_calendar"] == "lunar" else "양력")
     return _sheet("basis", "계산 근거", "".join(cards) + f"""
-      <div class="note"><p><strong>입력 기준</strong> · {calendar} · {escape(clock["timezone"])} · {clock_label}</p>
+      <div class="note">{scope_note}<p><strong>입력 기준</strong> · {calendar} · {escape(clock["timezone"])} · {clock_label}</p>
       <p class="small muted"><strong>계산 규칙 버전</strong> · {escape(versions)}</p></div>""")
 
 
@@ -509,16 +576,90 @@ def render_new_year_html(bundle, *, include_raw_birth=False):
 class _HTMLText(HTMLParser):
     """Keep inline runs together while separating independent report blocks."""
 
+    BLOCK_TAGS = {"p", "td", "li", "dd"}
+    BREAK_TAGS = BLOCK_TAGS | {"div", "section", "h1", "h2", "h3", "br", "th", "dt"}
+
     def __init__(self):
         super().__init__()
         self.parts = []
+        self.sheet_blocks = [[]]
+        self.sheet_runs = [[]]  # Index zero holds body text outside a sheet.
+        self.sections = [0]
+        self.blocks = []
+        self.run = []
+        self.in_body = True
+
+    def _end_run(self):
+        run = " ".join("".join(self.run).split())
+        if run:
+            self.sheet_runs[self.sections[-1]].append(run)
+        self.run.clear()
 
     def handle_data(self, data):
         self.parts.append(data)
+        if self.in_body:
+            self.run.append(data)
+        if self.blocks:
+            self.blocks[-1][1].append(data)
 
     def handle_starttag(self, tag, attrs):
-        if tag in {"div", "section", "p", "h1", "h2", "h3", "br", "li", "td", "th", "dd", "dt"}:
-            self.parts.append("\n")
+        if tag == "head":
+            self.in_body = False
+        if tag in self.BREAK_TAGS:
+            self._break(tag)
+        if tag == "section":
+            sheet = self.sections[-1]
+            if "sheet" in (dict(attrs).get("class") or "").split():
+                sheet = len(self.sheet_blocks)
+                self.sheet_blocks.append([])
+                self.sheet_runs.append([])
+            self.sections.append(sheet)
+        if tag in self.BLOCK_TAGS:
+            self.blocks.append((tag, []))
+
+    def handle_endtag(self, tag):
+        if self.blocks and self.blocks[-1][0] == tag:
+            _, parts = self.blocks.pop()
+            block = " ".join("".join(parts).split())
+            if block:
+                self.sheet_blocks[self.sections[-1]].append(block)
+        if tag in self.BREAK_TAGS:
+            self._break(tag)
+        if tag == "section" and len(self.sections) > 1:
+            self.sections.pop()
+        if tag == "head":
+            self.in_body = True
+
+    def close(self):
+        super().close()
+        self._end_run()
+
+    def _break(self, tag):
+        self.handle_data("\n")
+        if tag != "br":
+            self._end_run()
+
+
+def _check_repetition(sheet_blocks, sheet_runs):
+    blocks = Counter(block for sheet in sheet_blocks for block in sheet)
+    sentences = Counter()
+    repeated_in_sheet = set()
+    for index, runs in enumerate(sheet_runs):
+        local = Counter(sentence for run in runs
+                        for sentence in re.split(r"(?<=[.!?。！？])(?:\s+|(?=[가-힣]))", run)
+                        if sentence)
+        sentences.update(local)
+        if index:
+            repeated_in_sheet.update(sentence for sentence, count in local.items()
+                                     if len(sentence) >= 30 and count >= 2)
+    repeated_blocks = sum(len(block) >= 30 and count >= 2 for block, count in blocks.items())
+    repeated_long = repeated_in_sheet | {sentence for sentence, count in sentences.items()
+                                         if len(sentence) >= 30 and count >= 3}
+    repeated_short = sum(len(sentence) < 30 and count >= 2 for sentence, count in sentences.items())
+    if repeated_blocks or repeated_long:
+        raise ValueError(f"HTML에 반복 블록 {repeated_blocks}개, 반복 긴 문장 {len(repeated_long)}개가 있습니다.")
+    return {"repeated_blocks": repeated_blocks, "repeated_long_sentences": len(repeated_long),
+            "repeated_short_sentences": repeated_short}
 
 
 def _check_text(text, profile, *, allow_birth):
@@ -528,7 +669,16 @@ def _check_text(text, profile, *, allow_birth):
         return
     for key in ("birth_date", "birth_date_input", "birth_time"):
         raw = (profile.get(key) or "").strip()
-        if raw and re.search(rf"(?<![0-9]){re.escape(raw)}(?![0-9])", text):
+        if not raw:
+            continue
+        patterns = [re.escape(raw)]
+        if key != "birth_time" and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", raw):
+            year, month, day = raw.split("-")
+            month = f"0?{month[1]}" if month.startswith("0") else month
+            day = f"0?{day[1]}" if day.startswith("0") else day
+            patterns.extend((rf"{year}년\s*{month}월\s*{day}(?![0-9])\s*일",
+                             rf"{year}\.{month}\.{day}"))
+        if any(re.search(rf"(?<![0-9]){pattern}(?![0-9])", text) for pattern in patterns):
             raise ValueError("출력에 원문 생년월일 또는 출생시각이 있습니다.")
 
 
@@ -550,7 +700,8 @@ def validate_html_report(html, profile, *, raw_birth_allowed=False):
     if not all(word in rendered for word in REQUIRED):
         raise ValueError("HTML에 필수 고지가 빠졌습니다.")
     return {"replacement_chars": 0, "external_urls": 0, "required_notices": True,
-            "forbidden_words": 0, "raw_birth_allowed": raw_birth_allowed}
+            "forbidden_words": 0, "raw_birth_allowed": raw_birth_allowed,
+            **_check_repetition(parser.sheet_blocks, parser.sheet_runs)}
 
 
 _REF = rb"(\d+)\s+(\d+)\s+R\b"
@@ -904,16 +1055,13 @@ def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=No
     return qa
 
 
-def generate_samples(output, *, ephemeris=None):
+def generate_samples(output, *, ephemeris=None, require_all_systems=False):
     """Generate three synthetic adult reports and their offline QA artifacts."""
     output = Path(output)
     reports = []
     for name, profile in SAMPLES:
-        bundle = assemble_new_year_report(profile, ephemeris=ephemeris)
-        used = {m["method"] for m in bundle["integrated"]["methods"] if m["used_in_reading"]}
-        if ephemeris is not None and used != set(SYSTEMS):
-            missing = ", ".join(label for key, label in SYSTEMS.items() if key not in used)
-            raise ValueError(f"{name}: 지정한 천체력으로 일부 체계를 계산하지 못했습니다 ({missing}).")
+        bundle = assemble_new_year_report(profile, ephemeris=ephemeris,
+                                          require_all_systems=require_all_systems or ephemeris is not None)
         qa = _report_files(bundle, output / f"{name}.pdf", html_out=output / f"{name}.html",
                            qa_json=output / f"{name}.qa.json", preview_dir=output / f"{name}-previews",
                            min_pages=12, max_pages=16)
@@ -936,25 +1084,33 @@ def main(argv=None):
     parser.add_argument("--birth-leap-month", action="store_true")
     parser.add_argument("--year", type=int, default=2027)
     parser.add_argument("--ephemeris", type=Path)
+    parser.add_argument("--require-all-systems", action="store_true")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--html-out", type=Path)
     parser.add_argument("--qa-json", type=Path)
+    parser.add_argument("--preview-dir", type=Path)
     parser.add_argument("--samples-dir", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.samples_dir:
-            if any((args.birth_date, args.birth_time, args.unknown_time, args.output, args.html_out, args.qa_json)):
+            if any((args.birth_date, args.birth_time, args.unknown_time, args.output,
+                    args.html_out, args.qa_json, args.preview_dir)):
                 parser.error("--samples-dir에는 단일 리포트 입력과 출력 경로를 함께 지정할 수 없습니다.")
-            qa = generate_samples(args.samples_dir, ephemeris=args.ephemeris)
+            qa = generate_samples(args.samples_dir, ephemeris=args.ephemeris,
+                                  require_all_systems=args.require_all_systems)
         else:
             if not (args.birth_date and args.output):
                 parser.error("단일 리포트에는 --birth-date와 --output이 필요합니다.")
+            if not args.unknown_time and not (args.birth_time or "").strip():
+                parser.error("단일 리포트에는 --birth-time 또는 --unknown-time을 명시해야 합니다.")
             fields = ("birth_date", "birth_time_precision", "unknown_time", "gender", "timezone",
                       "display_name", "birth_calendar", "birth_leap_month")
             profile = {field: getattr(args, field) for field in fields}
             profile["birth_time"] = args.birth_time or ""
-            bundle = assemble_new_year_report(profile, year=args.year, ephemeris=args.ephemeris)
-            qa = _report_files(bundle, args.output, html_out=args.html_out, qa_json=args.qa_json)
+            bundle = assemble_new_year_report(profile, year=args.year, ephemeris=args.ephemeris,
+                                              require_all_systems=args.require_all_systems)
+            qa = _report_files(bundle, args.output, html_out=args.html_out, qa_json=args.qa_json,
+                               preview_dir=args.preview_dir)
     except ValueError as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(qa, ensure_ascii=False, indent=2))

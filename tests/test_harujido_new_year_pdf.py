@@ -1,5 +1,6 @@
 """Offline annual report coverage using local chart bridges and Python PDF fixtures."""
 import importlib.util
+from html import escape
 import os
 from pathlib import Path
 import re
@@ -22,6 +23,10 @@ def no_astronomy(monkeypatch, tmp_path):
 def bundle():
     _, profile = pdf.SAMPLES[0]
     return pdf.assemble_new_year_report(profile, integrated_report_fn=pdf.build_integrated_report)
+
+
+def sheet(html, name):
+    return re.search(rf'<section\b[^>]* id="{name}">(.*?)</section>', html, re.S)[1]
 
 
 @pytest.mark.parametrize("name,profile", pdf.SAMPLES, ids=[name for name, _ in pdf.SAMPLES])
@@ -56,8 +61,36 @@ def test_annual_span_and_actions(bundle):
     html = pdf.render_new_year_html(bundle)
     assert "<dt>세운</dt>" in html and "<dt>월운</dt>" in html
     assert "출생 성향만 다루므로" not in html
-    for month in report["months"]:
-        assert month["practice"] in html
+    months = sheet(html, "months")
+    assert "같은 십성이 다시 오는 달은 앞선 달의 실천을 이어 가도록 적었습니다." in months
+    rows = re.findall(r"<tr><td>.*?</tr>", months, re.S)
+    assert len(rows) == 12
+    first = {}
+    repeated = 0
+    for month, row in zip(report["months"], rows, strict=True):
+        god = month["ten_god"]
+        assert months.count(escape(pdf.MONTH_PRACTICE[god])) == 1
+        if god in first:
+            repeated += 1
+            expected = f"{first[god]}의 실천을 이어서 해 보고, 그때와 달라진 점을 적어 보세요."
+        else:
+            first[god] = month["label"]
+            expected = pdf.MONTH_PRACTICE[god]
+        assert row.endswith(f"<td>{escape(expected)}</td></tr>")
+    assert repeated == 2
+
+
+def test_calculation_scope_appears_only_on_basis_sheet(bundle):
+    html = pdf.render_new_year_html(bundle)
+    assert html.count(pdf.SCOPE_MARK) == 1
+    basis = sheet(html, "basis")
+    assert pdf.SCOPE_MARK in basis
+    chapters = [chapter for chapter in bundle["integrated"]["chapters"] if chapter["group"] == "themes"]
+    assert len(chapters) == 4
+    for chapter in chapters:
+        evidence, _, scope = chapter["basis"].partition(pdf.SCOPE_MARK)
+        assert evidence and escape(evidence.strip()) in sheet(html, chapter["id"])
+        assert all(escape(part) in basis for part in scope.strip().removesuffix(".").split(" / "))
 
 
 def test_cover_cross_summary_privacy_and_notices(bundle):
@@ -91,6 +124,32 @@ def test_unknown_clock_keeps_honest_limits():
     assert bundle["ziwei"]["reason"] in html
     assert "13:37" not in html
     assert len(bundle["seun"]["months"]) == 12
+    cover = sheet(html, "cover")
+    assert "해석 포함:" in cover and "해석 제외:" in cover
+    assert "자미두수, 서양 점성술, 베딕 점성술, 기문둔갑 (출생시각 미상)" in cover
+    assert "출생시각 미상으로 시주를 제외하고 생년·생월·생일 3주 기준으로 계산했습니다." in cover
+    assert "<strong>사주 대운 미산출</strong> · 출생시각 미상" in cover
+    assert "<strong>현재 구간</strong> · 사주 대운" not in cover
+
+
+def test_cover_discloses_missing_gender_and_ephemeris():
+    bundle = pdf.assemble_new_year_report({"birth_date": "1990-06-15", "birth_time": "13:37"})
+    cover = sheet(pdf.render_new_year_html(bundle), "cover")
+    assert "해석 제외:" in cover
+    assert "자미두수 (성별 미입력)" in cover
+    assert "서양 점성술, 베딕 점성술, 기문둔갑 (천체력 미연결)" in cover
+    assert "<strong>사주 대운 미산출</strong> · 성별 미입력" in cover
+    assert "<strong>현재 구간</strong> · 사주 대운" not in cover
+    assert "3주 기준" not in cover
+
+
+def test_unknown_clock_on_solar_term_boundary_only_claims_confirmed_pillars():
+    bundle = pdf.assemble_new_year_report({"birth_date": "1990-06-06", "unknown_time": True})
+    assert set(bundle["eight_char"]) == {"year", "day"}
+    cover = sheet(pdf.render_new_year_html(bundle), "cover")
+    assert "출생시각 미상으로 시주를 제외했습니다." in cover
+    assert "절기 경계가 겹쳐 확인된 년주·일주만으로 계산했습니다." in cover
+    assert "3주 기준" not in cover
 
 
 def test_korean_lunar_leap_month_with_shichen():
@@ -162,6 +221,79 @@ def test_html_qa_requires_notices(bundle):
     html = pdf.render_new_year_html(bundle).replace("예측하지 않", "참고")
     with pytest.raises(ValueError, match="필수 고지"):
         pdf.validate_html_report(html, bundle["profile"])
+
+
+@pytest.mark.parametrize("birth", [
+    "1993년 6월 8일", "1993년 06월 08일", "1993.06.08", "1993.6.8",
+    "<span>1993년</span> <span>6월 8일</span>",
+])
+def test_html_qa_rejects_localized_birth_date(bundle, birth):
+    html = pdf.render_new_year_html(bundle).replace("</body>", f"<p>{birth}</p></body>")
+    profile = pdf.SAMPLES[2][1]
+    with pytest.raises(ValueError, match="원문"):
+        pdf.validate_html_report(html, profile)
+    assert pdf.validate_html_report(html, profile, raw_birth_allowed=True)["raw_birth_allowed"]
+
+
+def test_birth_qa_respects_numeric_boundaries():
+    profile = {"birth_date": "1993-06-08", "birth_time": "09:20"}
+    pdf._check_text("2027년, 11993년 6월 8일, 11993.06.08, 1993.6.80, 109:20, 09:201",
+                    profile, allow_birth=False)
+
+
+LONG_SENTENCE = "기록을 시작하기 전에 이번 달에 관찰할 생활 장면을 하나 골라 보세요."
+
+
+@pytest.mark.parametrize("sheets,match", [
+    ([f"<p>{LONG_SENTENCE}</p>", "<table><tr><td>기록을 시작하기 전에\n"
+      "<strong>이번 달에 관찰할 생활 장면을</strong> 하나 골라 보세요.</td></tr></table>"], "반복 블록 1개"),
+    ([f"<p>{LONG_SENTENCE} 먼저 적어요.</p><ul><li>{LONG_SENTENCE} 다음에 확인해요.</li></ul>"],
+     "반복 블록 0개, 반복 긴 문장 1개"),
+    ([f"<div>{LONG_SENTENCE} {ending}</div>"
+      for ending in ("먼저 적어요.", "다음에 확인해요.", "나중에 읽어요.")], "반복 블록 0개, 반복 긴 문장 1개"),
+])
+def test_html_qa_rejects_repeated_content(sheets, match):
+    html = "<p>입춘 절기 교차 해석 예측하지 않음</p>" + "".join(
+        f'<section class="sheet example">{body}</section>' for body in sheets
+    )
+    with pytest.raises(ValueError, match=match):
+        pdf.validate_html_report(html, {})
+
+
+def test_html_qa_allows_one_long_sentence_recurrence_on_another_sheet():
+    html = ("<p>입춘 절기 교차 해석 예측하지 않음</p>"
+            f'<section class="sheet"><p>{LONG_SENTENCE} 기록해요.</p></section>'
+            f'<section class="sheet chapter"><p>{LONG_SENTENCE} 기록해요. 이어 가요.</p></section>')
+    qa = pdf.validate_html_report(html, {})
+    assert qa["repeated_blocks"] == qa["repeated_long_sentences"] == 0
+    assert qa["repeated_short_sentences"] == 1
+
+
+def test_cli_requires_explicit_birth_time_choice(tmp_path, capsys):
+    output = tmp_path / "report.pdf"
+    with pytest.raises(SystemExit) as exc:
+        pdf.main(["--birth-date", "1990-06-15", "--output", str(output)])
+    assert exc.value.code == 2
+    assert "--birth-time 또는 --unknown-time" in capsys.readouterr().err
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("clock_args,gender,reason", [
+    (["--unknown-time"], "female", "출생시각 입력"),
+    (["--birth-time", "13:37"], "unknown", "사주 대운과 자미두수 12궁"),
+    (["--birth-time", "13:37"], "female", "서양 점성술, 베딕 점성술, 기문둔갑"),
+])
+def test_strict_cli_rejects_partial_reports_without_echoing_inputs(tmp_path, capsys, clock_args, gender, reason):
+    output = tmp_path / "report.pdf"
+    name, birth_date = "가상 독자", "1990-06-15"
+    with pytest.raises(SystemExit) as exc:
+        pdf.main(["--birth-date", birth_date, *clock_args, "--gender", gender, "--display-name", name,
+                  "--require-all-systems", "--output", str(output)])
+    assert exc.value.code == 1
+    captured = capsys.readouterr()
+    assert reason in captured.err
+    assert not any(value in captured.err + captured.out for value in (name, birth_date, "13:37"))
+    assert not output.exists()
 
 
 def _flate(data):
