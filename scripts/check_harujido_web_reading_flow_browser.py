@@ -60,11 +60,13 @@ def chapter_top(page, chapter):
     return page.locator(f"#chapter-{chapter}").bounding_box()["y"]
 
 
-def check_failed_calculation(page):
+def check_failed_calculation(page, cache):
     # Exercise the real report builder with complete input and one failed adapter.
+    cache.clear()
+    page.evaluate("history.replaceState(null, '', '#view-integrated')")
     with patch("hermes_ext.harujido.oracle_method_adapters.adapt_ziwei", side_effect=RuntimeError):
         with page.expect_response("**/api/readings/integrated") as response:
-            open_reading_view(page, "integrated")
+            page.reload()
         report = response.value.json()
     assert report["used_count"] == 4
     message = "[자미두수] 이 체계는 지금 계산하지 못했어요."
@@ -90,6 +92,15 @@ def check_failed_calculation(page):
           }});
         }}"""), scheme
     page.locator("#reading-mode-toggle").click()
+    assert page.evaluate("!viewCache.has('integrated')")
+    open_reading_view(page, "today")
+    expect(page.locator("#daily-result")).to_be_visible()
+    with page.expect_response("**/api/readings/integrated") as retried:
+        open_reading_view(page, "integrated")
+    assert retried.value.json()["used_count"] == 5
+    expect(page.locator("#integrated-result")).to_be_visible()
+    expect(notice).to_be_hidden()
+    assert page.evaluate("viewCache.has('integrated')")
 
 
 def turn_to(page, chapter):
@@ -541,15 +552,13 @@ def main():
             assert "/assets/fonts/harujido-hanja.woff2" in fonts, fonts
             passed.append("the report and its share cards use the local core and Hanja faces")
 
-            check_failed_calculation(page)
-            passed.append("a blocked Ziwei calculation is named above the report and in all four evidence folds in both themes")
+            check_failed_calculation(page, server.app.extensions["harujido_reading_cache"])
+            passed.append("a failed Ziwei adapter is named in both themes and a same-document revisit recalculates the report")
 
             # --- an older server without the story still renders the list layout ---
             legacy = {key: value for key, value in data.items() if key not in {"chapters", "lead", "glossary"}}
-            page.route("**/api/readings/integrated", lambda route: route.fulfill(json=legacy))
-            open_reading_view(page, "today")
-            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
-            open_reading_view(page, "integrated")
+            page.route("**/api/readings/integrated", lambda route: route.fulfill(response=route.fetch(), json=legacy))
+            page.reload()
             expect(page.locator("#integrated-result")).to_be_visible(timeout=20000)
             expect(page.locator("#integrated-themes")).to_be_visible()
             expect(page.locator("#integrated-limits-section")).to_be_visible()

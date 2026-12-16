@@ -505,6 +505,9 @@ def main():
         stalled_reading = []
         open_reading_view(page, "month")
         expect(page.locator("#month-result")).to_be_visible()
+        expect(page).to_have_url(base + "/#view-month")
+        page.reload()
+        expect(page.locator("#month-result")).to_be_visible()
         page.route("**/api/readings/today", lambda route: stalled_reading.append(route))
         open_reading_view(page, "today")
         expect(page.locator("#reading-error")).to_contain_text("응답이 지연", timeout=20000)
@@ -537,7 +540,8 @@ def main():
         expect(page.locator("#form-error")).to_contain_text("응답이 지연", timeout=20000)
         expect(page.locator("#save-button")).to_be_enabled()
         expect(page.locator("#reading-title")).to_have_text("세션시간복구님의 하루")
-        assert page.evaluate("shareSource !== null")
+        expect(page.locator("#display-name")).to_have_value("저장시간초과")
+        assert page.evaluate("shareSource !== null && viewCache.size === 0 && cachedChart === null")
         discard_routes(stalled_put)
         page.unroute("**/api/profile", hold_profile_put)
         page.locator("#display-name").fill("저장시간복구")
@@ -597,6 +601,68 @@ def main():
         page.unroute("**/api/profile", hold_completed_put)
         assert page.evaluate("profile === null && shareSource === null && document.getElementById('display-name').value === ''")
         passed.append("deletion cancels an in-flight save and a late completed PUT cannot restore personal state")
+
+        fill_form("기존프로필")
+        page.locator("#save-button").click()
+        open_daily_result(page)
+        open_special_form(page, "dday")
+        page.locator("#date-submit").click()
+        expect(page.locator("#daily-result")).to_be_visible()
+        open_reading_view(page, "today")
+        expect(page.locator("#reading-title")).to_have_text("기존프로필님의 하루")
+        expect(page.locator("#daily-result")).to_be_visible()
+        assert page.evaluate("viewCache.has('today') && cachedChart && routePositions.get('dday').result")
+        previous_tag = page.evaluate("browserStateTag")
+        page.evaluate("window.oldShareSource = shareSource")
+        committed = []
+
+        def drop_completed_put(route):
+            result = route.fetch()
+            assert result.status == 200 and result.json()["profile"]["display_name"] == "새프로필"
+            committed.append(result.headers["x-harujido-state"])
+            route.abort("failed")
+
+        page.route("**/api/profile", drop_completed_put)
+        open_birth_form(page)
+        page.locator("#display-name").fill("새프로필")
+        with page.expect_response("**/api/session") as synchronized:
+            page.locator("#save-button").click()
+        assert synchronized.value.headers["x-harujido-state"] == committed[0] != previous_tag
+        assert synchronized.value.json()["profile"]["display_name"] == "새프로필"
+        expect(page.locator("#status")).to_have_text("출생정보가 저장된 것을 확인했어요.")
+        expect(page.locator("#profile-card")).to_be_visible()
+        expect(page.locator("#display-name")).to_have_value("새프로필")
+        expect(page.locator("#reading-title")).to_have_text("새프로필님의 하루")
+        expect(page.locator("#daily-result")).to_be_visible()
+        assert page.evaluate("shareSource !== window.oldShareSource && !routePositions.get('dday')?.result")
+        page.unroute("**/api/profile", drop_completed_put)
+        passed.append("a committed PUT with a lost reply revalidates the session and replaces the old rendered profile")
+
+        submitted = {
+            "birth_calendar": "lunar", "birth_leap_month": True, "birth_date": "2023-02-01",
+            "birth_time": "10:30", "timezone": "한국 시간", "display_name": " 가상 별명 ",
+            "gender": "", "use_true_solar_time": True, "solar_longitude": 126.5,
+            "birthplace_text": " 가상 지역 ", "latitude": 37, "longitude": 127,
+        }
+        saved = {**submitted, "birth_date": "2023-03-22", "birth_date_input": submitted["birth_date"],
+                 "timezone": "Asia/Seoul", "display_name": "가상 별명", "gender": "unknown",
+                 "birthplace_text": "가상 지역"}
+        assert page.evaluate("([submitted, saved]) => submittedProfileMatches(submitted, saved)", [submitted, saved])
+        for key, value in {"solar_longitude": 127, "birth_leap_month": False, "birth_date_input": "2023-02-02"}.items():
+            assert not page.evaluate("([submitted, saved]) => submittedProfileMatches(submitted, saved)",
+                                     [submitted, {**saved, key: value}])
+        passed.append("profile reconciliation compares normalized lunar input and exact location and solar settings")
+
+        page.route("**/api/profile", lambda route: route.abort("failed"))
+        page.route("**/api/session", lambda route: route.abort("failed"))
+        page.locator("#display-name").fill("오프라인입력")
+        page.locator("#save-button").click()
+        expect(page.locator("#form-error")).to_contain_text("연결이 잠시 끊겼")
+        expect(page.locator("#profile-card")).to_be_visible()
+        expect(page.locator("#display-name")).to_have_value("오프라인입력")
+        expect(page.locator("#daily-result")).to_be_hidden()
+        assert page.evaluate("!viewCache.size && !cachedChart && !shareSource")
+        passed.append("a failed session check hides the unverified reading and keeps the edit form intact")
 
         assert not errors and not external, {"page_errors": errors, "external_requests": external}
         context.close()

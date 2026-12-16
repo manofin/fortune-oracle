@@ -244,7 +244,8 @@ def main():
             if state["hold"]:
                 state["held"].append(route)
             elif state["override"] is not None:
-                route.fulfill(status=200, json=deepcopy(state["override"]))
+                response = route.fetch()
+                route.fulfill(response=response, json=deepcopy(state["override"]))
             else:
                 route.fallback()
 
@@ -293,6 +294,7 @@ def main():
             assert not panel.evaluate("el => el.open")
 
         def next_view(view):
+            page.evaluate("clearReadingCache()")
             with page.expect_response(lambda r: urlsplit(r.url).path == "/api/chart") as response:
                 open_reading_view(page, view)
             assert response.value.status == 200
@@ -461,6 +463,7 @@ def main():
         # A new tab clears the previous facts before its pending chart returns.
         state["override"] = None
         state["hold"] = True
+        page.evaluate("clearReadingCache()")
         with page.expect_request(lambda r: urlsplit(r.url).path == "/api/chart"):
             open_reading_view(page, "tomorrow")
         assert_cleared()

@@ -296,12 +296,22 @@ def main():
                                          "screenshot": filename, **layout})
             page.set_viewport_size({"width": 390, "height": 844})
             today = date.fromisoformat(today_result["date"])
-            for view, offset in (("tomorrow", 1), ("today", 0)):
-                with page.expect_response(lambda response: urlsplit(response.url).path == f"/api/readings/{view}") as captured:
-                    open_reading_view(page, view)
-                result = captured.value.json()
-                assert result["date"] == (today + timedelta(days=offset)).isoformat()
-                inspect_reading(page, result, view, sample, semantic)
+            with page.expect_response("**/api/readings/tomorrow") as captured:
+                open_reading_view(page, "tomorrow")
+            result = captured.value.json()
+            assert result["date"] == (today + timedelta(days=1)).isoformat()
+            inspect_reading(page, result, "tomorrow", sample, semantic)
+
+            repeated_today = []
+            def observe_today(request):
+                if urlsplit(request.url).path == "/api/readings/today":
+                    repeated_today.append(request)
+
+            page.on("request", observe_today)
+            open_reading_view(page, "today")
+            inspect_reading(page, today_result, "today", sample, semantic)
+            page.remove_listener("request", observe_today)
+            assert not repeated_today
 
             open_special_form(page, "dday")
             # The D-day route starts with inputs and displays a result only after submission.

@@ -257,6 +257,7 @@ def open_reading_at_top(context, preview, width, height, view, *, now=datetime(2
     )
     assert saved.ok
     page = context.new_page()
+    page.clock.set_fixed_time(now)
     page.set_viewport_size({"width": width, "height": height})
     page.goto(f"{base}/#view-{view}")
     result = "#integrated-result" if view == "integrated" else "#daily-result"

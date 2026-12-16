@@ -54,7 +54,13 @@ if (location.search) history.replaceState(history.state, "", location.pathname +
 let csrf = "", profile = null, generation = 0, pending = new AbortController(), deleting = false;
 let sessionReady = false, sessionInitialization = null, saving = false, busyState = false;
 let sessionController = null, sessionGeneration = 0, saveOperation = null, browserStateChannel = null;
-let inviteRequest = null;
+let browserStateTag = "", sessionExpiresAtMs = 0, serverReadingDay = "";
+const responseState = new WeakMap();
+const viewCache = new Map(), measuredViews = new Map();
+let cachedChart = null, cachedChartDay = "", chartFlight = null;
+const chartControllers = new Set();
+let inviteRequest = null, inviteRequestMethod = null, cachedRender = null;
+let sessionVerifyRequest = null, pendingDdayRestore = false;
 let todayLayout = null;
 let inviteReadingBirth = null;
 let shareSource = null, shareFile = null, shareVersion = 0, dateAvailable = false, formStartedDay = "";
@@ -75,6 +81,12 @@ const premiumConfirmed = new Set(), premiumRequests = new Map();
 let premiumDay = "", premiumGeneration = 0;
 function premiumDayKey() {
   return new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
+}
+function recordReadingView(view) {
+  const day = premiumDayKey();
+  if (measuredViews.get(view) === day) return;
+  measuredViews.set(view, day);
+  measure("reading_viewed", view);
 }
 function updatePremiumButtons() {
   document.querySelectorAll("[data-premium-interest]").forEach(button => {
@@ -254,12 +266,23 @@ function clearShare() {
   $("download-share").disabled = true; $("native-share").hidden = true;
   downloadUrls.forEach(url => URL.revokeObjectURL(url)); downloadUrls.clear();
 }
-function cancelPending() { pending.abort(); pending = new AbortController(); pendingDatedGeneration = null; hidePremiumInterest(); return ++generation; }
+function cancelPending() {
+  pending.abort(); pending = new AbortController(); pendingDatedGeneration = null;
+  cancelSessionVerification(); pendingDdayRestore = false;
+  hidePremiumInterest(); return ++generation;
+}
 function invalidateBrowserState(message = "") {
   cancelPending(); ++sessionGeneration; sessionController?.abort(); sessionController = null;
   sessionInitialization = null; sessionReady = false; csrf = ""; profile = null; formStartedDay = "";
   saveOperation = null; saving = false; empty(); $("birth-form").reset(); $("birth-time").disabled = true;
   $("delete-dialog").close(); showError("form-error", ""); busy(false); $("status").textContent = message;
+}
+const STATE_CHANGED_MESSAGE = "다른 탭에서 출생정보나 세션이 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.";
+function checkLocalSessionExpiry() {
+  if (!(sessionExpiresAtMs > 0) || Date.now() < sessionExpiresAtMs) return false;
+  forgetView();
+  invalidateBrowserState("이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.");
+  return true;
 }
 const defaultView = integratedEnabled ? "integrated" : "today";
 const readingViews = ["today", "tomorrow", "month", "dday", "compat", "integrated", "chart"];
@@ -347,8 +370,10 @@ function busy(value) {
   syncSaveButton();
 }
 async function api(path, options = {}) {
-  const {signal = pending.signal, timeoutMs, expectedStatus, ...requestOptions} = options;
-  const epoch = sessionGeneration, requestCsrf = csrf;
+  const {signal = pending.signal, timeoutMs, expectedStatus, acceptStateTag, requireStateTag = false,
+    inspectSession = false, ...requestOptions} = options;
+  const epoch = sessionGeneration, requestCsrf = csrf, requestTag = browserStateTag;
+  const bootstrapRequest = path === "/api/session";
   return withRequestTimeout(async requestSignal => {
     let response;
     try {
@@ -360,6 +385,20 @@ async function api(path, options = {}) {
       network.name = "NetworkError";
       throw network;
     }
+    const responseTag = response.headers.get("X-Harujido-State") || "";
+    const serverDay = response.headers.get("X-Harujido-Reading-Day") || "";
+    const isCurrent = () => epoch === sessionGeneration && requestCsrf === csrf && requestTag === browserStateTag
+      && !requestSignal.aborted;
+    const missingTag = response.ok && requireStateTag && !responseTag;
+    const changedTag = responseTag && responseTag !== browserStateTag;
+    if ((missingTag || changedTag) && profile !== null && browserStateTag
+        && !bootstrapRequest && !acceptStateTag && isCurrent()) {
+      const message = missingTag
+        ? "세션 상태를 확인하지 못했어요. 새로고침해 현재 정보를 확인해 주세요." : STATE_CHANGED_MESSAGE;
+      forgetView();
+      invalidateBrowserState(message);
+      throw new Error(message);
+    }
     let data;
     try { data = await response.json(); }
     catch (err) {
@@ -368,21 +407,193 @@ async function api(path, options = {}) {
     }
     if (!response.ok || (expectedStatus !== undefined && response.status !== expectedStatus)) {
       const sessionLost = response.status === 401 && ["session_required", "session_expired"].includes(data.error);
+      const csrfInvalid = response.status === 403 && data.error === "csrf_invalid";
+      const profileChanged = response.status === 409 && ["profile_changed", "profile_required"].includes(data.error);
       const error = new Error(data.text || (sessionLost ? "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요."
         : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."));
       error.field = data.field; error.status = response.status; error.code = data.error;
       // Only the current session's response can clear a saved profile. An unsaved
       // invite recipient handles its own session refresh and retry.
-      if (sessionLost && profile !== null && epoch === sessionGeneration && requestCsrf === csrf) {
+      if (!inspectSession && (sessionLost || csrfInvalid || profileChanged) && profile !== null && isCurrent()) {
         forgetView();
-        invalidateBrowserState(error.message);
+        invalidateBrowserState(data.error === "profile_changed" ? STATE_CHANGED_MESSAGE : error.message);
       }
       throw error;
+    }
+    if (isObject(data)) responseState.set(data, {
+      tag:responseTag, day:serverDay,
+      expiresAtMs:(Number(response.headers.get("X-Harujido-Session-Expires")) || 0) * 1000,
+    });
+    if (isCurrent() && !inspectSession) {
+      if (bootstrapRequest) applySessionHeaders(data);
+      else if (!acceptStateTag) observeReadingDay(serverDay);
     }
     return data;
   }, signal, timeoutMs);
 }
+function applySessionHeaders(data) {
+  const state = responseState.get(data);
+  browserStateTag = state?.tag || "";
+  sessionExpiresAtMs = state?.expiresAtMs || 0;
+  observeReadingDay(state?.day || "", {newProfile:true});
+}
+function applySavedProfileHeaders(data) {
+  const state = responseState.get(data);
+  if (state?.tag) browserStateTag = state.tag;
+  observeReadingDay(state?.day || "", {newProfile:true});
+}
+function readingDayKey() {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone:profile?.timezone || "Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"
+    }).format(new Date());
+  } catch (_) { return ""; }
+}
+function currentReadingDay(day) {
+  return !!day && day === readingDayKey() && (!serverReadingDay || day === serverReadingDay);
+}
+function responseDay(result, fallback) {
+  return responseState.get(result)?.day || fallback;
+}
+function advanceDateWindow(day) {
+  const date = $("target-date");
+  if (!day || !dateAvailable || date.min >= day) return;
+  const end = new Date(day + "T00:00:00Z");
+  end.setUTCDate(end.getUTCDate() + 365);
+  date.min = day; date.max = end.toISOString().slice(0, 10);
+  if (date.value < day) date.value = day;
+}
+function observeReadingDay(day, {newProfile = false} = {}) {
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(day);
+  if (newProfile) {
+    serverReadingDay = valid ? day : "";
+    return;
+  }
+  // A request started before midnight can finish after a newer day's response.
+  if (!valid || day <= serverReadingDay) return;
+  const previous = serverReadingDay;
+  serverReadingDay = day;
+  if (previous) {
+    for (const view of ["today", "tomorrow", "month"]) viewCache.delete(view);
+    cachedChart = null; cachedChartDay = "";
+  }
+  const dated = routePositions.get("dday");
+  if (dated?.result && dated.date < day) {
+    delete dated.result;
+    if (document.body.dataset.route === "dday") clearResults();
+  }
+  advanceDateWindow(day);
+}
+function abortChartRequests() {
+  chartControllers.forEach(controller => controller.abort());
+  chartControllers.clear();
+  chartFlight = null;
+}
+function clearReadingCache() {
+  viewCache.clear();
+  cachedChart = null; cachedChartDay = "";
+  cachedRender = null;
+  pendingDdayRestore = false;
+  abortChartRequests();
+}
+function clearSavedReadings() {
+  clearReadingCache();
+  routePositions.forEach(position => { delete position.result; });
+}
+function getCachedChart() {
+  if (!browserStateTag) return null;
+  return currentReadingDay(cachedChartDay) ? cachedChart : null;
+}
+function isObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+function isCacheableChart(chart) {
+  return isObject(chart) && chart.ok === true && chart.computed === true
+    && isObject(chart.pillars) && Object.keys(chart.pillars).length > 0 && isObject(chart.elements)
+    && Array.isArray(chart.warnings) && ["dayun", "seun", "ziwei"].every(key => chart[key]?.status !== "unavailable");
+}
+function isCacheableMonth(result) {
+  return result?.ok === true && result.computed !== false && typeof result.text === "string"
+    && Array.isArray(result.candles) && result.candles.length > 0 && result.candles.every(candle =>
+      typeof candle?.date === "string" && ["open", "close", "high", "low"].every(key => Number.isFinite(candle[key])));
+}
+function isCacheableDaily(result) {
+  return result?.ok === true && result.computed === true && typeof result.date === "string" && !!result.date.trim()
+    && typeof result.text === "string" && !!result.text.trim() && isObject(result.reading)
+    && Array.isArray(result.reading.keywords) && result.reading.keywords.length > 0
+    && typeof result.reading.score === "number" && Number.isFinite(result.reading.score);
+}
+function setCachedChart(chart, day) {
+  if (!browserStateTag || responseStateTag(chart) !== browserStateTag) return;
+  if (currentReadingDay(day) && isCacheableChart(chart)) {
+    cachedChart = chart; cachedChartDay = day;
+  }
+}
+function renderChart(chart, day, options) {
+  try {
+    if (drawChart(chart, options) === true) setCachedChart(chart, responseDay(chart, day));
+    else if (cachedChart === chart) { cachedChart = null; cachedChartDay = ""; }
+  } catch (err) {
+    cachedChart = null; cachedChartDay = "";
+    $("chart-section").hidden = true;
+    throw err;
+  }
+}
+function setCachedView(view, result, day) {
+  if (!browserStateTag || responseStateTag(result) !== browserStateTag) return;
+  if (view === "integrated" ? isCacheableIntegrated(result)
+    : currentReadingDay(day) && (view === "month" ? isCacheableMonth(result) : isCacheableDaily(result))) {
+    viewCache.set(view, {day, result});
+  }
+}
+function getCachedView(view) {
+  if (!browserStateTag) return null;
+  const entry = viewCache.get(view);
+  return entry && (view === "integrated" || currentReadingDay(entry.day)) ? entry.result : null;
+}
+function responseStateTag(result) {
+  return responseState.get(result)?.tag || "";
+}
+function verifyReadingPair(result, chart) {
+  const resultTag = responseStateTag(result), chartTag = responseStateTag(chart);
+  if (resultTag && chartTag && resultTag === chartTag) return true;
+  forgetView();
+  invalidateBrowserState(STATE_CHANGED_MESSAGE);
+  return false;
+}
+const INTEGRATED_FAILURE = "이 체계는 지금 계산하지 못했어요.";
+function isCacheableIntegrated(result) {
+  return result.computed === true && result.ok !== false && !result.methods.some(method =>
+    method && typeof method === "object" && !method.used_in_reading
+    && String(method.reason ?? "").startsWith(INTEGRATED_FAILURE));
+}
+async function fetchChart(signal = null, requireStateTag = false) {
+  if (signal?.aborted) throw signal.reason;
+  if (!browserStateTag) return api("/api/chart", {signal});
+  const cached = getCachedChart();
+  if (cached) return cached;
+  const day = readingDayKey(), epoch = sessionGeneration;
+  if (!chartFlight || chartFlight.epoch !== epoch || chartFlight.day !== day
+      || (requireStateTag && !chartFlight.requireStateTag)) {
+    const controller = new AbortController();
+    const flight = {controller, day, epoch, requireStateTag, promise:null};
+    chartControllers.add(controller);
+    chartFlight = flight;
+    flight.promise = api("/api/chart", {signal:controller.signal, requireStateTag}).finally(() => {
+      chartControllers.delete(controller);
+      if (chartFlight === flight) chartFlight = null;
+    });
+  }
+  const {promise} = chartFlight;
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, {once:true});
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
 function empty() {
+  browserStateTag = ""; sessionExpiresAtMs = 0; serverReadingDay = "";
   resetRouteState();
   $("extra-menu").close();
   clearInviteReading();
@@ -600,6 +811,7 @@ $("invite-save-profile").addEventListener("click", async event => {
   showError("invite-save-error", "");
   const save = () => api("/api/profile", {
     method:"PUT", body:JSON.stringify(birth), signal:null,
+    acceptStateTag:true,
     headers:{"X-Harujido-Profile-Source":"invite_recipient"},
   });
   let refreshed = null, saved = null, recovering = false, existing = false;
@@ -637,6 +849,7 @@ $("invite-save-profile").addEventListener("click", async event => {
   if (saved) notifyBrowserState();
   if (inviteReadingBirth !== birth) return;
   if (saved) {
+    applySavedProfileHeaders(saved);
     resetRouteState();
     window.HarujidoReadingFlow?.forget();
     forgetView();
@@ -751,7 +964,7 @@ function drawDaily(result, view, {recordView = true} = {}) {
   $("low-score-guidance").hidden = reading.score >= 46;
   $("daily-result").hidden = false;
   shareSource = {date:result.date, keywords, score:reading.score, view, home:publicHomeAddress()};
-  if (recordView) measure("reading_viewed", view);
+  if (recordView) recordReadingView(view);
   showPremiumInterest();
 }
 function validDailySections(sections) {
@@ -977,7 +1190,7 @@ function integratedMethodCard(method, themes, evidence) {
   } else box.append(header);
   return box;
 }
-function drawIntegrated(result) {
+function drawIntegrated(result, {recordView = true} = {}) {
   const methods = PERSPECTIVE_IDS;
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const strings = value => Array.isArray(value) && value.every(item => typeof item === "string");
@@ -1014,10 +1227,9 @@ function drawIntegrated(result) {
   }
   $("integrated-title").textContent = result.title;
   // "unavailable" also covers omitted input. Only calculation failures carry this reason.
-  const failure = "이 체계는 지금 계산하지 못했어요.";
   const failureNotice = result.methods
-    .filter(method => !method.used_in_reading && method.reason.startsWith(failure))
-    .map(method => `[${method.label}] ${failure}`).join("\n");
+    .filter(method => !method.used_in_reading && method.reason.startsWith(INTEGRATED_FAILURE))
+    .map(method => `[${method.label}] ${INTEGRATED_FAILURE}`).join("\n");
   showError("integrated-failures", failureNotice);
   const methodLabels = new Map(result.methods.map(method => [method.method, method.label]));
   const methodsSection = $("integrated-methods-section");
@@ -1105,7 +1317,8 @@ function drawIntegrated(result) {
   const remaining = result.limitations.filter(text => !shown?.includes(text));
   $("integrated-limitations").replaceChildren(...remaining.map(text => reportElement("li", "", text)));
   $("integrated-limits-section").hidden = !remaining.length;
-  measure("reading_viewed", "integrated"); showPremiumInterest();
+  if (recordView) recordReadingView("integrated");
+  showPremiumInterest();
 }
 function validStory(result) {
   // The reading flow receives already validated report fields; chapters are optional
@@ -1281,11 +1494,12 @@ function markerBasis(rule) {
 }
 function drawNatalMarkers(data, reading) {
   clearNatalMarkers();
+  if (data == null) return reading == null;
   if (data?.schema_version !== 1 || data.rule_version !== "natal-markers-v4" ||
       !Array.isArray(data.coverage?.available_positions) || !Array.isArray(data.rules) ||
-      !data.rules.every(validMarkerRule)) return;
+      !data.rules.every(validMarkerRule)) return false;
   const rules = new Map(data.rules.map(rule => [rule.id, rule]));
-  if (rules.size !== data.rules.length || !Object.keys(MARKER_LABELS).every(id => rules.has(id))) return;
+  if (rules.size !== data.rules.length || !Object.keys(MARKER_LABELS).every(id => rules.has(id))) return false;
 
   const sections = [
     {title:"원진", ids:["wonjin_all_pairs"],
@@ -1317,8 +1531,12 @@ function drawNatalMarkers(data, reading) {
   const available = data.coverage.available_positions.map(key => PILLAR_LABELS[key]).join("·");
   $("natal-coverage").textContent = `판정 규칙 v4 · 확인한 자리 ${available || "없음"}. ` +
     (data.coverage.complete ? "" : "빠진 자리를 알게 되면 추가로 맞는 조합이 생길 수 있습니다.");
-  if (reading?.schema_version === 1 && reading.rule_version === "natal-marker-reading-v1" &&
-      reading.summary && Array.isArray(reading.groups)) {
+  const validReading = reading?.schema_version === 1 && reading.rule_version === "natal-marker-reading-v1"
+    && typeof reading.summary?.headline === "string" && typeof reading.summary?.text === "string"
+    && Array.isArray(reading.groups) && reading.groups.every(group =>
+      typeof group?.title === "string" && Array.isArray(group.items) && group.items.every(item =>
+        typeof item?.label === "string" && typeof item.pillar_label === "string" && typeof item.reading === "string"));
+  if (validReading) {
     const lead = reportElement("section", "marker-lead");
     lead.append(reportElement("h4", "", reading.summary.headline), reportElement("p", "", reading.summary.text));
     const hits = $("natal-hits");
@@ -1337,6 +1555,7 @@ function drawNatalMarkers(data, reading) {
   }
   $("natal-marker-results").replaceChildren(...nodes);
   $("natal-markers").hidden = false;
+  return reading == null || validReading;
 }
 const CHART_REPORT_STATUS = new Set(["ready", "insufficient_input", "unavailable"]);
 const CHART_SECTIONS = {
@@ -1345,6 +1564,9 @@ const CHART_SECTIONS = {
   ziwei: {body:"overview", summary:"계산값 · 명궁 배치", rule:"ziwei-display-v1", failure:"자미두수 명궁을 표시하지 못했습니다."},
 };
 const DAYUN_PILLAR = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
+function validChartPillar(value) {
+  return typeof value === "string" && value.length === 2 && DAYUN_PILLAR.test(value);
+}
 function clearChartSection(kind) {
   const section = CHART_SECTIONS[kind], details = $(`${kind}-details`), body = $(`${kind}-${section.body}`);
   details.open = false; details.hidden = true;
@@ -1355,14 +1577,15 @@ function clearChartSection(kind) {
 function clearDayun() { clearChartSection("dayun"); }
 function clearSeun() { clearChartSection("seun"); }
 function clearZiwei() { clearChartSection("ziwei"); }
-function chartSectionReady(kind, data) {
-  if (!data || data.schema_version !== 1 || data.rule_version !== CHART_SECTIONS[kind].rule ||
-      !CHART_REPORT_STATUS.has(data.status)) return false;
-  if (data.status === "ready") return true;
+function chartSectionStatus(kind, data) {
+  if (data == null) return null;
+  if (data.schema_version !== 1 || data.rule_version !== CHART_SECTIONS[kind].rule ||
+      !CHART_REPORT_STATUS.has(data.status)) return "invalid";
+  if (data.status === "ready") return "ready";
   $(`${kind}-details`).hidden = false;
   $(`${kind}-summary-label`).textContent = "계산 보류";
   $(`${kind}-lede`).textContent = typeof data.reason === "string" && data.reason ? data.reason : CHART_SECTIONS[kind].failure;
-  return false;
+  return data.status;
 }
 function chartSectionHeading(prefix, label, title, titleClass = "pillar") {
   const top = reportElement("div", `${prefix}-top`);
@@ -1370,7 +1593,7 @@ function chartSectionHeading(prefix, label, title, titleClass = "pillar") {
   return top;
 }
 function validDayunCycle(cycle, index) {
-  return cycle && cycle.index === index && DAYUN_PILLAR.test(cycle.pillar) &&
+  return cycle && cycle.index === index && validChartPillar(cycle.pillar) &&
     Number.isInteger(cycle.start_year) && Number.isInteger(cycle.end_year) &&
     cycle.end_year >= cycle.start_year && Number.isInteger(cycle.age_from) &&
     Number.isInteger(cycle.age_to) && typeof cycle.pillar_korean === "string" &&
@@ -1379,15 +1602,17 @@ function validDayunCycle(cycle, index) {
 }
 function drawDayun(data) {
   clearDayun();
-  if (!chartSectionReady("dayun", data)) return;
+  const status = chartSectionStatus("dayun", data);
+  if (status !== "ready") return status === null || status === "insufficient_input";
   if (!Array.isArray(data.cycles) || data.cycles.length > 1 ||
-      !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
+      !Number.isInteger(data.current_year) ||
+      !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return false;
   const [current] = data.cycles;
   if (data.current_index === null) {
-    if (data.cycles.length !== 0) return;
+    if (data.cycles.length !== 0) return false;
   } else if (!Number.isInteger(data.current_index) || !validDayunCycle(current, data.current_index) ||
       !current.is_current || !(current.start_year <= data.current_year && data.current_year <= current.end_year)) {
-    return;
+    return false;
   }
   $("dayun-details").hidden = false;
   $("dayun-summary-label").textContent = current
@@ -1402,6 +1627,7 @@ function drawDayun(data) {
     box.hidden = false;
   }
   $("dayun-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
+  return true;
 }
 const SEUN_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function seunShortDate(value) {
@@ -1409,30 +1635,31 @@ function seunShortDate(value) {
 }
 function validSeunMonth(month, index) {
   return month && month.index === index && month.order === index + 1 &&
-    typeof month.label === "string" && month.label.length > 0 &&
-    DAYUN_PILLAR.test(month.pillar) && typeof month.pillar_korean === "string" &&
+    typeof month.label === "string" && !!month.label.trim() &&
+    validChartPillar(month.pillar) && typeof month.pillar_korean === "string" &&
     typeof month.ten_god === "string" && typeof month.stem_element === "string" &&
-    typeof month.branch_element === "string" && SEUN_DATE.test(month.start_date || "") &&
-    SEUN_DATE.test(month.end_date || "") && month.start_date <= month.end_date &&
+    typeof month.branch_element === "string" && validChartDate(month.start_date) &&
+    validChartDate(month.end_date) && month.start_date <= month.end_date &&
     typeof month.is_current === "boolean";
 }
 function drawSeun(data) {
   clearSeun();
-  if (!chartSectionReady("seun", data)) return;
+  const status = chartSectionStatus("seun", data);
+  if (status !== "ready") return status === null || status === "insufficient_input";
   const seun = data.seun;
-  if (!seun || !Number.isInteger(seun.year) || !DAYUN_PILLAR.test(seun.pillar) ||
+  if (!seun || !Number.isInteger(seun.year) || !validChartPillar(seun.pillar) ||
       typeof seun.pillar_korean !== "string" || typeof seun.ten_god !== "string" ||
       typeof seun.stem_element !== "string" || typeof seun.branch_element !== "string" ||
-      !SEUN_DATE.test(seun.start_date || "") || !SEUN_DATE.test(seun.end_date || "") ||
-      seun.start_date > seun.end_date) return;
+      !validChartDate(seun.start_date) || !validChartDate(seun.end_date) ||
+      seun.start_date > seun.end_date) return false;
   const index = data.current_month_index;
   if (!Number.isInteger(index) || index < 0 || index > 11 ||
       !Array.isArray(data.months) || data.months.length !== 1 ||
-      !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return;
+      !Array.isArray(data.summary) || !data.summary.every(text => typeof text === "string")) return false;
   const [current] = data.months;
-  if (!validSeunMonth(current, index) || !current.is_current || !SEUN_DATE.test(data.as_of) ||
+  if (!validSeunMonth(current, index) || !current.is_current || !validChartDate(data.as_of) ||
       !(seun.start_date <= current.start_date && current.start_date <= data.as_of &&
-        data.as_of <= current.end_date && current.end_date <= seun.end_date)) return;
+        data.as_of <= current.end_date && current.end_date <= seun.end_date)) return false;
 
   $("seun-details").hidden = false;
   $("seun-summary-label").textContent = `올해 ${seun.pillar} ${seun.pillar_korean} · 지금 ${current.label}`;
@@ -1444,26 +1671,27 @@ function drawSeun(data) {
   const monthLine = `이번 달은 ${current.label}(${seunShortDate(current.start_date)}~${seunShortDate(current.end_date)}) ${current.pillar} ${current.pillar_korean} · ${current.ten_god} · 천간 ${current.stem_element} · 지지 ${current.branch_element}입니다.`;
   $("seun-guide").textContent = monthLine;
   $("seun-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
+  return true;
 }
 function validZiweiStar(star) {
-  return star && typeof star.hanja === "string" && star.hanja.length > 0 &&
-    typeof star.korean === "string" && star.korean.length > 0 &&
+  return star && typeof star.hanja === "string" && !!star.hanja.trim() &&
+    typeof star.korean === "string" && !!star.korean.trim() &&
     typeof star.brightness === "string" && typeof star.brightness_label === "string" &&
     typeof star.sihua === "string";
 }
 function validZiweiPalace(palace) {
   return palace && palace.order === 1 && palace.id === "ming" &&
-    typeof palace.name === "string" && palace.name.length > 0 &&
+    typeof palace.name === "string" && !!palace.name.trim() &&
     typeof palace.hanja === "string" && typeof palace.domain === "string" &&
     Number.isInteger(palace.branch_index) && palace.branch_index >= 0 && palace.branch_index <= 11 &&
     typeof palace.branch === "string" && typeof palace.branch_korean === "string" &&
-    DAYUN_PILLAR.test(palace.ganzhi || "") && typeof palace.ganzhi_korean === "string" &&
+    validChartPillar(palace.ganzhi) && typeof palace.ganzhi_korean === "string" &&
     typeof palace.is_body_palace === "boolean" &&
     Array.isArray(palace.main_stars) && palace.main_stars.every(validZiweiStar) &&
     typeof palace.is_empty === "boolean" && palace.is_empty === (palace.main_stars.length === 0) &&
     Number.isInteger(palace.daxian_age_from) && Number.isInteger(palace.daxian_age_to) &&
     palace.daxian_age_to >= palace.daxian_age_from &&
-    DAYUN_PILLAR.test(palace.daxian_ganzhi || "") && typeof palace.daxian_ganzhi_korean === "string" &&
+    validChartPillar(palace.daxian_ganzhi) && typeof palace.daxian_ganzhi_korean === "string" &&
     typeof palace.is_current_daxian === "boolean" &&
     typeof palace.reading === "string";
 }
@@ -1473,22 +1701,23 @@ function formatZiweiStar(star) {
   if (star.sihua) details.push(star.sihua);
   return `${star.korean}(${details.join("·")})`;
 }
-function validZiweiReferenceDate(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+function validChartDate(value) {
+  if (typeof value !== "string" || !SEUN_DATE.test(value) || value.startsWith("0000-")) return false;
   const date = new Date(value + "T00:00:00Z");
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 function drawZiwei(data) {
   clearZiwei();
-  if (!chartSectionReady("ziwei", data)) return;
-  if (!Array.isArray(data.palaces) || data.palaces.length !== 1) return;
+  const status = chartSectionStatus("ziwei", data);
+  if (status !== "ready") return status === null || status === "insufficient_input";
+  if (!Array.isArray(data.palaces) || data.palaces.length !== 1) return false;
   const [ming] = data.palaces;
-  if (!validZiweiPalace(ming)) return;
+  if (!validZiweiPalace(ming)) return false;
   const missingReference = data.reference_date === "" && data.nominal_age === null;
-  if (!missingReference && (!validZiweiReferenceDate(data.reference_date) ||
-      !Number.isInteger(data.nominal_age) || data.nominal_age < 1)) return;
+  if (!missingReference && (!validChartDate(data.reference_date) ||
+      !Number.isInteger(data.nominal_age) || data.nominal_age < 1)) return false;
   if (ming.is_current_daxian && (missingReference || data.nominal_age < ming.daxian_age_from ||
-      data.nominal_age > ming.daxian_age_to)) return;
+      data.nominal_age > ming.daxian_age_to)) return false;
   const mingStarsLabel = ming.main_stars.length
     ? ming.main_stars.map(s => s.korean).join("·")
     : "공궁";
@@ -1507,6 +1736,7 @@ function drawZiwei(data) {
   if (ming.reading) box.append(reportElement("p", "ziwei-overview-reading", ming.reading));
   box.hidden = false;
   $("ziwei-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
+  return true;
 }
 function drawSolarBasis(basis) {
   const details = $("solar-basis"), body = $("solar-basis-body");
@@ -1548,11 +1778,11 @@ function drawSolarBasis(basis) {
     body.append(list);
   }
 }
-function drawChart(result) {
+function drawChart(result, {visible = true} = {}) {
   $("pillars").replaceChildren(); $("natal-summary").replaceChildren(); $("element-bars").replaceChildren();
   drawPremiumIntro(result);
   drawSolarBasis(result.ok ? result.solar_time_correction : null);
-  if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei(); $("chart-section").hidden = true; return; }
+  if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei(); $("chart-section").hidden = true; return false; }
   const counts = {목:0, 화:0, 토:0, 금:0, 수:0};
   Object.entries(PILLAR_LABELS).forEach(([key, label]) => {
     const cell = document.createElement("div"); cell.className = "pillar";
@@ -1628,12 +1858,13 @@ function drawChart(result) {
     });
     warning.append(" ", edit);
   }
-  $("chart-section").hidden = false;
-  drawNatalMarkers(result.natal_markers, result.natal_marker_reading);
-  drawDayun(result.dayun);
-  drawSeun(result.seun);
-  drawZiwei(result.ziwei);
+  $("chart-section").hidden = !visible;
+  const renderedSections = [
+    drawNatalMarkers(result.natal_markers, result.natal_marker_reading),
+    drawDayun(result.dayun), drawSeun(result.seun), drawZiwei(result.ziwei),
+  ];
   syncChartDeck();
+  return renderedSections.every(Boolean);
 }
 function drawMonth(data) {
   monthResizeObserver?.disconnect();
@@ -1714,10 +1945,14 @@ narrowReading.addEventListener("change", () => {
 });
 
 async function loadView(view) {
-  if (!profile || !sessionReady || deleting || (view === "integrated" && !integratedEnabled)) return;
+  if (checkLocalSessionExpiry() || !profile || !sessionReady || deleting || (view === "integrated" && !integratedEnabled)) return;
   saveRoutePosition(view);
   const previous = document.body.dataset.route;
-  const mine = cancelPending(); busy(true); showError("reading-error", "");
+  const day = readingDayKey(), cachedView = getCachedView(view), chartResult = getCachedChart();
+  const cacheHit = view === "chart" ? !!chartResult : !!cachedView && (view === "integrated" || !!chartResult);
+  const mine = cancelPending(), signal = pending.signal;
+  if (!cacheHit) busy(true);
+  showError("reading-error", "");
   $("empty-state").hidden = true; $("reading-panel").hidden = false; document.body.dataset.state = "reading";
   setReadingRoute(view);
   clearResults();
@@ -1725,44 +1960,96 @@ async function loadView(view) {
   try {
     if (view === "dday" || view === "compat") {
       document.querySelector(".special-readings").before($("invite-controls"));
-      if (view === "compat") updateInvite("GET");
       const details = $(view + "-details");
       const saved = routePositions.get(view);
+      if (view === "dday") {
+        const date = serverReadingDay || day;
+        advanceDateWindow(date);
+        if (saved?.result && saved.date < date) delete saved.result;
+        pendingDdayRestore = !!(browserStateTag && saved?.result && day > date && saved.date < day);
+      }
+      const fromCache = !!(browserStateTag && saved?.result);
       details.open = saved?.disclosureOpen ?? (view === "dday" || !mobileReading.matches);
-      if (saved?.result) {
+      if (fromCache) {
+        cachedRender = {generation:mine};
         if (view === "dday") {
-          $("target-date").value = saved.date;
-          $("scenario").value = saved.scenario;
-          drawDaily(saved.result, view, {recordView:false});
+          if (!pendingDdayRestore) restoreDday(saved);
         } else drawCompatibility(saved.result);
+      }
+      if (view === "compat" || fromCache || (day && day !== serverReadingDay)) {
+        updateInvite("GET", {fromCache});
       }
       if (!mobileReading.matches && !routePositions.has(view)) details.scrollIntoView({block:"start"});
       return;
     }
     if (view === "chart") {
-      const chart = await api("/api/chart");
-      if (mine === generation) drawChart(chart);
-      return;
-    }
-    if (view === "integrated") {
-      // Chapter 01 of the paid outline uses the same free chart values.
-      api("/api/chart").then(chart => { if (mine === generation) drawPremiumIntro(chart); }).catch(() => {});
-      const result = await api("/api/readings/integrated");
+      const chart = chartResult || await fetchChart(signal);
       if (mine !== generation) return;
+      if (chartResult) cachedRender = {generation:mine, day};
+      renderChart(chart, day);
+    } else if (view === "integrated") {
+      let introChart = chartResult, renderedReport = null;
+      const drawIntro = chart => {
+        if (chart === chartResult) drawPremiumIntro(chart);
+        else {
+          try { renderChart(chart, day, {visible:false}); }
+          catch (_) { /* The outline can be shown without its optional chart. */ }
+        }
+      };
+      const loadPremiumChart = () => fetchChart(signal, !!cachedView).then(chart => {
+        if (mine !== generation) return;
+        introChart = chart;
+        if (renderedReport && verifyReadingPair(renderedReport, chart)) drawIntro(chart);
+      }).catch(() => {});
+      let pendingIntro = chartResult ? null : loadPremiumChart();
+      const result = cachedView || await api("/api/readings/integrated", {requireStateTag:!!chartResult});
+      if (mine !== generation) return;
+      if (chartResult && !currentReadingDay(day)) {
+        introChart = null;
+        pendingIntro = loadPremiumChart();
+      }
       if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("통합 리포트 형식을 확인하지 못했습니다. 오늘의 풀이는 다른 탭에서 볼 수 있습니다.");
       if (result.ok !== true || result.computed !== true) { showError("reading-error", typeof result.text === "string" ? result.text : "통합 풀이에 사용할 계산 근거가 없습니다."); return; }
+      // A report verified against bootstrap can render while its optional chart loads.
+      if (pendingIntro && (!browserStateTag || responseStateTag(result) !== browserStateTag)) await pendingIntro;
+      if (mine !== generation || (introChart && !verifyReadingPair(result, introChart))) return;
       drawIntegrated(result);
+      renderedReport = result;
+      if (introChart) drawIntro(introChart);
+      if (cachedView || chartResult) cachedRender = {generation:mine, day:chartResult ? day : ""};
+      if (!cachedView) setCachedView(view, result, responseDay(result, day));
     } else {
-      const [result, chart] = await Promise.all([api(view === "month" ? "/api/kline" : `/api/readings/${view}`), api("/api/chart")]);
+      const path = view === "month" ? "/api/kline" : `/api/readings/${view}`;
+      let [result, chart] = cacheHit ? [cachedView, chartResult] : await Promise.all([
+        cachedView || api(path, {requireStateTag:!!chartResult}),
+        chartResult || fetchChart(signal, !!cachedView)
+      ]);
       if (mine !== generation) return;
-      drawChart(chart);
-      if (!result.ok || (view !== "month" && !result.computed)) { showError("reading-error", result.text); return; }
-      if (view === "month") { drawMonth(result); measure("reading_viewed", view); showPremiumInterest(); }
-      else drawDaily(result, view);
+      if (cachedView && day !== responseDay(chart, day)) {
+        result = await api(path, {requireStateTag:true});
+      } else if (chartResult && day !== responseDay(result, day)) {
+        chart = await fetchChart(signal, true);
+      }
+      if (mine !== generation) return;
+      if (!verifyReadingPair(result, chart)) return;
+      const resultDay = responseDay(result, day);
+      if (resultDay !== responseDay(chart, day)) {
+        throw new Error("풀이 기준일이 바뀌었어요. 다시 열어 주세요.");
+      }
+      if (cachedView || chartResult) cachedRender = {generation:mine, day:resultDay};
+      renderChart(chart, day);
+      if (result.ok !== true || (view !== "month" && result.computed !== true)) { showError("reading-error", result.text); return; }
+      const month = view === "month";
+      if (month) {
+        drawMonth(result);
+        recordReadingView(view);
+        showPremiumInterest();
+      } else drawDaily(result, view);
+      if (result !== cachedView) setCachedView(view, result, resultDay);
     }
     drawViewPager(view);
     if (view !== "integrated") placeReadingInvite(view);
-    updateInvite("GET");
+    updateInvite("GET", {fromCache:cachedRender?.generation === mine});
   } catch (err) { if (err.name !== "AbortError" && mine === generation) showError("reading-error", err.message); }
   finally {
     if (mine === generation) {
@@ -1816,6 +2103,74 @@ $("birth-form").addEventListener("input", () => {
   const day = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
   if (csrf && formStartedDay !== day) { formStartedDay = day; measure("form_started", "entry"); }
 });
+function submittedProfileMatches(submitted, saved) {
+  if (!isObject(saved)) return false;
+  const text = (value, fallback = "") => (typeof value === "string" && value.trim()) || fallback;
+  const zone = value => Object.keys(TZ_LABEL).find(id => TZ_LABEL[id] === text(value)) || text(value, "Asia/Seoul");
+  const calendar = text(submitted.birth_calendar, "solar");
+  const savedDate = calendar === "lunar" ? saved.birth_date_input : saved.birth_date;
+  const clock = submitted.unknown_time === true ? "" : text(submitted.birth_time);
+  const precision = clock ? text(submitted.birth_time_precision, "exact") : "exact";
+  return calendar === text(saved.birth_calendar, "solar") && text(submitted.birth_date) === savedDate
+    && (submitted.birth_leap_month === true) === (saved.birth_leap_month === true)
+    && clock === text(saved.birth_time) && precision === text(saved.birth_time_precision, "exact")
+    && zone(submitted.timezone) === zone(saved.timezone)
+    && text(submitted.gender, "unknown") === text(saved.gender, "unknown")
+    && text(submitted.display_name) === text(saved.display_name)
+    && (submitted.use_true_solar_time === true) === (saved.use_true_solar_time === true)
+    && text(submitted.birthplace_text) === text(saved.birthplace_text)
+    && ["latitude", "longitude", "solar_longitude"].every(key => (submitted[key] ?? null) === (saved[key] ?? null));
+}
+async function reconcileProfileSave(isCurrent, originalError, view, refillForm, {requestCsrf, submittedProfile}) {
+  clearSavedReadings();
+  let synced;
+  try {
+    synced = await api("/api/session", {inspectSession:true});
+  } catch (_) { /* The original save error remains actionable while offline. */ }
+  if (!isCurrent()) return;
+  const tag = responseState.get(synced)?.tag;
+  const changed = tag && browserStateTag ? tag !== browserStateTag
+    : JSON.stringify(synced?.profile) !== JSON.stringify(profile);
+  if (!isObject(synced) || typeof synced.csrf !== "string"
+      || (synced.csrf === requestCsrf && browserStateTag && !tag && !changed)) {
+    clearResults();
+    $("reading-title").textContent = "나의 하루";
+    showProfileError(originalError);
+    return;
+  }
+  const sameSession = synced.csrf === requestCsrf;
+  if (sameSession && synced.profile && !changed) {
+    applySessionHeaders(synced);
+    showProfileError(originalError);
+    return;
+  }
+
+  clearResults();
+  resetRouteState();
+  resetInviteControls();
+  hidePremiumInterest(true);
+  forgetView();
+  window.HarujidoReadingFlow?.forget();
+  profile = synced.profile;
+  csrf = synced.csrf;
+  applySessionHeaders(synced);
+  setReadingWindow(synced.reading_window);
+  if (!sameSession || !submittedProfileMatches(submittedProfile, profile)) {
+    $("reading-panel").hidden = true; $("empty-state").hidden = false;
+    document.body.dataset.state = "empty";
+    $("reading-title").textContent = "나의 하루";
+    const conflict = new Error("다른 탭이나 세션에서 출생정보가 바뀌었어요. 입력 내용을 확인한 뒤 다시 저장해 주세요.");
+    showProfileError(!sameSession || profile ? conflict : originalError);
+    return;
+  }
+  if (refillForm()) fillForm(profile);
+  restorePremiumInterest(synced.interest);
+  showError("form-error", "");
+  $("status").textContent = "출생정보가 저장된 것을 확인했어요.";
+  saveOperation.writing = false;
+  rememberView(view);
+  await loadView(view);
+}
 $("birth-form").addEventListener("submit", async event => {
   event.preventDefault(); if (deleting || saving) return;
   if (!$("unknown-time").checked && !$("birth-time").value) {
@@ -1825,7 +2180,9 @@ $("birth-form").addEventListener("submit", async event => {
     return;
   }
   clearBirthTimeError();
-  const data = Object.fromEntries(new FormData(event.currentTarget));
+  const form = event.currentTarget, submitted = new FormData(form);
+  const formValues = new URLSearchParams(submitted).toString();
+  const data = Object.fromEntries(submitted);
   const zone = $("birth-zone").value;
   data.timezone = zone === "custom" ? $("birth-zone-custom").value : Object.keys(TZ_LABEL).find(id => TZ_LABEL[id] === zone) || zone;
   const cityChoice = cityPreset.selectedOptions[0].dataset.zone ? cityPreset.value : "";
@@ -1833,7 +2190,8 @@ $("birth-form").addEventListener("submit", async event => {
   data.birth_time = $("unknown-time").checked ? "" : $("birth-time").value;
   if (data.birth_time && birthTimePrecision === "shichen") data.birth_time_precision = "shichen";
   const entryView = viewFromAddress() || (!profile && location.hash === "#form-card" && viewBeforeForm);
-  const operation = {}; saveOperation = operation;
+  const view = entryView && (entryView !== "integrated" || integratedEnabled) ? entryView : defaultView;
+  const operation = {writing:false}; saveOperation = operation;
   saving = true; syncSaveButton(); showError("form-error", "");
   let mine = null;
   try {
@@ -1846,13 +2204,27 @@ $("birth-form").addEventListener("submit", async event => {
       }
     }
     if (saveOperation !== operation || deleting || !sessionReady) return;
-    mine = cancelPending(); busy(true);
+    operation.requestCsrf = csrf;
+    operation.submittedProfile = {...data};
+    if (!birthLocationEnabled) {
+      for (const key of ["birthplace_text", "latitude", "longitude"]) operation.submittedProfile[key] = profile?.[key];
+    }
+    mine = cancelPending(); busy(true); operation.writing = true;
+    // A GET from the previous view can observe the new profile before this PUT
+    // receives its acknowledgement. Keep the rendered result until the PUT settles.
+    abortChartRequests();
+    if (inviteRequestMethod === "GET") cancelInviteRequest();
     // Drain submitted mutations independently of reading/UI invalidation: the
     // server may commit even after a sibling replaces this document's state.
-    const result = await api("/api/profile", {method:"PUT", body:JSON.stringify(data), signal:null});
+    const result = await api("/api/profile", {
+      method:"PUT", body:JSON.stringify(data), signal:null,
+      acceptStateTag:true,
+    });
+    operation.writing = false;
     notifyBrowserState();
     if (mine !== generation || saveOperation !== operation) return;
     profile = result.profile;
+    applySavedProfileHeaders(result);
     resetRouteState();
     savedCityChoice = birthLocationEnabled ? "" : cityChoice;
     fillForm(profile);
@@ -1862,7 +2234,6 @@ $("birth-form").addEventListener("submit", async event => {
     window.HarujidoReadingFlow?.forget();
     setReadingWindow(result.reading_window);
     $("status").textContent = "출생정보를 저장했습니다.";
-    const view = entryView && (entryView !== "integrated" || integratedEnabled) ? entryView : defaultView;
     forgetView();
     if (entryView) rememberView(view);
     await loadView(view);
@@ -1871,7 +2242,16 @@ $("birth-form").addEventListener("submit", async event => {
     if (mobileReading.matches && view !== "integrated") scrollTo({top:0});
     else if (window.matchMedia("(max-width: 60rem)").matches) $("reading-panel").scrollIntoView({block:"start", behavior:"auto"});
   } catch (err) {
-    if (mine !== null && (!Number.isInteger(err.status) || err.status >= 500)) notifyBrowserState();
+    const uncertain = operation.writing && (!Number.isInteger(err.status) || err.status >= 500);
+    const isCurrent = () => saveOperation === operation && mine === generation;
+    if (uncertain) {
+      notifyBrowserState();
+      if (isCurrent()) {
+        await reconcileProfileSave(isCurrent, err, view,
+          () => new URLSearchParams(new FormData(form)).toString() === formValues, operation);
+        return;
+      }
+    }
     if (saveOperation === operation && err.name !== "AbortError" && (mine === null || mine === generation)) showProfileError(err);
   }
   finally {
@@ -1926,7 +2306,9 @@ addEventListener("pageshow", event => {
     if (sessionReady && profile) fillForm(profile);
   }
 });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPremiumDay(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !checkLocalSessionExpiry()) refreshPremiumDay();
+});
 $("delete-button").addEventListener("click", () => $("delete-dialog").showModal());
 $("cancel-delete").addEventListener("click", () => $("delete-dialog").close());
 $("delete-dialog").addEventListener("cancel", event => { if (deleting) event.preventDefault(); });
@@ -2085,6 +2467,12 @@ function drawCompatibility(text) {
   $("compat-result").hidden = false;
   showPremiumInterest();
 }
+function restoreDday(saved) {
+  $("target-date").value = saved.date;
+  $("scenario").value = saved.scenario;
+  drawDaily(saved.result, "dday", {recordView:false});
+  $("daily-details").open = !!saved.evidenceOpen;
+}
 async function loadSpecial(view, payload) {
   if (deleting || !profile) return;
   saveRoutePosition(view);
@@ -2099,10 +2487,12 @@ async function loadSpecial(view, payload) {
     if (mine !== generation) return;
     if (!result.ok || !result.computed) { showError("reading-error", result.text); return; }
     if (view === "dday") {
-      routePositions.set(view, {...saved, result, date:payload.date, scenario:payload.scenario});
       drawDaily(result, view); $("daily-result").scrollIntoView({block:"start", behavior:"auto"});
+      if (browserStateTag && isCacheableDaily(result)) {
+        routePositions.set(view, {...saved, result, date:payload.date, scenario:payload.scenario});
+      }
     } else {
-      routePositions.set(view, {...saved, result:result.text});
+      routePositions.set(view, {...saved, result:browserStateTag ? result.text : null});
       drawCompatibility(result.text);
       $("compat-title").focus({preventScroll:true}); $("compat-result").scrollIntoView({block:"start", behavior:"auto"});
       measure("reading_viewed", "compat");
@@ -2111,13 +2501,16 @@ async function loadSpecial(view, payload) {
     if (err.name !== "AbortError" && mine === generation) { showError("reading-error", err.message); $("reading-error").scrollIntoView({block:"center"}); }
   } finally { if (mine === generation) { pendingDatedGeneration = null; busy(false); } }
 }
-$("date-form").addEventListener("input", () => {
-  if (deleting || (pendingDatedGeneration !== generation && shareSource?.view !== "dday")) return;
+function cancelDdayOnEdit() {
+  if (deleting || (!pendingDdayRestore && pendingDatedGeneration !== generation && shareSource?.view !== "dday")) return;
   // A changed date or situation invalidates only its dated result, including a late reply.
+  pendingDdayRestore = false;
   const saved = routePositions.get("dday");
   if (saved) delete saved.result;
   cancelPending(); busy(false); clearResults(); showError("reading-error", "");
-});
+}
+$("date-form").addEventListener("input", cancelDdayOnEdit);
+$("date-form").addEventListener("change", cancelDdayOnEdit);
 $("date-form").addEventListener("submit", event => {
   event.preventDefault(); loadSpecial("dday", Object.fromEntries(new FormData(event.currentTarget)));
 });
@@ -2131,25 +2524,76 @@ function displayInvite(active, url = "") {
   $("invite-revoke").hidden = $("invite-replace-note").hidden = !active;
   $("invite-create").textContent = active ? "초대 링크 새로 만들기" : "친구와 여행 궁합 보기";
 }
-function resetInviteControls() {
-  inviteRequest?.abort(); inviteRequest = null;
-  displayInvite(false);
+function cancelSessionVerification() {
+  const controller = sessionVerifyRequest;
+  sessionVerifyRequest = null;
+  controller?.abort();
+}
+function verifiedCachedReading(data, mine) {
+  if (mine !== generation) return;
+  const view = document.body.dataset.route;
+  if (pendingDdayRestore && view === "dday" && responseState.get(data)?.day === serverReadingDay && serverReadingDay) {
+    pendingDdayRestore = false;
+    const saved = routePositions.get(view);
+    if (browserStateTag && saved?.result && saved.date >= serverReadingDay) restoreDday(saved);
+  }
+  if (cachedRender?.generation === mine && cachedRender.day && serverReadingDay > cachedRender.day) loadView(view);
+}
+function hideUnverifiedReading(err, mine) {
+  if (mine !== generation) return;
+  clearResults();
+  clearSavedReadings();
+  showError("reading-error", err.message || "세션 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+}
+async function verifyCachedReading() {
+  cancelSessionVerification();
+  const controller = new AbortController(), mine = generation;
+  sessionVerifyRequest = controller;
+  try {
+    const data = await api("/api/compat/invite", {signal:controller.signal, requireStateTag:true});
+    if (sessionVerifyRequest === controller) verifiedCachedReading(data, mine);
+  } catch (err) {
+    if (err.name !== "AbortError" && sessionVerifyRequest === controller) hideUnverifiedReading(err, mine);
+  } finally {
+    if (sessionVerifyRequest === controller) sessionVerifyRequest = null;
+  }
+}
+function cancelInviteRequest() {
+  const controller = inviteRequest;
+  inviteRequest = null; inviteRequestMethod = null;
+  controller?.abort();
   $("invite-controls").disabled = false;
+}
+function resetInviteControls() {
+  cancelInviteRequest();
+  displayInvite(false);
   $("invite-owner-status").textContent = "";
 }
-async function updateInvite(method) {
-  if (!profile || deleting || inviteRequest) return;
+async function updateInvite(method, {fromCache = cachedRender?.generation === generation} = {}) {
+  if (!profile || deleting || (method === "GET" && saveOperation?.writing)) return;
+  if (inviteRequest) {
+    if (method !== "GET") return;
+    if (inviteRequestMethod !== "GET") {
+      if (fromCache) await verifyCachedReading();
+      return;
+    }
+    cancelInviteRequest();
+  }
   const controller = new AbortController();
-  inviteRequest = controller;
+  const mine = generation;
+  inviteRequest = controller; inviteRequestMethod = method;
   const controls = $("invite-controls"), status = $("invite-owner-status");
   controls.disabled = true;
   status.textContent = "";
   try {
     const headers = method === "POST" && todayLayout ? {"X-Harujido-Today-Layout":todayLayout} : {};
-    const data = await api("/api/compat/invite", {method, headers, signal:controller.signal});
+    const data = await api("/api/compat/invite", {
+      method, headers, signal:controller.signal, requireStateTag:method === "GET"
+    });
     if (controller !== inviteRequest) return;
     if (method === "GET") {
       displayInvite(data.active, data.active ? $("invite-url").value : "");
+      verifiedCachedReading(data, mine);
     } else {
       const created = method === "POST";
       displayInvite(created, created ? new URL(data.url, location.origin).href : "");
@@ -2159,12 +2603,15 @@ async function updateInvite(method) {
       $(created ? "invite-copy" : "invite-create").focus();
     }
   } catch (err) {
-    if (controller !== inviteRequest) return;
+    if (err.name === "AbortError" || controller !== inviteRequest) return;
+    if (method === "GET" && fromCache) hideUnverifiedReading(err, mine);
     // A lost mutation response can follow a committed write. Keep revoke available.
-    displayInvite(![401, 404, 409].includes(err.status));
+    if (method !== "GET") displayInvite(![401, 404, 409].includes(err.status));
     status.textContent = err.status ? err.message : "초대 링크 상태를 확인하지 못했어요. 다시 시도해 주세요.";
   } finally {
-    if (controller === inviteRequest) { inviteRequest = null; controls.disabled = false; }
+    if (controller === inviteRequest) {
+      inviteRequest = null; inviteRequestMethod = null; controls.disabled = false;
+    }
   }
 }
 $("invite-create").addEventListener("click", () => updateInvite("POST"));
@@ -2518,6 +2965,9 @@ $("more-rows").innerHTML = moreItems.map(([route, title, caption]) => {
 
 const routePositions = new Map();
 function resetRouteState() {
+  cancelSessionVerification();
+  clearReadingCache();
+  measuredViews.clear();
   routePositions.clear();
   $("compat-form").reset(); $("partner-time").disabled = true; $("date-form").reset();
   $("compat-details").open = false; $("dday-details").open = false;
@@ -2565,7 +3015,15 @@ function setReadingRoute(view) {
 const viewContent = {today:"daily-result", tomorrow:"daily-result", month:"month-result", integrated:"integrated-result",
   chart:"chart-section", dday:"dday-details", compat:"compat-details"};
 function navigateFromMenu(view) {
-  if (view === document.body.dataset.route && $("reading-error").hidden && !$(viewContent[view]).hidden) {
+  if (checkLocalSessionExpiry()) return;
+  const active = view === document.body.dataset.route;
+  const localDay = readingDayKey();
+  const dayChanged = view === "dday" ? !!localDay && localDay !== serverReadingDay
+      || (routePositions.get("dday")?.date || $("target-date").min) < (serverReadingDay || localDay)
+    : view === "chart" ? !currentReadingDay(cachedChartDay)
+    : ["today", "tomorrow", "month"].includes(view) && !currentReadingDay(viewCache.get(view)?.day);
+  if (active && !dayChanged && $("reading-error").hidden && !$(viewContent[view]).hidden) {
+    if (view === "dday") updateInvite("GET");
     if (view === "chart") $("chart-section").scrollIntoView({block:"start", behavior:smoothScroll()});
     else scrollTo({top:0, behavior:smoothScroll()});
     return;

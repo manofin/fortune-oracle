@@ -321,10 +321,13 @@ def test_the_client_fills_chapter_one_from_the_chart_and_resets_it():
     app_js = read("app.js")
     assert "function drawPremiumIntro" in app_js and "syncPremiumOutline" not in app_js
     assert 'intro.rule_version === "premium-intro-v1"' in app_js
-    # Drawn with every chart, cleared with every view change, and fetched for the
-    # integrated view, which does not render the chart itself.
+    # The integrated result can be cached while the chart still needs a request.
     assert "drawPremiumIntro(result);" in app_js and "drawPremiumIntro(null);" in app_js
-    assert 'api("/api/chart").then(chart => { if (mine === generation) drawPremiumIntro(chart); })' in app_js
+    assert "fetchChart(signal, !!cachedView)" in app_js
+    assert "if (chart === chartResult) drawPremiumIntro(chart);" in app_js
+    assert "renderChart(chart, day, {visible:false});" in app_js
+    assert "verifyReadingPair(renderedReport, chart)" in app_js
+    assert "verifyReadingPair(result, introChart)" in app_js
     # Text only: the chapter is never injected as HTML.
     body = app_js[app_js.index("function drawPremiumIntro"):app_js.index("async function recordPremiumInterest")]
     assert "innerHTML" not in body and "reportElement(\"p\", \"\", text)" in body

@@ -889,7 +889,7 @@ def main():
         for method in fixture["methods"]:
             method.pop("takeaway", None)
         fixture["methods"][3].update(status="unavailable", used_in_reading=False, reason="가상 천체력 미설치")
-        page.route("**/api/readings/integrated", lambda route: route.fulfill(json=fixture))
+        page.route("**/api/readings/integrated", lambda route: route.fulfill(response=route.fetch(), json=fixture))
         page.reload(wait_until="domcontentloaded"); expect(page.locator("#integrated-result")).to_be_visible()
         expect(page.locator("#chapter-temperament")).to_contain_text("<img src=x")
         expect(page.locator("#chapter-intro .chapter-why")).to_have_count(0)
@@ -920,7 +920,7 @@ def main():
         passed.append("failed integrated response clears the previous report and share state")
 
         mismatch = {**fixture, "schema_version":2}
-        page.route("**/api/readings/integrated", lambda route: route.fulfill(json=mismatch))
+        page.route("**/api/readings/integrated", lambda route: route.fulfill(response=route.fetch(), json=mismatch))
         page.reload(wait_until="domcontentloaded")
         expect(page.locator("#reading-error")).to_contain_text("리포트 형식을 확인하지 못했습니다")
         open_reading_view(page, "today"); expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
@@ -943,11 +943,10 @@ def main():
             {**actual, "limitations":[{"private":"synthetic-internal-value"}]},
             wrong_source,
         ):
-            page.route("**/api/readings/integrated", lambda route: route.fulfill(json=broken))
-            if page.locator("body").get_attribute("data-route") == "integrated":
-                page.reload(wait_until="domcontentloaded")
-            else:
-                open_reading_view(page, "integrated")
+            page.route("**/api/readings/integrated", lambda route: route.fulfill(response=route.fetch(), json=broken))
+            # Start with an empty browser cache to exercise the fixture.
+            page.evaluate("history.replaceState(history.state, '', '#view-integrated')")
+            page.reload(wait_until="domcontentloaded")
             expect(page.locator("#reading-error")).to_contain_text("리포트 형식을 확인하지 못했습니다")
             expect(page.locator("#integrated-result")).to_be_hidden()
             assert "synthetic-internal-value" not in page.locator("body").inner_text()
