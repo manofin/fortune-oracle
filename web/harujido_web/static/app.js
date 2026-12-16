@@ -246,7 +246,7 @@ function clearIntegrated(resetReport = true) {
   $("integrated-page-number").textContent = ""; $("integrated-share-status").textContent = "";
   integratedUrls.forEach(url => URL.revokeObjectURL(url)); integratedUrls.clear();
   if (resetReport) {
-    if ($("reading-lead").contains($("invite-controls"))) {
+    if ($("integrated-result").contains($("invite-controls"))) {
       document.querySelector(".special-readings").before($("invite-controls"));
     }
     integratedReport = null; $("integrated-result").hidden = true;
@@ -1924,10 +1924,8 @@ function drawMonth(data) {
 const narrowReading = window.matchMedia("(max-width: 24rem)");
 function placeReadingInvite(view) {
   const controls = $("invite-controls"), focused = document.activeElement;
-  const anchor = view === "integrated"
-    ? $("reading-lead").firstElementChild || document.querySelector(".integrated-intro")
-    : $("view-pager");
-  anchor.after(controls);
+  if (view === "integrated") $("integrated-result").append(controls);
+  else $("view-pager").after(controls);
   if (controls.contains(focused)) focused.focus({preventScroll:true});
   if (view === "today" && !$("daily-guidance").hidden) measureTodayLayout();
 }

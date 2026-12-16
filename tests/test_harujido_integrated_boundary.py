@@ -373,18 +373,19 @@ def test_integrated_shichen_retains_bazi_boundary_notice(monkeypatch, precision,
     assert ("년·월주가 달라질 수 있어요" in method(result, "bazi")["calculation_basis"]) == crosses
 
 
-def first_body_paragraph(result):
-    first = result["text"].split("\n\n")[1]
-    assert first == result["cross_summary"]
-    assert "\n" not in first
-    return first
+def cross_summary_paragraph(result):
+    paragraphs = result["text"].split("\n\n")
+    assert paragraphs[1].startswith("한 줄 요약: ")
+    assert paragraphs[2] == result["cross_summary"]
+    assert "\n" not in paragraphs[2]
+    return paragraphs[2]
 
 
 def test_cross_summary_compares_evidence_for_three_calculated_systems(monkeypatch):
     cards = complete_cards()[:3]
     cards[2].facts["planet_positions"][0]["longitude"] = 35.0
     result = build(monkeypatch, cards)
-    summary = first_body_paragraph(result)
+    summary = cross_summary_paragraph(result)
     assert summary == ("기질 장에서 세 체계가 본 결과예요. 사주는 일간 오행에서 ‘유연함’, "
                        "자미두수는 명궁에 배치된 별에서 ‘유연함’, "
                        "서양 점성술은 태양의 별자리에서 ‘꾸준함’을 짚었어요. "
@@ -394,7 +395,7 @@ def test_cross_summary_compares_evidence_for_three_calculated_systems(monkeypatc
 
 def test_unknown_time_summary_names_only_bazi_as_used(monkeypatch):
     result = build(monkeypatch, complete_cards(), {**PROFILE, "birth_time": ""})
-    summary = first_body_paragraph(result)
+    summary = cross_summary_paragraph(result)
     assert summary.startswith("기질 장에서 한 체계가 본 결과예요. 사주는 일간 오행에서 ‘유연함’을 짚었어요.")
     assert "자미두수·서양 점성술·베딕 점성술·기문둔갑은 출생시각을 몰라서" in summary
     assert {row["method"] for row in result["evidence"]} == {"bazi"}
@@ -404,7 +405,7 @@ def test_unknown_time_summary_names_only_bazi_as_used(monkeypatch):
 def test_missing_kernel_summary_and_method_status_report_actual_blocker(monkeypatch, tmp_path):
     monkeypatch.setenv("HARUJIDO_EPHEMERIS_PATH", str(tmp_path / "de440s.bsp"))
     result = report.build_integrated_report(PROFILE)
-    summary = first_body_paragraph(result)
+    summary = cross_summary_paragraph(result)
     reading, exclusion = summary.split("서양 점성술·베딕 점성술·기문둔갑은 ")
     assert "사주" in reading and "자미두수" in reading
     # Both surfaces give the same dependency and exclusion reason.
@@ -432,12 +433,13 @@ def test_visible_anchors_follow_the_claims_including_borrowed_stars_and_partial_
     ]
     for chapter, anchor in zip(report_data["chapters"][1:5], expected, strict=True):
         summary = chapter["paragraph_blocks"][0]
-        assert summary["basis_line"].startswith(anchor + " 기준으로 봤어요.")
-        assert chapter["paragraphs"][0].startswith(summary["basis_line"])
+        assert summary["basis_detail"].startswith(anchor + " 기준으로 봤어요.")
+        assert chapter["paragraphs"][0] == summary["text"]
+        assert anchor not in summary["text"]
     # Missing placements are not filled in from a chapter-wide list.
     limited = build(monkeypatch, complete_cards(), {**PROFILE, "birth_time": ""})
     for chapter, anchor in zip(limited["chapters"][1:4], ("일간을", "일지를", "월지를"), strict=True):
-        line = chapter["paragraph_blocks"][0]["basis_line"]
+        line = chapter["paragraph_blocks"][0]["basis_detail"]
         assert f"사주 {anchor} 기준" in line
         assert not any(name in line for name in ("자미", "서양", "베딕", "기문"))
     assert limited["chapters"][4]["paragraph_blocks"][0]["mode"] is None
@@ -449,5 +451,5 @@ def test_cross_summary_keeps_temperament_when_more_systems_cover_work(monkeypatc
     result = build(monkeypatch, cards)
     assert result["cross_summary"].startswith("기질 장에서 네 체계")
     assert "서양 점성술은 기질 외 다른 장의 근거로 써요." in result["cross_summary"]
-    assert "서양 수성" in result["chapters"][3]["paragraph_blocks"][0]["basis_line"]
-    assert "서양" not in result["chapters"][1]["paragraph_blocks"][0]["basis_line"]
+    assert "서양 수성" in result["chapters"][3]["paragraph_blocks"][0]["basis_detail"]
+    assert "서양" not in result["chapters"][1]["paragraph_blocks"][0]["basis_detail"]

@@ -114,7 +114,12 @@ for (const highlights of [
 ]) {
   leadMarkup({cross_summary: text, cross_summary_block: {...block, highlights},
               lead: {conclusion: "", analogy: "", boundary: []}});
-  const summary = box.children[0].children.at(-1);
+  assert.deepEqual(box.children.map(node => node.className),
+                   ["lead-kicker", "lead-conclusion", "lead-analogy", "lead-boundary", "cross-summary-fold"]);
+  assert.equal(box.children[0].textContent, "한 줄 요약");
+  const fold = box.children.at(-1);
+  assert.equal(fold.children[0].textContent, "한 체계 교차 요약 보기");
+  const summary = fold.children[1].children.at(-1);
   assert.equal(summary.className, "cross-summary");
   assert.equal(summary.textContent, text);
   assert.equal(summary.children.length, 0);
@@ -133,8 +138,8 @@ def test_single_system_theme_paragraphs_are_written_by_that_system(monkeypatch):
     for chapter in result["chapters"]:
         for block in chapter["paragraph_blocks"]:
             if block["system"] == "cross" and block["systems"] and chapter["group"] == "themes":
-                named = [s for s in block["systems"] if LABEL[s] in block["text"]]
-                assert named == block["systems"] or "방향" in block["text"], block
+                named = [s for s in block["systems"] if LABEL[s] in block["basis_detail"]]
+                assert named == block["systems"], block
 
 
 def test_basis_and_limit_chapters_tag_each_method_and_its_limits(monkeypatch):

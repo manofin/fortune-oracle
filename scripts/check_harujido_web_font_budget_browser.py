@@ -7,6 +7,7 @@ session cookie for a synthetic profile into a new browser context. Chromium
 counts every HTTP response, including the document, fonts, scripts and APIs.
 """
 
+import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
@@ -152,7 +153,7 @@ def measure(browser, origin, cookies=()):
         page.goto(origin + "/")
         if cookies:
             title = page.locator(".lead-conclusion")
-            expect(title).to_contain_text(f"{NICKNAME}님의", timeout=40000)
+            expect(page.locator("#reading-lead")).to_contain_text(f"{NICKNAME}님의", timeout=40000)
             expect(title).to_be_visible()
             expect(page.locator("#integrated-result")).to_be_visible(timeout=40000)
         else:
@@ -251,11 +252,18 @@ def measure(browser, origin, cookies=()):
 def main():
     from playwright.sync_api import sync_playwright
 
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, help="Directory for the JSON measurement")
+    args = parser.parse_args()
     with preview() as origin, sync_playwright() as playwright, playwright.chromium.launch() as browser:
         anonymous = measure(browser, origin)
         returning = measure(browser, origin, seed_profile(playwright, origin))
-        print(json.dumps({"chromium": browser.version, "budget_bytes": BUDGET_BYTES,
-                          "anonymous": anonymous, "returning": returning}, ensure_ascii=False, indent=2))
+        result = json.dumps({"chromium": browser.version, "budget_bytes": BUDGET_BYTES,
+                             "anonymous": anonymous, "returning": returning}, ensure_ascii=False, indent=2)
+        print(result)
+        if args.output:
+            args.output.mkdir(parents=True, exist_ok=True)
+            (args.output / "result.json").write_text(result + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
