@@ -125,7 +125,6 @@
             </div>
             <div id="time-frame-body" aria-live="polite"></div>
           </section>
-          <button type="button" id="premium-jump" class="text-button">정밀 풀이 미리보기 ↓</button>
           <nav id="reading-toc" class="reading-toc" aria-label="리포트 목차" hidden></nav>
           <p id="reading-toc-note" class="reading-toc-note" hidden><strong>지금 리포트 · 전 장 무료</strong> 출생 정보로 풀이한 성향을 기질, 관계, 일·학습, 자원 관리 네 장에서 비교해요.</p>
           <div id="reading-mode" class="reading-mode" hidden><span id="reading-mode-label" class="reading-mode-label">한 장씩 읽는 중</span><button id="reading-mode-toggle" class="text-button" type="button">전체 한 번에 보기</button></div>
@@ -236,48 +235,8 @@
               </dl></details></article>
           </details>
         </section>
-        <section id="premium-interest" class="premium-interest" aria-labelledby="premium-title" hidden>
-          <article class="premium-summary">
-          <header class="premium-heading"><h3 id="premium-title" tabindex="-1">종합 정밀 풀이 <span class="premium-badge">유료 · 판매 준비 중</span></h3></header>
-          <div class="premium-intro">
-            <h4>대운 요약 미리보기</h4>
-            <div id="premium-intro-body" aria-live="polite"></div>
-          </div>
-          <div id="premium-outline" class="premium-outline" aria-labelledby="premium-toc-title">
-            <div class="section-top"><h4 id="premium-toc-title">종합 정밀 풀이 목차</h4></div>
-            <ol id="premium-toc" class="premium-toc">
-              <li class="premium-toc-item" data-premium-state="free"><span class="premium-toc-title">01 · 지금 내 위치와 시기 한눈에</span><span class="toc-state is-free">미리보기</span><span class="premium-toc-note">대운 요약의 첫 단락을 보여 줘요.</span></li>
-              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">02 · 돈의 흐름과 재물 습관</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">돈이 모이는 방식과 새는 구멍, 계약·지출 기준을 사주 원국과 자미두수 재백궁으로 읽어요.</span></li>
-              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">03 · 일·진로와 나에게 맞는 방식</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">직장·독립·협업 적성과 커리어 전환·도약 타이밍을 관록궁과 원국으로 살펴요.</span></li>
-              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">04 · 연애·인간관계의 습관</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">반복되는 관계 습관과 잘 맞는 상대의 결, 거리 조절 기준을 정리해요.</span></li>
-              <li class="premium-toc-item" data-premium-state="locked"><span class="premium-toc-title">05 · 10년 대운 흐름과 앞으로 12개월</span><span class="toc-state is-locked">잠김</span><span class="premium-toc-note">다음 대운까지의 10년 변곡점과 달마다 실행할 일·멈출 지점을 정리해요.</span></li>
-            </ol>
-            <div class="premium-outline-actions">
-              <button type="button" id="premium-toc-toggle" class="premium-toc-toggle" aria-expanded="false" aria-controls="premium-toc">장마다 다루는 내용 보기</button>
-              <a class="premium-sample-link" href="/samples#sample-question">한 주제 풀이 예시 보기</a>
-            </div>
-            <p class="free-boundary" id="premium-free-boundary" role="note"><span class="free-boundary-label">여기까지 무료</span><span class="free-boundary-note">돈·일·관계와 다음 대운, 12개월 흐름의 해석은 정밀 풀이에서</span></p>
-          </div>
-          <div class="premium-topics" role="group" aria-labelledby="premium-topics-title">
-            <p id="premium-topics-title" class="premium-topics-title">한 주제 정밀 풀이 <span>관심 있는 주제를 골라 주세요</span></p>
-            <div class="premium-chips">
-              <button type="button" class="premium-chip" data-premium-interest="relationships" data-premium-label="연애운" aria-describedby="premium-status-relationships">연애운</button>
-              <button type="button" class="premium-chip" data-premium-interest="resources" data-premium-label="금전운" aria-describedby="premium-status-resources">금전운</button>
-              <button type="button" class="premium-chip" data-premium-interest="career" data-premium-label="일·진로" aria-describedby="premium-status-career">일·진로</button>
-              <button type="button" class="premium-chip" data-premium-interest="study" data-premium-label="공부·준비" aria-describedby="premium-status-study">공부·준비</button>
-              <button type="button" class="premium-chip" data-premium-interest="question" data-premium-label="질문 하나" aria-describedby="premium-status-question">질문 하나</button>
-            </div>
-            <div class="premium-statuses">
-              <p id="premium-status-relationships" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
-              <p id="premium-status-resources" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
-              <p id="premium-status-career" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
-              <p id="premium-status-study" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
-              <p id="premium-status-question" class="premium-status" role="status" aria-live="polite" aria-atomic="true"></p>
-            </div>
-          </div>
-          <p class="premium-terms"><a href="/terms">환불·약관·사업자·개인정보 안내</a> <span>지금은 결제 기능이 없어 청구되지 않습니다.</span></p>
-          <p class="premium-privacy">연락처는 받지 않으며 알림도 보내지 않습니다. 관심은 이 브라우저 세션 기준으로 테마별 하루 한 번 집계하고, 정보 삭제나 만료 후에는 날짜별 합계만 남습니다.</p>
-          </article>
+        <section id="premium-interest" class="premium-interest year-notice" aria-label="2027 신년 리포트 안내" hidden>
+          <a id="new-year-notice-link" class="year-notice-link" href="/2027"><span class="year-notice-text"><strong>2027 신년 리포트</strong> · 무료 키워드와 미리보기</span><span class="year-notice-arrow" aria-hidden="true">→</span></a>
         </section>
         <aside class="reading-note"><strong>근거와 해석을 구분합니다.</strong><p>간지는 출생정보로 계산한 값입니다. 점수·키워드·조언은 경험적 해석이며, 계산하지 못하면 그 사실을 먼저 알려드립니다.</p></aside>
       </div>
@@ -350,12 +309,12 @@
       </section>
     </aside>
   </main>
-  <footer><span>하루지도</span><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a href="/terms">판매·환불·사업자·개인정보 안내</a> · <a href="/privacy">개인정보 처리방침</a></p></footer>
+  <footer><span>하루지도</span><div class="footer-meta"><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a href="/terms">판매·환불·사업자·개인정보 안내</a> · <a href="/privacy">개인정보 처리방침</a></p>{% if business.line %}<p class="footer-business">{{ business.line }}</p>{% endif %}</div></footer>
   <div id="read-cta" class="read-cta" role="region" aria-label="이어 읽기 선택" hidden>
     <div class="read-cta-inner">
       <p class="read-cta-copy"><strong>마지막 장까지 왔어요</strong></p>
       <div class="read-cta-actions">
-        <button id="read-cta-primary" class="read-cta-primary" type="button">정밀 풀이 미리보기</button>
+        <button id="read-cta-primary" class="read-cta-primary" type="button">2027 신년 리포트 보기</button>
         <button id="read-cta-free" class="read-cta-free" type="button">계속 읽기</button>
       </div>
     </div>

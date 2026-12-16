@@ -317,13 +317,16 @@ _DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _ORIGIN_FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs"}
 _PRIVACY_KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
                  "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
+_OPTIONAL_BUSINESS_KEYS = ("MAIL_ORDER_NUMBER",)
 _FEATURE_FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED")
 _SECRET_ENV_NAME = "HARUJIDO_WEB_SECRET"
 _WEB_ENV_KEYS = {
     "SECRET_KEY": _SECRET_ENV_NAME,
     "WEB_STORE": "HARUJIDO_WEB_STORE",
     "TRUSTED_PROXY_HOPS": "HARUJIDO_WEB_TRUSTED_PROXY_HOPS",
-    **{key: f"HARUJIDO_WEB_{key}" for key in ("PUBLIC_ORIGIN", "VERSION", *_PRIVACY_KEYS, *_FEATURE_FLAGS)},
+    **{key: f"HARUJIDO_WEB_{key}" for key in (
+        "PUBLIC_ORIGIN", "VERSION", *_PRIVACY_KEYS, *_OPTIONAL_BUSINESS_KEYS, *_FEATURE_FLAGS
+    )},
 }
 
 
@@ -398,7 +401,7 @@ def _is_corrupted_secret(value):
 
 def _validate_env_corruption(config, remaining_env, overrides):
     corrupted = []
-    for key in _PRIVACY_KEYS:
+    for key in (*_PRIVACY_KEYS, *_OPTIONAL_BUSINESS_KEYS):
         value = config[key]
         if isinstance(value, str) and value:
             normalized, folded = _privacy_setting_forms(value)
@@ -592,6 +595,10 @@ def create_app(config=None):
             if not _valid_public_privacy_setting(app.config[key])
             or (key == "PRIVACY_EFFECTIVE_DATE" and not valid_effective_date)
         ]
+        for key in _OPTIONAL_BUSINESS_KEYS:
+            value = app.config[key]
+            if value != "" and not _valid_public_privacy_setting(value):
+                invalid_privacy.append(_WEB_ENV_KEYS[key])
         if invalid_privacy:
             raise RuntimeError(
                 "HARUJIDO_WEB_PUBLIC_ORIGIN requires valid, non-empty privacy settings: "
@@ -918,9 +925,31 @@ def create_app(config=None):
         response.vary.add("Accept-Encoding")
         return response
 
+    def _business_context():
+        mail_order = app.config["MAIL_ORDER_NUMBER"].strip() if isinstance(app.config["MAIL_ORDER_NUMBER"], str) else ""
+        if not mail_order:
+            return {"info": "", "mail_order_number": "", "contact": "", "line": ""}
+        info = app.config["OPERATOR_BUSINESS_INFO"].strip() if isinstance(app.config["OPERATOR_BUSINESS_INFO"], str) else ""
+        contact = app.config["PRIVACY_CONTACT"].strip() if isinstance(app.config["PRIVACY_CONTACT"], str) else ""
+        parts = []
+        if info:
+            parts.append(info)
+        parts.append(f"통신판매업 신고번호 {mail_order}")
+        if contact:
+            parts.append(f"문의 {contact}")
+        return {
+            "info": info,
+            "mail_order_number": mail_order,
+            "contact": contact,
+            "line": " · ".join(parts),
+        }
+
     @app.context_processor
     def template_origin():
-        return {"public_origin": public_origin or request.host_url.rstrip("/")}
+        return {
+            "public_origin": public_origin or request.host_url.rstrip("/"),
+            "business": _business_context(),
+        }
 
     @app.get("/")
     def index():

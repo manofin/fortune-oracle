@@ -238,9 +238,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible,.
 .legal-list{margin:0 0 4px;padding-left:20px;display:grid;gap:10px;font-size:15px;line-height:1.75;color:var(--ink)}
 .legal-list li::marker{color:var(--accent)}
 .legal-note{font-size:13px;line-height:1.75;color:var(--muted);border-left:2px solid var(--line);padding-left:14px;margin:16px 0 0}
+.business-details{display:grid;grid-template-columns:minmax(11rem,auto) minmax(0,1fr);gap:10px 20px;margin:0 0 8px;padding:16px 18px;border:1px solid var(--line);border-radius:8px;background:var(--white);font-size:14px;line-height:1.65}
+.business-details dt{font-weight:650;color:var(--green)}
+.business-details dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
 .legal .report-note{max-width:76ch;margin-top:32px}
 footer{margin-top:40px;padding-block:1.4rem 2rem;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:1rem;font-size:.875rem;color:var(--muted)}
 footer>span{flex:none;font-size:.75rem;letter-spacing:.08em;font-weight:700}
+.footer-meta{display:grid;gap:.4rem}
+.footer-business{margin:0;font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
 footer p{margin:0}
 footer a{color:var(--green);font-weight:600;text-underline-offset:3px}
 dialog{width:min(440px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--line);border-radius:10px;padding:28px;color:var(--ink);background:var(--white)}
@@ -286,7 +291,10 @@ dialog p{font-size:14px;color:var(--muted);line-height:1.7}
   .cmp-table td::before{content:attr(data-label);display:inline-block;min-width:64px;margin-right:8px;font-size:12px;font-weight:650;color:var(--muted)}
   .cmp-table td.cmp-why:empty{display:none}
   .sample-footer-notes{grid-template-columns:minmax(0,1fr);padding-top:26px;gap:16px}
-  footer{margin-top:32px;display:block}footer p{margin-top:1rem}
+  .business-details{grid-template-columns:minmax(0,1fr);gap:4px;padding:14px 16px}
+  .business-details dd{margin-bottom:8px}
+  .business-details dd:last-of-type{margin-bottom:0}
+  footer{margin-top:32px;display:block}footer .footer-meta{margin-top:1rem}
   dialog{padding:24px}dialog h2{font-size:20px}
 }
 @media(max-width:35rem){

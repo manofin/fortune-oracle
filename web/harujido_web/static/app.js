@@ -78,9 +78,6 @@ const downloadUrls = new Set();
 let integratedReport = null, integratedPages = [], integratedPage = 0, integratedShareVersion = 0;
 const integratedUrls = new Set();
 const API_REQUEST_TIMEOUT_MS = 15000, EVENT_REQUEST_TIMEOUT_MS = 8000;
-const PREMIUM_THEMES = new Set(["relationships", "resources", "career", "study", "question"]);
-const premiumConfirmed = new Set(), premiumRequests = new Map();
-let premiumDay = "", premiumGeneration = 0;
 function premiumDayKey() {
   return new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
 }
@@ -89,22 +86,6 @@ function recordReadingView(view) {
   if (measuredViews.get(view) === day) return;
   measuredViews.set(view, day);
   measure("reading_viewed", view);
-}
-function updatePremiumButtons() {
-  document.querySelectorAll("[data-premium-interest]").forEach(button => {
-    const theme = button.dataset.premiumInterest, waiting = premiumRequests.has(theme);
-    const confirmed = premiumConfirmed.has(theme);
-    button.disabled = waiting;
-    button.dataset.confirmed = String(confirmed);
-    button.setAttribute("aria-busy", String(waiting));
-    // Topic chips keep their visible label; the state is carried by data-confirmed,
-    // the accessible name and the per-topic status line, so the six repeated
-    // "관심 있어요" buttons are not needed. A second press does not undo interest, so
-    // the chip is not announced as a toggle.
-    const label = button.dataset.premiumLabel || button.textContent;
-    button.textContent = label;
-    button.setAttribute("aria-label", `${label} ${waiting ? "기록 중" : confirmed ? "관심 보냈어요" : "관심 있어요"}`);
-  });
 }
 async function withRequestTimeout(operation, signal = null, timeoutMs = API_REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
@@ -122,35 +103,12 @@ async function withRequestTimeout(operation, signal = null, timeoutMs = API_REQU
     clearTimeout(timer); signal?.removeEventListener("abort", cancel);
   }
 }
-function clearPremiumRequests() {
-  ++premiumGeneration;
-  premiumRequests.forEach(request => request.controller.abort());
-  premiumRequests.clear();
-}
-function clearPremiumMessages() {
-  document.querySelectorAll(".premium-status").forEach(status => { status.textContent = ""; delete status.dataset.state; });
-}
-function hidePremiumInterest(forget = false) {
-  clearPremiumRequests(); $("premium-interest").hidden = true; clearPremiumMessages();
-  if (forget) { premiumConfirmed.clear(); premiumDay = ""; }
-  updatePremiumButtons();
-}
-function refreshPremiumDay() {
-  const day = premiumDayKey();
-  if (day === premiumDay) return;
-  clearPremiumRequests(); premiumConfirmed.clear(); premiumDay = day;
-  clearPremiumMessages(); updatePremiumButtons();
-}
-function restorePremiumInterest(interest) {
-  // Server receipts only; a different KST day (or an older API) restores nothing.
-  refreshPremiumDay();
-  if (interest?.day !== premiumDay || !Array.isArray(interest.premium_interest)) return;
-  interest.premium_interest.filter(theme => PREMIUM_THEMES.has(theme)).forEach(theme => premiumConfirmed.add(theme));
-  updatePremiumButtons();
+function hidePremiumInterest() {
+  $("premium-interest").hidden = true;
 }
 function showPremiumInterest() {
   if (!profile || deleting) return;
-  refreshPremiumDay(); updatePremiumButtons(); $("premium-interest").hidden = false;
+  $("premium-interest").hidden = false;
 }
 // Keep the native summary and its keyboard focus. Reusing a panel discards
 // both the last report's nodes and its pending renderer, even before first open.
@@ -177,66 +135,6 @@ function validPremiumIntro(intro) {
   return status === "ready" && paragraphs.length === 1 && typeof paragraphs[0] === "string" &&
     !!paragraphs[0].trim() && !/[\r\n\u2028\u2029]/.test(paragraphs[0]);
 }
-function drawPremiumIntro(chart, state = "") {
-  const body = $("premium-intro-body");
-  body.replaceChildren();
-  const intro = chart?.premium_intro;
-  if (chart?.ok === true && validPremiumIntro(intro)) {
-    if (intro.status === "ready") body.append(reportElement("p", "", intro.paragraphs[0]));
-    else body.append(reportElement("p", "field-note", intro.reason));
-    return;
-  }
-  const message = state === "failed" ? "미리보기를 불러오지 못했어요. 시간의 뼈대에서 다시 시도해 주세요."
-    : state === "loading" ? "내 계산값을 불러오고 있어요."
-    : chart ? "지금은 미리보기를 표시할 수 없어요."
-    : "내 성향에서 내 대운 요약을 볼 수 있어요.";
-  body.append(reportElement("p", "field-note", message));
-}
-function jumpToPremiumPreview() {
-  if ($("premium-interest").hidden) return;
-  const heading = $("premium-title");
-  heading.focus({preventScroll: true});
-  $("premium-interest").scrollIntoView({block: "start"});
-}
-async function recordPremiumInterest(button) {
-  const theme = button.dataset.premiumInterest;
-  if (!PREMIUM_THEMES.has(theme) || !profile || !csrf || deleting || $("premium-interest").hidden) return;
-  refreshPremiumDay();
-  if (premiumRequests.has(theme)) return;
-  const status = $(`premium-status-${theme}`);
-  if (premiumConfirmed.has(theme)) {
-    status.textContent = "오늘 이 주제에 관심을 보냈어요. 하루 한 번만 집계해요.";
-    status.dataset.state = "confirmed"; return;
-  }
-  const mine = premiumGeneration, owner = profile, day = premiumDay;
-  const request = {controller:new AbortController()};
-  premiumRequests.set(theme, request);
-  status.textContent = "관심을 기록하고 있어요…"; delete status.dataset.state; updatePremiumButtons();
-  const current = () => mine === premiumGeneration && owner === profile && !deleting && premiumRequests.get(theme) === request;
-  try {
-    // This is a user action, so only a confirmed write is presented as recorded.
-    // Separate from reading requests; view changes explicitly abort it below.
-    const acknowledgement = await api("/api/events", {
-      method:"POST", body:JSON.stringify({event:"premium_interest", view:theme}),
-      signal:request.controller.signal, timeoutMs:EVENT_REQUEST_TIMEOUT_MS, expectedStatus:202,
-    });
-    if (!current()) return;
-    if (acknowledgement?.ok !== true) throw new Error("interest_unconfirmed");
-    if (day !== premiumDayKey()) {
-      refreshPremiumDay(); status.textContent = "날짜가 바뀌었어요. 오늘의 관심을 다시 선택해 주세요."; return;
-    }
-    premiumConfirmed.add(theme); status.dataset.state = "confirmed";
-    status.textContent = "관심을 기록했어요. 알림은 발송되지 않아요.";
-  } catch (err) {
-    if (!current()) return;
-    status.dataset.state = "error";
-    status.textContent = err.name === "TimeoutError"
-      ? "응답이 늦어 기록 여부를 확인하지 못했어요. 잠시 후 다시 눌러 주세요."
-      : "관심을 기록했는지 확인하지 못했어요. 잠시 후 다시 눌러 주세요.";
-  } finally {
-    if (premiumRequests.get(theme) === request) { premiumRequests.delete(theme); updatePremiumButtons(); }
-  }
-}
 function clearIntegrated(resetReport = true) {
   ++integratedShareVersion; integratedPages = []; integratedPage = 0;
   $("integrated-share-dialog").close(); $("integrated-share-canvas").width = 0;
@@ -250,7 +148,6 @@ function clearIntegrated(resetReport = true) {
     profileFormOrigin = null;
     $("time-frame").hidden = true;
     $("time-frame-body").replaceChildren();
-    $("premium-jump").hidden = true;
     if ($("integrated-result").contains($("invite-controls"))) {
       document.querySelector(".special-readings").before($("invite-controls"));
     }
@@ -611,7 +508,7 @@ function empty() {
   $("profile-card").hidden = true;
   if ($("entry-wizard").open) $("entry-wizard").close();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
-  clearShare(); clearIntegrated(); hidePremiumInterest(true); drawPremiumIntro(null);
+  clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
   clearDailyMetadata();
   drawSolarBasis(null);
@@ -912,7 +809,6 @@ async function bootstrap({handoff = null, data = null, existingInviteProfile = f
     if (profile) {
       if ($("entry-wizard").open) $("entry-wizard").close();
       fillForm(profile);
-      restorePremiumInterest(data.interest);
       if (!integratedEnabled && viewFromAddress() === "integrated") forgetView();
       if (handoff || existingInviteProfile) {
         showError("invite-profile-notice", "이 브라우저에 이미 저장된 출생정보로 풀이를 보여 드려요.");
@@ -1046,7 +942,7 @@ function drawDailySections(result) {
 }
 let monthResizeObserver = null;
 function clearResults() {
-  clearShare(); clearIntegrated(); hidePremiumInterest(); drawPremiumIntro(null);
+  clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
   clearDailyMetadata();
   drawSolarBasis(null);
@@ -1302,14 +1198,13 @@ function drawIntegrated(result, {recordView = true} = {}) {
   // every position as 0, which would restore to the wrong chapter.
   $("integrated-result").hidden = false;
   showPremiumInterest();
-  $("premium-jump").hidden = $("premium-interest").hidden;
   drawTimeFrame(null);
   if (story && window.HarujidoReadingFlow) {
     attached = window.HarujidoReadingFlow.attach(result, {
       failureNotice,
       afterLead: () => placeReadingInvite("integrated"),
-      primaryLabel: "정밀 풀이 미리보기",
-      onPrimary: jumpToPremiumPreview});
+      primaryLabel: "2027 신년 리포트 보기",
+      onPrimary: () => { location.assign("/2027"); }});
     if (!attached) window.HarujidoReadingFlow.detach();
   } else {
     window.HarujidoReadingFlow?.detach();
@@ -1867,7 +1762,6 @@ function drawSolarBasis(basis) {
 }
 function drawChart(result, {visible = true} = {}) {
   $("pillars").replaceChildren(); $("natal-summary").replaceChildren(); $("element-bars").replaceChildren();
-  drawPremiumIntro(result);
   drawSolarBasis(result.ok ? result.solar_time_correction : null);
   if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei(); $("chart-section").hidden = true; return false; }
   const counts = {목:0, 화:0, 토:0, 금:0, 수:0};
@@ -2039,16 +1933,13 @@ async function loadIntegratedView(mine, signal, day, cachedReport, cachedTiming)
   const showTiming = () => {
     if (pendingChart) {
       drawTimeFrame(null);
-      drawPremiumIntro(null, "loading");
     } else if (!chart?.ok) {
       drawTimeFrame(null, true);
-      drawPremiumIntro(null, "failed");
     } else {
       drawTimeFrame(chart);
-      if (chart === cachedTiming) drawPremiumIntro(chart);
-      else {
+      if (chart !== cachedTiming) {
         try { renderChart(chart, checkedDay, {visible:false}); }
-        catch (_) { drawPremiumIntro(chart); }
+        catch (_) {}
       }
     }
   };
@@ -2326,7 +2217,7 @@ async function reconcileProfileSave(isCurrent, originalError, view, refillForm, 
   clearResults();
   resetRouteState();
   resetInviteControls();
-  hidePremiumInterest(true);
+  hidePremiumInterest();
   forgetView();
   window.HarujidoReadingFlow?.forget();
   profile = synced.profile;
@@ -2342,7 +2233,6 @@ async function reconcileProfileSave(isCurrent, originalError, view, refillForm, 
     return;
   }
   if (refillForm()) fillForm(profile);
-  restorePremiumInterest(synced.interest);
   showError("form-error", "");
   $("status").textContent = "출생정보가 저장된 것을 확인했어요.";
   saveOperation.writing = false;
@@ -2470,16 +2360,6 @@ document.querySelectorAll("[data-goto-view]").forEach(button => button.addEventL
 document.querySelectorAll("[data-chart-page]").forEach(button => button.addEventListener("click", () => showChartPage(button.dataset.chartPage)));
 ["chart-prev", "chart-next"].forEach(id => $(id).addEventListener("click", event => showChartPage(event.currentTarget.dataset.chartGo, true)));
 $("chart-deck-mode").addEventListener("click", () => { chartDeckAll = !chartDeckAll; syncChartDeck(); });
-$("premium-jump").addEventListener("click", jumpToPremiumPreview);
-document.querySelectorAll("[data-premium-interest]").forEach(button => button.addEventListener("click", () => recordPremiumInterest(button)));
-// Issue #18: phones show chapter titles and 미리보기/잠김 states; the one-line scope of
-// each chapter opens on request so the paid section stays within one screen.
-$("premium-toc-toggle")?.addEventListener("click", event => {
-  const expanded = event.currentTarget.getAttribute("aria-expanded") !== "true";
-  event.currentTarget.setAttribute("aria-expanded", String(expanded));
-  event.currentTarget.textContent = expanded ? "장마다 다루는 내용 접기" : "장마다 다루는 내용 보기";
-  $("premium-outline").classList.toggle("is-expanded", expanded);
-});
 addEventListener("pagehide", () => {
   // A cached document must not retain a private form, result or export after
   // another tab deletes the shared cookie while this document is suspended.
@@ -2503,7 +2383,6 @@ addEventListener("pageshow", event => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || checkLocalSessionExpiry()) return;
-  refreshPremiumDay();
   recheckIntegratedTiming();
 });
 $("delete-button").addEventListener("click", () => $("delete-dialog").showModal());

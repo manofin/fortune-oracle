@@ -24,8 +24,11 @@ def test_page_exposes_progress_toc_chapters_glossary_and_choice_bar():
     assert 'id="reading-glossary"' in html
     assert 'id="read-cta"' in html
     assert "계속 읽기" in html
-    assert 'id="read-cta-primary" class="read-cta-primary" type="button">정밀 풀이 미리보기' in html
-    assert "safe-area-inset-bottom" in read("style.css")
+    assert 'id="read-cta-primary" class="read-cta-primary" type="button">2027 신년 리포트 보기' in html
+    css = read("style.css")
+    assert "safe-area-inset-bottom" in css
+    why_css = css[css.index(".chapter-why > summary"):css.index(".chapter-why ul")]
+    assert "cursor: pointer" in why_css and ".chapter-why > summary::before" in why_css
 
 
 def test_flow_keeps_position_in_this_browser_only_and_expires():

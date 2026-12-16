@@ -61,8 +61,9 @@ def check_case(page, base, case, output):
     expect(fact).to_be_visible()
     frame = page.locator("#time-frame")
     expect(frame).to_contain_text("丁未")
-    expect(page.locator("#premium-interest .premium-intro")).to_have_count(1)
-    expect(page.locator("#premium-intro-body p")).to_have_count(1)
+    notice = page.locator("#new-year-notice-link")
+    expect(notice).to_be_visible()
+    expect(notice).to_have_attribute("href", "/2027")
     expect(page.locator("#reading-lead .lead-boundary")).to_be_hidden()
     capture(page, output / f"{key}-top.png")
     dock_top = page.locator("#bottom-menu").bounding_box()["y"]
@@ -83,25 +84,29 @@ def check_case(page, base, case, output):
         expect(current).to_contain_text(cycle["pillar"])
         expect(current).to_contain_text(f"{cycle['start_year']}~{cycle['end_year']}년")
         expect(page.locator("#time-frame-next")).to_contain_text(f"{change}년")
-        paragraph, = intro["paragraphs"]
-        expect(page.locator("#premium-intro-body")).to_have_text(paragraph)
+        assert intro["status"] == "ready" and len(intro["paragraphs"]) == 1
     else:
         expect(page.locator("#time-frame-current, #time-frame-next")).to_have_count(0)
         expect(page.locator("#time-frame-dayun-reason")).to_contain_text("출생시각")
         assert intro["status"] == "unavailable" and intro["paragraphs"] == []
-        expect(page.locator("#premium-intro-body")).to_have_text(intro["reason"])
     frame.evaluate("el => scrollBy({top: el.getBoundingClientRect().top - 16, behavior: 'instant'})")
     capture(page, output / f"{key}-time.png")
-    page.locator("#premium-jump").click()
-    expect(page.locator("#premium-title")).to_be_focused()
-    expect(page.locator("#premium-intro-body")).to_be_in_viewport(ratio=1)
+    notice.scroll_into_view_if_needed()
+    expect(notice).to_be_in_viewport(ratio=1)
+    assert notice.bounding_box()["height"] >= 44 - 0.01
     capture(page, output / f"{key}-preview.png")
-    card = page.locator("#premium-interest .premium-summary").bounding_box()
+    card = page.locator("#premium-interest").bounding_box()
     assert 0 <= card["y"] < card["y"] + card["height"] <= dock_top, (key, card, dock_top)
     for copy in (page.locator("#integrated-result").text_content(), page.locator("#premium-interest").text_content()):
         assert not any(word in copy for word in ("조심", "위험", "흉", "액운", "불길", "손해", "경고"))
-    chapters = tuple(ch["paragraph_blocks"][0]["headline"]
-                     for ch in report["chapters"] if ch["group"] == "themes")
+    theme_blocks = [ch["paragraph_blocks"][0] for ch in report["chapters"] if ch["group"] == "themes"]
+    for block in theme_blocks:
+        if block.get("top_pole") is not None:
+            if block["system_count"] > 1 and block["top_count"] * 2 <= block["system_count"]:
+                assert block["headline"] == "갈림", block
+            else:
+                assert block["headline"] != "갈림", block
+    chapters = tuple(block.get("top_pole") for block in theme_blocks)
     return (chapters, lead["conclusion"]), lead["personal_fact"], frame.inner_text()
 
 

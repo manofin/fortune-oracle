@@ -67,43 +67,16 @@ def report_chapters(report):
         report, flags=re.S)]
 
 
-def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
-    premium = index_section(read("index.html"), "premium-interest")
-    states = re.findall(r'data-premium-state="(free|locked)"', premium)
-    assert states == ["free"] + ["locked"] * 4
-    items = re.findall(r'<li class="premium-toc-item"[^>]*>(.*?)</li>', premium, flags=re.S)
-    assert len(items) == 5
-    for item in items:
-        title = re.search(r'class="premium-toc-title"[^>]*>(.*?)</(?:a|span)>', item, flags=re.S)
-        assert title and len(re.sub(r"<[^>]+>", "", title.group(1)).strip()) > 4
-    assert '<span class="toc-state is-free">미리보기</span>' in items[0]
-    assert all('<span class="toc-state is-locked">잠김</span>' in item for item in items[1:])
-    assert premium.index('id="premium-intro-body"') < premium.index('id="premium-outline"')
-    assert premium.count("잠김") == 4
-    boundary = premium.index("여기까지 무료")
-    assert boundary > premium.index('<ol id="premium-toc" class="premium-toc">')
-    # Phones fold only the one-line scope behind one control placed under the list.
-    toggle = premium.index('id="premium-toc-toggle"')
-    assert premium.index("</ol>") < toggle < boundary
-    assert 'aria-controls="premium-toc"' in premium and 'aria-expanded="false"' in premium
-    assert boundary < premium.index('class="premium-topics"')
-    assert "결제 기능이 없어" in premium[boundary:]
-    # The confirmed boundary sentence, once on the whole home page.
-    assert premium.count('class="free-boundary"') == 1 and read("index.html").count("여기까지 무료") == 1
-    note = re.search(r'<span class="free-boundary-note">(.*?)</span>', premium[boundary - 200:]).group(1)
-    assert note == "돈·일·관계와 다음 대운, 12개월 흐름의 해석은 정밀 풀이에서"
-
-
-def test_locked_chapters_cover_money_work_relationships_and_the_long_flow():
-    premium = index_section(read("index.html"), "premium-interest")
-    assert re.findall(r'class="premium-toc-title">([^<]+)</span>', premium) == COMPREHENSIVE_TITLES
-    notes = re.findall(r'data-premium-state="locked">.*?<span class="premium-toc-note">(.*?)</span>', premium, flags=re.S)
-    assert len(notes) == 4
-    for note, scope in zip(notes, ("재백궁", "관록궁", "잘 맞는 상대의 결", "다음 대운까지의 10년 변곡점")):
-        assert scope in note, scope
-    # Paid copy sells reflection, never health or accident forecasts.
-    for word in ("건강", "질병", "사고", "수명"):
-        assert word not in premium, word
+def test_home_replaces_paid_card_with_single_line_2027_notice():
+    html = read("index.html")
+    premium = index_section(html, "premium-interest")
+    assert 'id="premium-jump"' not in html
+    assert 'id="new-year-notice-link"' in premium and 'href="/2027"' in premium
+    assert "2027 신년 리포트" in premium and "무료 키워드와 미리보기" in premium
+    assert not re.search(r"[0-9,]+원", premium)
+    for retired in ("종합 정밀 풀이", "한 주제 정밀 풀이", "data-premium-interest", "여기까지 무료", "잠김", "미리보기 ↓"):
+        assert retired not in premium, retired
+    assert 'href="/2027"' in html and "3,900" not in html and "9,900" not in html
 
 
 def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
@@ -121,48 +94,16 @@ def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
     assert 'if (note) note.hidden = false' in flow
 
 
-def test_one_summary_card_keeps_topic_preferences_without_pricing():
-    premium = index_section(read("index.html"), "premium-interest")
-    assert premium.count('class="premium-summary"') == 1
-    assert 'class="premium-card"' not in premium and 'class="premium-grid"' not in premium
-    card = premium[premium.index('class="premium-summary"'):]
-    assert "가설 가격" not in premium and "판매 준비 중" in card
-    assert not re.search(r"[0-9,]+원", premium)
-    topics = card[card.index('class="premium-topics"'):]
-    assert 'id="premium-price"' not in card
-    assert "한 주제 정밀 풀이" in topics and "관심 있는 주제" in topics
-    chips = re.findall(r'<button type="button" class="premium-chip" data-premium-interest="([^"]+)" '
-                       r'data-premium-label="([^"]+)"[^>]*>([^<]+)</button>', card)
-    assert [theme for theme, _, _ in chips] == list(THEMES)
-    assert [label for _, label, _ in chips] == list(CHIP_LABELS)
-    for theme, label, text in chips:
-        assert label == text
-        assert f'id="premium-status-{theme}"' in card
-
-
 def test_chips_match_the_labels_the_client_and_server_accept():
     from harujido_web import metrics
     assert metrics.PREMIUM_THEMES == set(THEMES)
-    declared = re.search(r"const PREMIUM_THEMES = new Set\(\[([^\]]+)\]\)", read("app.js")).group(1)
-    assert set(re.findall(r'"(\w+)"', declared)) == set(THEMES)
     assert metrics.PRODUCT_SAMPLES == SAMPLES | {"new_year_2027_v1"}
 
 
-def test_preview_card_links_to_the_single_topic_sample():
-    html = read("index.html")
-    premium = index_section(html, "premium-interest")
-    assert premium.count('href="/samples#sample-question"') == 1
-    assert premium.index('id="premium-outline"') < premium.index('href="/samples#sample-question"')
-    assert 'href="/2027"' in html and "3,900" not in html and "9,900" not in html
-
-
-def test_the_payment_card_links_once_to_the_notice_page():
-    premium = index_section(read("index.html"), "premium-interest")
-    terms = premium[premium.index('class="premium-terms"'):]
-    assert re.findall(r'href="(/terms[^"]*)"', premium) == ["/terms"]
-    assert "환불·약관·사업자·개인정보" in terms
-    assert "결제 기능이 없어" in terms
-    # The single link still reaches all four notices on the same page.
+def test_samples_keep_notices_and_the_single_topic_link():
+    samples = read("samples.html")
+    assert 'href="#sample-question"' in samples
+    assert 'href="/terms"' in samples
     notice = read("terms.html")
     for link in NOTICE_LINKS:
         assert f'id="{link.split("#")[1]}"' in notice
@@ -189,20 +130,14 @@ def test_sample_preview_reads_one_paragraph_then_stops_at_the_boundary():
         assert len(re.sub(r"<[^>]+>", "", locked_text).strip()) < 200
 
 
-def test_home_and_samples_show_the_same_representative_product():
-    # Home and sample retain the same name and outline, with prices removed.
-    home = index_section(read("index.html"), "premium-interest")
+def test_samples_keep_the_same_representative_outline_without_pricing():
     article = article_blocks(read("samples.html"))["precise_topic_v1"]
-    name = "종합 정밀 풀이"
-    assert name in home and f">{name}</h3>" in article
-    home_titles = re.findall(r'class="premium-toc-title">([^<]+)</span>', home)
+    assert ">종합 정밀 풀이</h3>" in article
     sample_titles = re.findall(r'class="toc-item-title">([^<]+)</span>', article)
-    assert home_titles == sample_titles and len(home_titles) == 5
-    home_notes = re.findall(r'<span class="premium-toc-note">([^<]+)</span>', home)
+    assert sample_titles == COMPREHENSIVE_TITLES
     sample_notes = re.findall(r'이 장에서 다루는 것 · ([^<]+)</p>', article)
-    assert home_notes[1:] == sample_notes
-    assert re.findall(r'<span class="toc-item-note">([^<]+)</span>', article) == home_notes
-    assert "9,900원" not in home and "판매 준비 중" in home
+    assert len(sample_notes) == 4
+    assert re.findall(r'<span class="toc-item-note">([^<]+)</span>', article)[1:] == sample_notes
     assert "9,900원" not in article and CONTENT_NOTICE in article
     samples = read("samples.html")
     for retired in ("12,900", "19,900", "내 사용설명서", "대화집", "네 관점"):
@@ -319,25 +254,92 @@ def test_notice_page_is_public_and_creates_no_session(app, monkeypatch):
     assert client.get("/terms").get_data(as_text=True).count('id="privacy"') == 1
 
 
-def test_the_client_fills_only_the_pdf_preview_from_the_matching_chart_and_resets_it():
+def test_the_client_keeps_chart_preview_validation_and_resets_state():
     app_js = read("app.js")
-    assert "function drawPremiumIntro" in app_js and "syncPremiumOutline" not in app_js
+    assert "function validPremiumIntro" in app_js and "syncPremiumOutline" not in app_js
     assert 'intro.rule_version === "premium-intro-v2"' in app_js
     assert 'intro.basis === ""' in app_js and "paragraphs.length === 1" in app_js
-    # Check the integrated view itself. Other views also fetch charts.
     integrated = app_js[app_js.index("async function loadIntegratedView("):app_js.index("async function loadView(")]
     assert re.search(r"\bawait fetchChart\(\w+, !!cachedReport\)", integrated)
-    assert "if (chart === cachedTiming) drawPremiumIntro(chart);" in integrated
     assert "renderChart(chart, checkedDay, {visible:false});" in integrated
     assert "verifyReadingPair(report, chart)" in integrated
     assert "verifyReadingPair(result, chart)" in integrated
-    chart = app_js[app_js.index("function drawChart("):app_js.index("function drawMonth(")]
-    clear = app_js[app_js.index("function clearResults("):app_js.index("const CHART_PAGES")]
-    assert "drawPremiumIntro(result);" in chart and "drawPremiumIntro(null);" in clear
-    # Use text nodes and keep the paid fields outside the renderer.
-    body = app_js[app_js.index("function drawPremiumIntro"):app_js.index("async function recordPremiumInterest")]
-    assert "innerHTML" not in body and 'reportElement("p", "", intro.paragraphs[0])' in body
-    assert "interpretation" not in body and "reflection" not in body
+
+
+def test_business_footer_and_mail_order_number_boundary(tmp_path):
+    import secrets
+    from harujido_web import create_app
+    from test_harujido_web import PUBLIC_PRIVACY_CONFIG
+
+    # Unset business info keeps footer clean and preserves pre-sale /terms list.
+    plain_app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+                            "WEB_STORE": str(tmp_path / "plain.sqlite3"), "COOKIE_SECURE": False})
+    plain_client = plain_app.test_client()
+    for path in ("/", "/2027", "/samples", "/terms"):
+        html = plain_client.get(path).get_data(as_text=True)
+        assert 'class="footer-business"' not in html
+        assert "통신판매업 신고번호" not in html or path == "/terms"
+    assert '<dl class="business-details">' not in plain_client.get("/terms").get_data(as_text=True)
+
+    # Public config with only existing privacy keys (MAIL_ORDER_NUMBER unset or blank)
+    # keeps footer business lines hidden and preserves the pre-sale /terms list, while /privacy stays intact.
+    for extra_mail_order in ({}, {"MAIL_ORDER_NUMBER": ""}):
+        public_without_mail_order = create_app({
+            "TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+            "WEB_STORE": str(tmp_path / "public-no-mail.sqlite3"), "COOKIE_SECURE": True,
+            "PUBLIC_ORIGIN": "https://harujido.example.test",
+            **PUBLIC_PRIVACY_CONFIG,
+            **extra_mail_order,
+        })
+        no_mail_client = public_without_mail_order.test_client()
+        for path in ("/", "/2027", "/samples", "/terms"):
+            resp = no_mail_client.get(path)
+            assert resp.status_code == 200
+            assert resp.headers["Cache-Control"] == "no-store"
+            assert "Set-Cookie" not in resp.headers
+            html = resp.get_data(as_text=True)
+            assert 'class="footer-business"' not in html
+            assert PUBLIC_PRIVACY_CONFIG["OPERATOR_BUSINESS_INFO"] not in html
+        terms_fallback = no_mail_client.get("/terms").get_data(as_text=True)
+        assert '<dl class="business-details">' not in terms_fallback
+        assert "판매 전 확정" in terms_fallback
+        privacy_resp = no_mail_client.get("/privacy")
+        assert privacy_resp.status_code == 200
+        assert PUBLIC_PRIVACY_CONFIG["OPERATOR_BUSINESS_INFO"] in privacy_resp.get_data(as_text=True)
+
+    # Configured env renders business info + mail-order number safely across footers and /terms#business.
+    configured = create_app({
+        "TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+        "WEB_STORE": str(tmp_path / "biz.sqlite3"), "COOKIE_SECURE": True,
+        "PUBLIC_ORIGIN": "https://harujido.example.test",
+        **PUBLIC_PRIVACY_CONFIG,
+        "OPERATOR_BUSINESS_INFO": "가상상점 · 대표 가상인 <script>",
+        "MAIL_ORDER_NUMBER": "2099-가상구-0001",
+    })
+    client = configured.test_client()
+    for path in ("/", "/2027", "/samples", "/terms"):
+        resp = client.get(path)
+        assert resp.status_code == 200
+        assert "Set-Cookie" not in resp.headers
+        html = resp.get_data(as_text=True)
+        assert 'class="footer-business"' in html
+        assert "통신판매업 신고번호 2099-가상구-0001" in html
+        assert "가상상점 · 대표 가상인 &lt;script&gt;" in html
+        assert "<script>" not in html
+    terms_html = client.get("/terms").get_data(as_text=True)
+    assert '<dl class="business-details">' in terms_html
+    assert "2099-가상구-0001" in terms_html
+
+    # Public origin rejects placeholder/corrupted HARUJIDO_WEB_MAIL_ORDER_NUMBER.
+    for bad in ("TODO", "미기재", "   ", "2099-가상구-0001HARUJIDO_WEB_SECRET=x"):
+        with pytest.raises(RuntimeError):
+            create_app({
+                "TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+                "WEB_STORE": str(tmp_path / "bad.sqlite3"), "COOKIE_SECURE": True,
+                "PUBLIC_ORIGIN": "https://harujido.example.test",
+                **PUBLIC_PRIVACY_CONFIG,
+                "MAIL_ORDER_NUMBER": bad,
+            })
 
 
 def test_docs_state_the_boundary_and_the_notice_rules():
@@ -352,5 +354,6 @@ def test_docs_state_the_boundary_and_the_notice_rules():
 def test_the_checks_cover_the_boundary():
     premium = (Path(__file__).resolve().parents[1] / "scripts/check_harujido_web_premium_interest_browser.py").read_text(encoding="utf-8")
     samples = (Path(__file__).resolve().parents[1] / "scripts/check_harujido_web_product_samples_browser.py").read_text(encoding="utf-8")
-    for source in (premium, samples):
-        assert "여기까지 무료" in source and "잠김" in source
+    assert "여기까지 무료" in samples and "잠김" in samples
+    assert "/2027" in premium and "new-year-notice-link" in premium
+    assert "여기까지 무료" in premium and "잠김" in premium

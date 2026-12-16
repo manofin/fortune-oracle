@@ -154,7 +154,7 @@ D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_re
 
 두 이벤트는 위 버전 라벨만 허용한다. 같은 세션·KST 날짜·상품별로 중복 제거하며 내 프로필은 필요하지 않다. 열람 없이 관심 전송은 409, 세션 없음·만료는 401, 저장 실패는 503이다. 저장 또는 당일 중복 확인에 성공해야 `202 {"ok":true}`를 반환한다. 기록 삭제는 같은 브라우저의 출생정보가 있으면 함께 지우므로 확인 화면에서 설명한다. 가격·내용을 바꾸는 실험은 새 버전 라벨을 사용한다.
 
-무료 풀이 후 다섯 주제의 `premium_interest`도 제공한다: `relationships`(연애운)·`resources`(금전운)·`career`(일·진로)·`study`(공부·준비)·`question`(질문 하나). 앞의 네 라벨은 이전 합계와 이어진다. 서양 점성술·자미두수 상세 테마는 #20에서 뺐다. 이 경로는 기존 내 프로필 요구를 유지하고 추가 연락처를 수집하지 않는다. 세션·KST 날짜·테마별 집계이며 새 상품 샘플 관심과 합치지 않는다. 서버 확인 202 이후에만 완료를 표시하고 503·401·8초 확인 제한에는 재시도와 늦은 응답 차단을 제공한다. 관심/열람 비율은 탐색 지표이며 사람 수·구매 전환·알림 구독자 수가 아니다.
+다섯 주제의 `premium_interest` API 계측(`relationships`·`resources`·`career`·`study`·`question`)은 서버 계약으로 유지하되, 홈 화면의 종합 정밀 풀이·한 주제 카드는 `/2027` 안내 한 줄로 대체했다. `/samples`의 두 상품(종합·한 주제) 샘플 및 `product_sample_viewed`/`product_sample_interest` 경로는 그대로 유지한다. 이 라벨들은 세션·KST 날짜·항목별 집계이며 서로 합치지 않는다.
 
 ## 추가 API
 
@@ -234,6 +234,7 @@ HARUJIDO_EPHEMERIS_PATH=/path/to/de440s.bsp \
 - `HARUJIDO_WEB_PRIVACY_CONTACT`: 권리 요청·문의 연락처
 - `HARUJIDO_WEB_HOSTING_INFO`: 호스팅·CDN 업체와 서버 국가
 - `HARUJIDO_WEB_PRIVACY_EFFECTIVE_DATE`: 시행일 (실제 날짜인 YYYY-MM-DD만 허용)
+- `HARUJIDO_WEB_MAIL_ORDER_NUMBER` (선택): 통신판매업 신고번호. 설정하면 공개 환경에서 자리표시자·제어문자를 거부하고, `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`·`HARUJIDO_WEB_PRIVACY_CONTACT`와 함께 `/`, `/2027`, `/samples`, `/terms` 하단 및 `/terms#business`에 표시합니다. 비어 있으면 하단 사업자 줄을 숨기고 `/terms#business`에는 판매 전 안내 목록을 유지합니다.
 
 공개 전 법률 검토와 운영 정보 입력, 구제 기관 연락처 재확인이 필요합니다.
 판매 전 환불 조건과 구매 복구 설계, 런타임 라이선스는 [판매 전 신뢰 정책](../docs/TRUST_AND_REFUND_POLICY.md)에서 확인합니다.
