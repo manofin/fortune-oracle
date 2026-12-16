@@ -1,4 +1,5 @@
 """Count distinct systems, verify directional chapter copy and lint every variant."""
+from collections import Counter
 from itertools import combinations, permutations
 
 import pytest
@@ -155,6 +156,39 @@ def test_reviewed_copy_inventory(theme):
     for other in story.CHAPTERS.keys() - {theme}:
         other_blocks = [*story.SOLO_COPY[other].values(), *story.DIRECTIONAL_COPY[other].values()]
         assert set(text.splitlines()).isdisjoint(line for block in other_blocks for line in block)
+
+
+def test_question_endings_avoid_interrogation_repetition():
+    all_readings = [
+        line
+        for table in (story.SOLO_COPY, story.DIRECTIONAL_COPY)
+        for entries in table.values()
+        for line, _ in entries.values()
+    ]
+    assert len(all_readings) == 108
+    assert sum(line.endswith("적 있나요?") for line in all_readings) <= 16
+
+    buckets = ("적 있나요?", "편인가요?", "쪽인가요?", "물어보나요?", "찾아보나요?", "곤 하나요?", "기도 하나요?")
+    def ending_bucket(text):
+        return next((b for b in buckets if text.endswith(b)), text.split()[-1])
+
+    for pole in story.POLE_LABELS:
+        solo_readings = [
+            line for theme in story.CHAPTERS
+            for (top, _), (line, _) in story.SOLO_COPY[theme].items()
+            if top == pole
+        ]
+        assert sum(line.endswith("적 있나요?") for line in solo_readings) <= 1
+        assert Counter(ending_bucket(line) for line in solo_readings).most_common(1)[0][1] <= 2
+
+        dir_readings = [
+            line for theme in story.CHAPTERS
+            for (top, _), (line, _) in story.DIRECTIONAL_COPY[theme].items()
+            if top == pole
+        ]
+        assert sum(line.endswith("적 있나요?") for line in dir_readings) <= 3
+        assert sum(line.endswith("물어보나요?") for line in dir_readings) <= 5
+        assert Counter(ending_bucket(line) for line in dir_readings).most_common(1)[0][1] <= 5
 
 def test_tie_self_check_inventory():
     assert set(story.TIE_SELF_CHECK) == set(story.CHAPTERS)
