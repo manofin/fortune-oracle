@@ -1,7 +1,10 @@
 """Public privacy disclosure must not access browser data."""
+from base64 import b64encode
 from pathlib import Path
 import secrets
 import sys
+import traceback
+
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
@@ -84,6 +87,12 @@ def test_public_origin_requires_each_operator_field(tmp_path, key, value):
     ("PRIVACY_OFFICER", "'가상 책임자"),
     ("PRIVACY_OFFICER", "가상 책임자'"),
     ("PRIVACY_OFFICER", "O'Brien (가상 '책임자)"),
+    ("PRIVACY_OFFICER", "foo 'bar"),
+    ("OPERATOR_NAME", "\u200b"),
+    ("OPERATOR_NAME", " \ufeff "),
+    ("PRIVACY_OFFICER", "미\u200b기재"),
+    ("OPERATOR_BUSINESS_INFO", "상\u200b호, 대표자, 사업자등록번호, 주소"),
+    ("HOSTING_INFO", "가상HARU\u200bJIDO_SETTING"),
     ("OPERATOR_NAME", "{{ operator_name }}"),
     ("PRIVACY_OFFICER", "미기재"),
     ("PRIVACY_OFFICER", "보호책임자 (운영 전 입력)"),
@@ -95,8 +104,13 @@ def test_public_origin_requires_each_operator_field(tmp_path, key, value):
     ("PRIVACY_OFFICER", "changeme"),
     ("PRIVACY_CONTACT", "privacy@example.invalid"),
     ("PRIVACY_CONTACT", "문의 <privacy@harujido.INVALID>"),
+    ("PRIVACY_CONTACT", "문의는 privacy@example.invalid로 보내주세요"),
+    ("PRIVACY_CONTACT", "privacy@domain.invalid입니다."),
+    ("PRIVACY_CONTACT", "privacy@domain\uff0einvalid"),
     ("PRIVACY_CONTACT", "contact@whoisprivacyservices.domains"),
     ("PRIVACY_CONTACT", "문의 <contact@relay.privacyprotect.org>"),
+    ("PRIVACY_CONTACT", "test@도메인.contactprivacy.com"),
+    ("PRIVACY_CONTACT", "test@WHOISGUARD。COM"),
     ("PRIVACY_EFFECTIVE_DATE", "2026-02-30"),
     ("PRIVACY_EFFECTIVE_DATE", "2026-12-03\u2028"),
     ("PRIVACY_EFFECTIVE_DATE", "2026-12-03HARUJIDO_WEB_HOSTING_INFO=synthetic-test-value"),
@@ -114,6 +128,7 @@ def test_public_origin_rejects_malformed_privacy_setting(tmp_path, key, value):
 
 def test_startup_rejects_adjacent_env_key_in_privacy_contact(tmp_path, monkeypatch):
     monkeypatch.setenv("HARUJIDO_WEB_PUBLIC_ORIGIN", "https://harujido.example.test")
+    monkeypatch.setenv("HARUJIDO_WEB_VERSION", "development\nHERMES_SETTING=synthetic")
     for key, value in PUBLIC_PRIVACY_CONFIG.items():
         monkeypatch.setenv(f"HARUJIDO_WEB_{key}", value)
     monkeypatch.setenv(
@@ -128,6 +143,85 @@ def test_startup_rejects_adjacent_env_key_in_privacy_contact(tmp_path, monkeypat
         "HARUJIDO_WEB_PRIVACY_CONTACT"
     )
     assert not (tmp_path / "web.sqlite3").exists()
+
+
+def test_missing_origin_cannot_hide_multiline_environment_value(tmp_path, monkeypatch):
+    monkeypatch.delenv("HARUJIDO_WEB_PUBLIC_ORIGIN", raising=False)
+    monkeypatch.setenv("HARUJIDO_WEB_SECRET", secrets.token_hex(32))
+    monkeypatch.setenv("HARUJIDO_WEB_STORE", str(tmp_path / "web.sqlite3"))
+    canary = secrets.token_hex(32)
+    # EnvironmentFile delivers the swallowed assignments as part of the contact value.
+    monkeypatch.setenv(
+        "HARUJIDO_WEB_PRIVACY_CONTACT",
+        "contact@example.test\nHARUJIDO_WEB_PUBLIC_ORIGIN=https://harujido.example.test\n"
+        f"HARUJIDO_WEB_SECRET={canary}",
+    )
+    with pytest.raises(RuntimeError) as excinfo:
+        create_app({"TESTING": True})
+    assert str(excinfo.value) == "Corrupted Harujido environment settings: HARUJIDO_WEB_PRIVACY_CONTACT"
+    assert canary not in "".join(traceback.format_exception(excinfo.value))
+    assert not (tmp_path / "web.sqlite3").exists()
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("OPERATOR_NAME", "syntheticHERMES_SETTING"),
+    ("OPERATOR_BUSINESS_INFO", "syntheticABC=value"),
+    ("PRIVACY_OFFICER", "synthetic\u200bHARU\u200bJIDO_SETTING"),
+    ("PRIVACY_CONTACT", "\ufeff'contact@example.test'"),
+    ("HOSTING_INFO", 'unclosed "quote'),
+    ("PRIVACY_EFFECTIVE_DATE", "2026-12-03\u2028"),
+    ("PRIVACY_EFFECTIVE_DATE", "2026-12-03HARUJIDO_WEB_HOSTING_INFO=synthetic"),
+])
+def test_local_startup_rejects_privacy_environment_artifacts(tmp_path, key, value):
+    with pytest.raises(RuntimeError) as excinfo:
+        make_app(tmp_path, PUBLIC_ORIGIN="", **{key: value})
+    assert str(excinfo.value) == f"Corrupted Harujido environment settings: HARUJIDO_WEB_{key}"
+    assert not (tmp_path / "web.sqlite3").exists()
+
+
+@pytest.mark.parametrize(("key", "suffix"), [
+    ("HARUJIDO_WEB_SECRET", "HERMES_SETTING=synthetic"),
+    ("HARUJIDO_WEB_STORE", "\nsynthetic"),
+    ("HARUJIDO_WEB_VERSION", "HARUJIDO_WEB_PUBLIC_ORIGIN"),
+    ("HARUJIDO_WEB_INTEGRATED_ENABLED", "\nsynthetic"),
+    ("HARUJIDO_WEB_BIRTH_LOCATION_ENABLED", "\rsynthetic"),
+    ("HARUJIDO_WEB_QIMEN_ENABLED", "\u0085synthetic"),
+    ("HARUJIDO_WEB_CONCERN_PREVIEW_ENABLED", "OTHER_SETTING=synthetic"),
+    ("HARUJIDO_DEEP_MODEL_LABEL", "OTHER_SETTING=synthetic"),
+])
+def test_local_startup_checks_raw_environment_settings(tmp_path, monkeypatch, key, suffix):
+    monkeypatch.delenv("HARUJIDO_WEB_PUBLIC_ORIGIN", raising=False)
+    defaults = {"HARUJIDO_WEB_SECRET": secrets.token_hex(32),
+                "HARUJIDO_WEB_STORE": str(tmp_path / "web.sqlite3")}
+    for env_key, value in defaults.items():
+        monkeypatch.setenv(env_key, value)
+    monkeypatch.setenv(key, defaults.get(key, "1") + suffix)
+    with pytest.raises(RuntimeError) as excinfo:
+        create_app({"TESTING": True})
+    assert str(excinfo.value) == f"Corrupted Harujido environment settings: {key}"
+    assert not (tmp_path / "web.sqlite3").exists()
+
+
+def test_local_startup_checks_pathlike_store_before_creating_it(tmp_path):
+    store = tmp_path / "HERMES_SETTING=synthetic" / "web.sqlite3"
+    with pytest.raises(RuntimeError) as excinfo:
+        create_app({"TESTING": True, "PUBLIC_ORIGIN": "", "SECRET_KEY": secrets.token_hex(32),
+                    "WEB_STORE": store})
+    assert str(excinfo.value) == "Corrupted Harujido environment settings: HARUJIDO_WEB_STORE"
+    assert not store.exists()
+
+
+def test_local_startup_accepts_padded_secret_path_and_explicit_overrides(tmp_path, monkeypatch):
+    monkeypatch.setenv("HARUJIDO_WEB_SECRET", b64encode(secrets.token_bytes(32)).decode("ascii"))
+    monkeypatch.setenv("HARUJIDO_WEB_STORE", "corrupted\nstore")
+    monkeypatch.setenv("HARUJIDO_WEB_QIMEN_ENABLED", "corrupted\nflag")
+    monkeypatch.setenv("HARUJIDO_DEEP_MODEL_LABEL", "corrupted\nlabel")
+    store = tmp_path / "hermes" / "HERMES_DATA" / "web.sqlite3"
+    app = create_app({"TESTING": True, "PUBLIC_ORIGIN": "", "WEB_STORE": store,
+                      "QIMEN_ENABLED": False, "HARUJIDO_DEEP_MODEL_LABEL": "development"})
+    assert app.config["SECRET_KEY"].endswith("=")
+    assert app.config["QIMEN_ENABLED"] is False
+    assert store.is_file()
 
 
 @pytest.mark.parametrize("origin", [
@@ -147,6 +241,25 @@ def test_startup_rejects_adjacent_env_key_in_privacy_contact(tmp_path, monkeypat
     "https://harujido.example.testHERMES_SETTING",
     "https://harujido.example.testSETTING=synthetic-test-value",
     "https://[synthetic-test-value]",
+    "https://harujido.example.test:bad",
+    "https://harujido.example.test:99999",
+    "https://sample。INVALID.",
+    "https://sample.INVALID。",
+    "https://sample\uff0eINVALID\uff61",
+    "https://sample%2eINVALID",
+    "https://sample.INVALID\\foo",
+    "https://sample.INVALID\u200b",
+    "https://harujido.example.test:0",
+    "https://harujido.example.test:",
+    "https://harujido.example.test//",
+    "https://harujido.example..test",
+    "https://harujido.-example.test",
+    "https://harujido_exam.test",
+    "https://@harujido.example.test",
+    "https://harujido.example.test\x80",
+    "https://harujido.example.test\u00a0",
+    "https://harujido.example.test\ue000",
+    None,
     "/",
 ])
 def test_public_origin_rejects_malformed_origin(tmp_path, origin):
@@ -186,11 +299,23 @@ def test_public_origin_accepts_filled_labels_and_apostrophes(tmp_path):
 
 
 def test_empty_public_origin_allows_local_development(tmp_path):
-    app = make_app(tmp_path, PUBLIC_ORIGIN="", OPERATOR_NAME="TODO",
-                   PRIVACY_EFFECTIVE_DATE="2026-12-03\u2028")
+    app = make_app(tmp_path, PUBLIC_ORIGIN="", OPERATOR_NAME="TODO", PRIVACY_EFFECTIVE_DATE="2026-02-30")
     assert app.config["PRIVACY_EFFECTIVE_DATE"] == ""
     assert app.test_client().get("/privacy").status_code == 200
     assert (tmp_path / "web.sqlite3").exists()
+
+
+@pytest.mark.parametrize("contact", ["privacy@example.invalidated", "privacy@example.invalid.com"])
+def test_public_privacy_accepts_real_suffixes_and_possessives(tmp_path, contact):
+    config = {**PUBLIC_PRIVACY_CONFIG, "OPERATOR_NAME": "James' Books",
+              "OPERATOR_BUSINESS_INFO": "10 St James' Street, London", "PRIVACY_CONTACT": contact}
+    app = make_app(tmp_path, PUBLIC_ORIGIN="https://하루지도.example.test:65535/", **config)
+    host = "하루지도.example.test".encode("idna").decode("ascii")
+    response = app.test_client().get("/privacy", base_url=f"https://{host}:65535")
+    assert response.status_code == 200
+    assert "James&#39; Books" in response.text
+    assert "10 St James&#39; Street, London" in response.text
+    assert contact in response.text
 
 
 @pytest.mark.parametrize("value", ["2026-2-01", "2026-02-30", "20261203", "<script>", "invalid"])

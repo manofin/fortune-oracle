@@ -13,6 +13,7 @@ import posixpath
 import re
 import threading
 import time
+from unicodedata import category
 from urllib.parse import urlsplit
 
 from flask import Flask, g, jsonify, request, render_template, send_file, send_from_directory
@@ -288,94 +289,136 @@ def _cacheable_integrated(result):
     return _records(result.get("themes"), valid_theme)
 
 
-_CONFIG_ENV_ARTIFACT = re.compile(r"[\x00-\x1f\x7f\u0085\u2028\u2029]|HARUJIDO_|HERMES_|[A-Z][A-Z0-9_]{2,}=")
+_CONFIG_CONTROL = r"[\x00-\x1f\x7f\u0085\u2028\u2029]"
+_CONFIG_ENV_ARTIFACT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_|HERMES_|[A-Z][A-Z0-9_]{{2,}}=")
+_SWALLOWED_ENV_ASSIGNMENT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_WEB_|[A-Z][A-Z0-9]*_[A-Z0-9_]+=")
 _CONFIG_PLACEHOLDER = re.compile(
     r"미기재|운영\s*전\s*입력|입력\s*예정|\{\{.*?\}\}|\b(?:TODO|TBD|FIXME|PLACEHOLDER|CHANGEME)\b",
     re.IGNORECASE,
 )
 _BUSINESS_LABELS = re.compile(r"(?:상호|대표자|사업자등록번호|주소){2,}")
-_INVALID_DOMAIN = re.compile(r"\.invalid(?![\w-]|\.[\w-])", re.IGNORECASE)
+_INVALID_DOMAIN = re.compile(r"\.invalid(?![A-Za-z0-9-]|\.[A-Za-z0-9-])", re.IGNORECASE | re.ASCII)
 _WHOIS_PROXY_EMAIL = re.compile(
-    r"@(?:[a-z0-9-]+\.)*(?:whoisprivacyservices|whoisguard|privacyprotect|domainsbyproxy|"
+    r"@(?:[^\s@.]+\.)*(?:whoisprivacyservices|whoisguard|privacyprotect|domainsbyproxy|"
     r"contactprivacy|withheldforprivacy|whoisproxy|privacyguardian)\.[a-z0-9-]+",
     re.IGNORECASE,
 )
-_WORD_APOSTROPHE = re.compile(r"(?<=[A-Za-z])'(?=[A-Za-z])")
+_WORD_APOSTROPHE = re.compile(r"(?<=[A-Za-z])'(?=[A-Za-z])|(?<=[A-Za-z][sS])'(?=\s|[.,;:])")
+_DOMAIN_DOTS = str.maketrans("\u3002\uff0e\uff61", "...")
+_DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_PRIVACY_KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
+                 "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
+_FEATURE_FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED")
+_SECRET_ENV_NAME = "HARUJIDO_WEB_SECRET"
+_WEB_ENV_KEYS = {
+    "SECRET_KEY": _SECRET_ENV_NAME,
+    "WEB_STORE": "HARUJIDO_WEB_STORE",
+    **{key: f"HARUJIDO_WEB_{key}" for key in ("PUBLIC_ORIGIN", "VERSION", *_PRIVACY_KEYS, *_FEATURE_FLAGS)},
+}
+
+
+def _normalize_privacy_setting(value):
+    return "".join(ch for ch in value if category(ch) != "Cf").translate(_DOMAIN_DOTS).strip()
+
+
+def _has_broken_quotes(value):
+    return (value.startswith("'") or value.endswith("'")
+            or (value.startswith('"') and value.endswith('"'))
+            or value.count('"') % 2 != 0 or _WORD_APOSTROPHE.sub("", value).count("'") % 2 != 0)
+
+
+def _has_privacy_env_artifact(raw, normalized):
+    return (_CONFIG_ENV_ARTIFACT.search(raw) or _CONFIG_ENV_ARTIFACT.search(normalized)
+            or _has_broken_quotes(normalized))
 
 
 def _valid_public_privacy_setting(value):
-    if not _nonempty_text(value) or _CONFIG_ENV_ARTIFACT.search(value):
+    if not isinstance(value, str):
         return False
-    value = value.strip()
-    if (value.startswith("'") or value.endswith("'")
-            or (value.startswith('"') and value.endswith('"'))
-            or value.count('"') % 2 or _WORD_APOSTROPHE.sub("", value).count("'") % 2):
+    normalized = _normalize_privacy_setting(value)
+    if not normalized or _has_privacy_env_artifact(value, normalized):
         return False
-    return not (_CONFIG_PLACEHOLDER.search(value)
-                or _BUSINESS_LABELS.fullmatch(re.sub(r"[\W_]+", "", value))
-                or _INVALID_DOMAIN.search(value) or _WHOIS_PROXY_EMAIL.search(value))
+    return not (_CONFIG_PLACEHOLDER.search(normalized)
+                or _BUSINESS_LABELS.fullmatch(re.sub(r"[\W_]+", "", normalized))
+                or _INVALID_DOMAIN.search(normalized) or _WHOIS_PROXY_EMAIL.search(normalized))
+
+
+def _validate_env_corruption(config, remaining_env, overrides):
+    corrupted = []
+    for key in _PRIVACY_KEYS:
+        value = config[key]
+        if isinstance(value, str) and value:
+            normalized = _normalize_privacy_setting(value)
+            if _has_privacy_env_artifact(value, normalized) or (not normalized and value.strip()):
+                corrupted.append(_WEB_ENV_KEYS[key])
+    for key in ("SECRET_KEY", "VERSION", "WEB_STORE", *_FEATURE_FLAGS):
+        value = config[key]
+        if key == "WEB_STORE" and isinstance(value, os.PathLike):
+            value = os.fsdecode(value)
+        if isinstance(value, str) and _SWALLOWED_ENV_ASSIGNMENT.search(value):
+            corrupted.append(_WEB_ENV_KEYS[key])
+    corrupted.extend(
+        key for key, value in sorted(remaining_env.items())
+        if key not in overrides and _SWALLOWED_ENV_ASSIGNMENT.search(value)
+    )
+    if corrupted:
+        raise RuntimeError("Corrupted Harujido environment settings: " + ", ".join(corrupted))
 
 
 def _public_origin_host(origin):
     error = "HARUJIDO_WEB_PUBLIC_ORIGIN must be an HTTPS origin without a path"
     # urlsplit strips some control characters, so inspect the original setting first.
-    if (not isinstance(origin, str) or _CONFIG_ENV_ARTIFACT.search(origin)
-            or _CONFIG_PLACEHOLDER.search(origin) or re.search(r"""[\s"'?#]""", origin)):
+    if (not isinstance(origin, str) or not origin or _CONFIG_ENV_ARTIFACT.search(origin)
+            or _CONFIG_PLACEHOLDER.search(origin) or re.search(r"""[\s"'\\%?#@]""", origin)
+            or any(category(ch) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs") for ch in origin)):
         raise RuntimeError(error)
     try:
-        parsed = urlsplit(origin.rstrip("/"))
-    except ValueError:
+        parsed = urlsplit(origin)
+        port = parsed.port
+        hostname = (parsed.hostname or "").encode("idna").decode("ascii").lower()
+    except ValueError:  # Includes UnicodeError from IDNA conversion.
         raise RuntimeError(error) from None
-    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
-            or parsed.password is not None or parsed.path or parsed.query or parsed.fragment):
+    if (parsed.scheme != "https" or not hostname or parsed.netloc.endswith(":")
+            or parsed.path not in ("", "/") or (port is not None and not 1 <= port <= 65535)):
         raise RuntimeError(error)
-    if ("." + parsed.hostname.rstrip(".")).endswith((".invalid", ".example.com", ".example.net", ".example.org")):
+    if ":" in hostname:  # urlsplit validates bracketed IPv6 literals.
+        return hostname
+    domain = hostname.removesuffix(".")
+    if (parsed.netloc.startswith("[") or len(domain) > 253
+            or not all(_DNS_LABEL.fullmatch(label) for label in domain.split("."))
+            or ("." + domain).endswith((".invalid", ".example.com", ".example.net", ".example.org"))):
         raise RuntimeError(error)
-    return parsed.hostname
+    return hostname
 
 
 def create_app(config=None):
     static = Path(__file__).parent / "static"
     app = Flask(__name__, static_folder=None, template_folder="static")
     app.config.update(
-        SECRET_KEY=os.environ.get("HARUJIDO_WEB_SECRET", ""),
-        WEB_STORE=os.environ.get("HARUJIDO_WEB_STORE", ""),
         COOKIE_SECURE=True, COOKIE_NAME="harujido_session", SESSION_LIFETIME=90 * 86400,
         MAX_CONTENT_LENGTH=8192, MAX_FORM_PARTS=20,
-        NOW=None, VERSION=os.environ.get("HARUJIDO_WEB_VERSION", "development"),
+        NOW=None,
         CLEANUP_INTERVAL=60,
         CALCULATION_WAIT_SECONDS=5.0,
         READING_CACHE_MAX_SESSIONS=256, READING_CACHE_MAX_BYTES=32 * 1024 * 1024,
         READING_CACHE_TTL_SECONDS=86400,
         RATE_LIMIT_REQUESTS=120, RATE_LIMIT_WINDOW=60, RATE_LIMIT_CAPACITY=4096,
         RATE_LIMIT_INGRESS_REQUESTS=3600,
-        PUBLIC_ORIGIN=os.environ.get("HARUJIDO_WEB_PUBLIC_ORIGIN", ""),
-        INTEGRATED_ENABLED=os.environ.get("HARUJIDO_WEB_INTEGRATED_ENABLED", "") == "1",
-        BIRTH_LOCATION_ENABLED=os.environ.get("HARUJIDO_WEB_BIRTH_LOCATION_ENABLED", "") == "1",
-        QIMEN_ENABLED=os.environ.get("HARUJIDO_WEB_QIMEN_ENABLED", "") == "1",
-        CONCERN_PREVIEW_ENABLED=os.environ.get("HARUJIDO_WEB_CONCERN_PREVIEW_ENABLED", "") == "1",
     )
-    privacy_keys = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
-                    "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
-    app.config.update({key: os.environ.get("HARUJIDO_WEB_" + key, "") for key in privacy_keys})
-    app.config.update(config or {})
+    remaining_env = {key: value for key, value in os.environ.items() if key.startswith("HARUJIDO_")}
+    for key, env_key in _WEB_ENV_KEYS.items():
+        app.config[key] = remaining_env.pop(env_key, "development" if key == "VERSION" else "")
+    overrides = config or {}
+    app.config.update(overrides)
     valid_effective_date = _iso_day(app.config["PRIVACY_EFFECTIVE_DATE"])
-    # Environment opt-in is exactly "1"; Python callers must supply actual True.
-    # A non-empty string such as "false" must never publish a reserved feature.
-    for flag in ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED"):
-        app.config[flag] = app.config[flag] is True
-    if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
-        raise RuntimeError("Set HARUJIDO_WEB_SECRET (at least 32 characters) and a separate HARUJIDO_WEB_STORE path")
     public_origin = app.config["PUBLIC_ORIGIN"]
     if public_origin != "":
         hostname = _public_origin_host(public_origin)
         public_origin = public_origin.rstrip("/")
         # Configure the public address explicitly; never trust client-supplied proxy headers.
         app.config["TRUSTED_HOSTS"] = [hostname, "127.0.0.1", "localhost"]
-        if not app.config["COOKIE_SECURE"]:
-            raise RuntimeError("Public hosting requires secure session cookies")
         invalid_privacy = [
-            f"HARUJIDO_WEB_{key}" for key in privacy_keys
+            _WEB_ENV_KEYS[key] for key in _PRIVACY_KEYS
             if not _valid_public_privacy_setting(app.config[key])
             or (key == "PRIVACY_EFFECTIVE_DATE" and not valid_effective_date)
         ]
@@ -384,6 +427,16 @@ def create_app(config=None):
                 "HARUJIDO_WEB_PUBLIC_ORIGIN requires valid, non-empty privacy settings: "
                 + ", ".join(invalid_privacy)
             )
+    # A broken EnvironmentFile value may absorb the origin or be erased by normalization.
+    _validate_env_corruption(app.config, remaining_env, overrides)
+    # Environment opt-in is exactly "1"; Python callers must supply actual True.
+    for flag in _FEATURE_FLAGS:
+        value = app.config[flag]
+        app.config[flag] = value is True if flag in overrides else value == "1"
+    if len(app.config["SECRET_KEY"]) < 32 or not app.config["WEB_STORE"]:
+        raise RuntimeError("Set HARUJIDO_WEB_SECRET (at least 32 characters) and a separate HARUJIDO_WEB_STORE path")
+    if public_origin and not app.config["COOKIE_SECURE"]:
+        raise RuntimeError("Public hosting requires secure session cookies")
     if not valid_effective_date:
         app.config["PRIVACY_EFFECTIVE_DATE"] = ""
     limiter = FixedWindowLimiter(
@@ -726,7 +779,7 @@ def create_app(config=None):
         # Public privacy policy: no session lookup, no calculation, no metrics.
         return render_template(
             "privacy.html",
-            privacy={key: app.config[key] or "미기재 — 운영 전 입력 예정" for key in privacy_keys},
+            privacy={key: app.config[key] or "미기재 — 운영 전 입력 예정" for key in _PRIVACY_KEYS},
             birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
             retention_days=(lambda days: int(days) if days.is_integer() else round(days, 2))(
                 app.config["SESSION_LIFETIME"] / 86400),
