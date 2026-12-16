@@ -69,7 +69,7 @@ class Contact:
     action: str
 
 
-CONTACT_PRIORITY = ("일지 충", "대운 충", "일지 합", "대운 합", "대운 중첩", "보완", "주의")
+CONTACT_PRIORITY = ("일지 충", "대운 충", "일지 합", "대운 합", "대운 중첩", "일지 동지", "삼합", "보완", "주의")
 ELEMENT_ACTIONS = {
     "목": ("작은 초안을 시작해 보세요.", "새로 펼칠 일은 하나만 남겨 보세요."),
     "화": ("생각 한 가지를 직접 전해 보세요.", "답을 보내기 전에 속도를 늦춰 보세요."),
@@ -139,9 +139,7 @@ def _dayun_contacts(period, cycle):
 
 
 def _rank(contact):
-    if contact.kind in CONTACT_PRIORITY:
-        return CONTACT_PRIORITY.index(contact.kind)
-    return len(CONTACT_PRIORITY)
+    return CONTACT_PRIORITY.index(contact.kind)
 
 
 def _temperament(chapters, kind):
@@ -187,8 +185,9 @@ def build_monthly_reflection(seun, eight_char, dayun, yongshen, chapters):
     quarters = []
     for start in range(0, len(months), 3):
         period = months[start:start + 3]
-        focus = min(period, key=lambda month: min(map(_rank, month["contacts"]), default=len(CONTACT_PRIORITY)))
-        contact = next(iter(focus["contacts"]), None)
+        focus = min(period, key=lambda month: _rank(month["contacts"][0]) if month["contacts"]
+                    else len(CONTACT_PRIORITY) + 1)
+        contact = focus["contacts"][0] if focus["contacts"] else None
         kind = contact.kind if contact else ""
         theme = _temperament(chapters, kind)
         context = [f"일지 {day_branch}"]

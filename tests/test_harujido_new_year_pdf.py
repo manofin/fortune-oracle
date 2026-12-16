@@ -14,22 +14,9 @@ SPEC = importlib.util.spec_from_file_location("harujido_new_year_pdf", SCRIPT)
 pdf = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(pdf)
 
-from hermes_ext.harujido import ephemeris, new_year_monthly  # noqa: E402
-
-
 @pytest.fixture(autouse=True)
-def no_astronomy(request, monkeypatch, tmp_path):
-    if "local_ephemeris" not in request.fixturenames:
-        monkeypatch.setenv("HARUJIDO_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
-
-
-@pytest.fixture
-def local_ephemeris():
-    try:
-        ephemeris.resources()
-    except ephemeris.EphemerisUnavailable:
-        pytest.skip("로컬 Skyfield와 검증된 DE440s가 필요합니다.")
-    return ephemeris.kernel_path()
+def no_astronomy(monkeypatch, tmp_path):
+    monkeypatch.setenv("HARUJIDO_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
 
 
 @pytest.fixture
@@ -50,6 +37,7 @@ def test_synthetic_adult_samples(name, profile):
     assert set(bundle["eight_char"]) == {"year", "month", "day", "time"}
     assert len(bundle["dayun"]["cycles"]) == 12
     assert sum(c["is_current"] for c in bundle["dayun"]["cycles"]) == 1
+    assert "<h2>현재 대운과 인생의 위치</h2>" in sheet(output, "dayun")
     assert bundle["ziwei"]["status"] == "ready"
     assert len(bundle["ziwei"]["palaces"]) == 12
     assert pdf.validate_html_report(output, profile)["external_urls"] == 0
@@ -102,14 +90,20 @@ def _assert_personal_pages_differ(left, right):
     months_left, months_right = (sheet(html, "months") for html in (left, right))
     summary_pattern = r"월운 접점</h3><p>(.*?)</p>"
     assert re.search(summary_pattern, months_left)[1] != re.search(summary_pattern, months_right)[1]
-    monthly = [re.findall(r'<span class="month-contact">(.*?)</span> ([^<]+)', html)
+    monthly = [re.findall(r'<span class="month-contact">(.*?)</span> \d+월에는 ([^<]+)', html)
                for html in (months_left, months_right)]
     assert [len(rows) for rows in monthly] == [12, 12]
-    assert sum(a != b for a, b in zip(*monthly, strict=True)) >= 4
+    paired_months = list(zip(*monthly, strict=True))
+    assert sum(label_a != label_b for (label_a, _), (label_b, _) in paired_months) >= 4
+    assert sum(action_a != action_b for (_, action_a), (_, action_b) in paired_months) >= 4
     cards = [re.findall(r'<div class="worksheet">.*?</h3>(.*?)<div class="grid">', sheet(html, "worksheet"), re.S)
              for html in (left, right)]
     assert [len(rows) for rows in cards] == [4, 4]
     assert all(a != b for a, b in zip(*cards, strict=True))
+    questions = [[re.search(r"<p>([^<]+\?)</p>", card)[1] for card in report] for report in cards]
+    assert all(a != b for a, b in zip(*questions, strict=True))
+    prompts = [[question.split("에 비춰 볼 때, ", 1)[1] for question in report] for report in questions]
+    assert sum(a != b for a, b in zip(*prompts, strict=True)) >= 3
 
 
 def test_same_day_stem_different_day_branch_and_dayun_differs_on_pages_9_and_10():
@@ -132,7 +126,26 @@ def test_same_day_stem_different_day_branch_and_dayun_differs_on_pages_9_and_10(
     assert "삼합 금 동참" in sheet(outputs[0], "months")
     assert "삼합 목 완성" in sheet(outputs[1], "months")
     focus = [[quarter["focus"]["calendar_month"] for quarter in b["monthly"]["quarters"]] for b in bundles[:2]]
-    assert focus == [[3, 7, 8, 12], [2, 5, 8, 1]]
+    assert focus == [[3, 7, 9, 12], [2, 5, 8, 1]]
+
+
+@pytest.mark.parametrize("profile", [
+    dict(birth_date="2003-01-24", birth_time="06:00", gender="female"),
+    dict(birth_date="2003-11-20", unknown_time=True),
+])
+def test_quarter_focus_outranks_empty_months(profile):
+    bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
+    monthly = bundle["monthly"]
+    assert monthly["months"][6]["calendar_month"] == 8
+    assert monthly["months"][6]["contacts"] == []
+    focus = monthly["quarters"][2]["focus"]
+    assert (focus["calendar_month"], focus["pillar"], focus["contacts"][0].kind) == (9, "己酉", "일지 동지")
+    worksheet = sheet(pdf.render_new_year_html(bundle), "worksheet")
+    assert "3분기 집중 구간 · 9월(백로 己酉)" in worksheet
+    if profile.get("unknown_time"):
+        spring_focus = monthly["quarters"][1]["focus"]
+        assert (spring_focus["calendar_month"], spring_focus["contacts"][0].kind) == (5, "삼합")
+        assert "대운" not in worksheet
 
 
 def test_kst_boundaries_from_bridge_fallback(bundle):
@@ -145,30 +158,21 @@ def test_kst_boundaries_from_bridge_fallback(bundle):
     assert months[-1]["term"] == "소한" and months[-1]["end_date"] == "2028-02-03"
     html = pdf.render_new_year_html(bundle)
     body = sheet(html, "months")
-    assert "양력 기간 (KST)" in body and "11-08 00:38" in body
+    assert "양력 기간 (KST)" in body and "11-08 00시 38분" in body
     assert "lunar-javascript 절기표를 한국 시간으로 환산했습니다." in body
     assert "2027-11-07" in sheet(html, "worksheet") and "2027-11-08" in sheet(html, "worksheet")
 
 
-def test_de440s_kst_boundaries_match_bridge_fallback(local_ephemeris, tmp_path):
-    profile = pdf.validate_birth(pdf.SAMPLES[0][1], allow_location=True)
-    raw = pdf.calculate_bazi_from_profile(profile, reference_date="2027-02-06").seun
-    assert raw["basis"] == "lichun_and_jieqi_utc_plus_8"
-    assert raw["months"][9]["start_date"] == "2027-11-07"
-    precise, source = new_year_monthly.solar_month_boundaries(raw)
-    assert source == "skyfield-de440s"
-    localized = new_year_monthly.localize_seun(raw)
-    with pdf._ephemeris_scope(tmp_path / "absent.bsp"):
-        fallback, source = new_year_monthly.solar_month_boundaries(raw)
-        assert source == "lunar-javascript"
-        fallback_localized = new_year_monthly.localize_seun(raw)
-    assert len(precise) == len(fallback) == 13
-    assert all(abs((a - b).total_seconds()) < 3 for a, b in zip(precise, fallback, strict=True))
-    for a, b in zip(localized["months"], fallback_localized["months"], strict=True):
-        assert (a["start_date"], a["end_date"]) == (b["start_date"], b["end_date"])
-    assert localized["months"][0]["start_kst"] == "2027-02-04 10:46"
-    assert localized["months"][9]["start_kst"] == "2027-11-08 00:38"
-    assert localized["end_date"] == "2028-02-03"
+def test_solar_term_clock_format_is_independent_of_birth_time():
+    stamps = []
+    for clock in ("10:46", "10:47"):
+        profile = dict(birth_date="1990-06-15", birth_time=clock, gender="female")
+        bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
+        months = sheet(pdf.render_new_year_html(bundle), "months")
+        assert clock not in months
+        stamps.append(re.findall(r'<span class="dates">(\d{2}-\d{2} \d{2}시 \d{2}분)</span>', months))
+    assert len(stamps[0]) == 12 and stamps[0][0] == "02-04 10시 46분"
+    assert stamps[0] == stamps[1]
 
 
 def test_calculation_scope_appears_only_on_basis_sheet(bundle):
@@ -229,9 +233,29 @@ def test_unknown_clock_keeps_honest_limits():
     assert "<li>사주 대운 미산출</li>" in cover
     assert "<li>현재 대운</li>" not in cover
     assert "<strong>현재 구간</strong> · 사주 대운" not in cover
+    dayun = sheet(html, "dayun")
+    assert "<h2>사주 대운 미산출</h2>" in dayun
+    assert re.findall(r"<p>(.*?)</p>", dayun) == [bundle["dayun"]["reason"]]
     assert "이 장에서는 사주 세운을 바탕으로 2027년의 흐름을 읽습니다." in sheet(html, "months")
     assert "대운" not in sheet(html, "worksheet")
     assert "일지 亥" in sheet(html, "worksheet") and "보완 오행" in sheet(html, "worksheet")
+
+
+def test_ready_dayun_outside_report_year_shows_timeline_without_current_cycle():
+    profile = dict(birth_date="2025-05-17", birth_time="04:30", gender="female")
+    bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
+    assert bundle["dayun"]["status"] == "ready"
+    assert bundle["dayun"]["current_index"] is None
+    html = pdf.render_new_year_html(bundle)
+    cover, dayun = (sheet(html, name) for name in ("cover", "dayun"))
+    assert "<strong>대운 표</strong> · 기준 연도 구간 밖(전체 대운 표 제공)" in cover
+    assert "<li>대운 표 (기준 연도 밖)</li>" in cover
+    assert "현재 구간" not in cover and "<li>현재 대운</li>" not in cover
+    assert "<h2>사주 대운 표와 기준 연도</h2>" in dayun
+    assert "2027년은 첫 대운 시작 전입니다." in dayun
+    assert "2031년 11월에 시작하는 것으로 계산됩니다" in dayun
+    assert "<table" in dayun and 'class="current"' not in dayun
+    assert all(escape(line) in dayun for line in bundle["dayun"]["limits"])
 
 
 def test_cover_discloses_missing_gender_and_ephemeris():
@@ -493,6 +517,19 @@ def test_pdf_rejects_literal_leaks(content):
     with pytest.raises(ValueError, match="원문"):
         pdf.validate_pdf_bytes(document, profile)
     assert pdf.validate_pdf_bytes(document, profile, raw_birth_allowed=True)["pages"] == 12
+
+
+@pytest.mark.parametrize("term", ["UTC+8", "중국 표준시", "이 화면", "중국\n표준시"])
+@pytest.mark.parametrize("encoded", [False, True], ids=["literal", "cid"])
+def test_pdf_rejects_forbidden_terms(term, encoded):
+    if encoded:
+        target = term.encode("utf-16-be").hex().encode("ascii")
+        cmap = b"1 beginbfchar\n<0001> <" + target + b">\nendbfchar"
+        document = _pdf_fixture(content=b"BT /F4 10 Tf <0001> Tj ET", cmap=cmap)
+    else:
+        document = _pdf_fixture(content=b"BT (" + term.encode() + b") Tj ET")
+    with pytest.raises(ValueError, match="금지 표현"):
+        pdf.validate_pdf_bytes(document, {}, raw_birth_allowed=True)
 
 
 @pytest.mark.parametrize("token,target,match", [(b"000B", b"0030", "원문"), (b"000C", b"FFFD", r"U\+FFFD")])

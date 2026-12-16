@@ -78,7 +78,7 @@ def test_astronomy_collects_its_inventory_and_fast_archetypes():
     assert len(runner.profile_paths("astronomy")) == 13
     assert {path for path in runner.profile_paths("astronomy") if path.startswith("tests/")} == {
         runner.ARCHETYPE_FILE,
-        "tests/test_harujido_new_year_pdf.py",
+        "tests/test_harujido_new_year_monthly.py",
         "tests/test_harujido_qimen_bridge.py",
         "tests/test_harujido_qimen_chaibu.py",
         "tests/test_harujido_qimen_report.py",

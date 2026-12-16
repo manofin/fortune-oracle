@@ -374,6 +374,9 @@ def _cover(bundle, include_raw_birth):
                   "성별 미입력" if missing_gender else dayun["reason"])
         current = _paragraph(f"· {reason}", "사주 대운 미산출")
         toc_dayun = "사주 대운 미산출"
+    elif dayun["current_index"] is None:
+        current = _paragraph("· 기준 연도 구간 밖(전체 대운 표 제공)", "대운 표")
+        toc_dayun = "대운 표 (기준 연도 밖)"
     mark = """<svg class="ring" viewBox="0 0 44 44" fill="none" stroke-width="8" aria-hidden="true">
       <circle cx="22" cy="22" r="17" stroke="#2e4b7c"/>
       <path stroke="#3f9a6c" d="M22 5A17 17 0 0 1 38.2572 17.0297"/>
@@ -486,20 +489,25 @@ def _chapter(chapter):
 def _dayun(bundle):
     data, year = bundle["dayun"], bundle["year"]
     if data["status"] != "ready":
-        html = f'<div class="note">{_paragraph(data["reason"])}</div>'
-    else:
-        rows = [[f'<span class="years">{c["start_year"]}–{c["end_year"]}</span>',
-                 f'{c["age_from"]}–{c["age_to"]}세',
-                 escape(f'{c["pillar"]} {c["pillar_korean"]}'),
-                 escape(f'{c["stem_element"]} · {c["branch_element"]}'),
-                 escape(c["ten_god"]), "현재 구간" if c["is_current"] else ""] for c in data["cycles"]]
-        html = _paragraphs(data["summary"]) + _table(
-            ("연도", "연 나이", "간지", "오행", "십성", f"{year}년 기준"), rows,
-            css="compact", current=data["current_index"])
+        return _sheet("dayun", "사주 대운 미산출", f'<div class="note">{_paragraph(data["reason"])}</div>')
+    rows = [[f'<span class="years">{c["start_year"]}–{c["end_year"]}</span>',
+             f'{c["age_from"]}–{c["age_to"]}세',
+             escape(f'{c["pillar"]} {c["pillar_korean"]}'),
+             escape(f'{c["stem_element"]} · {c["branch_element"]}'),
+             escape(c["ten_god"]), "현재 구간" if c["is_current"] else ""] for c in data["cycles"]]
+    summary = data["summary"]
+    if year < data["cycles"][0]["start_year"]:
+        summary = [line.replace("에 시작되었습니다", "에 시작하는 것으로 계산됩니다") for line in summary]
+    html = _paragraphs(summary) + _table(
+        ("연도", "연 나이", "간지", "오행", "십성", f"{year}년 기준"), rows,
+        css="compact", current=data["current_index"])
+    title = "사주 대운 표와 기준 연도"
+    if data["current_index"] is not None:
+        title = "현재 대운과 인생의 위치"
         html += (f'<div class="card">{_paragraph(data["interpretation"], "구간 해석")}'
                  + _paragraph(data["reflection"], "성찰과 실천") + "</div>")
     html += f'<div class="small muted">{_paragraphs(data.get("limits", []))}</div>'
-    return _sheet("dayun", "현재 대운과 인생의 위치", html, "사주 대운")
+    return _sheet("dayun", title, html, "사주 대운")
 
 
 def _months(bundle):
@@ -520,10 +528,9 @@ def _months(bundle):
         action = contacts[0].action if contacts else "평소 방식으로 해 본 결과를 적으세요."
         personal = (f'<br><span class="month-contact">[{escape(labels)}]</span> '
                     f'{month["calendar_month"]}월에는 {escape(action)}')
-        stamp = month["start_kst"][5:]
-        # The privacy checker also rejects a time that happens to equal a birth input.
-        if stamp[-5:] == bundle["profile"]["birth_time"]:
-            stamp = stamp[:-3] + "시 " + stamp[-2:] + "분"
+        date, clock = month["start_kst"][5:].split()
+        hour, minute = clock.split(":")
+        stamp = f"{date} {hour}시 {minute}분"
         rows.append([f"<strong>{month['term']}</strong> {escape(month['label'])}"
                      f'<br><span class="dates">{escape(stamp)}</span>',
                      f'<span class="dates">{month["start_date"]}<br>~ {month["end_date"]}</span>',
@@ -746,6 +753,9 @@ def _check_repetition(sheet_blocks, sheet_runs):
 def _check_text(text, profile, *, allow_birth):
     if "\ufffd" in text:
         raise ValueError("출력에 깨진 문자(U+FFFD)가 있습니다.")
+    normalized = " ".join(text.split())
+    if any(word in normalized for word in FORBIDDEN):
+        raise ValueError("출력에 금지 표현이 있습니다.")
     if allow_birth:
         return
     for key in ("birth_date", "birth_date_input", "birth_time"):
@@ -776,8 +786,6 @@ def validate_html_report(html, profile, *, raw_birth_allowed=False):
         _check_text(text, profile, allow_birth=raw_birth_allowed)
         if WEB_URL.search(text):
             raise ValueError("HTML에 외부 HTTP URL이 있습니다.")
-        if any(word in text for word in FORBIDDEN):
-            raise ValueError("HTML에 금지 표현이 있습니다.")
     if not all(word in rendered for word in REQUIRED):
         raise ValueError("HTML에 필수 고지가 빠졌습니다.")
     return {"replacement_chars": 0, "external_urls": 0, "required_notices": True,
@@ -1002,7 +1010,7 @@ def validate_pdf_bytes(pdf_bytes, profile, *, min_pages=10, max_pages=18, raw_bi
             _check_text(text, profile, allow_birth=raw_birth_allowed)
     except (KeyError, IndexError, RecursionError, zlib.error) as exc:
         raise ValueError("PDF 객체 또는 콘텐츠 스트림을 읽지 못했습니다.") from exc
-    return {"pages": len(pages), "bytes": len(pdf_bytes), "replacement_chars": 0,
+    return {"pages": len(pages), "bytes": len(pdf_bytes), "replacement_chars": 0, "forbidden_words": 0,
             "raw_birth_allowed": raw_birth_allowed}
 
 
