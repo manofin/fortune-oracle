@@ -13,7 +13,7 @@ import posixpath
 import re
 import threading
 import time
-from unicodedata import category
+from unicodedata import category, normalize
 from urllib.parse import urlsplit
 
 from flask import Flask, g, jsonify, request, render_template, send_file, send_from_directory
@@ -289,9 +289,9 @@ def _cacheable_integrated(result):
     return _records(result.get("themes"), valid_theme)
 
 
-_CONFIG_CONTROL = r"[\x00-\x1f\x7f\u0085\u2028\u2029]"
+_CONFIG_CONTROL = r"[\x00-\x1f\x7f-\x9f\u2028\u2029]"
 _CONFIG_ENV_ARTIFACT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_|HERMES_|[A-Z][A-Z0-9_]{{2,}}=")
-_SWALLOWED_ENV_ASSIGNMENT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_WEB_|[A-Z][A-Z0-9]*_[A-Z0-9_]+=")
+_SWALLOWED_ENV_ASSIGNMENT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_WEB_|[A-Z][A-Z0-9]*_[A-Z0-9_]+=(?!=*\Z)")
 _CONFIG_PLACEHOLDER = re.compile(
     r"미기재|운영\s*전\s*입력|입력\s*예정|\{\{.*?\}\}|\b(?:TODO|TBD|FIXME|PLACEHOLDER|CHANGEME)\b",
     re.IGNORECASE,
@@ -303,7 +303,6 @@ _WHOIS_PROXY_EMAIL = re.compile(
     r"contactprivacy|withheldforprivacy|whoisproxy|privacyguardian)\.[a-z0-9-]+",
     re.IGNORECASE,
 )
-_WORD_APOSTROPHE = re.compile(r"(?<=[A-Za-z])'(?=[A-Za-z])|(?<=[A-Za-z][sS])'(?=\s|[.,;:])")
 _DOMAIN_DOTS = str.maketrans("\u3002\uff0e\uff61", "...")
 _DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _PRIVACY_KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
@@ -317,30 +316,51 @@ _WEB_ENV_KEYS = {
 }
 
 
-def _normalize_privacy_setting(value):
-    return "".join(ch for ch in value if category(ch) != "Cf").translate(_DOMAIN_DOTS).strip()
+def _privacy_setting_forms(value):
+    normalized = "".join(ch for ch in value if category(ch) != "Cf").translate(_DOMAIN_DOTS).strip()
+    folded = normalize("NFKC", normalized).translate(_DOMAIN_DOTS)
+    return normalized, folded
+
+
+def _has_unbalanced_single_quotes(value):
+    in_quote = False
+    for index, char in enumerate(value):
+        if char != "'":
+            continue
+        prev = value[index - 1] if index else ""
+        nxt = value[index + 1:index + 2]
+        if prev.isascii() and prev.isalpha() and nxt.isascii() and nxt.isalpha():
+            continue
+        prev2 = value[index - 2] if index >= 2 else ""
+        if (not in_quote and prev2.isascii() and prev2.isalpha() and prev in ("s", "S")
+                and nxt in (" ", "\t", ".", ",", ";", ":", ")")):
+            continue
+        in_quote = not in_quote
+    return in_quote
 
 
 def _has_broken_quotes(value):
     return (value.startswith("'") or value.endswith("'")
             or (value.startswith('"') and value.endswith('"'))
-            or value.count('"') % 2 != 0 or _WORD_APOSTROPHE.sub("", value).count("'") % 2 != 0)
+            or value.count('"') % 2 != 0 or _has_unbalanced_single_quotes(value))
 
 
-def _has_privacy_env_artifact(raw, normalized):
-    return (_CONFIG_ENV_ARTIFACT.search(raw) or _CONFIG_ENV_ARTIFACT.search(normalized)
+def _has_privacy_env_artifact(raw, normalized, folded):
+    return (any(_CONFIG_ENV_ARTIFACT.search(value) for value in (raw, normalized, folded))
             or _has_broken_quotes(normalized))
 
 
 def _valid_public_privacy_setting(value):
     if not isinstance(value, str):
         return False
-    normalized = _normalize_privacy_setting(value)
-    if not normalized or _has_privacy_env_artifact(value, normalized):
+    normalized, folded = _privacy_setting_forms(value)
+    if not normalized or _has_privacy_env_artifact(value, normalized, folded):
         return False
-    return not (_CONFIG_PLACEHOLDER.search(normalized)
-                or _BUSINESS_LABELS.fullmatch(re.sub(r"[\W_]+", "", normalized))
-                or _INVALID_DOMAIN.search(normalized) or _WHOIS_PROXY_EMAIL.search(normalized))
+    return not any(
+        _CONFIG_PLACEHOLDER.search(form) or _BUSINESS_LABELS.fullmatch(re.sub(r"[\W_]+", "", form))
+        or _INVALID_DOMAIN.search(form) or _WHOIS_PROXY_EMAIL.search(form)
+        for form in (normalized, folded)
+    )
 
 
 def _validate_env_corruption(config, remaining_env, overrides):
@@ -348,8 +368,8 @@ def _validate_env_corruption(config, remaining_env, overrides):
     for key in _PRIVACY_KEYS:
         value = config[key]
         if isinstance(value, str) and value:
-            normalized = _normalize_privacy_setting(value)
-            if _has_privacy_env_artifact(value, normalized) or (not normalized and value.strip()):
+            normalized, folded = _privacy_setting_forms(value)
+            if _has_privacy_env_artifact(value, normalized, folded) or (not normalized and value.strip()):
                 corrupted.append(_WEB_ENV_KEYS[key])
     for key in ("SECRET_KEY", "VERSION", "WEB_STORE", *_FEATURE_FLAGS):
         value = config[key]
@@ -365,7 +385,7 @@ def _validate_env_corruption(config, remaining_env, overrides):
         raise RuntimeError("Corrupted Harujido environment settings: " + ", ".join(corrupted))
 
 
-def _public_origin_host(origin):
+def _normalize_public_origin(origin):
     error = "HARUJIDO_WEB_PUBLIC_ORIGIN must be an HTTPS origin without a path"
     # urlsplit strips some control characters, so inspect the original setting first.
     if (not isinstance(origin, str) or not origin or _CONFIG_ENV_ARTIFACT.search(origin)
@@ -381,14 +401,16 @@ def _public_origin_host(origin):
     if (parsed.scheme != "https" or not hostname or parsed.netloc.endswith(":")
             or parsed.path not in ("", "/") or (port is not None and not 1 <= port <= 65535)):
         raise RuntimeError(error)
-    if ":" in hostname:  # urlsplit validates bracketed IPv6 literals.
-        return hostname
-    domain = hostname.removesuffix(".")
-    if (parsed.netloc.startswith("[") or len(domain) > 253
-            or not all(_DNS_LABEL.fullmatch(label) for label in domain.split("."))
-            or ("." + domain).endswith((".invalid", ".example.com", ".example.net", ".example.org"))):
-        raise RuntimeError(error)
-    return hostname
+    if ":" not in hostname:  # urlsplit validates bracketed IPv6 literals.
+        domain = hostname.removesuffix(".")
+        if (parsed.netloc.startswith("[") or len(domain) > 253
+                or not all(_DNS_LABEL.fullmatch(label) for label in domain.split("."))
+                or ("." + domain).endswith((".invalid", ".example.com", ".example.net", ".example.org"))):
+            raise RuntimeError(error)
+    host_part = f"[{hostname}]" if ":" in hostname else hostname
+    port_part = f":{port}" if port is not None and port != 443 else ""
+    normalized_origin = f"https://{host_part}{port_part}"
+    return host_part, normalized_origin
 
 
 def create_app(config=None):
@@ -413,10 +435,10 @@ def create_app(config=None):
     valid_effective_date = _iso_day(app.config["PRIVACY_EFFECTIVE_DATE"])
     public_origin = app.config["PUBLIC_ORIGIN"]
     if public_origin != "":
-        hostname = _public_origin_host(public_origin)
-        public_origin = public_origin.rstrip("/")
+        host_for_trusted, public_origin = _normalize_public_origin(public_origin)
+        app.config["PUBLIC_ORIGIN"] = public_origin
         # Configure the public address explicitly; never trust client-supplied proxy headers.
-        app.config["TRUSTED_HOSTS"] = [hostname, "127.0.0.1", "localhost"]
+        app.config["TRUSTED_HOSTS"] = [host_for_trusted, "127.0.0.1", "localhost"]
         invalid_privacy = [
             _WEB_ENV_KEYS[key] for key in _PRIVACY_KEYS
             if not _valid_public_privacy_setting(app.config[key])

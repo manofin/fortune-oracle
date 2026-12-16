@@ -1,5 +1,6 @@
 """Public privacy disclosure must not access browser data."""
-from base64 import b64encode
+from base64 import b64encode, urlsafe_b64encode
+from hashlib import sha256
 from pathlib import Path
 import secrets
 import sys
@@ -9,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
 from harujido_web import create_app
-from test_harujido_web import PUBLIC_PRIVACY_CONFIG
+from test_harujido_web import PROFILE, PUBLIC_PRIVACY_CONFIG
 
 KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
         "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
@@ -76,7 +77,9 @@ def test_public_origin_requires_each_operator_field(tmp_path, key, value):
     ("HOSTING_INFO", "가상\x00호스팅"),
     ("HOSTING_INFO", "가상\x1f호스팅"),
     ("HOSTING_INFO", "가상\x7f호스팅"),
+    ("HOSTING_INFO", "\u0080"),
     ("HOSTING_INFO", "가상\u0085호스팅"),
+    ("HOSTING_INFO", "\u009f"),
     ("HOSTING_INFO", "가상\u2028호스팅"),
     ("HOSTING_INFO", "가상\u2029호스팅"),
     ("HOSTING_INFO", "가상HERMES_SETTING"),
@@ -88,6 +91,11 @@ def test_public_origin_requires_each_operator_field(tmp_path, key, value):
     ("PRIVACY_OFFICER", "가상 책임자'"),
     ("PRIVACY_OFFICER", "O'Brien (가상 '책임자)"),
     ("PRIVACY_OFFICER", "foo 'bar"),
+    ("HOSTING_INFO", "broken 'quote"),
+    ("HOSTING_INFO", "'broken"),
+    ("HOSTING_INFO", "broken'"),
+    ("HOSTING_INFO", "'wrapped'"),
+    ("HOSTING_INFO", "a' b"),
     ("OPERATOR_NAME", "\u200b"),
     ("OPERATOR_NAME", " \ufeff "),
     ("PRIVACY_OFFICER", "미\u200b기재"),
@@ -98,6 +106,7 @@ def test_public_origin_requires_each_operator_field(tmp_path, key, value):
     ("PRIVACY_OFFICER", "보호책임자 (운영 전 입력)"),
     ("PRIVACY_OFFICER", "입력 예정"),
     ("PRIVACY_OFFICER", "담당자 (TODO)"),
+    ("PRIVACY_OFFICER", "담당자 (ＴＯＤＯ)"),
     ("PRIVACY_OFFICER", "담당자 (TBD)"),
     ("PRIVACY_OFFICER", "담당자 (FIXME)"),
     ("PRIVACY_OFFICER", "Placeholder"),
@@ -111,6 +120,9 @@ def test_public_origin_requires_each_operator_field(tmp_path, key, value):
     ("PRIVACY_CONTACT", "문의 <contact@relay.privacyprotect.org>"),
     ("PRIVACY_CONTACT", "test@도메인.contactprivacy.com"),
     ("PRIVACY_CONTACT", "test@WHOISGUARD。COM"),
+    ("PRIVACY_CONTACT", "x@ＷＨＯＩＳＧＵＡＲＤ.com"),
+    ("PRIVACY_CONTACT", "x@whoisguard.ｃｏｍ"),
+    ("PRIVACY_CONTACT", "x@example.ｉｎｖａｌｉｄ"),
     ("PRIVACY_EFFECTIVE_DATE", "2026-02-30"),
     ("PRIVACY_EFFECTIVE_DATE", "2026-12-03\u2028"),
     ("PRIVACY_EFFECTIVE_DATE", "2026-12-03HARUJIDO_WEB_HOSTING_INFO=synthetic-test-value"),
@@ -168,6 +180,7 @@ def test_missing_origin_cannot_hide_multiline_environment_value(tmp_path, monkey
     ("OPERATOR_BUSINESS_INFO", "syntheticABC=value"),
     ("PRIVACY_OFFICER", "synthetic\u200bHARU\u200bJIDO_SETTING"),
     ("PRIVACY_CONTACT", "\ufeff'contact@example.test'"),
+    ("PRIVACY_CONTACT", "contact@example.testＨＡＲＵＪＩＤＯ＿ＷＥＢ＿ＦＯＯ＝synthetic"),
     ("HOSTING_INFO", 'unclosed "quote'),
     ("PRIVACY_EFFECTIVE_DATE", "2026-12-03\u2028"),
     ("PRIVACY_EFFECTIVE_DATE", "2026-12-03HARUJIDO_WEB_HOSTING_INFO=synthetic"),
@@ -181,8 +194,13 @@ def test_local_startup_rejects_privacy_environment_artifacts(tmp_path, key, valu
 
 @pytest.mark.parametrize(("key", "suffix"), [
     ("HARUJIDO_WEB_SECRET", "HERMES_SETTING=synthetic"),
+    ("HARUJIDO_WEB_SECRET", "FOO_BAR=val"),
+    ("HARUJIDO_WEB_SECRET", "HARUJIDO_WEB_FOO="),
+    ("HARUJIDO_WEB_SECRET", "\nFOO_BAR="),
     ("HARUJIDO_WEB_STORE", "\nsynthetic"),
     ("HARUJIDO_WEB_VERSION", "HARUJIDO_WEB_PUBLIC_ORIGIN"),
+    ("HARUJIDO_WEB_VERSION", "\u0080"),
+    ("HARUJIDO_WEB_VERSION", "\u009f"),
     ("HARUJIDO_WEB_INTEGRATED_ENABLED", "\nsynthetic"),
     ("HARUJIDO_WEB_BIRTH_LOCATION_ENABLED", "\rsynthetic"),
     ("HARUJIDO_WEB_QIMEN_ENABLED", "\u0085synthetic"),
@@ -222,6 +240,17 @@ def test_local_startup_accepts_padded_secret_path_and_explicit_overrides(tmp_pat
     assert app.config["SECRET_KEY"].endswith("=")
     assert app.config["QIMEN_ENABLED"] is False
     assert store.is_file()
+
+
+@pytest.mark.parametrize(("digest_length", "padding"), [(32, "="), (31, "==")])
+def test_local_startup_accepts_urlsafe_base64_secret(tmp_path, monkeypatch, digest_length, padding):
+    digest = sha256(b"48").digest()[:digest_length]
+    secret = urlsafe_b64encode(digest).decode("ascii")
+    assert "_" in secret and len(secret) - len(secret.rstrip("=")) == len(padding)
+    monkeypatch.setenv("HARUJIDO_WEB_SECRET", secret)
+    app = create_app({"TESTING": True, "PUBLIC_ORIGIN": "", "WEB_STORE": tmp_path / "web.sqlite3"})
+    assert app.config["SECRET_KEY"] == secret
+    assert app.test_client().get("/api/session").status_code == 200
 
 
 @pytest.mark.parametrize("origin", [
@@ -269,6 +298,27 @@ def test_public_origin_rejects_malformed_origin(tmp_path, origin):
     assert not (tmp_path / "web.sqlite3").exists()
 
 
+@pytest.mark.parametrize(("configured_origin", "browser_origin"), [
+    ("https://하루지도.example.test:65535/", "https://xn--hq1bm1hv7qf3k.example.test:65535"),
+    ("https://harujido.test:443", "https://harujido.test"),
+    ("https://HARUJIDO.test", "https://harujido.test"),
+])
+def test_public_origin_matches_browser_for_mutations(tmp_path, configured_origin, browser_origin):
+    app = make_app(tmp_path, PUBLIC_ORIGIN=configured_origin, **PUBLIC_PRIVACY_CONFIG)
+    client = app.test_client()
+    session = client.get("/api/session", base_url=browser_origin)
+    assert session.status_code == 200
+    headers = {"Origin": browser_origin, "X-CSRF-Token": session.json["csrf"]}
+    profile = client.put("/api/profile", base_url=browser_origin, headers=headers, json=PROFILE)
+    assert profile.status_code == 200
+    event = client.post("/api/events", base_url=browser_origin, headers=headers,
+                        json={"event": "product_sample_viewed", "view": "precise_topic_v1"})
+    assert event.status_code == 202
+    page = client.get("/", base_url=browser_origin)
+    assert f'data-public-origin="{browser_origin}"' in page.text
+    assert app.config["PUBLIC_ORIGIN"] == browser_origin
+
+
 @pytest.mark.parametrize("retention_days", [90, 45])
 def test_public_origin_accepts_all_operator_fields(tmp_path, retention_days):
     app = make_app(tmp_path, PUBLIC_ORIGIN="https://harujido.example.test",
@@ -296,6 +346,15 @@ def test_public_origin_accepts_filled_labels_and_apostrophes(tmp_path):
     assert response.status_code == 200
     assert business_info in response.get_data(as_text=True)
     assert "O&#39;Brien" in response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("hosting_info", ["Cloud 'Services' (Seoul)", "Todorov 'Test Clouds' (가상 호스팅)"])
+def test_public_privacy_accepts_balanced_single_quotes(tmp_path, hosting_info):
+    config = {**PUBLIC_PRIVACY_CONFIG, "HOSTING_INFO": hosting_info}
+    app = make_app(tmp_path, PUBLIC_ORIGIN="https://harujido.example.test", **config)
+    response = app.test_client().get("/privacy", base_url="https://harujido.example.test")
+    assert response.status_code == 200
+    assert hosting_info.replace("'", "&#39;") in response.text
 
 
 def test_empty_public_origin_allows_local_development(tmp_path):
