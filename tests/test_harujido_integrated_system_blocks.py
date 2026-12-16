@@ -3,6 +3,12 @@
 The web page tints paragraphs from these server tags only; it never guesses a
 system from the sentence. The legacy string fields stay byte-identical.
 """
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from hermes_ext.harujido import reading_narrative as story
 from test_harujido_integrated_boundary import PROFILE, build, complete_cards
 
 
@@ -33,6 +39,87 @@ def test_cross_summary_is_neutral_and_badges_only_the_systems_it_compares(monkey
     block = result["cross_summary_block"]
     assert block["system"] == "cross" and block["systems"] == list(LABEL)
     assert all(label in block["text"] for label in LABEL.values())
+    assert highlighted_poles(block) == [
+        ("saju", "‘유연함’"), ("ziwei", "‘유연함’"), ("western", "‘유연함’"),
+        ("vedic", "‘유연함’"), ("qimen", "‘새 시도’"),
+    ]
+
+
+def highlighted_poles(block):
+    text = block["text"]
+    previous_end = 0
+    pairs = []
+    for item in block["highlights"]:
+        start, end = item["start"], item["end"]
+        assert previous_end <= start < end <= len(text)
+        assert item["system"] in block["systems"]
+        pairs.append((item["system"], text[start:end]))
+        previous_end = end
+    return pairs
+
+
+@pytest.mark.parametrize(("poles", "quoted", "separator", "particle"), [
+    (["structure", "initiative"], ["‘꾸준함’", "‘새 시도’"], "과 ", "를"),
+    (["initiative", "structure"], ["‘새 시도’", "‘꾸준함’"], "와 ", "을"),
+    (["structure", "initiative", "reflection"], ["‘꾸준함’", "‘새 시도’", "‘탐구’"], " · ", "를"),
+])
+def test_cross_summary_marks_each_tied_pole_without_its_separator(poles, quoted, separator, particle):
+    methods = [
+        {"method": "ziwei", "label": "자미두수", "used_in_reading": True},
+        {"method": "bazi", "label": "사주", "used_in_reading": True},
+    ]
+    # The matching quotation in the anchor is ordinary text. Astral characters
+    # also count as a single character in the server's offsets.
+    evidence = {"ming": {"label": "🙂 명궁 ‘꾸준함’"}}
+    themes = [{"id": "temperament", "claims": [
+        {"method": "ziwei", "pole": pole, "evidence_ids": ["ming"]} for pole in poles
+    ]}]
+    text, highlights = story.build_cross_summary_parts(themes, methods, evidence)
+    prefix = "기질 장에서 한 체계가 본 결과예요. 자미두수는 🙂 명궁 ‘꾸준함’에서 "
+    assert text == prefix + separator.join(quoted) + particle + " 짚었어요. 사주는 기질 외 다른 장의 근거로 써요."
+    assert story.build_cross_summary(themes, methods, evidence) == text
+    assert "highlights" not in story.cross_summary_block(text, methods)
+    assert highlighted_poles(story.cross_summary_block(text, methods, highlights)) == [
+        ("ziwei", pole) for pole in quoted
+    ]
+    assert highlights[0]["start"] == len(prefix)
+    assert [text[a["end"]:b["start"]] for a, b in zip(highlights, highlights[1:])] == [
+        separator
+    ] * (len(quoted) - 1)
+
+
+def test_missing_or_invalid_cross_highlights_render_plain_text():
+    source = (Path(__file__).resolve().parents[1] / "web/harujido_web/static/reading-flow.js").read_text()
+    helpers = source[source.index("  const SYSTEM_LABELS"):source.index("  function chapterMarkup")]
+    lead = source[source.index("  function leadMarkup"):source.index("  function glossaryMarkup")]
+    subprocess.run(["node", "-e", helpers + lead + """
+const assert = require("node:assert/strict");
+const createElement = () => ({
+  children: [], dataset: {}, classList: {add() {}}, setAttribute() {},
+  append(...nodes) { this.children.push(...nodes); },
+  prepend(node) { this.children.unshift(node); },
+  replaceChildren() { this.children = []; },
+});
+const box = createElement();
+const $ = () => box;
+const document = {createElement, createTextNode: text => ({textContent: text})};
+const text = "사주는 ‘새 시도’를 짚었어요.";
+const item = {system: "saju", start: 4, end: 10};
+const block = {text, system: "cross", systems: ["saju"]};
+for (const highlights of [
+  undefined, [], {}, [null], [{...item, system: "unknown"}], [{...item, system: "vedic"}],
+  [{...item, start: -1}], [{...item, start: 4.5}], [{...item, end: "10"}],
+  [{...item, end: item.start}], [{...item, end: text.length + 1}], [item, item],
+  [{...item, start: 11, end: 13}, item],
+]) {
+  leadMarkup({cross_summary: text, cross_summary_block: {...block, highlights},
+              lead: {conclusion: "", analogy: "", boundary: []}});
+  const summary = box.children[0].children.at(-1);
+  assert.equal(summary.className, "cross-summary");
+  assert.equal(summary.textContent, text);
+  assert.equal(summary.children.length, 0);
+}
+"""], check=True)
 
 
 def test_single_system_theme_paragraphs_are_written_by_that_system(monkeypatch):
@@ -66,7 +153,11 @@ def test_basis_and_limit_chapters_tag_each_method_and_its_limits(monkeypatch):
 def test_unknown_time_only_badges_bazi_in_the_reading(monkeypatch):
     profile = {key: value for key, value in PROFILE.items() if key != "birth_time"}
     result = build(monkeypatch, complete_cards(), profile)
-    assert result["cross_summary_block"]["systems"] == ["saju"]
+    block = result["cross_summary_block"]
+    assert block["systems"] == ["saju"]
+    assert highlighted_poles(block) == [("saju", "‘유연함’")]
+    exclusion = block["text"].index("자미두수·서양 점성술")
+    assert all(item["end"] <= exclusion for item in block["highlights"])
     for chapter in result["chapters"]:
         if chapter["id"] == "basis":
             continue  # the basis chapter gives each excluded method its own explanation

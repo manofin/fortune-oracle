@@ -399,7 +399,10 @@ def check_body_system_colors(page, output, actual, passed):
                 assert [(x["name"], x["title"]) for x in b["badges"]] == [(SYSTEM_NAMES[s],) * 2 for s in order], (label, b)
                 assert [x["method"] for x in b["badges"]] == [SYSTEM_PALETTE[s] for s in order], (label, b)
                 assert all(t >= 4.5 for t in b["terms"]), (label, b)
-                assert b["text"].strip() == block.get("basis_line", block["text"]).strip(), (label, b)
+                if b["chapter"] == "lead":
+                    assert b["text"] == actual["cross_summary"], (label, b)
+                else:
+                    assert b["text"].strip() == block.get("basis_line", block["text"]).strip(), (label, b)
                 assert b["method"] == (None if block["system"] == "cross" else SYSTEM_PALETTE[block["system"]]), (label, b)
                 assert b["bar"] >= 4 and b["body"] >= 4.5 and b["barTint"] >= 3 and b["barPage"] >= 3, (label, b)
                 assert all(x["ink"] >= 4.5 and x["edge"] >= 3 for x in b["badges"]), (label, b)
@@ -645,6 +648,104 @@ def check_cross_anchor(page, output, passed):
                   "paragraphs at 320/390px in light and dark, with full accessible names and zero overflow")
 
 
+def check_cross_pole_text(summary, actual):
+    text = actual["cross_summary"]
+    assert summary.text_content() == text
+    expected = [{"text": text[item["start"]:item["end"]], "method": SYSTEM_PALETTE[item["system"]]}
+                for item in actual["cross_summary_block"]["highlights"]]
+    spans = summary.locator(":scope > .cross-pole")
+    assert spans.evaluate_all("nodes => nodes.map(n => ({text: n.textContent, method: n.dataset.method}))") == expected
+    return expected
+
+
+def check_cross_pole_styles(page, output, actual):
+    lead = page.locator("#reading-lead")
+    summary = lead.locator(".cross-summary")
+    expected = check_cross_pole_text(summary, actual)
+    assert {item["method"] for item in expected} == set(PERSPECTIVES)
+    assert [item["text"] for item in expected if item["method"] == "ziwei"] == ["‘꾸준함’", "‘새 시도’"]
+    assert summary.locator('[data-method="ziwei"]').first.evaluate(
+        "el => el.nextSibling.nodeType === Node.TEXT_NODE && el.nextSibling.textContent === '과 '")
+    rows = []
+    for scheme, surface in (("light", "rgb(255, 253, 247)"), ("dark", "rgb(32, 47, 41)")):
+        page.emulate_media(color_scheme=scheme)
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.evaluate("document.fonts.ready.then(() => true)")
+            facts = summary.evaluate(f"""summary => {{
+              const contrast = {CONTRAST}, css = getComputedStyle;
+              const card = css(summary.closest('#reading-lead')).backgroundColor;
+              const bounds = summary.getBoundingClientRect();
+              return {{
+                card, lineHeight: parseFloat(css(summary).lineHeight) / parseFloat(css(summary).fontSize),
+                overflow: document.documentElement.scrollWidth > innerWidth || summary.scrollWidth > summary.clientWidth,
+                spans: [...summary.querySelectorAll('.cross-pole')].map(span => {{
+                  const s = css(span), box = span.getBoundingClientRect();
+                  return {{
+                    method: span.dataset.method,
+                    text_bg: contrast(s.color, s.backgroundColor),
+                    underline_bg: contrast(s.borderBottomColor, s.backgroundColor),
+                    underline_card: contrast(s.borderBottomColor, card),
+                    layout: s.display === 'inline' && s.whiteSpace === 'nowrap' && s.fontWeight === '760'
+                      && s.borderBottomWidth === '2px' && parseFloat(s.borderLeftWidth) <= 1
+                      && span.getClientRects().length === 1 && box.left >= bounds.left && box.right <= bounds.right,
+                  }};
+                }}),
+              }};
+            }}""")
+            label = (scheme, width)
+            assert facts["card"] == surface and abs(facts["lineHeight"] - 1.6) < .01, (label, facts)
+            assert not facts["overflow"], (label, facts)
+            assert len(facts["spans"]) == len(expected), (label, facts)
+            for span in facts["spans"]:
+                assert span["layout"] and span["text_bg"] >= 4.5, (label, span)
+                assert span["underline_bg"] >= 3 and span["underline_card"] >= 3, (label, span)
+                rows.append({"scheme": scheme, "width": width, **span})
+            if width == 390:
+                # Give the whole card room above the fixed dock in the cropped capture.
+                page.set_viewport_size({"width": width, "height": int(lead.bounding_box()["height"]) + 160})
+                lead.screenshot(path=str(output / f"390-{scheme}-cross-poles-tie.png"), animations="disabled")
+                page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(color_scheme="light", forced_colors="active")
+    assert summary.locator(".cross-pole").evaluate_all("""nodes => nodes.every(span => {
+      const style = getComputedStyle(span);
+      return style.borderBottomColor === style.color && style.borderBottomWidth === '2px';
+    })""")
+    page.emulate_media(forced_colors="none")
+    minima = {key: round(min(row[key] for row in rows), 3)
+              for key in ("text_bg", "underline_bg", "underline_card")}
+    (output / "cross-pole-contrast.json").write_text(
+        json.dumps({"minima": minima, "spans": rows}, indent=2) + "\n", encoding="utf-8")
+    return minima
+
+
+def check_cross_pole_fallback(page, actual):
+    block = actual["cross_summary_block"]
+    first, second, *rest = block["highlights"]
+    for invalid in (
+        None, [], {}, [None], [{**first, "system": "cross"}], [{**first, "start": -1}],
+        [{**first, "end": len(block["text"]) + 1}], [{**first, "start": 0.5}],
+        [{**first, "end": first["start"]}], [first, {**second, "start": first["end"] - 1}],
+        [second, first, *rest],
+    ):
+        fixture = {**actual, "cross_summary_block": {**block, "highlights": invalid}}
+        if invalid is None:
+            del fixture["cross_summary_block"]["highlights"]
+        page.evaluate("result => HarujidoReadingFlow.attach(result)", fixture)
+        summary = page.locator("#reading-lead .cross-summary")
+        assert summary.text_content() == actual["cross_summary"]
+        expect(summary.locator("*")).to_have_count(0)
+
+    # The client must count the same characters as Python before slicing.
+    prefix = "🙂 "
+    text = prefix + actual["cross_summary"]
+    shifted = [{**item, "start": item["start"] + len(prefix), "end": item["end"] + len(prefix)}
+               for item in block["highlights"]]
+    fixture = {**actual, "cross_summary": text, "cross_summary_block": {**block, "text": text, "highlights": shifted}}
+    page.evaluate("result => HarujidoReadingFlow.attach(result)", fixture)
+    check_cross_pole_text(page.locator("#reading-lead .cross-summary"), fixture)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8884")
@@ -680,10 +781,10 @@ def main():
         assert page.locator("body").get_attribute("data-integrated-enabled") == "true", "Enable the preview's report flag explicitly"
         assert page.locator("body").get_attribute("data-birth-location-enabled") == "true", "Enable the preview's location flag explicitly"
 
-        def register(unknown=False, gender="female"):
+        def register(unknown=False, gender="female", birth_date="1996-04-18"):
             open_birth_form(page)
             page.locator("#display-name").fill("가상<나>")
-            page.locator("#birth-date").fill("1996-04-18")
+            page.locator("#birth-date").fill(birth_date)
             page.locator("#gender").select_option(gender)
             if not unknown:
                 page.locator("#unknown-time").uncheck(); page.locator("#birth-time").fill("09:30")
@@ -711,6 +812,7 @@ def main():
         assert all(m["used_in_reading"] and m["status"] == "ready" for m in actual["methods"]), actual["methods"]
         expect(page.locator("#integrated-failures")).to_be_hidden()
         expect(page.locator("#reading-lead .cross-summary")).to_have_text(actual["cross_summary"])
+        check_cross_pole_text(page.locator("#reading-lead .cross-summary"), actual)
         assert page.locator("#reading-lead > *").first.evaluate(
             "el => el.matches('.cross-summary, .system-block[data-system=cross]')")
         assert page.locator("#reading-lead").evaluate("""el =>
@@ -1007,6 +1109,18 @@ def main():
         expect(page.locator("#download-integrated-share")).to_be_disabled()
         assert page.locator("#integrated-share-canvas").get_attribute("width") == "0"
         passed.append("late PNG encoding after close/deletion cannot restore pages or enable export")
+
+        register(birth_date="1996-04-19")
+        tied = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
+        contrast_minima = check_cross_pole_styles(page, args.output, tied)
+        passed.append("five system colors and two separate Ziwei poles preserve the exact summary at 320/390px "
+                      "in light and dark, with AA contrast, intact wrapping and a forced-colors underline")
+        check_cross_pole_fallback(page, tied)
+        passed.append("missing or malformed cross-summary highlights fall back to plain text, and Unicode offsets stay exact")
+        # Restore the app's post-render hooks after exercising the flow directly.
+        page.reload(wait_until="domcontentloaded")
+        expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
+        remove()
         assert page.evaluate("localStorage.length + sessionStorage.length") == 0
         assert not errors and not external, {"errors":errors, "external":external}
         for event in events:
@@ -1014,7 +1128,7 @@ def main():
         assert {"event":"reading_viewed", "view":"integrated"} in events
         passed.append("no browser persistence, external requests, JavaScript errors or personal metric labels")
         browser.close()
-    result = {"passed":passed, "page_errors":errors, "external_requests":external,
+    result = {"passed":passed, "page_errors":errors, "external_requests":external, "cross_pole_contrast_minima":contrast_minima,
               "scope":"local Chromium; synthetic profiles and explicit response fixtures; no production or native OS sharing"}
     (args.output / "integrated-browser-result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))

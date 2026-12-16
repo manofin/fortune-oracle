@@ -73,6 +73,19 @@ window.HarujidoReadingFlow = (() => {
     return block.system === "cross" || (block.systems.length === 1 && block.systems[0] === block.system);
   }
 
+  function validHighlights(highlights, text, systems) {
+    if (!Array.isArray(highlights) || !highlights.length) return false;
+    let prevEnd = 0;
+    for (const item of highlights) {
+      if (!item) return false;
+      const {system, start, end} = item;
+      if (!SYSTEM_ORDER.includes(system) || !systems.includes(system)) return false;
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start < prevEnd || start >= end || end > text.length) return false;
+      prevEnd = end;
+    }
+    return true;
+  }
+
   function paragraphBlocks(chapter) {
     const blocks = chapter.paragraph_blocks;
     return Array.isArray(blocks) && blocks.length === chapter.paragraphs.length
@@ -382,9 +395,26 @@ window.HarujidoReadingFlow = (() => {
     if (result.cross_summary) {
       const summary = document.createElement("p");
       summary.className = "cross-summary";
-      summary.textContent = result.cross_summary;
       const block = result.cross_summary_block;
-      const lead = validBlock(block, result.cross_summary) && block.system === "cross" ? systemBlock(summary, block) : summary;
+      const isCrossBlock = validBlock(block, result.cross_summary) && block.system === "cross";
+      // The server counts Unicode code points, including characters outside the BMP.
+      const text = Array.from(result.cross_summary);
+      if (isCrossBlock && validHighlights(block.highlights, text, block.systems)) {
+        let offset = 0;
+        for (const {system, start, end} of block.highlights) {
+          summary.append(document.createTextNode(text.slice(offset, start).join("")));
+          const pole = document.createElement("span");
+          pole.className = "cross-pole";
+          pole.dataset.method = SYSTEM_PALETTE[system];
+          pole.textContent = text.slice(start, end).join("");
+          summary.append(pole);
+          offset = end;
+        }
+        summary.append(document.createTextNode(text.slice(offset).join("")));
+      } else {
+        summary.textContent = result.cross_summary;
+      }
+      const lead = isCrossBlock ? systemBlock(summary, block) : summary;
       // The cross summary is the card's anchor: a plain-text kicker names it before
       // the badges, and style.css frames it above every single-system paragraph.
       if (lead !== summary) {
