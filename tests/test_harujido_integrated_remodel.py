@@ -139,6 +139,8 @@ def test_reviewed_copy_inventory(theme):
     assert set(story.DIRECTIONAL_COPY[theme]) == set(permutations(story.POLE_LABELS, 2))
     blocks = [*story.SOLO_COPY[theme].values(), *story.DIRECTIONAL_COPY[theme].values()]
     assert len({practice for _, practice in blocks}) == 25
+    for reading, _ in blocks:
+        assert reading.endswith("?"), reading
     text = "\n".join(line for block in blocks for line in block)
     for line in text.splitlines():
         check_copy(line)
@@ -196,7 +198,7 @@ def test_pop_pattern_has_one_outlier_and_a_tied_relationship_chapter():
     lead = story.build_lead(chapters, "Pop")
     assert lead["kicker"] == "Pop님의 한 줄 요약"
     assert lead["conclusion"] == "평소엔 상황에 맞춰 움직이고, 맡은 일 앞에서는 끝까지 가는 사람."
-    assert lead["analogy"] == "Pop님의 기질과 돈·시간은 유연함, 일과 공부는 꾸준함으로 본 체계가 많았어요. 관계는 체계마다 의견이 갈렸어요."
+    assert lead["analogy"] == "Pop님의 기질은 5개 중 2개가 유연함, 돈과 시간은 5개 중 3개가 유연함, 일과 공부는 5개 중 3개가 꾸준함을 짚었어요. 관계는 체계마다 의견이 갈렸어요."
     assert lead["pole"] is None and lead["poles"] == []
     intro, temperament, relationships, work, resources = chapters[:5]
     assert intro["title"] == intro["question"] == "이 리포트 읽는 법"

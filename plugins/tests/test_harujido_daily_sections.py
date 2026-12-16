@@ -236,3 +236,32 @@ def test_failed_and_weekly_readings_have_no_top_level_sections():
     with patch("hermes_ext.harujido.bazi_bridge.calculate_bazi_from_profile", return_value=chart()):
         week = service.daily(PROFILE, "week", now=NOW)
     assert week["computed"] and "sections" not in week
+
+
+def test_display_score_uses_half_up_rounding():
+    from datetime import timedelta
+    from hermes_ext.harujido import daily_reading, kline
+
+    assert engine._display_score(44.5) == 45
+    assert engine._display_score(44.6) == 45
+    assert engine._display_score(58.5) == 59
+    assert engine._display_score(44.4) == 44
+    sample = engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
+    assert " · 59점 — " in engine.render_daily_channel_text({**sample, "score": 58.5})
+
+    candles = [
+        kline.FortuneCandle(
+            date=TARGET + timedelta(days=i), open=50.0, high=58.5, low=40.0,
+            close=58.5 if i == 0 else 50.0, label="보통",
+        )
+        for i in range(7)
+    ]
+    for lang in ("ko", "en"):
+        summary = kline.summarize_kline(candles, language=lang)
+        assert "(59)" in summary and " 59 " in summary and "(58)" not in summary and " 58 " not in summary
+
+    series = [{**sample, "date": (TARGET + timedelta(days=i)).isoformat(), "score": 58.5, "grade": "평온"} for i in range(7)]
+    with patch("hermes_ext.harujido.daily_reading.build_personalized_series", return_value=series):
+        week = daily_reading.prepare_daily_reading({**PROFILE, "language": "ko"}, day="week", now=NOW)
+    assert f"{TARGET.isoformat()} · 59/100 · 평온" in week["text"]
+    assert localize_daily({**sample, "score": 58.5}, "en")["lines"][0] == "Overall · 59/100 — Steady"

@@ -182,6 +182,12 @@ def free_natal_marker_reading(reading):
     public["groups"] = []
     for group in reading["groups"]:
         projected = _fields(group, ("id", "title"))
-        projected["items"] = [_fields(item, ("id", "label", "pillar_label", "reading")) for item in group["items"]]
+        items = []
+        for item in group["items"]:
+            row = _fields(item, ("id", "label", "pillar_label", "reading"))
+            if isinstance(item.get("title"), str) and item["title"].strip():
+                row["title"] = item["title"]
+            items.append(row)
+        projected["items"] = items
         public["groups"].append(projected)
     return public

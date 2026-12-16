@@ -71,8 +71,8 @@ window.HarujidoShareCard = Object.freeze({
     // Keep the index and its limitation adjacent, subordinate to the words.
     text("경험적 해석 지수", 72, 1090, 30, colors.muted, "left", 600);
     text("예측 확률이 아닙니다.", 72, 1141, 40, colors.ink);
-    text(String(Math.round(score)), 920, 1138, 76, colors.green, "right", 700);
-    text("/ 100", 1008, 1138, 28, colors.muted, "right");
+    text(String(Math.round(score)), 968, 1138, 76, colors.green, "right", 700);
+    text("점", 1008, 1138, 28, colors.muted, "right");
     line(72, 1198, 1008, colors.rule);
     text("내 하루에 비춰 보고, 선택은 내 방식으로.", 72, 1242, 30, colors.muted);
     text(homeLabel ? `내 사주로 시작하기 · ${homeLabel}` : "내 사주로 시작하기", 72, 1280, 26, colors.ink);

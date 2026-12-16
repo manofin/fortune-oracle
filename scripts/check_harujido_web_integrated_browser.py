@@ -1145,6 +1145,16 @@ def main():
         page.reload(wait_until="domcontentloaded")
         expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         remove()
+        # Anonymous deep-link to #view-month syncs CTA/save/wizard labels with actual submit target.
+        page.goto(args.url + "/#view-month")
+        expect(page.locator("#empty-state")).to_be_visible()
+        expect(page.locator(".hero .cta")).to_contain_text("내 사주로 이번 달 흐름 보기")
+        expect(page.locator("#save-button")).to_contain_text("저장하고 이번 달 흐름 보기")
+        expect(page.locator("#wizard-submit")).to_contain_text("이번 달 흐름 보기")
+        page.goto(args.url + "/")
+        expect(page.locator(".hero .cta")).to_contain_text("내 사주로 성향 보기")
+        expect(page.locator("#save-button")).to_contain_text("저장하고 내 성향 보기")
+        expect(page.locator("#wizard-submit")).to_contain_text("내 성향 보기")
         assert page.evaluate("localStorage.length + sessionStorage.length") == 0
         assert not errors and not external, {"errors":errors, "external":external}
         for event in events:

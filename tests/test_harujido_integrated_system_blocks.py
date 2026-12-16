@@ -95,7 +95,8 @@ def test_missing_or_invalid_cross_highlights_render_plain_text():
     subprocess.run(["node", "-e", helpers + lead + """
 const assert = require("node:assert/strict");
 const createElement = () => ({
-  children: [], dataset: {}, classList: {add() {}}, setAttribute() {},
+  children: [], dataset: {}, attrs: {}, classList: {add() {}},
+  setAttribute(key, value) { this.attrs[key] = value; },
   append(...nodes) { this.children.push(...nodes); },
   prepend(node) { this.children.unshift(node); },
   replaceChildren() { this.children = []; },
@@ -118,12 +119,19 @@ for (const highlights of [
                    ["lead-kicker", "lead-conclusion", "lead-analogy", "lead-boundary", "cross-summary-fold"]);
   assert.equal(box.children[0].textContent, "한 줄 요약");
   const fold = box.children.at(-1);
-  assert.equal(fold.children[0].textContent, "한 체계 교차 요약 보기");
+  assert.equal(fold.children[0].textContent, "사주 요약과 제외 사유 보기");
+  assert.equal(fold.children[1].children[0].textContent, "사주 요약");
+  assert.equal(box.attrs["aria-label"], "한 줄 요약과 사주 요약");
   const summary = fold.children[1].children.at(-1);
   assert.equal(summary.className, "cross-summary");
   assert.equal(summary.textContent, text);
   assert.equal(summary.children.length, 0);
 }
+leadMarkup({cross_summary: text, cross_summary_block: {text, system: "cross", systems: ["saju", "ziwei"], highlights: []},
+            lead: {conclusion: "", analogy: "", boundary: []}});
+assert.equal(box.children.at(-1).children[0].textContent, "두 체계 교차 요약 보기");
+assert.equal(box.children.at(-1).children[1].children[0].textContent, "교차 요약");
+assert.equal(box.attrs["aria-label"], "한 줄 요약과 교차 요약");
 """], check=True)
 
 

@@ -304,7 +304,7 @@ def test_qimen_anchors_keep_both_the_reading_and_its_palace(monkeypatch):
         assert (fact["label"], fact["value"], claim["pole"]) == expected[theme["id"]]
         assert fact["method"] == claim["method"] == "qimen" and claim["time_scope"] == "natal"
         assert claim["text"].startswith("기문둔갑은") and claim["text"].endswith("요.")
-    assert result["title"] == "다섯 관점으로 읽는 나의 성향" and result["used_count"] == 1
+    assert result["title"] == "기문둔갑으로 읽는 나의 성향" and result["used_count"] == 1
     assert result["methods"][-1]["backend"] == "qimen-chaibu-v1"
     assert any(line.startswith("기문둔갑은") for line in result["limitations"])
     assert {"기문국", "직부·직사"} <= {entry["term"] for entry in result["glossary"]}
@@ -319,7 +319,17 @@ def test_real_de440s_five_perspectives():
     assert result["cross_summary_block"]["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
     for theme in result["themes"]:
         assert sum(claim["method"] == "qimen" for claim in theme["claims"]) == 1
-    # A real chart never prints two single-system cards for one system in a chapter,
+    # The lead, cross summary and theme readings all stay distinct when 1 vs 5 systems run.
+    unknown_time = report.build_integrated_report({**PROFILE, "birth_date": "1995-10-11", "birth_time": "", "birth_time_precision": "exact"})
+    busan_tst = report.build_integrated_report({
+        **PROFILE, "birth_date": "1995-10-11", "birth_time": "14:30",
+        "latitude": 35.1796, "longitude": 129.0756, "use_true_solar_time": True,
+    })
+    assert unknown_time["used_count"] == 1 and unknown_time["title"] == "사주로 읽는 나의 성향"
+    assert busan_tst["used_count"] == 5 and busan_tst["title"] == "다섯 관점으로 읽는 나의 성향"
+    assert unknown_time["lead"]["conclusion"] != busan_tst["lead"]["conclusion"]
+    assert unknown_time["lead"]["conclusion"].startswith("사주로만 읽으면 ")
+    assert busan_tst["lead"]["conclusion"] != "장면마다 꺼내는 방식이 달라지는 사람."
     # and no two systems share a body sentence.
     for chapter in result["chapters"]:
         singles = [block for block in chapter["paragraph_blocks"] if block["system"] != "cross"]

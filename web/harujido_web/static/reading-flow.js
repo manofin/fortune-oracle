@@ -217,7 +217,9 @@ window.HarujidoReadingFlow = (() => {
       evidence = document.createElement("details");
       evidence.className = "chapter-evidence-fold";
       const toggle = document.createElement("summary");
-      toggle.textContent = `${count === 5 ? "다섯" : count + "개"} 체계가 각각 본 근거 보기`;
+      toggle.textContent = count === 1
+        ? "이 체계가 본 근거 보기"
+        : `${count === 5 ? "다섯" : count + "개"} 체계가 각각 본 근거 보기`;
       evidence.append(toggle);
       body.append(evidence);
 
@@ -422,6 +424,7 @@ window.HarujidoReadingFlow = (() => {
       boundaries.append(dt, dd);
     });
     box.append(boundaries);
+    box.setAttribute("aria-label", "한 줄 요약");
     if (result.cross_summary) {
       const summary = document.createElement("p");
       summary.className = "cross-summary";
@@ -445,10 +448,12 @@ window.HarujidoReadingFlow = (() => {
         summary.textContent = result.cross_summary;
       }
       const anchor = isCrossBlock ? systemBlock(summary, block) : summary;
+      const singleSystem = isCrossBlock && block.systems.length === 1;
+      const onlyLabel = singleSystem ? (SYSTEM_LABELS[block.systems[0]]?.[0] || "한 체계") : "";
       if (anchor !== summary) {
         const kicker = document.createElement("div");
         kicker.className = "cross-kicker";
-        kicker.textContent = "교차 요약";
+        kicker.textContent = singleSystem ? `${onlyLabel} 요약` : "교차 요약";
         anchor.prepend(kicker);
       }
       anchor.classList.add("cross-anchor");
@@ -456,8 +461,11 @@ window.HarujidoReadingFlow = (() => {
       fold.className = "cross-summary-fold";
       const toggle = document.createElement("summary");
       const countWord = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯"};
-      toggle.textContent = isCrossBlock && block.systems.length
-        ? `${countWord[block.systems.length]} 체계 교차 요약 보기` : "교차 요약 보기";
+      toggle.textContent = singleSystem
+        ? `${onlyLabel} 요약과 제외 사유 보기`
+        : (isCrossBlock && block.systems.length
+          ? `${countWord[block.systems.length]} 체계 교차 요약 보기` : "교차 요약 보기");
+      box.setAttribute("aria-label", singleSystem ? `한 줄 요약과 ${onlyLabel} 요약` : "한 줄 요약과 교차 요약");
       fold.append(toggle, anchor);
       box.append(fold);
     }

@@ -225,8 +225,19 @@ def main():
                 range.setEndBefore(document.querySelector('#sample-list'));
                 return range.toString();
             }""")
+            assert "한 주제 3,900원" in before_price and "종합 9,900원" in before_price and "판매 전" in before_price
             assert "그래서 같은 고민이 이렇게 다르게 읽혀요" in before_price
-            assert "3,900" not in before_price and "9,900" not in before_price
+            strip_links = page.locator("#sample-price-strip a")
+            assert [a.get_attribute("href") for a in strip_links.all()] == ["#sample-question", "#sample-precise"]
+            for target_id in ("#sample-question", "#sample-precise"):
+                expect(page.locator(target_id)).to_be_visible()
+            between = page.evaluate("""() => {
+                const range = document.createRange();
+                range.setStartBefore(document.querySelector('#sample-compare'));
+                range.setEndBefore(document.querySelector('#sample-list'));
+                return range.toString();
+            }""")
+            assert "3,900" not in between and "9,900" not in between
             page.screenshot(path=str(args.output / f"first-screen-{width}.png"))
         page.set_viewport_size({"width": 390, "height": 844})
         passed.append("The A/B takeaway comes before both price cards; the 16-item table and both 5-chapter proofs come after them")
@@ -318,10 +329,11 @@ def main():
             article.locator(".sample-outline").screenshot(
                 path=str(args.output / f"{product}-outline-390.png"), animations="disabled")
             report.screenshot(path=str(args.output / f"{product}-free-boundary-390.png"), animations="disabled")
-            # The single-topic product is offered after the boundary while reading, once.
+            # The single-topic link appears once quietly without repeating the pre-sale badge.
             offer = report.locator(".sample-question-offer")
             expect(offer).to_be_visible()
-            assert f"주제당 3,900원 · {EXPERIMENT_NOTICE}" in offer.inner_text()
+            offer_text = offer.inner_text()
+            assert "준비하고 있어요" not in offer_text and "3,900" not in offer_text
             assert offer.get_by_role("link").get_attribute("href") == "#sample-question"
             passed.append("The precise outline marks 1장 무료 and 2-5장 잠김 with titles kept, reads chapter one as "
                           "real text, ends it with 여기까지 무료, prices its own interest button and links the four notices")
