@@ -148,13 +148,22 @@ def test_free_chart_natal_markers_http_boundary(app, monkeypatch, birth_time):
     private = deepcopy(reading)
     for obj in list(objects(private)):
         obj["future_detail"] = "private-marker-future"
-    monkeypatch.setattr(service, "build_natal_marker_reading", lambda markers: private)
+    hooks = []
+
+    def build_with_private_fields(markers):
+        hooks.append("reading")
+        return private
+
+    monkeypatch.setattr(service, "build_natal_marker_reading", build_with_private_fields)
 
     def evaluate_with_private_fields(pillars):
+        hooks.append("markers")
         return markers_with_private_fields(evaluate_natal_markers(pillars))
 
     monkeypatch.setattr(service, "evaluate_natal_markers", evaluate_with_private_fields)
+    app.extensions["harujido_reading_cache"].clear()
     response = client.get("/api/chart", headers=headers)
+    assert hooks == ["markers", "reading"]
     assert response.status_code == 200 and response.is_json
     assert response.get_json()["natal_markers"] == expected
     assert "private-marker-" not in response.text

@@ -17,6 +17,7 @@ from werkzeug.exceptions import HTTPException
 from . import metrics, service
 from .storage import WebStore
 from .rate_limit import FixedWindowLimiter
+from .reading_cache import SessionReadingCache, profile_fingerprint
 
 
 def create_app(config=None):
@@ -30,6 +31,8 @@ def create_app(config=None):
         NOW=None, VERSION=os.environ.get("HARUJIDO_WEB_VERSION", "development"),
         CLEANUP_INTERVAL=60,
         CALCULATION_WAIT_SECONDS=5.0,
+        READING_CACHE_MAX_SESSIONS=256, READING_CACHE_MAX_BYTES=32 * 1024 * 1024,
+        READING_CACHE_TTL_SECONDS=86400,
         RATE_LIMIT_REQUESTS=120, RATE_LIMIT_WINDOW=60, RATE_LIMIT_CAPACITY=4096,
         RATE_LIMIT_INGRESS_REQUESTS=3600,
         PUBLIC_ORIGIN=os.environ.get("HARUJIDO_WEB_PUBLIC_ORIGIN", ""),
@@ -86,12 +89,23 @@ def create_app(config=None):
     store = WebStore(app.config["WEB_STORE"])
     store.purge_expired()
     app.extensions["harujido_store"] = store
+
+    def reading_cache_ttl():
+        return min(app.config["READING_CACHE_TTL_SECONDS"], app.config["SESSION_LIFETIME"])
+
+    reading_cache = SessionReadingCache(
+        max_sessions=app.config["READING_CACHE_MAX_SESSIONS"],
+        max_bytes=app.config["READING_CACHE_MAX_BYTES"],
+        default_ttl=reading_cache_ttl(),
+    )
+    app.extensions["harujido_reading_cache"] = reading_cache
     if app.config.get("START_CLEANUP", not app.testing):
         stop = threading.Event()
         def cleanup():
             while not stop.wait(app.config["CLEANUP_INTERVAL"]):
                 try:
                     store.purge_expired()
+                    reading_cache.purge_expired(live_check=store.existing_session_ids)
                 except Exception:
                     app.logger.error("harujido-web: expired session cleanup failed")
         worker = threading.Thread(target=cleanup, name="harujido-web-cleanup", daemon=True)
@@ -168,6 +182,8 @@ def create_app(config=None):
             if request.path == "/api/events" and request.method == "POST":
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
             raise
+        if not session_free and token and g.record is None:
+            reading_cache.invalidate(store.key(token))
         # Only a live server-side session earns its own budget. Forged/expired
         # cookies stay in the transport-peer bucket, regardless of proxy headers.
         identity = ("session", store.key(token)) if g.record is not None else peer
@@ -240,16 +256,50 @@ def create_app(config=None):
                 calculations.release()
         return wrapped
 
-    def require_profile(fn):
-        calculate = calculation_slot(fn)
+    def require_profile_session(fn):
         @wraps(fn)
         def wrapped(*args, **kwargs):
             if g.record is None:
                 return error("session_required", "계산 결과가 아님\n화면을 새로고침해 주세요.", 401)
             if not g.record["profile"]:
                 return error("profile_required", "계산 결과가 아님\n출생정보를 먼저 등록해 주세요.", 409)
-            return calculate(*args, **kwargs)
+            return fn(*args, **kwargs)
         return wrapped
+
+    def require_profile(fn):
+        return require_profile_session(calculation_slot(fn))
+
+    def cached_reading(endpoint_key, scope_key, compute_fn, *, cacheable, status_fn=lambda _: 200):
+        session_id = store.key(g.token)
+        profile = g.record["profile"]
+        fp = profile_fingerprint(profile)
+        cached = reading_cache.get(session_id, fp, endpoint_key, scope_key)
+        if cached is not None:
+            return app.response_class(cached, status=200, mimetype="application/json")
+        token = reading_cache.begin_compute(session_id)
+        try:
+            if not calculations.acquire(timeout=app.config["CALCULATION_WAIT_SECONDS"]):
+                return error("busy", "계산 결과가 아님\n계산 요청이 많습니다. 잠시 후 다시 시도해 주세요.", 503)
+            try:
+                result = compute_fn()
+            finally:
+                calculations.release()
+            status = status_fn(result)
+            if status == 200 and cacheable(result):
+                payload = app.json.dumps(result).encode("utf-8")
+                # The request may have read its profile before a write that
+                # completed before begin_compute registered this token.
+                current = store.find(g.token)
+                if current is not None and current["profile"] == profile:
+                    reading_cache.put(session_id, fp, endpoint_key, scope_key, payload,
+                                      token=token, ttl=reading_cache_ttl())
+                return app.response_class(payload, status=200, mimetype="application/json")
+            return jsonify(result), status
+        finally:
+            reading_cache.end_compute(session_id, token)
+
+    def reading_day():
+        return service.local_today(g.record["profile"], now=app.config["NOW"]).isoformat()
 
     def require_integrated(fn):
         @wraps(fn)
@@ -380,7 +430,9 @@ def create_app(config=None):
         if not saved:
             if from_invite and store.find(g.token):
                 return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
+            reading_cache.invalidate(store.key(g.token))
             return error("session_expired", "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
+        reading_cache.invalidate(store.key(g.token))
         measure(g.token, *metrics.PROFILE_SAVED)
         if from_invite:
             measure(g.token, *metrics.INVITE_PROFILE_SAVED)
@@ -432,7 +484,12 @@ def create_app(config=None):
 
     @app.delete("/api/profile")
     def delete_profile():
-        store.delete(g.token)
+        session_id = store.key(g.token)
+        reading_cache.invalidate(session_id)
+        try:
+            store.delete(g.token)
+        finally:
+            reading_cache.invalidate(session_id)
         response = jsonify(ok=True, text="출생정보와 이 브라우저의 이용 기록을 삭제했습니다.")
         response.delete_cookie(app.config["COOKIE_NAME"], path="/", secure=app.config["COOKIE_SECURE"], httponly=True, samesite="Lax")
         return response
@@ -457,10 +514,17 @@ def create_app(config=None):
 
     @app.get("/api/readings/integrated")
     @require_integrated
-    @require_profile
+    @require_profile_session
     def integrated_reading():
-        result = service.integrated(g.record["profile"])
-        return jsonify(result), 200 if result["computed"] else 503
+        return cached_reading(
+            "integrated", "natal", lambda: service.integrated(g.record["profile"]),
+            status_fn=lambda r: 200 if r.get("computed") else 503,
+            cacheable=lambda r: r.get("computed") is True and r.get("ok") is not False and not any(
+                isinstance(method, dict) and not method.get("used_in_reading")
+                and str(method.get("reason", "")).startswith("이 체계는 지금 계산하지 못했어요.")
+                for method in (r.get("methods") or ())
+            ),
+        )
 
     @app.post("/api/readings/concern")
     @require_profile
@@ -472,16 +536,23 @@ def create_app(config=None):
         return jsonify(result), 200 if result["ok"] else 503
 
     @app.get("/api/readings/<day>")
-    @require_profile
+    @require_profile_session
     def reading(day):
         if day not in ("today", "tomorrow", "week"):
             return error("invalid_period", "계산 결과가 아님\n풀이 날짜를 다시 선택해 주세요.", 400)
-        return jsonify(service.daily(g.record["profile"], day, app.config["NOW"]))
+        return cached_reading(
+            f"daily:{day}", reading_day(), lambda: service.daily(g.record["profile"], day, app.config["NOW"]),
+            cacheable=lambda r: r.get("ok") is True and r.get("computed") is True,
+        )
 
     @app.get("/api/chart")
-    @require_profile
+    @require_profile_session
     def chart():
-        return jsonify(service.chart(g.record["profile"], app.config["NOW"]))
+        return cached_reading(
+            "chart", reading_day(), lambda: service.chart(g.record["profile"], app.config["NOW"]),
+            cacheable=lambda r: r.get("ok") is True and r.get("computed") is True
+            and not (isinstance(r.get("ziwei"), dict) and r["ziwei"].get("status") == "unavailable"),
+        )
 
     @app.get("/api/qimen")
     @calculation_slot
@@ -491,9 +562,12 @@ def create_app(config=None):
         return jsonify(board), status_code
 
     @app.get("/api/kline")
-    @require_profile
+    @require_profile_session
     def kline():
-        return jsonify(service.kline(g.record["profile"], app.config["NOW"]))
+        return cached_reading(
+            "kline", reading_day(), lambda: service.kline(g.record["profile"], app.config["NOW"]),
+            cacheable=lambda r: r.get("ok") is True,
+        )
 
     @app.post("/api/readings/date")
     @require_profile

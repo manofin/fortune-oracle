@@ -1,14 +1,16 @@
 """Chromium checks for the reading dock and More sheet on an isolated loopback app."""
 
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 import re
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 from playwright.sync_api import expect
 import pytest
 
 from check_harujido_web_invite_handoff_browser import browser, context, open_reading_at_top, preview
-from harujido_web import storage
+from harujido_web import service, storage
 from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_more_menu, open_reading_view
 
 
@@ -293,9 +295,22 @@ def expect_daily_metadata_cleared(page):
         expect(page.locator("#" + field)).to_be_empty()
 
 
+def observe_reading_resets(page):
+    page.evaluate("""() => {
+      window.readingResets = [];
+      const reset = resetRouteState;
+      resetRouteState = () => {
+        reset();
+        window.readingResets.push(viewCache.size === 0 && cachedChart === null);
+      };
+    }""")
+
+
 @pytest.mark.parametrize("reset", ["profile-save", "profile-delete", "sibling-save"])
 def test_special_results_restore_scroll_and_clear_with_profile(context, preview, reset):
     page = open_reading_at_top(context, preview, 390, 844, "today")
+    assert page.evaluate("viewCache.has('today') && cachedChart !== null")
+    observe_reading_resets(page)
     submissions = []
     page.on("request", lambda request: submissions.append(request.url) if request.method == "POST"
             and request.url.endswith(("/api/readings/date", "/api/compat")) else None)
@@ -339,7 +354,7 @@ def test_special_results_restore_scroll_and_clear_with_profile(context, preview,
         open_delete_dialog(page)
         page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible()
-        assert page.evaluate("routePositions.size") == 0
+        assert page.evaluate("routePositions.size === 0 && viewCache.size === 0 && cachedChart === null")
         # Register again in this same document to catch any stale state surviving deletion.
         open_birth_form(page)
         page.locator("#birth-date").fill("1990-08-21")
@@ -353,7 +368,7 @@ def test_special_results_restore_scroll_and_clear_with_profile(context, preview,
         sibling.locator("#display-name").fill("다른 탭")
         sibling.locator("#save-button").click()
         expect(page.locator("#empty-state")).to_be_visible()
-        assert page.evaluate("routePositions.size") == 0
+        assert page.evaluate("routePositions.size === 0 && viewCache.size === 0 && cachedChart === null")
         expect(page.locator("#compat-text")).to_be_empty()
         expect(page.locator("#daily-evidence")).to_be_empty()
         page.reload()
@@ -367,6 +382,7 @@ def test_special_results_restore_scroll_and_clear_with_profile(context, preview,
         expect(page.locator("#integrated-result")).to_be_visible()
         expect_daily_metadata_cleared(page)
         assert page.evaluate("routePositions.size") == 0
+        assert page.evaluate("window.readingResets") == [True]
 
     expect(page.locator("#bottom-menu")).to_be_visible()
     open_reading_view(page, "dday")
@@ -383,7 +399,7 @@ def test_special_results_restore_scroll_and_clear_with_profile(context, preview,
     assert len(submissions) == 2
 
 
-@pytest.mark.parametrize("session_loss", ["missing-cookie", "expired-session", "expired-interest"])
+@pytest.mark.parametrize("session_loss", ["missing-cookie", "missing-cookie-uncached", "expired-session", "expired-interest"])
 def test_authoritative_401_clears_readings_and_session(context, preview, monkeypatch, session_loss):
     page = open_reading_at_top(context, preview, 390, 844, "today")
     submit_dday(page)
@@ -391,10 +407,17 @@ def test_authoritative_401_clears_readings_and_session(context, preview, monkeyp
     assert page.evaluate("['dday', 'compat'].every(view => routePositions.get(view)?.result)")
     token = next(cookie["value"] for cookie in context.cookies() if cookie["name"] == "harujido_session")
 
-    if session_loss == "missing-cookie":
+    if session_loss.startswith("missing-cookie"):
+        assert page.evaluate("viewCache.has('today') && !viewCache.has('tomorrow') && cachedChart !== null")
+        cached = session_loss == "missing-cookie"
+        if cached:
+            # Let the invite lookup be the first request that observes session loss.
+            page.wait_for_function("inviteRequest === null")
+            page.route("**/api/events", lambda route: route.fulfill(status=202, json={"ok": True}))
         context.clear_cookies(name="harujido_session")
-        with page.expect_response("**/api/readings/today") as failed:
-            open_reading_view(page, "today")
+        path = "/api/compat/invite" if cached else "/api/readings/tomorrow"
+        with page.expect_response("**" + path) as failed:
+            open_reading_view(page, "today" if cached else "tomorrow")
     else:
         app = preview[1]
         app.config["NOW"] += timedelta(days=100)
@@ -420,6 +443,7 @@ def test_authoritative_401_clears_readings_and_session(context, preview, monkeyp
     expect(page.locator("#empty-state")).to_be_visible()
     expect(page.locator("#birth-date")).to_have_value("")
     assert page.evaluate("profile === null && csrf === '' && !sessionReady && routePositions.size === 0")
+    assert page.evaluate("viewCache.size === 0 && cachedChart === null")
 
     for view in ("dday", "compat"):
         page.evaluate("view => { location.hash = 'view-' + view; }", view)
@@ -429,3 +453,109 @@ def test_authoritative_401_clears_readings_and_session(context, preview, monkeyp
         expect_daily_metadata_cleared(page)
         for field in ("compat-text", "daily-evidence", "full-text"):
             expect(page.locator("#" + field)).to_be_empty()
+
+
+def test_reading_results_stay_in_memory_until_profile_changes(context, preview, monkeypatch):
+    _, app = preview
+    cache = app.extensions["harujido_reading_cache"]
+    profiles = {name: [] for name in ("integrated", "daily", "kline", "chart")}
+
+    def watch(name, calculate):
+        def spy(profile, *args, **kwargs):
+            profiles[name].append((profile["birth_date"], cache.stats()["entries"]))
+            return calculate(profile, *args, **kwargs)
+        return spy
+
+    for name in profiles:
+        monkeypatch.setattr(service, name, watch(name, getattr(service, name)))
+
+    endpoints = {"/api/readings/integrated", "/api/readings/today", "/api/readings/tomorrow", "/api/kline", "/api/chart"}
+    requests = Counter()
+
+    def observe(request):
+        path = urlsplit(request.url).path
+        if path in endpoints:
+            requests[path] += 1
+
+    context.on("request", observe)
+    page = open_reading_at_top(context, preview, 390, 844, "integrated")
+    results = {"today": "#daily-result", "tomorrow": "#daily-result", "month": "#month-result",
+               "integrated": "#integrated-result", "chart": "#chart-section"}
+
+    for view in ("today", "month", "tomorrow", "chart"):
+        open_reading_view(page, view)
+        expect(page.locator(results[view])).to_be_visible()
+
+    page.evaluate("""() => {
+      window.loadingTransitions = [];
+      const setBusy = busy;
+      busy = value => { window.loadingTransitions.push(value); setBusy(value); };
+    }""")
+    for view in ("today", "integrated", "month", "chart"):
+        open_reading_view(page, view)
+        expect(page.locator(results[view])).to_be_visible()
+    assert True not in page.evaluate("window.loadingTransitions")
+    assert requests == Counter(dict.fromkeys(endpoints, 1))
+    assert page.evaluate("localStorage.length + sessionStorage.length") == 0
+    assert {name: len(calls) for name, calls in profiles.items()} == {
+        "integrated": 1, "daily": 2, "kline": 1, "chart": 1,
+    }
+    assert cache.stats()["entries"] == 5
+
+    before_reload = {name: list(calls) for name, calls in profiles.items()}
+    page.reload()
+    expect(page.locator("#chart-section")).to_be_visible()
+    assert requests["/api/chart"] == 2
+    assert profiles == before_reload
+
+    open_reading_view(page, "today")
+    expect(page.locator("#daily-result")).to_be_visible()
+    open_reading_view(page, "chart")
+    expect(page.locator("#chart-section")).to_be_visible()
+    assert profiles == before_reload
+    assert page.evaluate("viewCache.has('today') && cachedChart !== null")
+
+    observe_reading_resets(page)
+    open_birth_form(page)
+    page.locator("#birth-date").fill("1990-08-21")
+    page.locator("#save-button").click()
+    expect(page.locator("#profile-card")).to_be_hidden()
+    expect(page.locator("#integrated-result")).to_be_visible()
+    page.wait_for_function("getCachedChart() !== null")
+    assert page.evaluate("window.readingResets") == [True]
+    for name in ("integrated", "chart"):
+        assert profiles[name][:-1] == before_reload[name]
+        assert profiles[name][-1][0] == "1990-08-21"
+    assert min(profiles[name][-1][1] for name in ("integrated", "chart")) == 0
+    assert cache.stats()["entries"] == 2
+    open_reading_view(page, "today")
+    expect(page.locator("#daily-result")).to_be_visible()
+    assert profiles["daily"] == [*before_reload["daily"], ("1990-08-21", 2)]
+
+    open_delete_dialog(page)
+    page.locator("#confirm-delete").click()
+    expect(page.locator("#empty-state")).to_be_visible()
+    assert page.evaluate("viewCache.size === 0 && cachedChart === null")
+    assert page.evaluate("localStorage.length + sessionStorage.length") == 0
+    assert cache.stats() == {"sessions": 0, "entries": 0, "bytes": 0}
+
+
+def test_aborted_chart_caller_leaves_shared_request_running(context, preview):
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    held = []
+    page.route("**/api/chart", lambda route: held.append(route))
+    with page.expect_request("**/api/chart"):
+        page.evaluate("""() => {
+          clearReadingCache();
+          const caller = new AbortController();
+          window.abortedCaller = fetchChart(caller.signal).catch(error => error.name);
+          window.followingCaller = fetchChart().then(result => result.computed);
+          caller.abort();
+        }""")
+    assert page.evaluate("window.abortedCaller") == "AbortError"
+    page.wait_for_function("chartFlight && !chartFlight.controller.signal.aborted")
+    assert len(held) == 1
+    held[0].continue_()
+    assert page.evaluate("window.followingCaller") is True
+    assert page.evaluate("getCachedChart()?.computed") is True
+    assert len(held) == 1

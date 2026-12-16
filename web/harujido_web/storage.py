@@ -101,6 +101,22 @@ class WebStore:
         with self.connect() as db:
             return self._purge_expired(db)
 
+    def existing_session_ids(self, session_ids):
+        ids = list(session_ids)
+        live = set()
+        if ids:
+            with self.connect() as db:
+                now = int(time.time())
+                for offset in range(0, len(ids), 200):
+                    chunk = ids[offset:offset + 200]
+                    placeholders = ",".join("?" for _ in chunk)
+                    rows = db.execute(
+                        f"SELECT id FROM web_sessions WHERE expires > ? AND id IN ({placeholders})",
+                        (now, *chunk),
+                    )
+                    live.update(row["id"] for row in rows)
+        return live
+
     def find(self, token):
         if not token or len(token) != 64:
             return None

@@ -505,6 +505,9 @@ def main():
         stalled_reading = []
         open_reading_view(page, "month")
         expect(page.locator("#month-result")).to_be_visible()
+        expect(page).to_have_url(base + "/#view-month")
+        page.reload()
+        expect(page.locator("#month-result")).to_be_visible()
         page.route("**/api/readings/today", lambda route: stalled_reading.append(route))
         open_reading_view(page, "today")
         expect(page.locator("#reading-error")).to_contain_text("응답이 지연", timeout=20000)

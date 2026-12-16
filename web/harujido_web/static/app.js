@@ -54,6 +54,9 @@ if (location.search) history.replaceState(history.state, "", location.pathname +
 let csrf = "", profile = null, generation = 0, pending = new AbortController(), deleting = false;
 let sessionReady = false, sessionInitialization = null, saving = false, busyState = false;
 let sessionController = null, sessionGeneration = 0, saveOperation = null, browserStateChannel = null;
+const viewCache = new Map();
+let cachedChart = null, cachedChartDay = "", chartFlight = null;
+const chartControllers = new Set();
 let inviteRequest = null;
 let todayLayout = null;
 let inviteReadingBirth = null;
@@ -381,6 +384,64 @@ async function api(path, options = {}) {
     }
     return data;
   }, signal, timeoutMs);
+}
+function readingDayKey() {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone:profile?.timezone || "Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"
+    }).format(new Date());
+  } catch (_) { return ""; }
+}
+function clearReadingCache() {
+  viewCache.clear();
+  cachedChart = null; cachedChartDay = "";
+  chartControllers.forEach(controller => controller.abort());
+  chartControllers.clear();
+  chartFlight = null;
+}
+function getCachedChart() {
+  return cachedChartDay === readingDayKey() ? cachedChart : null;
+}
+function setCachedChart(chart, day) {
+  if (day && chart?.ok === true && chart?.computed === true && chart?.ziwei?.status !== "unavailable") {
+    cachedChart = chart; cachedChartDay = day;
+  }
+}
+function getCachedView(view) {
+  const entry = viewCache.get(view);
+  return entry && (view === "integrated" || entry.day === readingDayKey()) ? entry.result : null;
+}
+const INTEGRATED_FAILURE = "이 체계는 지금 계산하지 못했어요.";
+function isCacheableIntegrated(result) {
+  return result.computed === true && result.ok !== false && !result.methods.some(method =>
+    method && typeof method === "object" && !method.used_in_reading
+    && String(method.reason ?? "").startsWith(INTEGRATED_FAILURE));
+}
+async function fetchChart(signal = null) {
+  if (signal?.aborted) throw signal.reason;
+  const cached = getCachedChart();
+  if (cached) return cached;
+  const day = readingDayKey(), epoch = sessionGeneration;
+  if (!chartFlight || chartFlight.epoch !== epoch || chartFlight.day !== day) {
+    const controller = new AbortController();
+    const flight = {controller, day, epoch, promise:null};
+    chartControllers.add(controller);
+    chartFlight = flight;
+    flight.promise = api("/api/chart", {signal:controller.signal}).then(chart => {
+      if (chartFlight === flight && epoch === sessionGeneration && day === readingDayKey()) setCachedChart(chart, day);
+      return chart;
+    }).finally(() => {
+      chartControllers.delete(controller);
+      if (chartFlight === flight) chartFlight = null;
+    });
+  }
+  const {promise} = chartFlight;
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, {once:true});
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
 }
 function empty() {
   resetRouteState();
@@ -977,7 +1038,7 @@ function integratedMethodCard(method, themes, evidence) {
   } else box.append(header);
   return box;
 }
-function drawIntegrated(result) {
+function drawIntegrated(result, {recordView = true} = {}) {
   const methods = PERSPECTIVE_IDS;
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const strings = value => Array.isArray(value) && value.every(item => typeof item === "string");
@@ -1014,10 +1075,9 @@ function drawIntegrated(result) {
   }
   $("integrated-title").textContent = result.title;
   // "unavailable" also covers omitted input. Only calculation failures carry this reason.
-  const failure = "이 체계는 지금 계산하지 못했어요.";
   const failureNotice = result.methods
-    .filter(method => !method.used_in_reading && method.reason.startsWith(failure))
-    .map(method => `[${method.label}] ${failure}`).join("\n");
+    .filter(method => !method.used_in_reading && method.reason.startsWith(INTEGRATED_FAILURE))
+    .map(method => `[${method.label}] ${INTEGRATED_FAILURE}`).join("\n");
   showError("integrated-failures", failureNotice);
   const methodLabels = new Map(result.methods.map(method => [method.method, method.label]));
   const methodsSection = $("integrated-methods-section");
@@ -1105,7 +1165,8 @@ function drawIntegrated(result) {
   const remaining = result.limitations.filter(text => !shown?.includes(text));
   $("integrated-limitations").replaceChildren(...remaining.map(text => reportElement("li", "", text)));
   $("integrated-limits-section").hidden = !remaining.length;
-  measure("reading_viewed", "integrated"); showPremiumInterest();
+  if (recordView) measure("reading_viewed", "integrated");
+  showPremiumInterest();
 }
 function validStory(result) {
   // The reading flow receives already validated report fields; chapters are optional
@@ -1717,7 +1778,11 @@ async function loadView(view) {
   if (!profile || !sessionReady || deleting || (view === "integrated" && !integratedEnabled)) return;
   saveRoutePosition(view);
   const previous = document.body.dataset.route;
-  const mine = cancelPending(); busy(true); showError("reading-error", "");
+  const day = readingDayKey(), cachedView = getCachedView(view), chartResult = getCachedChart();
+  const cacheHit = view === "chart" ? !!chartResult : !!cachedView && (view === "integrated" || !!chartResult);
+  const mine = cancelPending(), signal = pending.signal;
+  if (!cacheHit) busy(true);
+  showError("reading-error", "");
   $("empty-state").hidden = true; $("reading-panel").hidden = false; document.body.dataset.state = "reading";
   setReadingRoute(view);
   clearResults();
@@ -1740,25 +1805,35 @@ async function loadView(view) {
       return;
     }
     if (view === "chart") {
-      const chart = await api("/api/chart");
-      if (mine === generation) drawChart(chart);
-      return;
-    }
-    if (view === "integrated") {
+      const chart = chartResult || await fetchChart(signal);
+      if (mine !== generation) return;
+      drawChart(chart);
+    } else if (view === "integrated") {
       // Chapter 01 of the paid outline uses the same free chart values.
-      api("/api/chart").then(chart => { if (mine === generation) drawPremiumIntro(chart); }).catch(() => {});
-      const result = await api("/api/readings/integrated");
+      if (chartResult) drawPremiumIntro(chartResult);
+      else if (!cacheHit || chartFlight?.day === day) {
+        fetchChart(signal).then(chart => { if (mine === generation) drawPremiumIntro(chart); }).catch(() => {});
+      }
+      const result = cachedView || await api("/api/readings/integrated");
       if (mine !== generation) return;
       if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("통합 리포트 형식을 확인하지 못했습니다. 오늘의 풀이는 다른 탭에서 볼 수 있습니다.");
       if (result.ok !== true || result.computed !== true) { showError("reading-error", typeof result.text === "string" ? result.text : "통합 풀이에 사용할 계산 근거가 없습니다."); return; }
-      drawIntegrated(result);
+      drawIntegrated(result, {recordView:!cachedView});
+      if (!cachedView && isCacheableIntegrated(result)) viewCache.set(view, {day, result});
     } else {
-      const [result, chart] = await Promise.all([api(view === "month" ? "/api/kline" : `/api/readings/${view}`), api("/api/chart")]);
+      const [result, chart] = cacheHit ? [cachedView, chartResult] : await Promise.all([
+        cachedView || api(view === "month" ? "/api/kline" : `/api/readings/${view}`),
+        chartResult || fetchChart(signal)
+      ]);
       if (mine !== generation) return;
       drawChart(chart);
-      if (!result.ok || (view !== "month" && !result.computed)) { showError("reading-error", result.text); return; }
-      if (view === "month") { drawMonth(result); measure("reading_viewed", view); showPremiumInterest(); }
-      else drawDaily(result, view);
+      if (result.ok !== true || (view !== "month" && result.computed !== true)) { showError("reading-error", result.text); return; }
+      if (view === "month") {
+        drawMonth(result);
+        if (!cachedView) measure("reading_viewed", view);
+        showPremiumInterest();
+      } else drawDaily(result, view, {recordView:!cachedView});
+      if (!cachedView && day && day === readingDayKey()) viewCache.set(view, {day, result});
     }
     drawViewPager(view);
     if (view !== "integrated") placeReadingInvite(view);
@@ -2518,6 +2593,7 @@ $("more-rows").innerHTML = moreItems.map(([route, title, caption]) => {
 
 const routePositions = new Map();
 function resetRouteState() {
+  clearReadingCache();
   routePositions.clear();
   $("compat-form").reset(); $("partner-time").disabled = true; $("date-form").reset();
   $("compat-details").open = false; $("dday-details").open = false;
