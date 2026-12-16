@@ -540,6 +540,7 @@ def main():
         expect(page.locator("#form-error")).to_contain_text("응답이 지연", timeout=20000)
         expect(page.locator("#save-button")).to_be_enabled()
         expect(page.locator("#reading-title")).to_have_text("세션시간복구님의 하루")
+        expect(page.locator("#display-name")).to_have_value("저장시간초과")
         assert page.evaluate("shareSource !== null && viewCache.size === 0 && cachedChart === null")
         discard_routes(stalled_put)
         page.unroute("**/api/profile", hold_profile_put)
@@ -612,6 +613,7 @@ def main():
         expect(page.locator("#daily-result")).to_be_visible()
         assert page.evaluate("viewCache.has('today') && cachedChart && routePositions.get('dday').result")
         previous_tag = page.evaluate("browserStateTag")
+        page.evaluate("window.oldShareSource = shareSource")
         committed = []
 
         def drop_completed_put(route):
@@ -623,23 +625,29 @@ def main():
         page.route("**/api/profile", drop_completed_put)
         open_birth_form(page)
         page.locator("#display-name").fill("새프로필")
+        with page.expect_response("**/api/session") as synchronized:
+            page.locator("#save-button").click()
+        assert synchronized.value.headers["x-harujido-state"] == committed[0] != previous_tag
+        assert synchronized.value.json()["profile"]["display_name"] == "새프로필"
+        expect(page.locator("#status")).to_have_text("출생정보가 저장된 것을 확인했어요.")
+        expect(page.locator("#profile-card")).to_be_visible()
+        expect(page.locator("#display-name")).to_have_value("새프로필")
+        expect(page.locator("#reading-title")).to_have_text("새프로필님의 하루")
+        expect(page.locator("#daily-result")).to_be_visible()
+        assert page.evaluate("shareSource !== window.oldShareSource && !routePositions.get('dday')?.result")
+        page.unroute("**/api/profile", drop_completed_put)
+        passed.append("a committed PUT with a lost reply revalidates the session and replaces the old rendered profile")
+
+        page.route("**/api/profile", lambda route: route.abort("failed"))
+        page.route("**/api/session", lambda route: route.abort("failed"))
+        page.locator("#display-name").fill("오프라인입력")
         page.locator("#save-button").click()
         expect(page.locator("#form-error")).to_contain_text("연결이 잠시 끊겼")
-        expect(page.locator("#display-name")).to_have_value("새프로필")
-        expect(page.locator("#reading-title")).to_have_text("기존프로필님의 하루")
-        assert committed and committed[0] != previous_tag
-        assert page.evaluate("""viewCache.size === 0 && cachedChart === null && shareSource !== null
-                                && !routePositions.get('dday')?.result""")
-        page.unroute("**/api/profile", drop_completed_put)
-        with page.expect_request("**/api/readings/tomorrow"):
-            open_reading_view(page, "tomorrow")
-        expect(page.locator("#status")).to_contain_text("다른 탭에서")
-        expect(page.locator("#empty-state")).to_be_visible()
-        assert page.evaluate("!profile && !browserStateTag && !cachedChart && !shareSource && !routePositions.size")
-        page.reload()
-        open_daily_result(page)
-        expect(page.locator("#reading-title")).to_have_text("새프로필님의 하루")
-        passed.append("a committed PUT with a lost reply clears cached results and a fresh tagged response detects the change")
+        expect(page.locator("#profile-card")).to_be_visible()
+        expect(page.locator("#display-name")).to_have_value("오프라인입력")
+        expect(page.locator("#daily-result")).to_be_hidden()
+        assert page.evaluate("!viewCache.size && !cachedChart && !shareSource")
+        passed.append("a failed session check hides the unverified reading and keeps the edit form intact")
 
         assert not errors and not external, {"page_errors": errors, "external_requests": external}
         context.close()

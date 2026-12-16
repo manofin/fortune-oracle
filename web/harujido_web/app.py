@@ -27,42 +27,128 @@ def _nonempty_text(value):
     return isinstance(value, str) and bool(value.strip())
 
 
-def _cacheable_daily(result):
-    reading = result.get("reading")
-    return (result.get("ok") is True and result.get("computed") is True
-            and _nonempty_text(result.get("date")) and _nonempty_text(result.get("text"))
-            and isinstance(reading, dict) and isinstance(reading.get("keywords"), list)
-            and bool(reading["keywords"]))
-
-
 def _finite_number(value):
     return type(value) is int or (isinstance(value, float) and math.isfinite(value))
+
+
+def _strings(values):
+    return isinstance(values, list) and all(isinstance(value, str) for value in values)
+
+
+def _string_fields(record, *keys):
+    return all(isinstance(record.get(key), str) for key in keys)
+
+
+def _records(values, valid):
+    return isinstance(values, list) and all(isinstance(value, dict) and valid(value) for value in values)
+
+
+def _iso_day(value):
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except (TypeError, ValueError):
+        return False
+
+
+def _version_one(record):
+    version = record.get("schema_version")
+    return type(version) is int and version == 1
+
+
+def _cacheable_daily(result):
+    reading = result.get("reading")
+    if (result.get("ok") is not True or result.get("computed") is not True
+            or not _iso_day(result.get("date")) or not _nonempty_text(result.get("text"))
+            or not isinstance(reading, dict) or not _strings(reading.get("keywords"))
+            or not reading["keywords"] or not _finite_number(reading.get("score"))):
+        return False
+    if "sections" not in result:
+        return True
+    sections = result["sections"]
+    return (isinstance(sections, dict) and _version_one(sections)
+            and all(isinstance(sections.get(key), dict) for key in ("theme", "action", "caution"))
+            and isinstance(sections.get("evidence"), list) and bool(sections["evidence"]))
 
 
 def _cacheable_kline(result):
     candles = result.get("candles")
     return (result.get("ok") is True and result.get("computed") is not False
-            and isinstance(result.get("text"), str) and isinstance(candles, list) and bool(candles)
-            and all(isinstance(candle, dict) and isinstance(candle.get("date"), str)
-                    and all(_finite_number(candle.get(key)) for key in ("open", "close", "high", "low"))
-                    for candle in candles))
+            and isinstance(result.get("text"), str)
+            and _records(candles, lambda row: isinstance(row.get("date"), str)
+                         and all(_finite_number(row.get(key)) for key in ("open", "close", "high", "low")))
+            and bool(candles))
 
 
 def _cacheable_chart(result):
-    return (result.get("ok") is True and result.get("computed") is True
-            and isinstance(result.get("pillars"), dict) and bool(result["pillars"])
-            and isinstance(result.get("elements"), dict) and isinstance(result.get("warnings"), list)
-            and all(not isinstance(result.get(key), dict) or result[key].get("status") != "unavailable"
-                    for key in ("dayun", "seun", "ziwei")))
+    elements = result.get("elements")
+    if (result.get("ok") is not True or result.get("computed") is not True
+            or not isinstance(result.get("pillars"), dict) or not result["pillars"]
+            or not isinstance(elements, dict) or not all(_finite_number(value) for value in elements.values())
+            or not _strings(result.get("warnings"))):
+        return False
+    for key, rows in (("dayun", "cycles"), ("seun", "months"), ("ziwei", "palaces")):
+        section = result.get(key)
+        if section is not None and (not isinstance(section, dict) or section.get("status") == "unavailable"
+                                    or (section.get("status") == "ready" and not isinstance(section.get(rows), list))):
+            return False
+
+    validators = {
+        "natal_summary": lambda section: _string_fields(section, "headline", "disclaimer")
+        and _records(section.get("lines"), lambda row: _string_fields(row, "label", "text", "basis")),
+        "natal_profile": lambda section: all(isinstance(section.get(key), dict)
+                                            for key in ("pillars", "day_master", "day_pillar_nayin", "group_counts")),
+        "natal_markers": lambda section: isinstance(section.get("rules"), list),
+        "natal_marker_reading": lambda section: isinstance(section.get("groups"), list),
+        "solar_time_correction": lambda section: isinstance(section.get("applied"), bool),
+    }
+    return all(key not in result or result[key] is None or (isinstance(result[key], dict) and valid(result[key]))
+               for key, valid in validators.items())
+
+
+_PERSPECTIVES = {"bazi", "ziwei", "western", "vedic", "qimen"}
+_TEMPORARY_READING_FAILURE = "이 체계는 지금 계산하지 못했어요."
 
 
 def _cacheable_integrated(result):
-    methods = result.get("methods")
-    return (result.get("computed") is True and result.get("ok") is not False
-            and _nonempty_text(result.get("text")) and isinstance(methods, list) and bool(methods)
-            and all(isinstance(method, dict) and (method.get("used_in_reading")
-                    or not str(method.get("reason", "")).startswith("이 체계는 지금 계산하지 못했어요."))
-                    for method in methods))
+    text, methods = result.get("text"), result.get("methods")
+    if (result.get("ok") is not True or result.get("computed") is not True or not _version_one(result)
+            or result.get("scope") != "natal" or result.get("kind") != "integrated"
+            or not _nonempty_text(text) or len(text) > 100000 or not isinstance(result.get("title"), str)
+            or not isinstance(result.get("cross_summary", ""), str)
+            or not _strings(result.get("summary")) or not _strings(result.get("limitations"))):
+        return False
+    if not (_records(methods, lambda row: _string_fields(row, "method", "label", "reason")
+                     and isinstance(row.get("takeaway", ""), str) and isinstance(row.get("used_in_reading"), bool)
+                     and row.get("status") in ("ready", "partial", "unavailable")
+                     and not row["reason"].startswith(_TEMPORARY_READING_FAILURE))
+            and len(methods) == len(_PERSPECTIVES) and {row["method"] for row in methods} == _PERSPECTIVES):
+        return False
+
+    facts = result.get("evidence")
+    if not _records(facts, lambda row: _string_fields(row, "id", "method", "label", "value")
+                    and row["method"] in _PERSPECTIVES):
+        return False
+    evidence = {row["id"]: row["method"] for row in facts}
+    if len(evidence) != len(facts):
+        return False
+
+    def valid_claim(claim):
+        return (_string_fields(claim, "id", "text", "method", "rule_id") and claim["method"] in _PERSPECTIVES
+                and claim.get("time_scope") == "natal" and _strings(claim.get("evidence_ids"))
+                and bool(claim["evidence_ids"]) and all(evidence.get(key) == claim["method"] for key in claim["evidence_ids"]))
+
+    def valid_theme(theme):
+        claims = theme.get("claims")
+        if not _string_fields(theme, "id", "title", "summary") or not _records(claims, valid_claim):
+            return False
+        claim_ids = {claim["id"] for claim in claims}
+        return len(claim_ids) == len(claims) and all(
+            _records(theme.get(key), lambda row: _string_fields(row, "text") and _strings(row.get("claim_ids"))
+                     and claim_ids.issuperset(row["claim_ids"]) and _strings(row.get("methods"))
+                     and _PERSPECTIVES.issuperset(row["methods"]))
+            for key in ("agreements", "differences"))
+
+    return _records(result.get("themes"), valid_theme)
 
 
 def create_app(config=None):
@@ -175,6 +261,13 @@ def create_app(config=None):
         message = f"state:{store.key(token)}:{fingerprint}".encode()
         return hmac.new(app.config["SECRET_KEY"].encode(), message, hashlib.sha256).hexdigest()[:32]
 
+    def state_response(response, token, profile, *, day=None):
+        response.headers["X-Harujido-State"] = state_tag(token, profile)
+        if profile:
+            response.headers["X-Harujido-Reading-Day"] = day or service.local_today(
+                profile, now=app.config["NOW"]).isoformat()
+        return response
+
     def expired_session(code="session_expired"):
         reading_cache.invalidate(store.key(g.token))
         return error(code, "이용 세션이 만료됐습니다. 화면을 새로고침해 주세요.", 401)
@@ -264,12 +357,6 @@ def create_app(config=None):
 
     @app.after_request
     def private_response(response):
-        if request.path.startswith("/api/") and response.status_code in (200, 201):
-            state = g.get("response_state")
-            if state is None and g.get("record") is not None:
-                state = (g.token, g.record["profile"])
-            if state is not None:
-                response.headers["X-Harujido-State"] = state_tag(*state)
         # These first-screen bodies contain public markup or the calculated
         # reading. The session bootstrap has its own response with a CSRF token.
         if (request.endpoint in {"index", "chart", "reading", "integrated_reading",
@@ -333,14 +420,15 @@ def create_app(config=None):
         now = app.config["NOW"] or datetime.now(timezone.utc)
         session_id = store.key(g.token)
         profile = g.record["profile"]
-        scope_key = "natal" if natal else service.local_today(profile, now=now).isoformat()
+        day = service.local_today(profile, now=now).isoformat()
+        scope_key = "natal" if natal else day
         fp = profile_fingerprint(profile)
         expires = store.session_expires(g.token)
         if expires is None or expires <= time.time():
             return expired_session("session_required")
         cached = reading_cache.get(session_id, fp, endpoint_key, scope_key)
         if cached is not None:
-            return app.response_class(cached, status=200, mimetype="application/json")
+            return state_response(app.response_class(cached, mimetype="application/json"), g.token, profile, day=day)
         token = reading_cache.begin_compute(session_id)
         try:
             if not calculations.acquire(timeout=app.config["CALCULATION_WAIT_SECONDS"]):
@@ -362,7 +450,7 @@ def create_app(config=None):
                 reading_cache.invalidate(session_id)
                 return error("profile_required", "계산 결과가 아님\n출생정보를 먼저 등록해 주세요.", 409)
             if profile_fingerprint(current["profile"]) != fp:
-                reading_cache.invalidate(session_id)
+                reading_cache.invalidate_if_profile(session_id, fp)
                 return error("profile_changed", "출생정보가 변경되었습니다. 다시 시도해 주세요.", 409)
             status = status_fn(result)
             try:
@@ -376,7 +464,8 @@ def create_app(config=None):
                 ttl = min(app.config["READING_CACHE_TTL_SECONDS"], remaining)
                 reading_cache.put(session_id, fp, endpoint_key, scope_key, payload,
                                   token=token, ttl=ttl, expires_at=expires)
-            return app.response_class(payload, status=status, mimetype="application/json")
+            response = app.response_class(payload, status=status, mimetype="application/json")
+            return state_response(response, g.token, profile, day=day) if status == 200 else response
         finally:
             reading_cache.end_compute(session_id, token)
 
@@ -476,20 +565,21 @@ def create_app(config=None):
         expires = store.session_expires(token)
         if expires is None or expires <= time.time():
             return expired_session("session_required")
-        g.response_state = (token, profile)
+        stored_profile = profile
         if profile:
             # Older stored profiles were solar-only; do not mutate storage on read.
             profile = {"birth_calendar": "solar", "birth_leap_month": False,
                        "birth_date_input": profile["birth_date"], **profile}
         measure(token, *metrics.VISIT)
+        window = service.reading_window(profile, app.config["NOW"])
         response = jsonify(ok=True, profile=profile, csrf=csrf(token), storage="this_browser", retention_days=90,
-                           reading_window=service.reading_window(profile, app.config["NOW"]),
+                           reading_window=window,
                            interest=todays_interest(g.token if g.record is not None else None))
         response.headers["X-Harujido-Session-Expires"] = str(expires)
         if g.record is None:
             response.set_cookie(app.config["COOKIE_NAME"], token, max_age=app.config["SESSION_LIFETIME"],
                                 secure=app.config["COOKIE_SECURE"], httponly=True, samesite="Lax", path="/")
-        return response
+        return state_response(response, token, stored_profile, day=window["min"])
 
     @app.put("/api/profile")
     def save_profile():
@@ -516,11 +606,12 @@ def create_app(config=None):
                 return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
             return expired_session()
         reading_cache.invalidate(store.key(g.token))
-        g.response_state = (g.token, profile)
         measure(g.token, *metrics.PROFILE_SAVED)
         if from_invite:
             measure(g.token, *metrics.INVITE_PROFILE_SAVED)
-        return jsonify(ok=True, profile=profile, reading_window=service.reading_window(profile, app.config["NOW"]))
+        window = service.reading_window(profile, app.config["NOW"])
+        return state_response(jsonify(ok=True, profile=profile, reading_window=window), g.token, profile,
+                              day=window["min"])
 
     @app.post("/api/events")
     def event():
@@ -676,15 +767,14 @@ def create_app(config=None):
             current = store.find(g.token)
             if current is None:
                 return expired_session()
-            g.response_state = (g.token, current["profile"])
-            return jsonify(ok=True, active=active)
+            return state_response(jsonify(ok=True, active=active), g.token, current["profile"])
         # Ownership comes solely from the verified session.
         if request.get_data() and request.get_json(silent=True) != {}:
             return error("invalid_request", "초대 링크 관리에는 추가 입력이 필요하지 않아요.", 400)
         if request.method == "DELETE":
             if not store.revoke_invite(g.token):
                 return invalid_invite()
-            return jsonify(ok=True)
+            return state_response(jsonify(ok=True), g.token, g.record["profile"])
         if not g.record["profile"]:
             return error("profile_required", "출생정보를 먼저 등록해 주세요.", 409)
         token = store.create_invite(g.token)
@@ -696,7 +786,9 @@ def create_app(config=None):
         layout = request.headers.get("X-Harujido-Today-Layout")
         if current_today_layout(layout) and request.headers.get("Origin"):
             measure(g.token, metrics.TODAY_INVITE, layout)
-        return jsonify(ok=True, url="/invite/#" + token), 201
+        response = jsonify(ok=True, url="/invite/#" + token)
+        response.status_code = 201
+        return state_response(response, g.token, g.record["profile"])
 
     @app.post("/api/compat/invite/preview")
     def preview_compat_invite():

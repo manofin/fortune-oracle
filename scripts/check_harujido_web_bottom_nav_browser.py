@@ -564,7 +564,7 @@ def test_aborted_chart_caller_leaves_shared_request_running(context, preview):
     assert len(held) == 1
 
 
-@pytest.mark.parametrize("view", ["tomorrow", "today", "dday", "csrf"])
+@pytest.mark.parametrize("view", ["tomorrow", "today", "dday", "csrf", "no-profile"])
 def test_replaced_cookie_clears_results_without_broadcast(context, browser, preview, view):
     base, _ = preview
     context.add_init_script("window.BroadcastChannel = undefined")
@@ -580,10 +580,11 @@ def test_replaced_cookie_clears_results_without_broadcast(context, browser, prev
     other = browser.new_context()
     try:
         seeded = other.request.get(base + "/api/session")
-        saved = other.request.put(base + "/api/profile",
-                                  headers={"Origin": base, "X-CSRF-Token": seeded.json()["csrf"]},
-                                  data={"birth_date": "1988-08-21", "display_name": "다른 세션"})
-        assert saved.ok and saved.headers["x-harujido-state"] != own_tag
+        if view != "no-profile":
+            seeded = other.request.put(base + "/api/profile",
+                                       headers={"Origin": base, "X-CSRF-Token": seeded.json()["csrf"]},
+                                       data={"birth_date": "1988-08-21", "display_name": "다른 세션"})
+        assert seeded.ok and seeded.headers["x-harujido-state"] != own_tag
         context.add_cookies(other.cookies())
     finally:
         other.close()
@@ -601,6 +602,11 @@ def test_replaced_cookie_clears_results_without_broadcast(context, browser, prev
                                   and response.request.method == "POST") as observed:
             page.locator("#invite-create").click()
         assert observed.value.status == 403
+    elif view == "no-profile":
+        with page.expect_response("**/api/readings/tomorrow") as observed:
+            open_reading_view(page, "tomorrow")
+        assert observed.value.status == 409
+        expect(page.locator("#status")).to_contain_text("출생정보를 먼저 등록")
     else:
         if view == "today":
             # The invite GET should observe the changed tag before layout telemetry tries CSRF.
@@ -714,10 +720,13 @@ def test_integrated_cache_hit_retries_chart_and_recovers_intro(context, preview)
     page.unroute("**/api/chart")
     requests = []
     page.on("request", lambda request: requests.append(urlsplit(request.url).path))
-    chart = context.request.get(base + "/api/chart").json()
+    response = context.request.get(base + "/api/chart")
+    chart = response.json()
     chart["premium_intro"] = {"schema_version": 1, "rule_version": "premium-intro-v1", "status": "ready",
                               "paragraphs": ["서장 첫 문단", "서장 두 번째 문단"], "basis": "계산 근거"}
-    page.route("**/api/chart", lambda route: route.fulfill(json=chart))
+    page.route("**/api/chart", lambda route: route.fulfill(
+        json=chart, headers={key: value for key, value in response.headers.items() if key.startswith("x-harujido-")}
+    ))
     with page.expect_response("**/api/chart") as recovered:
         open_reading_view(page, "integrated")
     assert recovered.value.ok
@@ -786,3 +795,128 @@ def test_integrated_cache_hit_records_once_each_korean_day(context, preview):
     open_reading_view(page, "integrated")
     expect(page.locator("#integrated-result")).to_be_visible()
     assert len(requests) == 2
+
+
+@pytest.mark.parametrize("failure", ["rate-limited", "missing-invite-tag", "missing-reading-tag"])
+def test_cached_results_are_hidden_when_state_verification_fails(context, preview, failure):
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    assert page.evaluate("!!getCachedChart() && !!getCachedView('today')")
+    open_reading_view(page, "compat")
+    page.wait_for_function("() => inviteRequest === null")
+    path = "/api/readings/tomorrow" if failure == "missing-reading-tag" else "/api/compat/invite"
+
+    def without_verification(route):
+        if failure == "rate-limited":
+            route.fulfill(status=429, json={"text": "잠시 후 상태를 다시 확인해 주세요."})
+        else:
+            result = route.fetch()
+            assert result.status == 200 and result.headers["x-harujido-state"]
+            route.fulfill(json=result.json(), headers={"X-Harujido-Reading-Day": result.headers["x-harujido-reading-day"]})
+
+    page.route("**" + path, without_verification)
+    open_reading_view(page, "tomorrow" if failure == "missing-reading-tag" else "today")
+    expect(page.locator("#daily-result")).to_be_hidden()
+    expect(page.locator("#chart-section")).to_be_hidden()
+    if failure == "rate-limited":
+        expect(page.locator("#reading-error")).to_have_text("잠시 후 상태를 다시 확인해 주세요.")
+        assert page.evaluate("profile !== null && !!browserStateTag")
+    else:
+        expect(page.locator("#empty-state")).to_be_visible()
+        expect(page.locator("#status")).to_contain_text("세션 상태를 확인하지 못했어요")
+        assert page.evaluate("profile === null && browserStateTag === ''")
+    assert page.evaluate("!viewCache.size && !cachedChart && !shareSource")
+
+
+def test_cancelled_invite_get_during_profile_save_leaves_invite_ui_intact(context, preview):
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    held = []
+    page.route("**/api/compat/invite", lambda route: held.append(route))
+    with page.expect_request("**/api/compat/invite"):
+        page.evaluate("() => { updateInvite('GET'); window.previousInviteSignal = inviteRequest.signal; }")
+    page.route("**/api/profile", lambda route: route.fulfill(status=400, json={"text": "출생정보 확인 오류"}))
+    open_birth_form(page)
+    page.locator("#save-button").click()
+    expect(page.locator("#form-error")).to_have_text("출생정보 확인 오류")
+    assert held and page.evaluate("window.previousInviteSignal.aborted && inviteRequest === null")
+    expect(page.locator("#invite-create")).to_have_text("친구와 여행 궁합 보기")
+    expect(page.locator("#invite-owner-status")).to_be_empty()
+    expect(page.locator("#invite-revoke")).to_be_hidden()
+    assert page.evaluate("viewCache.has('today') && !!cachedChart")
+
+
+def test_old_put_failure_preserves_new_sessions_readings_and_chart_flight(context, preview):
+    base, _ = preview
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    old_put, new_chart = [], []
+    page.route("**/api/profile", lambda route: old_put.append(route))
+    open_birth_form(page)
+    page.locator("#display-name").fill("이전저장")
+    with page.expect_request("**/api/profile"):
+        page.locator("#save-button").click()
+    assert old_put
+
+    page.evaluate("() => { forgetView(); invalidateBrowserState(); }")
+    context.clear_cookies(name="harujido_session")
+    csrf = context.request.get(base + "/api/session").json()["csrf"]
+    saved = context.request.put(base + "/api/profile", headers={"Origin": base, "X-CSRF-Token": csrf},
+                                data={"birth_date": "1988-08-21", "display_name": "현재프로필"})
+    assert saved.ok
+    page.route("**/api/chart", lambda route: new_chart.append(route))
+    with page.expect_request("**/api/chart"):
+        page.evaluate("bootstrap()")
+    expect(page.locator("#integrated-result")).to_be_visible()
+    submit_dday(page)
+    page.evaluate("""() => {
+      window.nextChart = chartFlight;
+      window.nextTag = browserStateTag;
+      const notify = notifyBrowserState;
+      notifyBrowserState = () => { notify(); window.oldPutFinished = true; };
+    }""")
+    assert new_chart and page.evaluate("!!window.nextChart && !!routePositions.get('dday').result")
+    old_put[0].abort("failed")
+    page.wait_for_function("() => window.oldPutFinished")
+    assert page.evaluate("""profile.display_name === '현재프로필' && browserStateTag === window.nextTag
+        && viewCache.has('integrated') && !!routePositions.get('dday').result
+        && chartFlight === window.nextChart && !chartFlight.controller.signal.aborted""")
+    expect(page.locator("#daily-result")).to_be_visible()
+    new_chart[0].continue_()
+
+
+@pytest.mark.parametrize("device_day_changes", [True, False], ids=["clock-aligned", "clock-behind"])
+def test_active_dday_and_server_day_reconcile_after_midnight(context, preview, device_day_changes):
+    _, app = preview
+    before = datetime(2026, 12, 16, 14, 59, tzinfo=timezone.utc)
+    page = open_reading_at_top(context, preview, 390, 844, "today", now=before)
+    open_reading_view(page, "dday")
+    page.locator("#target-date").fill("2026-12-16")
+    page.locator("#date-submit").click()
+    expect(page.locator("#daily-result")).to_be_visible()
+    assert page.evaluate("routePositions.get('dday').result && viewCache.size === 1 && !!cachedChart")
+
+    tomorrow = before + timedelta(minutes=2)
+    app.config["NOW"] = tomorrow
+    if device_day_changes:
+        page.clock.set_fixed_time(tomorrow)
+    with page.expect_response("**/api/compat/invite") as fresh:
+        open_reading_view(page, "dday")
+    assert fresh.value.headers["x-harujido-reading-day"] == "2026-12-17"
+    expect(page.locator("#daily-result")).to_be_hidden()
+    expect(page.locator("#target-date")).to_have_value("2026-12-17")
+    assert page.evaluate("""serverReadingDay === '2026-12-17' && !routePositions.get('dday')?.result
+                            && !viewCache.size && !cachedChart""")
+
+
+def test_server_day_remains_authoritative_when_device_clock_is_ahead(context, preview):
+    base, _ = preview
+    before = datetime(2026, 12, 16, 14, 59, tzinfo=timezone.utc)
+    page = open_reading_at_top(context, preview, 390, 844, "today", now=before)
+    page.clock.set_fixed_time(before + timedelta(minutes=2))
+    page.reload()
+    expect(page.locator("#daily-result")).to_be_visible()
+    expect(page.locator("#reading-date")).to_have_attribute("datetime", "2026-12-16")
+    assert page.evaluate("""readingDayKey() === '2026-12-17' && serverReadingDay === '2026-12-16'
+                            && !getCachedView('today') && !getCachedChart()""")
+    with page.expect_response(base + "/api/readings/today"):
+        open_reading_view(page, "today")
+    expect(page.locator("#reading-date")).to_have_attribute("datetime", "2026-12-16")
+    assert page.evaluate("serverReadingDay === '2026-12-16' && !viewCache.size && !cachedChart")

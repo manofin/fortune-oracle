@@ -944,10 +944,10 @@ def main():
             wrong_source,
         ):
             page.route("**/api/readings/integrated", lambda route: route.fulfill(json=broken))
-            if page.locator("body").get_attribute("data-route") == "integrated":
-                page.reload(wait_until="domcontentloaded")
-            else:
-                open_reading_view(page, "integrated")
+            # Start with an empty browser cache so this exercises the report
+            # renderer with the headerless fixture.
+            page.evaluate("history.replaceState(history.state, '', '#view-integrated')")
+            page.reload(wait_until="domcontentloaded")
             expect(page.locator("#reading-error")).to_contain_text("리포트 형식을 확인하지 못했습니다")
             expect(page.locator("#integrated-result")).to_be_hidden()
             assert "synthetic-internal-value" not in page.locator("body").inner_text()

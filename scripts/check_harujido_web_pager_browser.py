@@ -112,7 +112,12 @@ def test_chart_mode_reset(page, action):
 
 @pytest.mark.parametrize("status, body", [(503, {"text": "점검 중"}), (200, {"ok": False, "text": "계산 실패"})])
 def test_failed_reading(page, status, body):
-    page.route("**/api/readings/tomorrow", lambda route: route.fulfill(status=status, json=body))
+    headers = {}
+    if status == 200:
+        # This response will be paired with the already rendered chart.
+        chart = page.request.get(page.url.split("#", 1)[0].rstrip("/") + "/api/chart")
+        headers = {key: value for key, value in chart.headers.items() if key.startswith("x-harujido-")}
+    page.route("**/api/readings/tomorrow", lambda route: route.fulfill(status=status, json=body, headers=headers))
     page.locator("#view-next").tap()
     expect(page.locator("#reading-error")).to_have_text(body["text"])
     expect(page.locator("#view-pager")).to_be_hidden()

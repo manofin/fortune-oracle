@@ -121,6 +121,12 @@ class SessionReadingCache:
             self._remove_session(session_id)
             self._inflight.pop(session_id, None)
 
+    def invalidate_if_profile(self, session_id, expected_profile_fp) -> None:
+        with self._lock:
+            bucket = self._sessions.get(session_id)
+            if bucket is not None and bucket.profile_fp == expected_profile_fp:
+                self._remove_session(session_id)
+
     def purge_expired(self, *, live_check=None) -> int:
         with self._lock:
             snapshot = set(self._sessions)

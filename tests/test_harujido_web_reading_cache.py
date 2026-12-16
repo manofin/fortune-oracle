@@ -29,8 +29,14 @@ DAILY = {**SUCCESS, "date": "2026-10-28", "text": "오늘의 풀이", "reading":
 CHART = {**SUCCESS, "pillars": {"day": "壬午"}, "elements": {"水": 1}, "warnings": []}
 KLINE = {**SUCCESS, "text": "이번 달 흐름",
          "candles": [{"date": "2026-10-28", "open": 50, "close": 52, "high": 54, "low": 49}]}
-INTEGRATED = {**SUCCESS, "text": "통합 성향", "methods": [{"method": "bazi", "used_in_reading": True}]}
+INTEGRATED = {
+    **SUCCESS, "schema_version": 1, "scope": "natal", "kind": "integrated", "title": "통합 성향",
+    "text": "통합 풀이", "summary": ["요약"], "limitations": ["한계"], "evidence": [], "themes": [],
+    "methods": [{"method": method, "label": method, "used_in_reading": True, "reason": "", "status": "ready"}
+                for method in ("bazi", "ziwei", "western", "vedic", "qimen")],
+}
 STATE = "X-Harujido-State"
+DAY = "X-Harujido-Reading-Day"
 
 
 def register(app, profile=PROFILE):
@@ -91,24 +97,43 @@ def test_state_header_distinguishes_sessions_and_updates_with_profile(app, mocke
     started = first.get("/api/session")
     empty_tag = started.headers[STATE]
     assert re.fullmatch(r"[0-9a-f]{32}", empty_tag)
+    assert DAY not in started.headers
     expires = int(started.headers["X-Harujido-Session-Expires"])
     token = first.get_cookie(app.config["COOKIE_NAME"]).value
     assert expires == app.extensions["harujido_store"].session_expires(token)
     headers = {"X-CSRF-Token": started.json["csrf"]}
     saved = first.put("/api/profile", headers=headers, json=PROFILE)
     first_tag = saved.headers[STATE]
+    day = service.local_today(PROFILE, now=app.config["NOW"]).isoformat()
+    assert saved.headers[DAY] == day
     second, _ = register(app)
     assert len({empty_tag, first_tag, second.get("/api/chart").headers[STATE]}) == 3
-    assert first.get("/api/session").headers[STATE] == first_tag
-    assert int(first.get("/api/session").headers["X-Harujido-Session-Expires"]) == expires
+    bootstrap = first.get("/api/session")
+    assert bootstrap.headers[STATE] == first_tag and bootstrap.headers[DAY] == day
+    assert int(bootstrap.headers["X-Harujido-Session-Expires"]) == expires
     for path in READINGS:
-        assert first.get(path).headers[STATE] == first.get(path).headers[STATE] == first_tag
+        for _ in range(2):
+            response = first.get(path)
+            assert response.headers[STATE] == first_tag and response.headers[DAY] == day
     for method, status in (("GET", 200), ("POST", 201), ("DELETE", 200)):
         invite = first.open("/api/compat/invite", method=method, headers=headers)
         assert invite.status_code == status and invite.headers[STATE] == first_tag
+        assert invite.headers[DAY] == day
     updated = first.put("/api/profile", headers=headers, json={**PROFILE, "birth_date": "1990-05-18"})
     assert updated.headers[STATE] != first_tag
     assert first.get("/api/chart").headers[STATE] == updated.headers[STATE]
+
+
+def test_state_headers_are_limited_to_profile_preserving_routes(app, monkeypatch):
+    client, headers = register(app)
+    monkeypatch.setattr(service, "compatibility", lambda *args: {"ok": True})
+    compatibility = client.post("/api/compat", json={}, headers=headers)
+    assert compatibility.status_code == 200
+    for response in (client.options("/api/profile"), client.options("/api/chart"),
+                     client.options("/api/compat/invite"), compatibility,
+                     client.delete("/api/profile", headers=headers)):
+        assert response.status_code == 200
+        assert STATE not in response.headers and DAY not in response.headers
 
 
 def test_bootstrap_state_tag_uses_legacy_stored_profile(app, mocked_readings):
@@ -245,8 +270,11 @@ def test_local_date_rollover_keeps_only_latest_scope_and_preserves_natal(app, mo
     for path in READINGS:
         assert client.get(path).json["calculation"] == 1
     monkeypatch.setitem(app.config, "NOW", app.config["NOW"] + timedelta(days=1))
+    day = service.local_today(PROFILE, now=app.config["NOW"]).isoformat()
     for path, name in READINGS.items():
-        assert client.get(path).json["calculation"] == (1 if name == "integrated" else 2)
+        response = client.get(path)
+        assert response.json["calculation"] == (1 if name == "integrated" else 2)
+        assert response.headers[DAY] == day
     assert app.extensions["harujido_reading_cache"].stats()["entries"] == len(READINGS)
 
 
@@ -254,12 +282,21 @@ def test_local_date_rollover_keeps_only_latest_scope_and_preserves_natal(app, mo
     ("integrated", "/api/readings/integrated", {"ok": True, "computed": False}, 503),
     ("integrated", "/api/readings/integrated", {**INTEGRATED, "ok": False}, 200),
     ("integrated", "/api/readings/integrated", {**INTEGRATED, "methods": [
-        {"used_in_reading": False, "reason": "이 체계는 지금 계산하지 못했어요. 다시 시도해 주세요."}
+        {**INTEGRATED["methods"][0], "used_in_reading": False, "status": "unavailable",
+         "reason": "이 체계는 지금 계산하지 못했어요. 다시 시도해 주세요."},
+        *INTEGRATED["methods"][1:],
     ]}, 200),
+    ("integrated", "/api/readings/integrated", {k: v for k, v in INTEGRATED.items() if k != "ok"}, 200),
+    ("integrated", "/api/readings/integrated", {**INTEGRATED, "methods": [{}]}, 200),
+    ("integrated", "/api/readings/integrated", {**INTEGRATED, "themes": [{"id": "theme"}]}, 200),
     ("integrated", "/api/readings/integrated", {**SUCCESS, "text": "통합 성향"}, 200),
     ("daily", "/api/readings/today", {**DAILY, "ok": False}, 200),
     ("daily", "/api/readings/tomorrow", {**DAILY, "computed": False}, 200),
     ("daily", "/api/readings/today", {**DAILY, "reading": {"keywords": ["회복"], "score": float("nan")}}, 503),
+    ("daily", "/api/readings/today", {**DAILY, "reading": {"keywords": ["회복"]}}, 200),
+    ("daily", "/api/readings/today", {**DAILY, "reading": {"keywords": [5], "score": 50}}, 200),
+    ("daily", "/api/readings/today", {**DAILY, "date": "2026-02-30"}, 200),
+    ("daily", "/api/readings/today", {**DAILY, "sections": {"schema_version": 1}}, 200),
     ("kline", "/api/kline", {"ok": False}, 200),
     ("kline", "/api/kline", {**KLINE, "computed": False}, 200),
     ("kline", "/api/kline", {**KLINE, "candles": []}, 200),
@@ -272,6 +309,13 @@ def test_local_date_rollover_keeps_only_latest_scope_and_preserves_natal(app, mo
     ("chart", "/api/chart", {**SUCCESS, "elements": {}, "warnings": []}, 200),
     ("chart", "/api/chart", {**SUCCESS, "pillars": CHART["pillars"], "warnings": []}, 200),
     ("chart", "/api/chart", {**SUCCESS, "pillars": CHART["pillars"], "elements": {}}, 200),
+    ("chart", "/api/chart", {**CHART, "natal_summary": {"headline": "요약", "lines": None, "disclaimer": "한계"}}, 200),
+    ("chart", "/api/chart", {**CHART, "natal_profile": {"pillars": {}}}, 200),
+    ("chart", "/api/chart", {**CHART, "natal_markers": {"rules": None}}, 200),
+    ("chart", "/api/chart", {**CHART, "natal_marker_reading": {"groups": None}}, 200),
+    ("chart", "/api/chart", {**CHART, "solar_time_correction": {"applied": "false"}}, 200),
+    ("chart", "/api/chart", {**CHART, "dayun": {"status": "ready", "cycles": None}}, 200),
+    ("chart", "/api/chart", {**CHART, "elements": {"水": False}}, 200),
 ])
 def test_failed_and_partial_calculations_are_retried(app, mocked_readings, monkeypatch, engine, path, result, status):
     client, _ = register(app)
@@ -462,3 +506,61 @@ def test_late_previous_day_calculation_preserves_new_scope_and_uses_original_now
     assert client.get("/api/chart").json["as_of"] == "2026-10-29"
     assert calls == [old, new]
     assert app.extensions["harujido_reading_cache"].stats()["entries"] == 1
+
+
+def test_old_profile_finishing_preserves_new_profile_cache_and_inflight(app, mocked_readings, monkeypatch):
+    client, headers = register(app)
+    cookie = app.config["COOKIE_NAME"]
+    token = client.get_cookie(cookie).value
+    updated = {**PROFILE, "birth_date": "1990-05-18"}
+    old_started, old_resume = threading.Event(), threading.Event()
+    new_started, new_resume = threading.Event(), threading.Event()
+    chart, daily = service.chart, service.daily
+
+    def slow_old_chart(profile, now):
+        if profile["birth_date"] == PROFILE["birth_date"]:
+            old_started.set()
+            assert old_resume.wait(10)
+        return chart(profile, now)
+
+    def slow_new_daily(profile, day, now):
+        if not new_resume.is_set():
+            assert profile["birth_date"] == updated["birth_date"]
+            new_started.set()
+            assert new_resume.wait(10)
+        return daily(profile, day, now)
+
+    monkeypatch.setattr(service, "chart", slow_old_chart)
+    monkeypatch.setattr(service, "daily", slow_new_daily)
+    results = {}
+
+    def request(key, path):
+        reader = app.test_client()
+        reader.set_cookie(cookie, token)
+        results[key] = reader.get(path)
+
+    old = threading.Thread(target=request, args=("old", "/api/chart"))
+    new = threading.Thread(target=request, args=("new", "/api/readings/today"))
+    old.start()
+    try:
+        assert old_started.wait(10)
+        assert client.put("/api/profile", headers=headers, json=updated).status_code == 200
+        fresh_chart = client.get("/api/chart").json
+        assert fresh_chart["birth_date"] == updated["birth_date"]
+        new.start()
+        assert new_started.wait(10)
+        old_resume.set()
+        old.join(10)
+        assert not old.is_alive()
+        assert results["old"].status_code == 409 and results["old"].json["error"] == "profile_changed"
+        assert client.get("/api/chart").json == fresh_chart
+    finally:
+        old_resume.set()
+        new_resume.set()
+        old.join(10)
+        if new.ident is not None:
+            new.join(10)
+    assert not new.is_alive()
+    assert results["new"].status_code == 200
+    assert client.get("/api/readings/today").json == results["new"].json
+    assert mocked_readings == {"chart": 2, "today": 1}
