@@ -224,6 +224,7 @@ function buildSeun(Solar, referenceYmd) {
       pillar,
       start_date: start.toYmd(),
       end_date: dayBefore(end.toYmd()),
+      start_at: start.toYmdHms().replace(" ", "T") + "+08:00",
     });
   }
 
@@ -246,6 +247,7 @@ function buildSeun(Solar, referenceYmd) {
     end_date: seunEnd,
     next_year: seunYear + 1,
     next_pillar: nextPillar,
+    next_start_at: window[12].solar.toYmdHms().replace(" ", "T") + "+08:00",
     months,
     current_month_index: current ? current.index : null,
   };
