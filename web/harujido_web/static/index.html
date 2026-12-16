@@ -42,8 +42,8 @@
       <div class="hero-copy">
         <p class="edition">오늘의 사주 한 줄</p>
         <h1>오늘의 나에게,<br><em>작은 힌트 하나.</em></h1>
-        <p class="intro-copy">내 사주와 오늘의 일진을 세 단어로 읽고,<br>오늘 적용할 작은 실천 하나를 찾아보세요.</p>
-        <a class="cta" href="#entry-help">내 사주로 오늘 보기 <span aria-hidden="true">→</span></a>
+        <p class="intro-copy">{% if integrated_enabled %}내 사주와 여러 관점으로 성향을 먼저 읽고,<br>오늘과 내일 적용할 작은 힌트 하나를 찾아보세요.{% else %}내 사주와 오늘의 일진을 세 단어로 읽고,<br>오늘 적용할 작은 실천 하나를 찾아보세요.{% endif %}</p>
+        <a class="cta" href="#entry-help">{% if integrated_enabled %}내 사주로 성향 보기{% else %}내 사주로 오늘 보기{% endif %} <span aria-hidden="true">→</span></a>
         <noscript><p id="entry-help">출생정보를 입력하려면 자바스크립트를 켜 주세요.</p></noscript>
       </div>
       <figure class="hero-sample" aria-label="예시 사주표. 년주 庚午, 월주 辛巳, 일주 庚辰, 시주 庚辰. 실제 내 사주가 아닙니다.">
@@ -62,7 +62,7 @@
       <div id="empty-state" class="empty-state">
         <h2>풀이 읽는 순서</h2>
         <ol class="steps">
-          <li><strong>오늘의 키워드</strong><p>내 사주와 그날의 일진에서 나온 세 단어를 읽어요.</p></li>
+          <li>{% if integrated_enabled %}<strong>나의 성향 요약</strong><p>생년월일과 시간으로 계산한 내 성향 요약을 먼저 읽어요.</p>{% else %}<strong>오늘의 키워드</strong><p>내 사주와 그날의 일진에서 나온 세 단어를 읽어요.</p>{% endif %}</li>
           <li><strong>실천 제안과 주의할 점</strong><p>제안 중 내 상황에 맞는 행동을 하나 골라요.</p></li>
           <li><strong>해석 근거와 한계</strong><p>상세를 펼쳐 어떤 계산이 풀이로 이어졌는지 살펴봐요.</p></li>
         </ol>
@@ -98,7 +98,7 @@
               <section aria-labelledby="daily-caution-title"><h4 id="daily-caution-title"></h4><p id="daily-caution"></p></section>
             </div>
           </div>
-          <section class="interpretation-index" aria-label="경험적 해석 지수와 한계"><div class="score-row"><span>경험적 해석 지수</span><strong id="score"></strong><span class="score-unit">/ 100</span></div>
+          <section class="interpretation-index" aria-label="경험적 해석 지수와 한계"><div class="score-row"><span>경험적 해석 지수</span><strong id="score"></strong><span class="score-unit">점</span></div>
           <p class="field-note">이 지수는 예측 확률이 아닙니다.</p>
           <p id="low-score-guidance" class="field-note" hidden>이 지수는 하루 일정을 얼마나 빽빽하게 잡을지 고르는 참고예요. 낮은 날은 일정 사이에 여유를 두세요.</p>
           </section>
@@ -117,7 +117,7 @@
             <h3 id="integrated-title">여러 관점으로 읽는 나</h3>
             <div id="integrated-failures" class="error" role="status" hidden></div>
           </header>
-          <section id="reading-lead" class="reading-lead" aria-label="한 줄 요약과 교차 요약" hidden></section>
+          <section id="reading-lead" class="reading-lead" aria-label="성향 요약" hidden></section>
           <nav id="reading-toc" class="reading-toc" aria-label="리포트 목차" hidden></nav>
           <p id="reading-toc-note" class="reading-toc-note" hidden><strong>지금 리포트 · 전 장 무료</strong> 출생 정보로 풀이한 성향을 기질, 관계, 일·학습, 자원 관리 네 장에서 비교해요.<br><strong>정밀 풀이 · 유료, 준비 중</strong> 종합 정밀 풀이는 돈·일·관계와 10년 대운, 앞으로 12개월 월운을 한 편에 정리해요. 궁금한 주제가 하나라면 한 주제 정밀 풀이를 고를 수 있어요.</p>
           <div id="reading-mode" class="reading-mode" hidden><span id="reading-mode-label" class="reading-mode-label">한 장씩 읽는 중</span><button id="reading-mode-toggle" class="text-button" type="button">전체 한 번에 보기</button></div>
@@ -335,7 +335,7 @@
           <p class="field-note">성별은 자미두수, 사주 대운 방향, 대운이 반영되는 일일·월간 지수 계산에 쓰여요. 선택하지 않으면 해당 계산은 빼고 보여 드려요.</p>
           </fieldset>
           <p id="form-error" class="error" role="alert" hidden></p>
-          <button class="primary" id="save-button" type="submit" disabled>저장하고 오늘의 풀이 보기 <span aria-hidden="true">↗</span></button>
+          <button class="primary" id="save-button" type="submit" disabled>{% if integrated_enabled %}저장하고 내 성향 보기{% else %}저장하고 오늘의 풀이 보기{% endif %} <span aria-hidden="true">↗</span></button>
           <p class="privacy-note">출생정보는 이 브라우저 쿠키와 연결된 서버에 저장됩니다. 세션 생성일부터 기본 최대 90일간 이용하며, 첫 저장이나 수정으로 기간이 늘어나지 않습니다.</p>
           <p class="privacy-note">이용 단계별 횟수만 자체 집계합니다. 통계에는 이름·출생정보·풀이 본문을 넣지 않으며, 삭제 후에는 개인과 연결되지 않는 날짜별 합계만 남습니다.</p>
         </form>
@@ -413,7 +413,7 @@
     <section class="wizard-step" data-step="confirm" hidden>
       <h2 id="wizard-heading-confirm" tabindex="-1">준비됐어요</h2>
       <dl id="wizard-summary" class="wizard-summary"></dl>
-      <button id="wizard-submit" class="wizard-next primary" type="button">내 풀이 보기 <span aria-hidden="true">→</span></button>
+      <button id="wizard-submit" class="wizard-next primary" type="button">{% if integrated_enabled %}내 성향 보기{% else %}내 풀이 보기{% endif %} <span aria-hidden="true">→</span></button>
       <button id="wizard-full-form" class="wizard-link" type="button">시간대·진태양시 등 상세 입력</button>
       <p class="wizard-note">출생정보는 이 브라우저와 연결된 서버에 최대 90일 저장돼요.</p>
     </section>

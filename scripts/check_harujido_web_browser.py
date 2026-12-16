@@ -114,7 +114,8 @@ with sync_playwright() as p:
     for score in (31.9, 45.9, 46):
         result["reading"]["score"] = score
         a.evaluate("result => drawDaily(result, 'tomorrow')", result)
-        expect(a.locator("#score")).to_have_text(str(score))
+        expect(a.locator("#score")).to_have_text(str(int(score + 0.5)))
+        expect(a.locator(".score-unit")).to_have_text("점")
         if score < 46:
             expect(guidance).to_be_visible()
             expect(guidance).to_have_text("이 지수는 하루 일정을 얼마나 빽빽하게 잡을지 고르는 참고예요. 낮은 날은 일정 사이에 여유를 두세요.")

@@ -27,7 +27,7 @@ from .vedic_schema import SIDEREAL_SIGNS
 from .western_schema import KOREAN_SIGN_MAP, TROPICAL_SIGNS
 from .qimen_chaibu import _TRIGRAMS
 from .reading_narrative import (POLE_LABELS, build_cross_summary_parts, build_chapters, cross_summary_block,
-                                build_lead, glossary_for, render_story, scopes_for, method_takeaway,
+                                build_lead, glossary_for, render_story, report_title, scopes_for, method_takeaway,
                                 reason_haeyo, _topic_particle, _join_with_and)
 
 METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
@@ -487,7 +487,7 @@ def build_integrated_report(profile=None):
         summary.append("공통 해석을 억지로 만들지 않고, 확인된 관점과 제한사항을 함께 보여 드릴게요.")
     cross_summary, cross_highlights = build_cross_summary_parts(themes, methods, findings.evidence)
     report = {"ok": used_count > 0, "computed": used_count > 0, "kind": "integrated", "schema_version": 1,
-              "rule_version": RULE_VERSION, "scope": "natal", "title": "다섯 관점으로 읽는 나의 성향", "used_count": used_count,
+              "rule_version": RULE_VERSION, "scope": "natal", "title": report_title(methods), "used_count": used_count,
               "cross_summary": cross_summary,
               "cross_summary_block": cross_summary_block(cross_summary, methods, cross_highlights),
               "summary": summary, "lead": lead, "chapters": chapters,

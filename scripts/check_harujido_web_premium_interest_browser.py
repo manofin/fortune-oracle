@@ -215,7 +215,8 @@ def main():
         assert offer.get_by_role("link").get_attribute("href") == "/samples#sample-question"
         first_free_href = page.locator("#reading-toc a[data-chapter]").first.get_attribute("href")
         free_first_text = page.locator(first_free_href).inner_text()
-        assert len(free_first_text.strip()) > 120
+        assert first_free_href == "#chapter-intro"
+        assert "이 리포트 읽는 법" in free_first_text and len(free_first_text.strip()) >= 80
         for paragraph in intro.all_inner_texts():
             assert paragraph.strip() and paragraph.strip() not in free_first_text, paragraph
             assert paragraph.strip() not in page.locator("#integrated-result").inner_text(), paragraph

@@ -102,7 +102,9 @@ def _valid_marker_reading(section):
     summary = section.get("summary")
     return (isinstance(summary, dict) and _string_fields(summary, "headline", "text")
             and _records(section.get("groups"), lambda group: _string_fields(group, "title")
-                         and _records(group.get("items"), lambda item: _string_fields(item, "label", "pillar_label", "reading"))))
+                         and _records(group.get("items"), lambda item: (
+                             _string_fields(item, "label", "pillar_label", "reading")
+                             and ("title" not in item or (isinstance(item["title"], str) and bool(item["title"].strip())))))))
 
 
 def _valid_marker_rule(rule):

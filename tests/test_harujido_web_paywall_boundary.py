@@ -234,10 +234,17 @@ def test_sample_chapter_one_is_the_engine_output_for_the_stated_profile():
 
 
 def test_comprehensive_sample_links_to_the_single_topic_sample():
-    articles = article_blocks(read("samples.html"))
+    html = read("samples.html")
+    articles = article_blocks(html)
     report = report_block(articles["precise_topic_v1"])
     offer = re.search(r'<p class="sample-question-offer[^"]*">(.*?)</p>', report, flags=re.S).group(1)
-    assert "한 주제 정밀 풀이" in offer and f"주제당 3,900원 · {EXPERIMENT_NOTICE}" in offer
+    assert 'href="#sample-question"' in offer and "준비하고 있어요" not in offer and "3,900" not in offer
+    strip = re.search(r'<nav[^>]*id="sample-price-strip"[^>]*>(.*?)</nav>', html, flags=re.S).group(1)
+    assert "한 주제 3,900원" in strip and "종합 9,900원" in strip and "판매 전" in strip
+    assert 'href="#sample-question"' in strip and 'href="#sample-precise"' in strip
+    ids = set(re.findall(r'\bid="([^"]+)"', html))
+    fragments = set(re.findall(r'href="#([^"]+)"', html))
+    assert fragments <= ids, sorted(fragments - ids)
     assert 'href="#sample-question"' in offer
     assert report.index("여기까지 무료") < report.index("sample-question-offer")
 

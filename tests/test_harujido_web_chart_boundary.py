@@ -138,6 +138,8 @@ def test_free_chart_natal_markers_http_boundary(app, monkeypatch, birth_time):
 
     reading = service.build_natal_marker_reading(expected)
     assert chart["natal_marker_reading"] == chart_boundary.free_natal_marker_reading(reading) == reading
+    assert all(set(item) == {"id", "title", "label", "pillar_label", "reading"}
+               for group in reading["groups"] for item in group["items"])
     detected = {r["id"] for r in expected["rules"] if r["status"] == "detected"}
     aliases = {"dohwa_year_triad", "dohwa_day_triad", "dohwa_broad_branches", "spirit_yeonsal"}
     card_ids = [item["id"] for group in reading["groups"] for item in group["items"]]
@@ -167,6 +169,33 @@ def test_free_chart_natal_markers_http_boundary(app, monkeypatch, birth_time):
     assert response.status_code == 200 and response.is_json
     assert response.get_json()["natal_markers"] == expected
     assert "private-marker-" not in response.text
+
+
+def test_natal_marker_reading_title_validation_and_projection():
+    from harujido_web import app as web_app
+
+    base_item = {"id": "noble_amrok", "label": "암록", "pillar_label": "일터·사회 자리(월주)", "reading": "일터에서는 기록을 찾나요?"}
+    payload = {
+        "schema_version": 1,
+        "rule_version": "natal-marker-reading-v1",
+        "summary": {"headline": "제목", "text": "설명",
+                    "parts": {"bucket_lead": "a", "pillar_focus": "b", "action_closing": "c"}},
+        "groups": [{"id": "nobles", "title": "귀인", "items": [
+            {**base_item, "title": "막힐 때 지난 기록부터 찾기"},
+            {**base_item, "title": None},
+            {**base_item, "title": {"bad": 1}},
+            {**base_item, "title": "   "},
+            {**base_item},
+        ]}],
+    }
+    projected = chart_boundary.free_natal_marker_reading(payload)
+    items = projected["groups"][0]["items"]
+    assert items[0]["title"] == "막힐 때 지난 기록부터 찾기"
+    assert all("title" not in row for row in items[1:])
+    assert web_app._valid_marker_reading({"summary": payload["summary"], "groups": [{"title": "귀인", "items": [items[0], items[4]]}]}) is True
+    for bad_title in (None, {"bad": 1}, "", "   ", 123):
+        bad = {"summary": payload["summary"], "groups": [{"title": "귀인", "items": [{**base_item, "title": bad_title}]}]}
+        assert web_app._valid_marker_reading(bad) is False
 
 
 @pytest.mark.parametrize("birth_date,birth_time,empty_ming", [

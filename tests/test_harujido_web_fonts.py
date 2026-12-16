@@ -184,16 +184,34 @@ def test_every_lead_and_intro_variant_uses_initial_font_syllables(cmaps):
     initial = cmaps["pretendard-core.woff2"] | cmaps["pretendard-report.woff2"]
     poles = story.POLE_LABELS
     statuses = (*poles, "tie", "split", None)
-    for votes in product(statuses, repeat=4):
-        chapters = [
-            dict(id=theme, paragraph_blocks=[dict(top_pole=vote if vote in poles else None,
-                                                 mode=vote, systems=["saju", "ziwei"] if vote else [])])
-            for theme, vote in zip(story.CHAPTERS, votes, strict=True)
-        ]
-        lead = story.build_lead(chapters, "독자")
-        opening = [lead[key] for key in ("kicker", "conclusion", "analogy")]
-        opening.extend(item["text"] for item in lead["boundary"])
-        assert set(map(ord, "".join(opening))) <= initial, (votes, opening)
+    for systems in (["saju"], ["saju", "ziwei"]):
+        for votes in product(statuses, repeat=4):
+            chapters = [
+                dict(id=theme, paragraph_blocks=[dict(top_pole=vote if vote in poles else None,
+                                                     mode=vote, systems=list(systems) if vote else [],
+                                                     system_count=len(systems),
+                                                     top_count=len(systems) if vote in poles else 0)])
+                for theme, vote in zip(story.CHAPTERS, votes, strict=True)
+            ]
+            lead = story.build_lead(chapters, "독자")
+            opening = [lead[key] for key in ("kicker", "conclusion", "analogy")]
+            opening.extend(item["text"] for item in lead["boundary"])
+            assert set(map(ord, "".join(opening))) <= initial, (systems, votes, opening)
+
+    # Also sweep explicit multi-system ratios (e.g. 5개 중 2개) and dynamic titles.
+    explicit_chapters = [
+        dict(id=theme, paragraph_blocks=[dict(top_pole=pole, mode="solo", systems=["saju", "ziwei", "western", "vedic", "qimen"],
+                                             system_count=5, top_count=top_k)])
+        for theme, pole, top_k in zip(story.CHAPTERS, list(poles)[:4], (2, 3, 4, 5), strict=True)
+    ]
+    explicit_lead = story.build_lead(explicit_chapters, "독자")
+    assert set(map(ord, explicit_lead["conclusion"] + explicit_lead["analogy"])) <= initial
+    for label in story.METHOD_LABELS.values():
+        title = story.report_title([{"label": label, "used_in_reading": True}])
+        assert set(map(ord, title)) <= initial, title
+    for count in (0, 2, 3, 4, 5):
+        title = story.report_title([{"label": l, "used_in_reading": True} for l in list(story.METHOD_LABELS.values())[:count]])
+        assert set(map(ord, title)) <= initial, title
 
     names = list(story.METHOD_LABELS.values())
     for count in range(len(names) + 1):

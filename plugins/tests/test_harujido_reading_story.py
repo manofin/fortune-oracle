@@ -407,19 +407,21 @@ def test_lead_requires_three_outright_chapter_wins_for_every_split():
         assert lead["poles"] == winners, votes
         assert lead["pole"] == (winners[0] if winners else None), votes
         conclusion = lead["conclusion"]
-        assert (", " in conclusion) == (len(distinct) == 2), votes
+        assert (", " in conclusion) == (len(distinct) >= 2), votes
         if len(distinct) == 1:
             pole, = distinct
             assert conclusion.endswith(story.LEAD_UNITY_CLAUSE[pole]), votes
             if votes.count(pole) >= 3:
-                assert conclusion.startswith("네 장면 모두에서" if votes.count(pole) == 4 else "대부분의 장면에서")
+                prefix = "" if "tie" in votes else "사주로만 읽으면 "
+                assert conclusion.startswith(prefix + ("네 장면 모두에서" if votes.count(pole) == 4 else "대부분의 장면에서"))
         elif len(distinct) >= 3:
-            assert conclusion == "장면마다 꺼내는 방식이 달라지는 사람."
+            assert conclusion != "장면마다 꺼내는 방식이 달라지는 사람." and conclusion.endswith("사람."), votes
         if distinct:
             one_system = story.build_lead([chapter for chapter, vote in zip(chapters, votes) if vote in distinct])
             first = one_system["analogy"].split(". ")[0]
-            assert first.endswith("봤어요.") and "본 체계가 많았어요" not in first
-            assert ("본 체계가 많았어요." in lead["analogy"]) == ("tie" in votes)
+            assert first.endswith("1개 체계가 짚었어요.") and "본 체계가 많았어요" not in first
+            assert "본 체계가 많았어요." not in lead["analogy"]
+            assert ("체계마다 의견이 갈렸어요." in lead["analogy"]) == ("tie" in votes)
         checked += 1
     assert checked == 7 ** 4
 
@@ -436,7 +438,7 @@ def test_split_lead_names_chapters_and_does_not_count_repeated_claims():
     lead = story.build_lead(chapters)
     assert lead["pole"] is None and not lead["poles"]
     assert lead["conclusion"] == "평소엔 정한 순서대로 가고, 돈과 시간 앞에서는 상황에 맞춰 바꾸는 사람."
-    assert lead["analogy"] == "관계와 일·공부는 꾸준함, 돈과 시간은 유연함으로 본 체계가 많았어요. 기질은 체계마다 의견이 갈렸어요."
+    assert lead["analogy"] == "관계와 일·공부는 1개 체계가 꾸준함, 돈과 시간은 1개 체계가 유연함을 짚었어요. 기질은 체계마다 의견이 갈렸어요."
 
 
 @pytest.mark.parametrize("count", range(2, 6))
@@ -489,8 +491,8 @@ def test_split_chapters_still_have_evidence_when_only_ziwei_ran():
         assert not summary["tie_options"] and not summary["top_pole"]
     lead = story.build_lead(chapters)
     assert lead["pole"] is None
-    assert lead["conclusion"] == "돈과 시간에서는 정한 순서대로 끝까지 가는 사람."
-    assert lead["analogy"] == "돈과 시간은 꾸준함으로 봤어요. 기질, 관계와 일·공부는 한 체계 안에서도 여러 방향이 함께 나왔어요."
+    assert lead["conclusion"] == "자미두수로만 읽으면 돈과 시간에서는 정한 순서대로 끝까지 가는 사람."
+    assert lead["analogy"] == "돈과 시간은 꾸준함을 자미두수 1개 체계가 짚었어요. 기질, 관계와 일·공부는 한 체계 안에서도 여러 방향이 함께 나왔어요."
     assert "부족" not in lead["conclusion"] and "제외" not in lead["conclusion"]
 
 

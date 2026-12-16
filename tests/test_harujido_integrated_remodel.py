@@ -1,4 +1,5 @@
 """Count distinct systems, verify directional chapter copy and lint every variant."""
+from collections import Counter
 from itertools import combinations, permutations
 
 import pytest
@@ -139,6 +140,8 @@ def test_reviewed_copy_inventory(theme):
     assert set(story.DIRECTIONAL_COPY[theme]) == set(permutations(story.POLE_LABELS, 2))
     blocks = [*story.SOLO_COPY[theme].values(), *story.DIRECTIONAL_COPY[theme].values()]
     assert len({practice for _, practice in blocks}) == 25
+    for reading, _ in blocks:
+        assert reading.endswith("?"), reading
     text = "\n".join(line for block in blocks for line in block)
     for line in text.splitlines():
         check_copy(line)
@@ -153,6 +156,39 @@ def test_reviewed_copy_inventory(theme):
     for other in story.CHAPTERS.keys() - {theme}:
         other_blocks = [*story.SOLO_COPY[other].values(), *story.DIRECTIONAL_COPY[other].values()]
         assert set(text.splitlines()).isdisjoint(line for block in other_blocks for line in block)
+
+
+def test_question_endings_avoid_interrogation_repetition():
+    all_readings = [
+        line
+        for table in (story.SOLO_COPY, story.DIRECTIONAL_COPY)
+        for entries in table.values()
+        for line, _ in entries.values()
+    ]
+    assert len(all_readings) == 108
+    assert sum(line.endswith("적 있나요?") for line in all_readings) <= 16
+
+    buckets = ("적 있나요?", "편인가요?", "쪽인가요?", "물어보나요?", "찾아보나요?", "곤 하나요?", "기도 하나요?")
+    def ending_bucket(text):
+        return next((b for b in buckets if text.endswith(b)), text.split()[-1])
+
+    for pole in story.POLE_LABELS:
+        solo_readings = [
+            line for theme in story.CHAPTERS
+            for (top, _), (line, _) in story.SOLO_COPY[theme].items()
+            if top == pole
+        ]
+        assert sum(line.endswith("적 있나요?") for line in solo_readings) <= 1
+        assert Counter(ending_bucket(line) for line in solo_readings).most_common(1)[0][1] <= 2
+
+        dir_readings = [
+            line for theme in story.CHAPTERS
+            for (top, _), (line, _) in story.DIRECTIONAL_COPY[theme].items()
+            if top == pole
+        ]
+        assert sum(line.endswith("적 있나요?") for line in dir_readings) <= 3
+        assert sum(line.endswith("물어보나요?") for line in dir_readings) <= 5
+        assert Counter(ending_bucket(line) for line in dir_readings).most_common(1)[0][1] <= 5
 
 def test_tie_self_check_inventory():
     assert set(story.TIE_SELF_CHECK) == set(story.CHAPTERS)
@@ -196,7 +232,7 @@ def test_pop_pattern_has_one_outlier_and_a_tied_relationship_chapter():
     lead = story.build_lead(chapters, "Pop")
     assert lead["kicker"] == "Pop님의 한 줄 요약"
     assert lead["conclusion"] == "평소엔 상황에 맞춰 움직이고, 맡은 일 앞에서는 끝까지 가는 사람."
-    assert lead["analogy"] == "Pop님의 기질과 돈·시간은 유연함, 일과 공부는 꾸준함으로 본 체계가 많았어요. 관계는 체계마다 의견이 갈렸어요."
+    assert lead["analogy"] == "Pop님의 기질은 5개 중 2개가 유연함, 돈과 시간은 5개 중 3개가 유연함, 일과 공부는 5개 중 3개가 꾸준함을 짚었어요. 관계는 체계마다 의견이 갈렸어요."
     assert lead["pole"] is None and lead["poles"] == []
     intro, temperament, relationships, work, resources = chapters[:5]
     assert intro["title"] == intro["question"] == "이 리포트 읽는 법"

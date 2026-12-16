@@ -69,10 +69,11 @@ def localize_daily(reading, language='ko'):
         return result
     # Sections currently carry Korean copy only; preserve the established English text.
     result.pop('sections', None)
+    from .daily_fortune_engine import _display_score
     score = result['score']
     grade = 'Strong momentum' if score >= 78 else 'Supportive' if score >= 62 else 'Steady' if score >= 46 else 'Pace yourself' if score >= 32 else 'Leave more room'
     keywords = [_KEYWORDS[k] for k in result['keywords']]
-    lines = [f"{ASPECT_EN.get(result['aspect'],'Overall')} · {score:.0f}/100 — {grade}",
+    lines = [f"{ASPECT_EN.get(result['aspect'],'Overall')} · {_display_score(score)}/100 — {grade}",
         f"Day pillar {pillar_label(result['day_pillar'])} ({ELEMENT_EN[result['day_element']]}) · {_RELATION_EN[result['relation']]}",
         'Reflection keywords: ' + ' · '.join(keywords) + '.']
     basis = result.get('birth_time_basis', {})

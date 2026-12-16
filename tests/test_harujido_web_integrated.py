@@ -126,7 +126,8 @@ def test_real_report_is_natal_provenanced_private_and_not_persisted(app):
     report = response.json
     assert report["computed"] and report["scope"] == "natal" and report["schema_version"] == 1
     assert [m["method"] for m in report["methods"]] == ["bazi", "ziwei", "western", "vedic", "qimen"]
-    assert report["title"] == "다섯 관점으로 읽는 나의 성향"
+    from hermes_ext.harujido.reading_narrative import report_title
+    assert report["title"] == report_title(report["methods"]) and report["used_count"] >= 2
     assert client.get("/api/qimen").status_code == 404
     ids = {e["id"] for e in report["evidence"]}
     claims = [c for t in report["themes"] for c in t["claims"]]

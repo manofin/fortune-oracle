@@ -241,3 +241,12 @@ def test_solar_correction_never_infers_location_or_birth_time(make_app, extra, r
         assert client.get("/api/session").json["profile"]["birth_time"] == ""
     else:
         assert correction["longitude"] is None
+
+
+@pytest.mark.parametrize("integrated", [False, True])
+def test_home_entry_ctas_match_landing_destination(make_app, integrated):
+    html = make_app(INTEGRATED_ENABLED=integrated).test_client().get("/").text
+    assert (("내 사주로 성향 보기" in html) and ("저장하고 내 성향 보기" in html)
+            and ("내 성향 보기" in html) and ("나의 성향 요약" in html)) is integrated
+    assert (("내 사주로 오늘 보기" in html) and ("저장하고 오늘의 풀이 보기" in html)
+            and ("내 풀이 보기" in html) and ("오늘의 키워드" in html)) is (not integrated)

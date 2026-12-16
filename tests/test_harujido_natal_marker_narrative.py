@@ -132,3 +132,17 @@ def test_dohwa_combines_all_four_aliases_and_their_distinct_hit_positions():
     card, = [i for i in expression["items"] if i["label"] == "도화"]
     assert card["id"] == "dohwa"
     assert card["pillar_label"] == " · ".join(area for area, _ in narrative.AREAS.values())
+
+
+def test_every_card_has_everyday_title_without_traditional_jargon():
+    expected_ids = {"dohwa" if cid in narrative.DOHWA else cid
+                    for group in narrative.READINGS.values() for cid in group}
+    assert set(narrative.PLAIN_TITLES) == expected_ids
+    for cid, title in narrative.PLAIN_TITLES.items():
+        calm(title)
+        assert len(title) >= 4
+    reading = narrative.build_natal_marker_reading(
+        evaluate_natal_markers(dict(year="庚午", month="乙卯", day="庚午", time="乙酉"))
+    )
+    items = [item for group in reading["groups"] for item in group["items"]]
+    assert items and all(item["title"] == narrative.PLAIN_TITLES[item["id"]] for item in items)

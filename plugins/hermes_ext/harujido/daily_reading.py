@@ -4,7 +4,7 @@ from collections.abc import Mapping
 
 from .localization import language_code, local_today, reading_zone, localize_daily, DISCLAIMER_EN
 from .localization import NOT_CALCULATED_KO, NOT_CALCULATED_EN
-from .daily_fortune_engine import build_personalized_daily, build_personalized_series, render_daily_channel_text
+from .daily_fortune_engine import _display_score, build_personalized_daily, build_personalized_series, render_daily_channel_text
 
 
 def prepare_daily_reading(profile=None, *, day='today', language=None, reading_timezone=None, now=None, compact=False):
@@ -43,7 +43,7 @@ def prepare_daily_reading(profile=None, *, day='today', language=None, reading_t
         readings = [localize_daily(r,code) for r in readings]
         title = 'Seven-day reflection' if code == 'en' else '7일 운세'
         lines = [basis, f'{title} · {target.isoformat()} · {zone.key}']
-        lines.extend(f"{r['date']} · {r['score']:.0f}/100 · {r['grade']}" for r in readings)
+        lines.extend(f"{r['date']} · {_display_score(r['score'])}/100 · {r['grade']}" for r in readings)
         lines.append(DISCLAIMER_EN if code == 'en' else readings[0]['disclaimer'])
         return {'ok':True,'computed':True,'kind':'week','language':code,'reading_timezone':zone.key,
                 'readings':readings,'text':'\n'.join(lines)}

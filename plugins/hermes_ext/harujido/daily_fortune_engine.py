@@ -25,12 +25,18 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
+import math
 from typing import Any, Dict, Mapping, NamedTuple, Optional
 
 from .bazi_reference import get_ten_god
 from .bazi_relations import LIU_CHONG, LIU_HE, SAN_HE
 
 KST_OFFSET_HOURS = 9
+
+
+def _display_score(score: float) -> int:
+    """Round 0..100 score half-up to match JS Math.round."""
+    return int(math.floor(score + 0.5))
 
 # 오행 상생/상극 관계 (bazi_element_strength와 동일한 표를 쓰지 않고
 # 여기서 자기완결적으로 정의 — 의존성 없이 동작하기 위함)
@@ -547,7 +553,7 @@ def _daily_from_chart(profile: Mapping[str, Any], result: Any, target_date: date
     theme_section = {"title": "이날의 해석", "text": theme, "qualifier": ""}
     action_section = {"title": "실천 제안", "text": action, "qualifier": ""}
     caution_section = {"title": "주의할 점", "text": caution, "qualifier": ""}
-    score_summary = f"{ASPECT_TITLE.get(aspect, '종합 운세')} · {score:.0f}점 — {_grade(score)}"
+    score_summary = f"{ASPECT_TITLE.get(aspect, '종합 운세')} · {_display_score(score)}점 — {_grade(score)}"
     relation_body = (
         f"일간(나를 나타내는 기준) {dm_element} · 일진 {day_pillar_today}의 지지(날짜의 아래 글자) {branch_element}. "
         f"{RELATION_LINE.get(relation, RELATION_LINE['unknown'])}")
@@ -693,7 +699,7 @@ def render_daily_channel_text(reading: Mapping[str, Any], *, reading_timezone: O
         cycle = "출생시각 미상으로 대운 보정 미적용."
     lines = [
         f"계산된 사주·일진의 경험적 해석 · {reading['date']} · {ASPECT_TITLE.get(reading['aspect'], '종합 운세')} · "
-        f"{reading['score']:.0f}점 — {reading['grade']}{zone_suffix}",
+        f"{_display_score(reading['score'])}점 — {reading['grade']}{zone_suffix}",
         *(_section_line(sections[key]) for key in ("theme", "action", "caution")),
         f"계산 근거: 일간 {_stem_element(reading['day_master'])}·일진 {reading['day_pillar']}"
         f"({reading['day_element']})의 관계와 오행 수를 반영했습니다. {cycle}",

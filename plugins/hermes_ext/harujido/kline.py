@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, List, Mapping, Optional
 
+from .daily_fortune_engine import _display_score
+
 
 # ---------------------------------------------------------------------------
 # Core dataclass
@@ -200,9 +202,9 @@ def summarize_kline(
         if candles[-1].dayun_theme:
             lines.append(f"Solar-term cycle: {candles[-1].dayun_theme} (interpretive adjustment included)")
         lines.extend([f"Trend {trend} · Average {avg_score:.1f}",
-                      f"High {max_candle.date} ({max_candle.close:.0f}) · Low {min_candle.date} ({min_candle.close:.0f})",
+                      f"High {max_candle.date} ({_display_score(max_candle.close)}) · Low {min_candle.date} ({_display_score(min_candle.close)})",
                       f"Rising {yang_count} · Falling {yin_count} · Doji {doji_count}", "Recent values"])
-        lines.extend(f"{c.date.strftime('%m/%d')} {_COLOR_SYMBOL[c.color]} {bar} {c.close:.0f} · {c.label}" for c, bar in recent)
+        lines.extend(f"{c.date.strftime('%m/%d')} {_COLOR_SYMBOL[c.color]} {bar} {_display_score(c.close)} · {c.label}" for c, bar in recent)
         return "\n".join([*lines, DISCLAIMER_EN])
 
     lines: List[str] = []
@@ -217,7 +219,7 @@ def summarize_kline(
     if candles[-1].dayun_theme:
         lines.append(f"절기 기반 대운: {candles[-1].dayun_theme} (해석 보정 반영)")
     lines.append(f"흐름  {trend}  평균 지수 {avg_score:.1f}")
-    lines.append(f"최고  {max_candle.date} ({max_candle.close:.0f})  최저  {min_candle.date} ({min_candle.close:.0f})")
+    lines.append(f"최고  {max_candle.date} ({_display_score(max_candle.close)})  최저  {min_candle.date} ({_display_score(min_candle.close)})")
     if unit == "개월":
         lines.append(f"상승 {yang_count}개월 · 하락 {yin_count}개월 · 보합 {doji_count}개월")
     else:
@@ -231,7 +233,7 @@ def summarize_kline(
         lines.append("최근 흐름")
     for c, bar in recent:
         sym = _COLOR_SYMBOL[c.color]
-        lines.append(f"{c.date.strftime('%m/%d')} {sym} {bar} {c.close:.0f}  {c.label}")
+        lines.append(f"{c.date.strftime('%m/%d')} {sym} {bar} {_display_score(c.close)}  {c.label}")
 
     lines.append("")
     lines.append("오락과 자기성찰용 · 의학, 투자, 법률 결정을 지시하지 않습니다.")
