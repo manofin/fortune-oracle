@@ -1,12 +1,15 @@
 """Common previews and fixed-source visit metrics, without personal result URLs."""
 
+import re
 import secrets
 from html.parser import HTMLParser
 from pathlib import Path
 import struct
+from xml.etree import ElementTree
 
 import pytest
 
+from _harujido_paths import repo_path
 from test_harujido_web import app, session, PROFILE, PUBLIC_PRIVACY_CONFIG
 from harujido_web import create_app
 
@@ -24,6 +27,27 @@ class Metadata(HTMLParser):
             self.meta[attrs.get("property", attrs.get("name"))] = attrs.get("content")
         if tag == "link" and attrs.get("rel") == "canonical":
             self.canonical = attrs.get("href")
+
+
+@pytest.mark.parametrize("page", [
+    "index.html", "samples.html", "privacy.html", "terms.html", "invite.html", "concern-preview.html",
+])
+def test_public_header_brand_mark_uses_og_palette(page):
+    og_builder = Path(repo_path("scripts/build_harujido_web_og_image.py")).read_text(encoding="utf-8")
+    palette = re.search(r"\[(.*)\]\.forEach\(\(color,i\)", og_builder)
+    assert palette is not None
+    expected = set(re.findall(r"#[0-9a-f]{6}", palette[1]))
+    assert len(expected) == 5
+
+    html = Path(repo_path(f"web/harujido_web/static/{page}")).read_text(encoding="utf-8")
+    mark = re.search(r'<span class="brand-mark" aria-hidden="true">\s*(<svg\b.*?</svg>)\s*</span> 하루지도</a>',
+                     html, re.DOTALL)
+    assert mark is not None
+    svg = ElementTree.fromstring(mark[1])
+    assert svg.get("viewBox") == "0 0 44 44"
+    assert svg.get("stroke-width") == "8"
+    assert [arc.tag for arc in svg] == ["circle", "path", "path", "path", "path"]
+    assert {arc.get("stroke") for arc in svg} == expected
 
 
 def test_common_og_html_uses_configured_origin_without_session_or_query(tmp_path):

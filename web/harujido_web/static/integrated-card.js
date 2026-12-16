@@ -39,7 +39,7 @@ window.HarujidoIntegratedCard = (() => {
       const homeLabel = typeof home === "string" && home.length <= 80
         ? home.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
       const check = () => { if (!isCurrent()) throw new DOMException("취소됨", "AbortError"); };
-      await document.fonts.load("38px Pretendard", "日하루지도" + text + homeLabel);
+      await document.fonts.load("38px Pretendard", "하루지도" + text + homeLabel);
       check();
       const canvas = document.createElement("canvas"); canvas.width = 1080; canvas.height = 1350;
       const ctx = canvas.getContext("2d");
@@ -82,14 +82,11 @@ window.HarujidoIntegratedCard = (() => {
       if (pageCount > 100) throw new Error("결과가 너무 길어 이미지로 만들 수 없습니다. 화면의 원문을 확인해 주세요.");
       for (let page = 0; page < pageCount; page++) {
         check();
-        // The same almanac palette as the daily share card (PR #60): warm paper, a forest
-        // header, the terracotta 日 seal and sage lettering; the body stays forest ink.
+        // Warm paper, a forest header with the brand ring and sage lettering, and forest ink for the body.
         ctx.fillStyle = "#f6f2ea"; ctx.fillRect(0, 0, 1080, 1350);
         ctx.fillStyle = "#17241d"; ctx.fillRect(0, 0, 1080, 156);
-        ctx.fillStyle = "#a6422d"; ctx.fillRect(80, 30, 40, 42);
-        ctx.fillStyle = "#f6f2ea"; ctx.font = "650 28px Pretendard, serif"; ctx.textAlign = "center";
-        ctx.textBaseline = "middle"; ctx.fillText("日", 100, 52);
-        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+        window.HarujidoShareCard.drawBrandMark(ctx, 100, 51, 17, 8);
+        ctx.textAlign = "left";
         ctx.font = "26px Pretendard, sans-serif"; ctx.fillStyle = "#a3d5b8";
         ctx.fillText("하루지도", 136, 61);
         ctx.font = "44px Pretendard, sans-serif"; ctx.fillStyle = "#fffdf8";

@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageColor
 
 from _harujido_paths import repo_path
 from test_harujido_web import app  # noqa: F401  (pytest fixture)
@@ -61,6 +61,20 @@ def test_manifest_icons_exist_with_declared_sizes():
             assert f"{image.width}x{image.height}" == icon["sizes"]
     with Image.open(STATIC / "icons/apple-touch-icon.png") as image:
         assert image.size == (180, 180)
+
+
+@pytest.mark.parametrize("name", [
+    "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png",
+])
+def test_icons_render_og_ring_on_dark_brand_paper(name):
+    background = ImageColor.getrgb("#17231f")
+    expected = {ImageColor.getrgb(color) for color in
+                ("#3f9a6c", "#d6513c", "#b4841f", "#7d8794", "#2e4b7c")}
+    with Image.open(STATIC / "icons" / name) as image:
+        rgb = image.convert("RGB")
+        assert rgb.getpixel((0, 0)) == background
+        assert rgb.getpixel((rgb.width // 2, rgb.height // 2)) == background
+        assert expected <= {color for _, color in rgb.getcolors(rgb.width * rgb.height)}
 
 
 def test_maskable_icon_keeps_the_mark_inside_the_safe_zone():
