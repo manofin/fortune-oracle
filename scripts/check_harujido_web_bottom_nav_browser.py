@@ -1211,7 +1211,7 @@ def test_dday_without_score_is_not_restored_from_route_memory(context, preview):
 
 
 @pytest.mark.parametrize("first", ["chart", "integrated"])
-@pytest.mark.parametrize("mismatch", ["different-tags", "chart-untagged"])
+@pytest.mark.parametrize("mismatch", ["different-tags", "chart-untagged", "both-untagged"])
 def test_unverified_integrated_and_intro_cannot_mix_in_either_arrival_order(context, browser, preview, first, mismatch):
     base, _ = preview
     paths = {"integrated": "/api/readings/integrated", "chart": "/api/chart"}
@@ -1269,7 +1269,7 @@ def test_unverified_integrated_and_intro_cannot_mix_in_either_arrival_order(cont
         def release(kind):
             response = chart if kind == "chart" else report
             headers = dict(response.headers)
-            if mismatch == "chart-untagged" and kind == "chart":
+            if mismatch == "both-untagged" or (mismatch == "chart-untagged" and kind == "chart"):
                 headers.pop("x-harujido-state")
             held[paths[kind]].fulfill(response=response, headers=headers)
 
@@ -1287,6 +1287,44 @@ def test_unverified_integrated_and_intro_cannot_mix_in_either_arrival_order(cont
         expect(page.locator("#premium-free-chapter")).to_be_hidden()
     finally:
         other.close()
+
+
+@pytest.mark.parametrize("view,path,result", [
+    ("chart", "/api/chart", "#chart-section"),
+    ("integrated", "/api/readings/integrated", "#integrated-result"),
+])
+def test_untagged_calculation_is_not_cached_with_a_verified_session(context, preview, view, path, result):
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    original_tag = page.evaluate("browserStateTag")
+    assert original_tag
+    page.evaluate("clearReadingCache()")
+
+    def strip_state(route):
+        response = route.fetch()
+        headers = dict(response.headers)
+        assert headers.pop("x-harujido-state") == original_tag
+        route.fulfill(response=response, headers=headers)
+
+    page.route("**" + path, strip_state)
+    if view == "integrated":
+        # Exercise storing the report on its own when its optional chart fails.
+        page.route("**/api/chart", lambda route: route.fulfill(status=503, json={"text": "차트 계산 중 오류"}))
+    with page.expect_response("**" + path) as untagged:
+        open_reading_view(page, view)
+    assert untagged.value.ok and "x-harujido-state" not in untagged.value.headers
+    expect(page.locator(result)).to_be_visible()
+    assert page.evaluate("browserStateTag") == original_tag
+    assert page.evaluate("cachedChart === null && viewCache.size === 0")
+
+    page.unroute("**" + path, strip_state)
+    if view == "integrated":
+        page.unroute("**/api/chart")
+    open_reading_view(page, "compat")
+    with page.expect_response("**" + path) as verified:
+        open_reading_view(page, view)
+    assert verified.value.headers["x-harujido-state"] == original_tag
+    expect(page.locator(result)).to_be_visible()
+    assert page.evaluate("view => view === 'chart' ? !!getCachedChart() : !!getCachedView(view)", view)
 
 
 @pytest.mark.parametrize("birth_date", ["2025-05-17", "1901-05-17"], ids=["before-first", "after-last"])

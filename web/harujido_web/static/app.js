@@ -524,7 +524,7 @@ function isCacheableDaily(result) {
     && typeof result.reading.score === "number" && Number.isFinite(result.reading.score);
 }
 function setCachedChart(chart, day) {
-  if (!browserStateTag) return;
+  if (!browserStateTag || responseStateTag(chart) !== browserStateTag) return;
   if (currentReadingDay(day) && isCacheableChart(chart)) {
     cachedChart = chart; cachedChartDay = day;
   }
@@ -540,7 +540,7 @@ function renderChart(chart, day, options) {
   }
 }
 function setCachedView(view, result, day) {
-  if (!browserStateTag) return;
+  if (!browserStateTag || responseStateTag(result) !== browserStateTag) return;
   if (view === "integrated" ? isCacheableIntegrated(result)
     : currentReadingDay(day) && (view === "month" ? isCacheableMonth(result) : isCacheableDaily(result))) {
     viewCache.set(view, {day, result});
@@ -555,7 +555,8 @@ function responseStateTag(result) {
   return responseState.get(result)?.tag || "";
 }
 function verifyReadingPair(result, chart) {
-  if (responseStateTag(result) === responseStateTag(chart)) return true;
+  const resultTag = responseStateTag(result), chartTag = responseStateTag(chart);
+  if (resultTag && chartTag && resultTag === chartTag) return true;
   forgetView();
   invalidateBrowserState(STATE_CHANGED_MESSAGE);
   return false;
