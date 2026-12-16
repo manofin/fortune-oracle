@@ -3,8 +3,8 @@
 The browser scripts exercise the behaviour; these checks keep the shipped
 markup and the public notice page tied to the same contract:
 
-* every precise report outline item carries a `무료` or `잠김` state and keeps its title,
-* the precise sample shows chapter 1 as real text and ends it with `여기까지 무료`,
+* every precise report outline item carries a `미리보기` or `잠김` state and keeps its title,
+* the precise sample shows one engine summary paragraph and ends it with `여기까지 무료`,
 * the single-topic product lists five topics, a five-chapter outline and a preview,
 * the paid section is one summary card: one price, one /terms link and the
   topic chips that record interest (issue #18),
@@ -30,7 +30,8 @@ TOPIC_TITLES = ["01 · 지금 내 위치와 시기 한눈에", "02 · 이 주제
 PRICES = {"precise_topic_v1": "9,900원", "single_question_v1": "3,900원"}
 EXPERIMENT_NOTICE = "가설 가격 · 시험 중 · 청구되지 않음"
 NOTICE_LINKS = ("/terms#refund", "/terms#terms", "/terms#business", "/terms#privacy")
-FORBIDDEN = ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지", "곧 마감")
+FORBIDDEN = ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지", "곧 마감",
+             "조심", "위험", "흉", "액운", "불길", "손해", "경고")
 
 
 def read(name):
@@ -75,13 +76,10 @@ def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
     for item in items:
         title = re.search(r'class="premium-toc-title"[^>]*>(.*?)</(?:a|span)>', item, flags=re.S)
         assert title and len(re.sub(r"<[^>]+>", "", title.group(1)).strip()) > 4
-    # Issue #20: chapter 01 is its own text that opens in place, not a link back to
-    # the free reading's first chapter.
-    assert '<details id="premium-free-chapter" class="premium-intro">' in items[0]
-    assert 'id="premium-intro-body"' in items[0]
-    assert re.findall(r'href="([^"]+)"', items[0]) == ["/samples#sample-question"]
-    assert "무료 풀이의 첫 장을 그대로" not in premium and "무료 풀이와 다른 글" in premium
-    assert premium.count("무료") >= 4 and premium.count("잠김") >= 4
+    assert '<span class="toc-state is-free">미리보기</span>' in items[0]
+    assert all('<span class="toc-state is-locked">잠김</span>' in item for item in items[1:])
+    assert premium.index('id="premium-intro-body"') < premium.index('id="premium-outline"')
+    assert premium.count("잠김") == 4
     boundary = premium.index("여기까지 무료")
     assert boundary > premium.index('<ol id="premium-toc" class="premium-toc">')
     # Phones fold only the one-line scope behind one control placed under the list.
@@ -93,7 +91,7 @@ def test_premium_outline_marks_every_chapter_and_ends_the_free_part():
     # The confirmed boundary sentence, once on the whole home page.
     assert premium.count('class="free-boundary"') == 1 and read("index.html").count("여기까지 무료") == 1
     note = re.search(r'<span class="free-boundary-note">(.*?)</span>', premium[boundary - 200:]).group(1)
-    assert note == "돈·일·관계 풀이와 다음 대운, 12개월 흐름은 정밀 풀이에서"
+    assert note == "돈·일·관계와 다음 대운, 12개월 흐름의 해석은 정밀 풀이에서"
 
 
 def test_locked_chapters_cover_money_work_relationships_and_the_long_flow():
@@ -118,9 +116,8 @@ def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
     note = re.search(r'<p id="reading-toc-note"[^>]*>(.*?)</p>', report, flags=re.S)
     assert "잠김" not in re.sub(r'<p id="reading-toc-note".*?</p>', "", report, flags=re.S)
     assert note and "전 장 무료" in note.group(1)
-    # The paid half of the note describes both tiers, not the old one-topic product.
-    assert "종합 정밀 풀이" in note.group(1) and "한 주제 정밀 풀이" in note.group(1)
-    assert "고민 하나" not in note.group(1) and "12궁" not in note.group(1)
+    assert "정밀 풀이" not in note.group(1)
+    assert "가설 가격" not in report
     assert 'if (note) note.hidden = false' in flow
 
 
@@ -152,16 +149,12 @@ def test_chips_match_the_labels_the_client_and_server_accept():
     assert metrics.PRODUCT_SAMPLES == set(PRICES)
 
 
-def test_chapter_one_points_to_the_single_topic_sample():
+def test_preview_card_links_to_the_single_topic_sample():
     html = read("index.html")
     premium = index_section(html, "premium-interest")
-    intro = premium[premium.index('id="premium-free-chapter"'):premium.index("</template>")]
-    assert '</summary></details>' in intro and '<template id="premium-free-chapter-template">' in intro
-    offer = re.search(r'<p id="premium-question-offer"([^>]*)>(.*?)</p>', intro, flags=re.S)
-    assert offer and "hidden" in offer.group(1) and "data-premium-intro-ready" in offer.group(1)
-    assert "한 주제 정밀 풀이" in offer.group(2) and 'href="/samples#sample-question"' in offer.group(2)
-    # The price lives with the topic chips only.
-    assert "3,900" not in intro and html.count("3,900") == 1
+    assert premium.count('href="/samples#sample-question"') == 1
+    assert premium.index('id="premium-outline"') < premium.index('href="/samples#sample-question"')
+    assert html.count("3,900") == 1
 
 
 def test_the_payment_card_links_once_to_the_notice_page():
@@ -176,21 +169,20 @@ def test_the_payment_card_links_once_to_the_notice_page():
         assert f'id="{link.split("#")[1]}"' in notice
 
 
-def test_sample_preview_reads_chapter_one_then_stops_at_the_boundary():
+def test_sample_preview_reads_one_paragraph_then_stops_at_the_boundary():
     article = article_blocks(read("samples.html"))["precise_topic_v1"]
     assert toc_states(article) == ["free", "locked", "locked", "locked", "locked"]
     assert re.findall(r'class="toc-item-title">([^<]+)</span>', article) == COMPREHENSIVE_TITLES
-    assert article.count("무료") >= 2 and article.count("잠김") >= 4
+    assert article.count('class="toc-state is-free">미리보기') == 2 and article.count("잠김") >= 4
     report = report_block(article)
     free, *locked = report_chapters(report)
     assert free[0] == "free" and all(state == "locked" for state, _ in locked)
-    # Chapter 1 is real reading text, not a caption or an image.
-    free_text = re.sub(r"<[^>]+>", "", free[1])
-    assert len(free_text.strip()) > 120
-    assert free[1].count('<p class="lh-multi">') >= 3
+    assert free[1].count("<p") == free[1].count('<p class="lh-multi">') == 1
+    assert "첫 대운은" in free[1]
     boundary = report.index("여기까지 무료")
     assert report.index('data-chapter-state="free"') < boundary < report.index('data-chapter-state="locked"')
     assert report.count('class="free-boundary"') == 1
+    assert '돈·일·관계와 다음 대운, 12개월 흐름의 해석은 정밀 풀이에서' in report
     # Locked chapters keep their titles and one-line scope, never a body.
     for _, locked_text in locked:
         assert "<blockquote>" not in locked_text
@@ -218,19 +210,24 @@ def test_home_and_samples_show_the_same_representative_product():
         assert retired not in samples, retired
 
 
-def test_sample_chapter_one_is_the_engine_output_for_the_stated_profile():
-    from datetime import datetime, timezone
-    from harujido_web import service
+def test_sample_paragraph_matches_the_pdf_and_omits_the_rest():
+    from test_harujido_new_year_pdf import pdf
+
     article = article_blocks(read("samples.html"))["precise_topic_v1"]
     kicker = re.search(r'<p class="report-kicker">([^<]+)</p>', article).group(1)
-    assert "1992-03-08 09:15 양력 · 여성 · 한국 시간 · 기준일 2026-12-07" in kicker
+    assert "1992-03-08 09:15 양력 · 여성 · 한국 시간 · 기준 연도 2027년" in kicker
     profile = {"birth_date": "1992-03-08", "birth_time": "09:15", "gender": "female",
                "timezone": "Asia/Seoul", "birth_calendar": "solar"}
-    intro = service.chart(profile, datetime(2026, 12, 7, 3, tzinfo=timezone.utc))["premium_intro"]
+    bundle = pdf.assemble_new_year_report(profile, year=2027, allow_partial=True)
+    pdf_page = pdf._dayun(bundle)
+    assert bundle["dayun"]["current_index"] is not None
+    first = re.search(r'<p>([^<]+)</p>', pdf_page).group(1)
     free = report_chapters(report_block(article))[0][1]
-    paragraphs = [html_unescape(text) for text in re.findall(r'<p class="lh-multi">(.*?)</p>', free, flags=re.S)]
-    assert paragraphs == intro["paragraphs"]
-    assert html_unescape(re.search(r'<p class="chapter-basis">(.*?)</p>', free).group(1)) == intro["basis"]
+    paragraphs = re.findall(r'<p class="lh-multi">(.*?)</p>', free, flags=re.S)
+    assert paragraphs == [first]
+    report_text = html_unescape(re.sub(r"<[^>]+>", "", report_block(article)))
+    for locked in (*bundle["dayun"]["summary"][1:], bundle["dayun"]["interpretation"], bundle["dayun"]["reflection"]):
+        assert locked and locked not in report_text
 
 
 def test_comprehensive_sample_links_to_the_single_topic_sample():
@@ -281,7 +278,7 @@ def test_sample_card_prices_and_notices_sit_with_the_interest_button():
 
 
 @pytest.mark.parametrize("name", ["index.html", "samples.html", "terms.html"])
-def test_no_countdown_stars_or_certainty_wording_sells_the_product(name):
+def test_no_countdown_stars_certainty_or_worry_wording_sells_the_product(name):
     html = read(name)
     for word in FORBIDDEN:
         assert word not in html, (name, word)
@@ -324,20 +321,25 @@ def test_notice_page_is_public_and_creates_no_session(app, monkeypatch):
     assert client.get("/terms").get_data(as_text=True).count('id="privacy"') == 1
 
 
-def test_the_client_fills_chapter_one_from_the_chart_and_resets_it():
+def test_the_client_fills_only_the_pdf_preview_from_the_matching_chart_and_resets_it():
     app_js = read("app.js")
     assert "function drawPremiumIntro" in app_js and "syncPremiumOutline" not in app_js
-    assert 'intro.rule_version === "premium-intro-v1"' in app_js
-    # The integrated result can be cached while the chart still needs a request.
-    assert "drawPremiumIntro(result);" in app_js and "drawPremiumIntro(null);" in app_js
-    assert "fetchChart(signal, !!cachedView)" in app_js
-    assert "if (chart === chartResult) drawPremiumIntro(chart);" in app_js
-    assert "renderChart(chart, day, {visible:false});" in app_js
-    assert "verifyReadingPair(renderedReport, chart)" in app_js
-    assert "verifyReadingPair(result, introChart)" in app_js
-    # Text only: the chapter is never injected as HTML.
+    assert 'intro.rule_version === "premium-intro-v2"' in app_js
+    assert 'intro.basis === ""' in app_js and "paragraphs.length === 1" in app_js
+    # Check the integrated view itself. Other views also fetch charts.
+    integrated = app_js[app_js.index("async function loadIntegratedView("):app_js.index("async function loadView(")]
+    assert re.search(r"\bawait fetchChart\(\w+, !!cachedReport\)", integrated)
+    assert "if (chart === cachedTiming) drawPremiumIntro(chart);" in integrated
+    assert "renderChart(chart, checkedDay, {visible:false});" in integrated
+    assert "verifyReadingPair(report, chart)" in integrated
+    assert "verifyReadingPair(result, chart)" in integrated
+    chart = app_js[app_js.index("function drawChart("):app_js.index("function drawMonth(")]
+    clear = app_js[app_js.index("function clearResults("):app_js.index("const CHART_PAGES")]
+    assert "drawPremiumIntro(result);" in chart and "drawPremiumIntro(null);" in clear
+    # Use text nodes and keep the paid fields outside the renderer.
     body = app_js[app_js.index("function drawPremiumIntro"):app_js.index("async function recordPremiumInterest")]
-    assert "innerHTML" not in body and "reportElement(\"p\", \"\", text)" in body
+    assert "innerHTML" not in body and 'reportElement("p", "", intro.paragraphs[0])' in body
+    assert "interpretation" not in body and "reflection" not in body
 
 
 def test_docs_state_the_boundary_and_the_notice_rules():

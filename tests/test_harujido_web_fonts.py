@@ -182,6 +182,13 @@ def test_generated_report_characters_are_covered(cmaps, monkeypatch):
 
 def test_every_lead_and_intro_variant_uses_initial_font_syllables(cmaps):
     initial = cmaps["pretendard-core.woff2"] | cmaps["pretendard-report.woff2"]
+    # One missing syllable can cost a full KS X 1001 chunk on a return visit.
+    assert set(map(ord, "나만의 사실 시간의 뼈대")) <= initial
+    for i in range(60):
+        pillar = "甲乙丙丁戊己庚辛壬癸"[i % 10] + "子丑寅卯辰巳午未申酉戌亥"[i % 12]
+        day_only = report._personal_fact({"day": pillar}, time_known=False)
+        full = report._personal_fact(dict.fromkeys(("year", "month", "day", "time"), pillar), time_known=True)
+        assert set(map(ord, day_only + full)) <= initial
     poles = story.POLE_LABELS
     statuses = (*poles, "tie", "split", None)
     for systems in (["saju"], ["saju", "ziwei"]):

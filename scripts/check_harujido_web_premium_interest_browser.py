@@ -1,8 +1,8 @@
 """Loopback-only contracts for the premium interest cards and the issue #13 boundary.
 
 Starts the preview app in this process with the integrated report enabled,
-registers an invented profile (1992-08-14 10:30, 홍길동) and intercepts only
-failure responses. It verifies the 무료/잠김 outline, the real free chapter and
+registers an invented profile and intercepts failure responses.
+It verifies the 미리보기/잠김 outline, the PDF preview paragraph and
 the `여기까지 무료` boundary, the price/interest card and the four linked notices,
 then the contact-free interest receipts. No launch notifications, payments or
 third-party requests.
@@ -170,11 +170,13 @@ def main():
             page.screenshot(path=str(args.output / f"{label}-full-page.png"), full_page=True, animations="disabled")
         page.set_viewport_size({"width": 390, "height": 844})
         passed.append("320/390/1280px layouts fit without horizontal overflow; all five topic chips have at least 44px targets")
-        # The daily view draws the chart, so chapter 01 is ready there as well.
-        page.locator("#premium-free-chapter summary").click()
-        expect(page.locator("#premium-intro-body p").first).to_contain_text("대운 구간입니다")
-        page.locator("#premium-free-chapter summary").click()
-        passed.append("Daily view: the paid section (outline shown) fits 390x844 and chapter 01 is filled from the free chart")
+        chart = context.request.get(base + "/api/chart").json()
+        preview = chart["premium_intro"]
+        assert preview["rule_version"] == "premium-intro-v2" and preview["status"] == "ready"
+        assert preview["basis"] == "" and len(preview["paragraphs"]) == 1
+        intro = page.locator("#premium-intro-body > p")
+        expect(intro).to_have_text(preview["paragraphs"])
+        passed.append("Daily view shows one preview paragraph from the chart")
 
         # Issue #13: the free/paid boundary on the reader's own integrated report.
         open_reading_view(page, "integrated")
@@ -182,7 +184,7 @@ def main():
         expect(page.locator("#reading-toc a[data-chapter]").first).to_be_visible(timeout=90000)
         expect(page.locator("#premium-outline")).to_be_visible(timeout=20000)
         # The free report states that it is free in every chapter, so its outline
-        # cannot be read as the paid 무료/잠김 scale.
+        # cannot be read as the paid 미리보기/잠김 scale.
         expect(page.locator("#reading-toc-note")).to_be_visible()
         assert "전 장 무료" in page.locator("#reading-toc-note").inner_text()
         toc = page.locator("#premium-outline .premium-toc-item")
@@ -193,42 +195,57 @@ def main():
         assert len(titles) == 5 and all(len(title) > 4 for title in titles), titles
         assert page.locator("#premium-outline .toc-state.is-locked").count() == 4
         assert page.locator("#premium-outline .toc-state.is-locked").first.inner_text() == "잠김"
-        assert page.locator("#premium-outline .toc-state.is-free").inner_text() == "무료"
-        # Issue #20: chapter 01 is its own text built from the free chart, opened in
-        # place; it is not the free reading's first chapter.
-        free_chapter = page.locator("#premium-free-chapter")
-        assert free_chapter.evaluate("node => node.tagName") == "DETAILS"
-        assert "지금 내 위치와 시기 한눈에" in free_chapter.locator("summary").inner_text()
-        assert free_chapter.get_attribute("open") is None
-        expect(free_chapter.locator(":scope > *")).to_have_count(1)
-        assert free_chapter.get_attribute("data-hydrated") is None
-        free_chapter.locator("summary").click()
-        intro = page.locator("#premium-intro-body p")
-        expect(intro.first).to_contain_text("대운 구간입니다", timeout=20000)
-        assert intro.count() >= 3
-        intro_text = page.locator("#premium-intro-body").inner_text()
-        expect(page.locator("#premium-intro-basis")).to_be_visible()
-        # Chapter 01 links to the single-topic sample; its price stays by the chips.
-        offer = page.locator("#premium-question-offer")
-        expect(offer).to_be_visible()
-        assert "한 주제 정밀 풀이" in offer.inner_text() and "3,900" not in offer.inner_text()
-        assert offer.get_by_role("link").get_attribute("href") == "/samples#sample-question"
+        expect(page.locator("#premium-outline .toc-state.is-free")).to_have_text("미리보기")
+        expect(intro).to_have_text(preview["paragraphs"])
+        expect(intro).to_be_visible()
+        assert intro.count() == 1
+        assert page.locator("#premium-intro-basis").count() == 0
+        # Move by keyboard to the one card and keep the sample link and prices there.
+        jump = page.locator("#premium-jump")
+        jump.press("Enter")
+        expect(page.locator("#premium-title")).to_be_focused()
+        offer = section.get_by_role("link", name="한 주제 풀이 예시 보기")
+        expect(offer).to_have_attribute("href", "/samples#sample-question")
         first_free_href = page.locator("#reading-toc a[data-chapter]").first.get_attribute("href")
         free_first_text = page.locator(first_free_href).inner_text()
         assert first_free_href == "#chapter-intro"
         assert "이 리포트 읽는 법" in free_first_text and len(free_first_text.strip()) >= 80
-        for paragraph in intro.all_inner_texts():
-            assert paragraph.strip() and paragraph.strip() not in free_first_text, paragraph
-            assert paragraph.strip() not in page.locator("#integrated-result").inner_text(), paragraph
-        page.locator("#premium-outline").screenshot(
-            path=str(args.output / "390-premium-chapter-one-open.png"), animations="disabled")
-        free_chapter.locator("summary").click()
-        expect(intro.first).to_be_hidden()
-        expect(offer).to_be_hidden()
+        assert preview["paragraphs"][0] not in page.locator("#integrated-result").inner_text()
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            for width, height in ((320, 640), (390, 844), (1280, 960)):
+                page.set_viewport_size({"width": width, "height": height})
+                page.evaluate("document.fonts.ready")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                badges = section.locator(".toc-state").evaluate_all("""items => items.map(badge => {
+                    const title = badge.previousElementSibling.getBoundingClientRect();
+                    const rect = badge.getBoundingClientRect();
+                    return rect.left >= title.right && rect.right <= innerWidth
+                        && getComputedStyle(badge).borderStyle !== 'none';
+                })""")
+                assert len(badges) == 5 and all(badges), (width, scheme, badges)
+                page.evaluate("window.scrollTo(0, 0)")
+                if width == 390:
+                    nav_y = page.locator("#bottom-menu").bounding_box()["y"]
+                    for selector in (".lead-conclusion", ".personal-fact-value"):
+                        box = page.locator(selector).bounding_box()
+                        assert box and 0 <= box["y"] and box["y"] + box["height"] <= nav_y, (selector, scheme, box, nav_y)
+                page.screenshot(path=str(args.output / f"{width}-{scheme}-first-screen.png"), animations="disabled")
+                if width == 390:
+                    jump.press("Enter")
+                    expect(page.locator("#premium-title")).to_be_focused()
+                    card = section.locator(".premium-summary").bounding_box()
+                    assert card and 0 <= card["y"] < card["y"] + card["height"] <= nav_y, (scheme, card, nav_y)
+                    page.screenshot(path=str(args.output / f"390-{scheme}-preview-with-menu.png"), animations="disabled")
+                page.locator("#time-frame").screenshot(
+                    path=str(args.output / f"{width}-{scheme}-time-frame.png"), animations="disabled")
+                section.screenshot(path=str(args.output / f"{width}-{scheme}-preview.png"), animations="disabled")
+        page.emulate_media(color_scheme="light")
+        page.set_viewport_size({"width": 390, "height": 844})
         boundary = page.locator("#premium-free-boundary")
         expect(boundary).to_be_visible()
         assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
-        assert boundary.locator(".free-boundary-note").inner_text() == "돈·일·관계 풀이와 다음 대운, 12개월 흐름은 정밀 풀이에서"
+        assert boundary.locator(".free-boundary-note").inner_text() == "돈·일·관계와 다음 대운, 12개월 흐름의 해석은 정밀 풀이에서"
         assert page.locator("text=여기까지 무료").count() == 1
         # Issue #18: each tier's price is stated once, in the same card as the topic
         # chips, and labelled hypothetical once per price instead of on every topic.
@@ -248,18 +265,20 @@ def main():
         notice_html = notice_page.text()
         for anchor in NOTICE_ANCHORS:
             assert anchor in notice_html, anchor
-        for forbidden in ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지"):
+        for forbidden in ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지",
+                          "조심", "위험", "흉", "액운", "불길", "손해", "경고"):
             assert forbidden not in section_text, forbidden
         assert page.locator("#premium-interest [class*=countdown],#premium-interest [id*=countdown],"
                             "#premium-interest [id*=timer],#premium-interest timer").count() == 0
         page.set_viewport_size({"width": 390, "height": 844})
         page.evaluate("document.fonts.ready")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        # Issue #18 acceptance 1: with the outline shown, the whole paid section fits
-        # in one 390x844 screen.
+        # Issue #18: the visible area ends at the top of the dock.
         integrated_height = section.bounding_box()["height"]
-        geometry.append({"viewport": "mobile-integrated", "width": 390, "section_height": integrated_height})
-        assert integrated_height <= 844, integrated_height
+        dock_top = page.locator("#bottom-menu").bounding_box()["y"]
+        geometry.append({"viewport": "mobile-integrated", "width": 390, "section_height": integrated_height,
+                         "available_height": dock_top})
+        assert integrated_height <= dock_top, (integrated_height, dock_top)
         page.locator("#premium-outline").screenshot(
             path=str(args.output / "390-premium-outline-free-boundary.png"), animations="disabled")
         section.screenshot(path=str(args.output / "390-premium-summary-card.png"), animations="disabled")
@@ -270,20 +289,19 @@ def main():
         expect(toggle).to_be_visible()
         expect(toggle).to_have_attribute("aria-expanded", "false")
         assert notes.evaluate_all("items => items.every(item => item.offsetParent === null)")
-        toggle.click()
+        toggle.press("Enter")
         expect(toggle).to_have_attribute("aria-expanded", "true")
         assert notes.evaluate_all("items => items.length === 5 && items.every(item => item.offsetParent !== null)")
         page.locator("#premium-outline").screenshot(
             path=str(args.output / "390-premium-outline-expanded.png"), animations="disabled")
-        toggle.click()
+        toggle.press("Enter")
         expect(toggle).to_have_attribute("aria-expanded", "false")
         page.set_viewport_size({"width": 1280, "height": 960})
         expect(toggle).to_be_hidden()
         assert notes.evaluate_all("items => items.every(item => item.offsetParent !== null)")
         page.set_viewport_size({"width": 390, "height": 844})
-        passed.append("Integrated report: every outline item has 무료/잠김 with its title, chapter 01 opens in place "
-                      "with text built from the free chart that the free report does not contain, 여기까지 무료 "
-                      "with the confirmed boundary sentence appears once, the price appears once with one /terms "
+        passed.append("Integrated report: titles and 미리보기/잠김 badges fit all widths in both themes; "
+                      "one visible PDF paragraph, one 여기까지 무료 boundary, one price per tier, one /terms "
                       "link, the section fits one 390x844 screen, phones open chapter scope lines with one control; "
                       "no countdown, stars or certainty wording")
         # The interest-receipt contracts below use the daily view.
@@ -418,13 +436,13 @@ def main():
         button("resources").click()
         expect(button("resources")).to_be_disabled()
         assert len(state["held"]) == 1
-        free_chapter.locator("summary").click()
-        expect(page.locator("#premium-intro-basis")).to_be_visible()
+        expect(intro).to_have_text(preview["paragraphs"])
         open_delete_dialog(page)
         page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
         expect(page.locator("#delete-dialog")).to_be_hidden()
-        expect(page.locator("#premium-intro-body, #premium-intro-basis")).to_have_count(0)
+        expect(intro).not_to_have_text(preview["paragraphs"][0])
+        expect(page.locator("#time-frame-body")).to_be_empty()
         try:
             state["held"].pop().fulfill(status=202, json={"ok": True})
         except Error:

@@ -24,7 +24,7 @@ def test_page_exposes_progress_toc_chapters_glossary_and_choice_bar():
     assert 'id="reading-glossary"' in html
     assert 'id="read-cta"' in html
     assert "계속 읽기" in html
-    assert "정밀 풀이 준비 상황 보기" in html
+    assert 'id="read-cta-primary" class="read-cta-primary" type="button">정밀 풀이 미리보기' in html
     assert "safe-area-inset-bottom" in read("style.css")
 
 

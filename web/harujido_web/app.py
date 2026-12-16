@@ -22,6 +22,7 @@ from flask import Flask, g, jsonify, request, render_template, send_file, send_f
 from werkzeug.exceptions import HTTPException
 
 from . import metrics, service
+from .chart_boundary import cacheable_time_frame, valid_premium_intro
 from .storage import WebStore
 from .rate_limit import FixedWindowLimiter
 from .reading_cache import SessionReadingCache, profile_fingerprint
@@ -224,6 +225,10 @@ def _cacheable_chart(result):
             or not isinstance(result.get("pillars"), dict) or not result["pillars"]
             or not isinstance(elements, dict) or not all(_finite_number(value) for value in elements.values())
             or not _strings(result.get("warnings"))):
+        return False
+    if ("time_frame" in result or "premium_intro" in result) and not (
+        cacheable_time_frame(result.get("time_frame")) and valid_premium_intro(result.get("premium_intro"))
+    ):
         return False
     for key, valid in (("dayun", _valid_dayun), ("seun", _valid_seun), ("ziwei", _valid_ziwei)):
         section = result.get(key)

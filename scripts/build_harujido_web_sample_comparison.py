@@ -159,7 +159,7 @@ def compute(character: dict) -> dict:
     from harujido_web import service
     from hermes_ext.harujido.bazi_bridge import calculate_bazi_from_profile
     from hermes_ext.harujido.bazi_reference import HEAVENLY_STEMS
-    from hermes_ext.harujido.dayun_report import TEN_GOD_PRACTICE, TEN_GOD_REFLECTION, build_dayun_report
+    from hermes_ext.harujido.dayun_report import build_dayun_report
     from hermes_ext.harujido.natal_markers import evaluate_natal_markers
     from hermes_ext.harujido.natal_profile import build_natal_profile
     from hermes_ext.harujido.seun_report import MONTH_PRACTICE, build_seun_report
@@ -190,11 +190,8 @@ def compute(character: dict) -> dict:
     for name, report in (("dayun", dayun), ("seun", seun), ("ziwei", ziwei)):
         if report["status"] != "ready":
             raise RuntimeError(f"{name} report not ready for {character['key']}: {report.get('reason')}")
-    # The reports carry the current period's sentences; other periods use the
-    # same public engine tables those sentences come from.
-    for cycle in dayun["cycles"]:
-        cycle["reading"] = TEN_GOD_REFLECTION.get(cycle["ten_god"], "")
-        cycle["practice"] = TEN_GOD_PRACTICE.get(cycle["ten_god"], "")
+    # Dayun prose belongs to the PDF. The comparison uses only the cycle
+    # values and its own dilemma rules, including for the practice prompt.
     for month in seun["months"]:
         month["practice"] = MONTH_PRACTICE.get(month["ten_god"], "")
     yong = calculate_yongshen(eight)
@@ -366,7 +363,7 @@ def period_gods(d):
 def tries(d):
     y, cyc = d["yongshen"], current_cycle(d)
     rows = [(f"보완 {g}·{e}", FAVORABLE_LENS[g][1], "rule") for e, g in y["favorable"]]
-    rows.append((f"대운 {cyc['ten_god']}", cyc["practice"], "engine"))
+    rows.append((f"대운 {cyc['ten_god']}", PERIOD_TAKEAWAY[cyc["ten_god"]][1], "rule"))
     return rows
 
 
@@ -474,7 +471,6 @@ def evidence_column(d):
         f"자미두수 관록궁 {career['ganzhi']}({career['ganzhi_korean']}) · {stars_text(career)}",
     )])
     trad_rows = [
-        f"<strong>대운 {E(cyc['pillar'])}({E(cyc['ten_god'])}):</strong> {E(d['dayun']['interpretation'])}",
         f"<strong>{year['year']} 세운 {E(year['pillar'])}({E(year['ten_god'])}):</strong> {E(d['seun']['interpretation'])}",
         f"<strong>관록궁 {E(stars_text(career))}:</strong> {E(career['reading'])}",
     ]
@@ -482,7 +478,7 @@ def evidence_column(d):
         trad_rows.append(f'<span class="cmp-overlap">대운과 세운이 모두 {E(josa(cyc["ten_god"], "이라", "라"))}, 같은 주제가 두 번 겹쳐 보여요.</span>')
     return (f'<div class="cmp-col" data-character="{d["character"]["key"]}">{who_line(d)}'
             + block("calc", calc)
-            + block("trad", ul(trad_rows), "dayun_report · seun_report · ziwei_report 문장")
+            + block("trad", ul(trad_rows), "seun_report · ziwei_report 문장")
             + "</div>")
 
 
@@ -569,10 +565,7 @@ def chapter_five(d):
         lines.append(f"다음 대운 {nxt['pillar']}({nxt['ten_god']}) · {nxt['start_year']}~{nxt['end_year']}")
     lines.append(f"{year['year']} 세운 {year['pillar']}({year['ten_god']}) · {year['start_date']}~{year['end_date']}")
     lines += [f"{m['label']} {m['pillar']}({m['ten_god']}) · {m['start_date']}~{m['end_date']}" for m in remaining_months(d)]
-    trad = [f"<strong>현재 대운 {E(cyc['pillar'])}:</strong> {E(d['dayun']['interpretation'])}"]
-    if nxt:
-        trad.append(f"<strong>다음 대운 {E(nxt['pillar'])}({E(nxt['ten_god'])}):</strong> {E(nxt['reading'])}")
-    trad.append(f"<strong>{year['year']} 세운 {E(year['pillar'])}에서 살펴볼 점:</strong> {E(strip_prefix(d['seun']['caution']))}")
+    trad = [f"<strong>{year['year']} 세운 {E(year['pillar'])}에서 살펴볼 점:</strong> {E(strip_prefix(d['seun']['caution']))}"]
     mon = current_month(d)
     month_rows = [(f"월운 {mon['ten_god']}", mon["practice"], "engine")]
     month_rows += [(f"{m['label']} {m['ten_god']}", m["practice"], "engine") for m in remaining_months(d)[1:]]
@@ -594,8 +587,8 @@ def chapter_five(d):
         scope.append("서양 점성술은 " + d["western"]["reason"])
     scope += d["warnings"] + [d["dayun"]["limits"][-1], d["seun"]["limits"][-2], d["ziwei"]["limits"][-2]]
     return (block("calc", ul([E(t) for t in lines]), "dayun_report(dayun-display-v1) · seun_report(seun-display-v1)")
-            + block("trad", ul(trad), "dayun_report · seun_report 문장")
-            + block("refl", refl, f"해석과 [보완]·[주의]는 {RULE_VERSION} 규칙표. [대운]·[세운]·월운은 엔진의 실천 문장")
+            + block("trad", ul(trad), "seun_report 문장")
+            + block("refl", refl, f"해석과 [보완]·[주의]·[대운]은 {RULE_VERSION} 규칙표. [세운]·월운은 엔진의 실천 문장")
             + block("scope", ul([E(t) for t in scope]), "bazi_bridge · dayun_report · seun_report · ziwei_report 안내 문장"))
 
 

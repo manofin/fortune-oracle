@@ -190,18 +190,20 @@ def test_qimen_particles_follow_its_final_consonant():
     assert story._join_with_and([label, "사주"]) == "기문둔갑과 사주"
 
 
-def test_free_paid_note_contrasts_what_is_free_with_what_paid_adds():
+def test_free_report_and_single_paid_card_explain_their_scope_separately():
     html = (ROOT / "web/harujido_web/static/index.html").read_text(encoding="utf-8")
     match = re.search(r'<p id="reading-toc-note"[^>]*>(.*?)</p>', html, flags=re.S)
     assert match
     note = re.sub(r"<[^>]+>", " ", match.group(1))
-    free, _, paid = note.partition("정밀 풀이")
-    assert "전 장 무료" in free and "출생 정보로 풀이한 성향" in free
-    assert all(title in free for title in integrated_report.THEMES.values())
-    for added in ("대운", "월운", "12개월"):
-        assert added in paid and added not in free
+    assert "전 장 무료" in note and "출생 정보로 풀이한 성향" in note
+    assert all(title in note for title in integrated_report.THEMES.values())
+    assert "정밀 풀이" not in note and "유료" not in note
+    card, = re.findall(r'<section id="premium-interest"[^>]*>(.*?)</section>', html, flags=re.S)
+    paid = re.sub(r"<[^>]+>", " ", card)
+    for added in ("대운 요약", "미리보기", "다음 대운", "12개월", "해석", "여기까지 무료"):
+        assert added in paid and added not in note
     assert "유료" in paid and "준비 중" in paid
-    assert [word for word in CERTAINTY if word in note] == []
+    assert [word for word in CERTAINTY if word in note + paid] == []
     assert "—" not in note
 
 

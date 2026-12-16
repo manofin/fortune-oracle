@@ -6,7 +6,7 @@ from the server's existing same-day receipts in `GET /api/session`; the check
 asserts that a reload keeps the labels without re-sending `/api/events`, that a
 second browser session sees nothing, that the KST day boundary and profile
 deletion reset the labels, and that no browser storage or URL state is written.
-All ordered subsets of the four themes also exercise the same UI round trip.
+All ordered subsets of the original four themes also exercise the same UI round trip.
 
     python3 scripts/check_harujido_web_interest_restore_browser.py --output qa-out/issue29
 """
@@ -30,7 +30,8 @@ for folder in ("plugins", "web"):
     sys.path.insert(0, str(REPO / folder))
 from harujido_web import create_app  # noqa: E402
 
-THEMES = ("relationships", "resources", "career", "study")
+ORIGINAL_THEMES = ("relationships", "resources", "career", "study")
+THEMES = (*ORIGINAL_THEMES, "question")
 SAMPLES = ("precise_topic_v1", "single_question_v1")
 CONFIRMED = "관심을 기록했어요. 알림은 발송되지 않아요."
 # Browser and server wall clocks move together; 14:50Z is 23:50 KST.
@@ -134,27 +135,28 @@ def main():
         context, page = open_context()
         register(page, "가상<복원검증>")
         assert done(page) == set()
-        for theme in ("career", "study"):
+        selected_topics = ("career", "study", "question")
+        for theme in selected_topics:
             button(page, theme).click()
             expect(page.locator(f"#premium-status-{theme}")).to_have_text(CONFIRMED)
-        assert len(interest_events()) == 2
-        passed.append("Two synthetic theme interests are acknowledged by the local server")
+        assert len(interest_events()) == len(selected_topics)
+        passed.append("The local server acknowledges theme interests including the question topic")
 
         before_events, before_sessions = len(events), len(sessions)
         page.reload()
         expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
         expect(page.locator("#premium-interest")).to_be_visible()
         expect(button(page, "career")).to_have_attribute("data-confirmed", "true")
-        assert done(page) == {"career", "study"}, done(page)
+        assert done(page) == set(selected_topics), done(page)
         assert "관심 보냈어요" in button(page, "study").get_attribute("aria-label")
         restored = sessions[before_sessions]
         assert restored["cache"] == "no-store", restored
-        assert restored["interest"] == {"day": "2026-11-07", "premium_interest": ["career", "study"],
+        assert restored["interest"] == {"day": "2026-11-07", "premium_interest": sorted(selected_topics),
                                         "product_sample_interest": []}, restored
-        assert not interest_events()[2:], "a reload must not re-send interest"
+        assert len(interest_events()) == len(selected_topics), "a reload must not re-send interest"
         button(page, "career").click()
         expect(page.locator("#premium-status-career")).to_contain_text("하루 한 번")
-        assert len(interest_events()) == 2, "an already-done label must not POST again"
+        assert len(interest_events()) == len(selected_topics), "an already-done label must not POST again"
         assert all(item.get("event") != "premium_interest" for item in events[before_events:])
         no_browser_state(page)
         passed.append("Reload restores today's done labels from GET /api/session (no-store); pressing one again sends nothing")
@@ -229,8 +231,15 @@ def main():
         passed.append("After KST midnight the labels reset; the previous day's receipts are not offered")
 
         open_delete_dialog(page)
-        page.locator("#confirm-delete").click()
+        # The page clears the old profile before requesting the new session.
+        # Wait for that response so the assertion cannot read the old receipts.
+        with page.expect_response("**/api/session") as fresh:
+            page.locator("#confirm-delete").click()
         expect(page.locator("#empty-state")).to_be_visible(timeout=15000)
+        assert fresh.value.ok and fresh.value.json()["interest"] == {
+            "day": "2026-11-07", "premium_interest": [], "product_sample_interest": [],
+        }
+        expect(page.locator("#status")).to_have_text("출생정보를 삭제했습니다.")
         assert done(page) == set()
         assert sessions[-1]["interest"]["premium_interest"] == [], sessions[-1]
         page.reload()
@@ -247,8 +256,8 @@ def main():
         # regardless of which themes were chosen or the order of their clicks.
         # Enumerate every ordered subset (65 traces), including no selection.
         generated_traces = 0
-        for size in range(len(THEMES) + 1):
-            for order in permutations(THEMES, size):
+        for size in range(len(ORIGINAL_THEMES) + 1):
+            for order in permutations(ORIGINAL_THEMES, size):
                 generated_traces += 1
                 case_context, case_page = open_context()
                 before = len(interest_events())

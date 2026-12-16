@@ -5,7 +5,8 @@
 * the shared 세운/월운 pillar is explained by the different day masters,
 * 계산값 / 전통 해석 / 성찰 제안 stay separate and attributed,
 * no certainty, fear or hype wording, and no real-person data,
-* the free /api/chart projection is unchanged and is all chapter 01 uses.
+* the comparison chapter uses the existing free chart facts; the live preview
+  comes from the PDF dayun summary.
 """
 from html import unescape
 import hashlib
@@ -217,15 +218,17 @@ def test_calculated_reading_and_prompt_blocks_stay_separate(built):
         calc, trad = evidence.split('<div class="cmp-block is-trad"')
         d = built["data"][key]
         month = gen.current_month(d)
-        # Engine reading lines carry the value they read.
-        for label in (f"대운 {gen.current_cycle(d)['pillar']}", f"2026 세운 {d['seun']['seun']['pillar']}", "관록궁 "):
+        # Show the calculated cycle without the PDF's dayun reading.
+        cycle = gen.current_cycle(d)
+        assert f"현재 대운 {cycle['pillar']}({cycle['pillar_korean']}) · {cycle['ten_god']}" in calc
+        for label in (f"2026 세운 {d['seun']['seun']['pillar']}", "관록궁 "):
             assert f"<strong>{label}" in trad, (key, label)
         # A practice sentence is a prompt, never a traditional reading.
         assert month["practice"] not in text(trad)
         detail = text(chapter(block, key, "05"))
         assert f"[월운 {month['ten_god']}]" in detail and month["practice"] in detail
-        assert f"[대운 {gen.current_cycle(d)['ten_god']}]" in detail
-        assert gen.current_cycle(d)["practice"] in detail
+        assert f"[대운 {cycle['ten_god']}]" in detail
+        assert gen.PERIOD_TAKEAWAY[cycle["ten_god"]][1] in detail
         assert "<h4>해석</h4>" in refl and "<h4>해석</h4>" not in evidence
         for period, god in gen.period_gods(d).items():
             assert f"({period} {god})" in detail and gen.PERIOD_LENS[god] in detail
@@ -250,7 +253,7 @@ def test_rule_table_lines_are_marked_and_engine_lines_are_not():
     spans = re.findall(r'<span class="cmp-basis" data-source="(\w+)">([\[(])([^\])]+)', committed())
     assert spans
     for source, opener, label in spans:
-        rule = opener == "(" or label.split()[0] in ("보완", "주의")
+        rule = opener == "(" or label.split()[0] in ("보완", "주의", "대운")
         assert source == ("rule" if rule else "engine"), (source, label)
 
 
@@ -279,20 +282,39 @@ def test_no_real_person_data_and_western_vedic_are_excluded_not_invented():
         assert word not in text(block), word
 
 
-def test_free_chart_projection_is_unchanged_and_is_all_chapter_one_uses(built):
+def test_comparison_proof_uses_free_chart_facts_and_keeps_the_pdf_preview_separate(built):
     block = committed()
     for key in "AB":
         free = built["data"][key]["free"]
         assert len(free["dayun"]["cycles"]) == 1 and len(free["seun"]["months"]) == 1
         assert [p["id"] for p in free["ziwei"]["palaces"]] == ["ming"]
         assert "reflection" not in free["ziwei"]["palaces"][0]
-        assert free["premium_intro"]["rule_version"] == "premium-intro-v1"
+        intro = free["premium_intro"]
+        assert intro["rule_version"] == "premium-intro-v2" and intro["basis"] == ""
+        assert intro["paragraphs"] == built["data"][key]["dayun"]["summary"][:1]
         one = text(chapter(block, key, "01"))
         cyc, ming = free["dayun"]["cycles"][0], free["ziwei"]["palaces"][0]
         assert f"대운 {cyc['pillar']}" in one and ming["reading"] in one and ming["ganzhi"] in one
         # Paid-only values never appear in the free chapter.
         nxt = gen.next_cycle(built["data"][key])
         assert nxt["pillar"] + "(" not in one and "관록궁" not in one
+
+
+def test_no_locked_dayun_text_in_public_html_including_fictional_examples(app, built):
+    from hermes_ext.harujido.dayun_report import TEN_GOD_PRACTICE, TEN_GOD_REFLECTION
+
+    locked = [*TEN_GOD_PRACTICE.values(), *TEN_GOD_REFLECTION.values()]
+    for example in built["data"].values():
+        dayun = example["dayun"]
+        locked.extend([*dayun["summary"][1:], dayun["interpretation"], dayun["reflection"]])
+    client = app.test_client()
+    for url in ("/", "/samples"):
+        response = client.get(url)
+        assert response.status_code == 200
+        html = unescape(response.text)
+        visible = " ".join(text(response.text).split())
+        for paragraph in locked:
+            assert paragraph and paragraph not in html and paragraph not in visible, (url, paragraph)
 
 
 def test_samples_route_stays_static_and_the_block_adds_no_behaviour(app, monkeypatch):

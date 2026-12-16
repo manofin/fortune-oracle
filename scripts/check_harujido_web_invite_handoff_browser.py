@@ -286,6 +286,8 @@ def test_invite_button_position(context, preview, width, height, view):
     assert bottom <= bounds["y"] + bounds["height"]
     assert bottom <= card.locator(".field-note:visible").first.bounding_box()["y"]
     assert 0 <= box["y"] and bottom <= height
+    if view == "integrated":
+        assert bottom <= page.locator("#bottom-menu").bounding_box()["y"]
     expect(button).to_be_in_viewport(ratio=1)
 
 

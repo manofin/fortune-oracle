@@ -1,6 +1,7 @@
 """Integrated natal HTTP boundary; synthetic inputs and isolated SQLite only."""
 import gzip
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -142,6 +143,9 @@ def test_real_report_is_natal_provenanced_private_and_not_persisted(app):
     scrubbed = json.loads(body)
     assert scrubbed["lead"].pop("kicker") == f"{name}님의 한 줄 요약"
     assert scrubbed["lead"].pop("analogy").startswith(f"{name}님의 ")
+    fact = scrubbed["lead"].pop("personal_fact")
+    assert "임오" in fact
+    assert fact not in report["text"] and all(fact not in text for text in report["summary"])
     intro = scrubbed["chapters"][0]
     assert f"{name}님이 " in intro.pop("paragraphs")[0]
     assert f"{name}님이 " in intro.pop("paragraph_blocks")[0]["text"]
@@ -164,6 +168,140 @@ def test_unknown_time_does_not_become_midnight_in_new_report(app):
     assert all(not methods[m]["used_in_reading"] for m in ("ziwei", "western", "vedic", "qimen"))
     assert "출생시각을 몰라서" in methods["qimen"]["reason"]
     assert all(c["method"] == "bazi" for t in report["themes"] for c in t["claims"])
+    assert "임오(壬午)일이고" in report["lead"]["personal_fact"]
+    chart = client.get("/api/chart").json
+    assert chart["dayun"]["cycles"] == [] and "출생시각" in chart["dayun"]["reason"]
+    assert chart["time_frame"]["next_change_year"] is None and chart["time_frame"]["annual"]["clash_months"]
+
+
+def test_unconfirmed_day_has_no_personal_fact():
+    from hermes_ext.harujido.integrated_report import _personal_fact
+
+    pillars = {"year": "戊辰", "month": "甲子", "time": "甲子"}
+    assert _personal_fact(pillars, time_known=True) is None
+    assert _personal_fact({**pillars, "day": "甲丑"}, time_known=True) is None
+
+
+def test_same_day_pillar_uses_confirmed_month_to_distinguish_offline_readings(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("HARUJIDO_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
+    leads = []
+    for birth_date, month, korean in (("1986-07-14", "乙未", "을미"), ("1986-09-12", "丁酉", "정유")):
+        profile = {**LOCATED, "birth_date": birth_date, "birth_time": "", "gender": "female"}
+        client, _ = registered(app, profile)
+        response = client.get("/api/readings/integrated")
+        assert response.status_code == 200
+        report = response.json
+        chart = client.get("/api/chart").json
+        assert report["used_count"] == 1
+        assert [c["paragraph_blocks"][0]["headline"] for c in report["chapters"]
+                if c["group"] == "themes"] == ["꾸준함"] * 3 + ["계산 근거 없음"]
+        assert chart["pillars"]["day"] == "己未" and chart["pillars"]["month"] == month
+        lead = report["lead"]
+        fact = lead["personal_fact"]
+        assert korean in fact and "기미(己未)" in fact and "흙을 뜻해요" in fact
+        assert all(private not in fact for private in (birth_date, profile["display_name"]))
+        assert fact not in report["text"] and all(fact not in text for text in report["summary"])
+        leads.append(lead)
+    assert leads[0]["conclusion"] == leads[1]["conclusion"]
+    assert leads[0]["personal_fact"] != leads[1]["personal_fact"]
+
+
+def test_shichen_term_crossing_defers_dayun_fields_and_uncertain_pillars(app):
+    app.config["NOW"] = datetime(2026, 12, 7, 3, tzinfo=timezone.utc)
+    profile = {**LOCATED, "birth_date": "1992-02-04", "gender": "female"}
+    readings = []
+    for time, precision in (("21:01", "exact"), ("22:00", "shichen"), ("22:59", "exact")):
+        client, _ = registered(app, {**profile, "birth_time": time, "birth_time_precision": precision})
+        chart = client.get("/api/chart")
+        integrated = client.get("/api/readings/integrated")
+        assert chart.status_code == integrated.status_code == 200
+        assert client.get("/api/chart").data == chart.data
+        readings.append((chart.json, integrated.json["lead"]["personal_fact"]))
+    (before, before_fact), (crossing, crossing_fact), (after, after_fact) = readings
+    assert [before["dayun"]["direction"], after["dayun"]["direction"]] == ["forward", "reverse"]
+    assert before["dayun"]["cycles"] != after["dayun"]["cycles"]
+    for exact in (before, after):
+        assert "shichen_boundary_notice" not in exact
+        assert exact["time_frame"]["next_change_year"] == 2032
+        assert exact["premium_intro"]["status"] == "ready"
+    assert crossing["dayun"]["direction"] == before["dayun"]["direction"]
+    assert crossing["dayun"]["cycles"] == before["dayun"]["cycles"]
+    assert crossing["dayun"]["start_date"] == "1992-02-08"
+    assert crossing["shichen_boundary_notice"] in crossing["warnings"]
+    assert crossing["time_frame"]["annual"] == before["time_frame"]["annual"] == after["time_frame"]["annual"]
+    assert crossing["seun"] == before["seun"] == after["seun"]
+    assert crossing["time_frame"]["next_change_year"] is None
+    preview = crossing["premium_intro"]
+    assert preview["status"] == "unavailable" and preview["paragraphs"] == []
+    assert preview["reason"] == "시진 안에 절입이 있어 대운 미리보기를 보류했어요."
+    assert "신미년 신축월" in before_fact and "임신년 임인월" in after_fact
+    assert "경술(庚戌)일 정해시" in crossing_fact
+    assert all(label not in crossing_fact for label in ("신미년", "임신년", "신축월", "임인월"))
+
+
+@pytest.mark.parametrize("position,profiles,labels,next_years", [
+    ("time", (("1988-12-30", "00:30"), ("1988-12-30", "02:30")), ("갑자시", "을축시"), (2036, 2036)),
+    ("year", (("1978-12-23", "12:30"), ("1968-12-15", "12:30")), ("무오년", "무신년"), (2034, 2031)),
+])
+def test_one_different_confirmed_pillar_distinguishes_same_conclusions(
+    app, tmp_path, monkeypatch, position, profiles, labels, next_years,
+):
+    monkeypatch.setenv("HARUJIDO_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
+    app.config["NOW"] = datetime(2026, 12, 7, 3, tzinfo=timezone.utc)
+    results = []
+    for (birth_date, birth_time), label in zip(profiles, labels, strict=True):
+        profile = {**LOCATED, "birth_date": birth_date, "birth_time": birth_time, "gender": "female",
+                   "birth_calendar": "solar", "latitude": 37.57, "longitude": 126.98, "use_true_solar_time": False}
+        client, _ = registered(app, profile)
+        response = client.get("/api/readings/integrated")
+        chart = client.get("/api/chart")
+        assert response.status_code == chart.status_code == 200
+        report = response.json
+        assert report["used_count"] == 2
+        fact = report["lead"]["personal_fact"]
+        assert label in fact and "기미(己未)일" in fact and "흙을 뜻해요" in fact
+        assert all(private not in fact for private in (birth_date, birth_time, profile["display_name"]))
+        assert fact not in report["text"] and all(fact not in text for text in report["summary"])
+        headlines = [c["paragraph_blocks"][0]["headline"] for c in report["chapters"] if c["group"] == "themes"]
+        results.append((report["lead"], headlines, chart.json["pillars"], chart.json["time_frame"]))
+
+    (left, left_headlines, left_pillars, left_frame), (right, right_headlines, right_pillars, right_frame) = results
+    assert left["conclusion"] == right["conclusion"] and left_headlines == right_headlines
+    assert left["personal_fact"] != right["personal_fact"]
+    assert [key for key in left_pillars if left_pillars[key] != right_pillars[key]] == [position]
+    assert left_frame["annual"] == right_frame["annual"]
+    assert (left_frame["next_change_year"], right_frame["next_change_year"]) == next_years
+    if next_years[0] == next_years[1]:
+        assert left_frame == right_frame
+
+
+def test_equal_real_chapter_conclusions_yield_different_facts_and_time_frames(app, tmp_path, monkeypatch):
+    # Exercise the offline pair in core CI. The browser check also covers a
+    # different matching pair with DE440s and all five methods enabled.
+    monkeypatch.setenv("HARUJIDO_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
+    app.config["NOW"] = datetime(2026, 12, 7, 3, tzinfo=timezone.utc)
+    profiles = [
+        {**LOCATED, "gender": "female", "latitude": 37.57, "longitude": 126.98,
+         "birth_date": date, "birth_time": time}
+        for date, time in (("1982-04-18", "21:57"), ("1985-10-29", "11:27"))
+    ]
+    leads, frames = [], []
+    for profile, pillar, korean in zip(profiles, ("辛未", "辛丑"), ("신미", "신축"), strict=True):
+        client, _ = registered(app, profile)
+        report = client.get("/api/readings/integrated").json
+        chart = client.get("/api/chart").json
+        assert report["used_count"] == 2
+        assert [c["paragraph_blocks"][0]["headline"] for c in report["chapters"]
+                if c["group"] == "themes"] == ["꾸준함"] * 3 + ["체계마다 갈림"]
+        assert chart["pillars"]["day"] == pillar and korean in report["lead"]["personal_fact"]
+        assert report["lead"]["personal_fact"] not in report["text"] and "time_frame" not in report
+        leads.append(report["lead"])
+        frames.append(chart["time_frame"])
+    assert leads[0]["conclusion"] == leads[1]["conclusion"]
+    assert leads[0]["personal_fact"] != leads[1]["personal_fact"]
+    assert frames[0]["next_change_year"] != frames[1]["next_change_year"]
+    assert frames[0]["annual"]["clash_months"] != frames[1]["annual"]["clash_months"]
+    assert frames[0]["annual"]["harmony_months"] != frames[1]["annual"]["harmony_months"]
 
 
 def test_solar_day_change_reaches_daily_and_integrated_without_private_clock(app):
@@ -183,6 +321,10 @@ def test_solar_day_change_reaches_daily_and_integrated_without_private_clock(app
     assert "경도와 균시차로 보정한 진태양시" in bazi["calculation_basis"]
     evidence = {row["id"]: row["value"] for row in report["evidence"]}
     assert evidence["bazi.day_0"].startswith(day[0]) and evidence["bazi.day_1"].startswith(day[1])
+    assert day in report["lead"]["personal_fact"]
+    from harujido_web.time_frame import annual_contacts
+    assert chart["time_frame"]["annual"] == annual_contacts(day)
+    assert chart["time_frame"]["annual"] != annual_contacts(clock["pillar_changes"]["day"]["before"])
     # The integrated share card renders this report verbatim.
     for private in (profile["birth_time"], profile["birth_date"], str(profile["solar_longitude"]), clock["true_solar_time"]):
         assert private not in report["text"]
