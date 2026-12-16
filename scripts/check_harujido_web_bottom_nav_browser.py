@@ -135,6 +135,62 @@ def test_dialog_focus_and_visual_viewport_hide_dock(context, preview):
     expect(dock).to_be_visible()
 
 
+def _rgb_luminance(rgb):
+    channels = [int(value) / 255 for value in rgb.removeprefix("rgb(").removesuffix(")").split(",")]
+    linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
+    return sum(v * weight for v, weight in zip(linear, (.2126, .7152, .0722)))
+
+
+def _assert_contrast(first, second, minimum):
+    dark, light = sorted((_rgb_luminance(first), _rgb_luminance(second)))
+    ratio = (light + .05) / (dark + .05)
+    assert ratio >= minimum, (first, second, ratio, minimum)
+
+
+def _assert_dock_surface(page, result_selector, active_tab, panel_selector=None):
+    dock = page.locator("#bottom-menu")
+    expect(dock).to_be_visible()
+    expect(page.locator(result_selector)).to_be_visible()
+    colors = dock.evaluate("""(el, {result, panel}) => {
+      const style = getComputedStyle(el);
+      const bg = node => getComputedStyle(node).backgroundColor;
+      const body = bg(document.body);
+      return {
+        dock: style.backgroundColor,
+        // The root paints the paper surface behind the transparent body.
+        paper: body === "rgba(0, 0, 0, 0)" ? bg(document.documentElement) : body,
+        card: bg(document.querySelector(result)),
+        panel: panel ? bg(document.querySelector(panel)) : null,
+        border: style.borderTopColor,
+        borderWidth: parseFloat(style.borderTopWidth),
+        buttons: Array.from(el.querySelectorAll("button"), button => ({
+          dest: button.dataset.dest,
+          active: button.getAttribute("aria-current") === "page",
+          label: getComputedStyle(button).color,
+          icon: getComputedStyle(button.querySelector(".picture svg")).stroke,
+          pill: bg(button.querySelector(".picture")),
+        })),
+      };
+    }""", {"result": result_selector, "panel": panel_selector})
+    for surface in ("paper", "card"):
+        assert colors["dock"] != colors[surface], colors
+        assert _rgb_luminance(colors["dock"]) < _rgb_luminance(colors[surface]), colors
+    if panel_selector:
+        assert colors["dock"] != colors["panel"], colors
+    assert colors["borderWidth"] >= 1, colors
+    _assert_contrast(colors["border"], colors["dock"], 3.0)
+    _assert_contrast(colors["border"], colors["card"], 3.0)
+    assert [button["dest"] for button in colors["buttons"] if button["active"]] == [active_tab]
+    assert any(not button["active"] for button in colors["buttons"])
+    for button in colors["buttons"]:
+        _assert_contrast(button["label"], colors["dock"], 4.5)
+        if button["active"]:
+            _assert_contrast(button["pill"], colors["dock"], 3.0)
+            _assert_contrast(button["icon"], button["pill"], 4.5)
+        else:
+            _assert_contrast(button["icon"], colors["dock"], 4.5)
+
+
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_reading_cta_is_inline_and_dock_respects_width(context, preview, scheme):
     page = open_reading_at_top(context, preview, 390, 844, "integrated")
@@ -147,11 +203,7 @@ def test_reading_cta_is_inline_and_dock_respects_width(context, preview, scheme)
     cta.scroll_into_view_if_needed()
     assert cta.bounding_box()["y"] + cta.bounding_box()["height"] <= page.locator("#bottom-menu").bounding_box()["y"]
     dock = page.locator("#bottom-menu")
-    palette = dock.evaluate("""el => {
-      const active = el.querySelector('[aria-current="page"] .picture');
-      return [getComputedStyle(el).backgroundColor, getComputedStyle(active).backgroundColor, getComputedStyle(active).color];
-    }""")
-    assert len(set(palette)) == 3, palette
+    _assert_dock_surface(page, "#integrated-result", "integrated", "#read-cta")
     for width, height in [(320, 568), (412, 844), (621, 844), (720, 900)]:
         page.set_viewport_size({"width": width, "height": height})
         expect(dock).to_be_visible()
@@ -161,8 +213,12 @@ def test_reading_cta_is_inline_and_dock_respects_width(context, preview, scheme)
         expect(dock).to_be_hidden()
         expect(page.locator("#reading-panel > .tabs")).to_be_visible()
         expect(page.locator(".profile-actions")).to_be_visible()
-        assert cta.evaluate("el => el.nextElementSibling.id") == "read-cta-status"
-        assert cta.evaluate("el => getComputedStyle(el).position") == "fixed"
+        expect(page.locator("#read-cta + #read-cta-status")).to_be_attached()
+        expect(cta).to_have_css("position", "fixed")
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    open_reading_view(page, "month")
+    _assert_dock_surface(page, "#month-result", "more")
 
 
 def test_flag_off_dock_has_three_tabs(context, preview):

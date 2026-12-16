@@ -15,6 +15,7 @@ colors:
     control: "#748374"
     on-green: "#fffdf5"
     chart-down: "#35577a"
+    dock-bg: "#e7e2d5"
     bazi: {accent: "#b4442a", bg: "#fcebe5", ink: "#8c2a14", border: "#b5523a"}
     ziwei: {accent: "#7a4fa8", bg: "#f3edf9", ink: "#5b3487", border: "#8a68b2"}
     western: {accent: "#2f5fae", bg: "#ebf1fa", ink: "#1f4a8f", border: "#5b7fbf"}
@@ -32,6 +33,7 @@ colors:
     control: "#819789"
     on-green: "#142c21"
     chart-down: "#9bcaff"
+    dock-bg: "#0e1714"
     bazi: {accent: "#f2806a", bg: "#36211d", ink: "#ffb8a6", border: "#c0624e"}
     ziwei: {accent: "#c4a0f0", bg: "#2b2436", ink: "#ddc8fa", border: "#8e6fb8"}
     western: {accent: "#86b0f5", bg: "#1d2a3b", ink: "#bcd3fb", border: "#5f84bf"}
@@ -129,7 +131,8 @@ components:
 
 ## Colors
 
-- `light`와 `dark`의 기본 키는 [style.css](web/harujido_web/static/style.css)의 `--paper`, `--white`, `--ink`, `--green`, `--muted`, `--line`, `--accent`, `--soft`, `--control`, `--on-green`, `--chart-down`에 대응한다. `--white`는 테마별 문서 바탕이다. `--line`은 장식 구분선이고 `--control`은 구분 자체가 중요한 입력·버튼 윤곽에 쓴다. 주홍 `--accent`는 인장·포커스·핵심 강조선처럼 면적이 작은 곳에 쓴다.
+- `light`와 `dark`의 기본 키는 [style.css](web/harujido_web/static/style.css)의 `--paper`, `--white`, `--ink`, `--green`, `--muted`, `--line`, `--accent`, `--soft`, `--control`, `--on-green`, `--chart-down`, `--dock-bg`에 대응한다. `--white`는 테마별 문서 바탕이다. `--line`은 장식 구분선이고 `--control`은 구분 자체가 중요한 입력·버튼 윤곽에 쓴다. 주홍 `--accent`는 인장·포커스·핵심 강조선처럼 면적이 작은 곳에 쓴다.
+- `--dock-bg`는 모바일 하단 메뉴 바(`#bottom-menu`) 전용 표면색이다. 라이트 모드에서는 한지를 한 톤 짙게 낮춘 `#e7e2d5`, 다크 모드에서는 먹녹을 가라앉힌 `#0e1714`를 쓴다. 메뉴 바를 `--paper` 배경, `--white` 풀이 카드, `--soft` 패널과 구분해 풀이 카드가 먼저 눈에 들어오게 한다.
 - 다크모드는 `prefers-color-scheme`을 따르고 `color-scheme: light dark`를 유지한다. `--paper` → `--white` → `--soft` 순으로 면의 명도를 높이고, 테마마다 본문·강조색과 대비를 확인한다. 새 화면의 넓은 면과 일반 텍스트에는 브랜드 색조가 있는 토큰을 쓰고, 필터 반전과 네온 발광은 피한다.
 - 체계별 색은 `--sys-<체계>-accent`, `-bg`, `-ink`, `-border` 네 값으로 한 벌이다. 사주(`bazi`)는 테라코타, 자미(`ziwei`)는 자수정, 점성술(`western`)은 사파이어, 베딕(`vedic`)은 사프란, 기문(`qimen`)은 비취다. 양쪽 테마에서 사주와 베딕의 색조 차이를 유지하고, 색을 구별하기 어려워도 이름으로 식별할 수 있게 한다. 통합 리포트의 출생 시각 기문국 근거에 비취색을 쓴다.
 - `elements`는 두 테마가 공유하는 `--wood`, `--fire`, `--earth`, `--metal`, `--water`다. 명식과 오행 표에는 한글·한자 또는 오행 이름을 함께 표시한다. `hero-sample`, `pillar-divider`, `dialog-backdrop`은 메인 CSS에서 해당 요소에만 쓰는 색이다. 샘플 페이지는 [samples.css](web/harujido_web/static/samples.css)의 자체 면색과 테두리로 같은 브랜드를 이어 간다.
@@ -160,6 +163,7 @@ components:
 - 좁은 화면은 왼쪽으로 정렬한 한 열을 기본으로 한다. 홈의 입력·풀이 배치는 `60rem` 이하, 예시·소개 배치는 `45rem` 이하에서 한 열로 전환한다. 홈 입력 창의 시진과 주요 도시는 같은 4열 버튼 격자를 쓴다. 외곽 좌우 여백은 `--side`를 쓰고, 같은 역할의 형제 간격은 `gap`, 묶음 사이의 간격은 `margin`으로 잡는다. 소제목은 바로 아래 문단에 더 가깝게 붙인다.
 - 일일 풀이에는 세 묶음을 둔다. 날짜·키워드·일진·해석이 첫 초점이고, `실천 제안`과 `주의할 점`은 함께 하나의 `--soft` 면에 들어간다. 해석 지수·근거 펼치기·공유는 보조색으로 아래에 둔다. 세 묶음은 여백으로 구분하고 키워드 영역에는 왼쪽 강조선을 넣지 않는다. 좁은 폭의 상세에서는 소제목과 첫 구절을 한 줄에서 시작할 수 있게 하고 음절 단위 줄바꿈을 허용한다. 제목·문단의 DOM과 근거 묶음별 줄 구분은 유지한다.
 - 45rem 이하의 풀이 화면은 `오늘 · 내 성향 · 궁합 · 더보기` 하단 메뉴를 쓴다. 더보기는 하단 시트로 열리고, 선택한 탭의 아이콘에 녹색 배경을 표시한다. iOS의 `safe-area-inset-bottom`만큼 메뉴와 시트에 여백을 둔다. 입력이나 가상 키보드가 활성화되면 하단 메뉴를 숨긴다. 내 성향의 `#read-cta`는 모바일에서 장 넘기기 바로 아래 본문에 놓인다.
+- `#bottom-menu`는 `--dock-bg` 표면색, `1px solid var(--control)` 상단 경계선, 위쪽 그림자로 두 테마에서 본문과 뚜렷하게 구분한다. 라이트 모드에는 `0 -4px 16px rgb(25 47 41 / 10%)`, 다크 모드에는 `0 -6px 18px rgb(0 0 0 / 38%)` 그림자를 쓴다.
 - 긴 리포트는 결론부터, 계산 근거는 뒤에서 필요할 때 펼쳐 읽게 한다. 통합 리포트의 `풀이에 사용한 체계`는 장 탐색과 용어 모음 뒤에 접힌 행으로 둔다. 낮거나 좁은 화면에서도 대화상자 내부를 스크롤하고 마지막 조작까지 도달할 수 있어야 한다.
 
 ## Elevation & Depth

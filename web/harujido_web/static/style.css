@@ -17,6 +17,7 @@
   --metal: #52646b;
   --water: #35577a;
   --chart-down: #35577a;
+  --dock-bg: #e7e2d5;
   /* One colour family per reading system, so each system's descriptions read as a separate lens.
      ink >= 4.5:1 on its bg and on --white; accent/border >= 3:1 on its bg and on --paper.
      bazi (red terracotta) and vedic (golden saffron) sit far apart in hue: accent dE2000 29.9 light / 35.5 dark. */
@@ -43,6 +44,7 @@
     --line: #4a5d50;
     --accent: #ffab8e;
     --chart-down: #9bcaff;
+    --dock-bg: #0e1714;
     --sys-bazi-accent: #f2806a; --sys-bazi-bg: #36211d; --sys-bazi-ink: #ffb8a6; --sys-bazi-border: #c0624e;
     --sys-ziwei-accent: #c4a0f0; --sys-ziwei-bg: #2b2436; --sys-ziwei-ink: #ddc8fa; --sys-ziwei-border: #8e6fb8;
     --sys-western-accent: #86b0f5; --sys-western-bg: #1d2a3b; --sys-western-ink: #bcd3fb; --sys-western-border: #5f84bf;
@@ -1026,8 +1028,12 @@ body:has(#profile-card:not([hidden])) #read-cta { display: none; }
     padding: 3px max(7px, env(safe-area-inset-right, 0px)) calc(3px + var(--lift)) max(7px, env(safe-area-inset-left, 0px));
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    background: var(--white);
-    border-top: 1px solid color-mix(in srgb, var(--line), transparent 24%);
+    background: var(--dock-bg);
+    border-top: 1px solid var(--control);
+    box-shadow: 0 -4px 16px rgb(25 47 41 / 10%);
+  }
+  @media (prefers-color-scheme: dark) {
+    #bottom-menu { box-shadow: 0 -6px 18px rgb(0 0 0 / 38%); }
   }
   body[data-state=reading]:has(#reading-panel:not([hidden])):not([data-keyboard="open"]):not(:has(dialog[open], #profile-card:not([hidden]), #invite-reading:not([hidden]), input:focus, select:focus, textarea:focus)) #bottom-menu {
     display: grid;
@@ -1060,7 +1066,7 @@ body:has(#profile-card:not([hidden])) #read-cta { display: none; }
   #bottom-menu button[aria-current=page] { color: var(--green); font-weight: 770; }
   #bottom-menu button[aria-current=page] .picture { background: var(--green); color: var(--on-green); }
   #bottom-menu button:focus-visible { outline-offset: -1px; }
-  #bottom-menu button:not([aria-current]):is(:active, :focus-visible) .picture { background: var(--soft); }
+  #bottom-menu button:not([aria-current]):is(:active, :focus-visible) .picture { background: var(--white); }
   html:has(#extra-menu[open]) { overflow: hidden; }
   #extra-menu {
     margin: auto auto 0;
