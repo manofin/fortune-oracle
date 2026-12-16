@@ -1924,8 +1924,9 @@ function drawMonth(data) {
 const narrowReading = window.matchMedia("(max-width: 24rem)");
 function placeReadingInvite(view) {
   const controls = $("invite-controls"), focused = document.activeElement;
-  if (view === "integrated") $("integrated-result").append(controls);
-  else $("view-pager").after(controls);
+  if (view === "integrated") {
+    ($("reading-lead").hidden ? document.querySelector(".integrated-intro") : $("reading-lead")).after(controls);
+  } else $("view-pager").after(controls);
   if (controls.contains(focused)) focused.focus({preventScroll:true});
   if (view === "today" && !$("daily-guidance").hidden) measureTodayLayout();
 }

@@ -848,7 +848,7 @@ body:has(#profile-card:not([hidden])) #read-cta { display: none; }
 .cross-summary-fold > summary::-webkit-details-marker { display: none; }
 .cross-summary-fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-right: 4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .cross-summary-fold[open] > summary::after { transform: rotate(225deg); }
-.cross-summary-fold .cross-anchor { margin: 4px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.cross-summary-fold .cross-anchor { margin: 10px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .cross-anchor .system-badges { margin-bottom: 8px; }
 .integrated-result .reading-lead .cross-summary { margin: 0; font-size: 18px; font-weight: 620; line-height: 1.6; color: var(--ink); text-wrap: pretty; }
 .cross-pole { display: inline; padding: 1px 6px 2px; border-radius: 4px; border-bottom: 2px solid var(--sys-accent); background: var(--sys-bg); color: var(--sys-ink); font-weight: 760; white-space: nowrap; -webkit-box-decoration-break: clone; box-decoration-break: clone; }

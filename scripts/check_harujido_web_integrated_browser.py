@@ -847,10 +847,13 @@ def main():
               el.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_PRECEDING)
             && !el.open""")
         expect(page.locator("#integrated-methods")).to_have_count(0)
-        lead_box = page.locator("#reading-lead").bounding_box()
-        toc_box = page.locator("#reading-toc").bounding_box()
-        assert toc_box["y"] - (lead_box["y"] + lead_box["height"]) < 120, (lead_box, toc_box)
-        passed.append("one-line summary leads, the TOC follows the hero card and method detail is folded below the chapters")
+        invite = page.locator("#reading-lead + #invite-controls")
+        toc = page.locator("#reading-lead + #invite-controls + #reading-toc")
+        expect(invite).to_be_visible()
+        expect(toc).to_be_visible()
+        invite_box, toc_box = invite.bounding_box(), toc.bounding_box()
+        assert 0 <= toc_box["y"] - (invite_box["y"] + invite_box["height"]) < 120, (invite_box, toc_box)
+        passed.append("one-line summary leads, then the invite and TOC, with method detail folded below the chapters")
         for private in ("가상<나>", "1996-04-18", "09:30"):
             assert private not in actual["text"]
         check_cross_anchor(page, args.output, passed)
