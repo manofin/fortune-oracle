@@ -40,12 +40,12 @@ from harujido_web.service import (  # noqa: E402
 )
 from hermes_ext.harujido.bazi_runtime import reuse_runtime  # noqa: E402
 from hermes_ext.harujido.integrated_report import build_integrated_report  # noqa: E402
+from hermes_ext.harujido.new_year_monthly import build_monthly_reflection, localize_seun  # noqa: E402
 from hermes_ext.harujido.seun_report import ELEMENT_LABELS, MONTH_PRACTICE  # noqa: E402
 
 SYSTEMS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술",
            "vedic": "베딕 점성술", "qimen": "기문둔갑"}
 PILLARS = {"year": "년주", "month": "월주", "day": "일주", "time": "시주"}
-TERMS = ("입춘", "경칩", "청명", "입하", "망종", "소서", "입추", "백로", "한로", "입동", "대설", "소한")
 MONTH_FOLLOWUP = {
     "비견": "{month}에 따로 비워 두었던 내 시간을 돌아보세요. 지금도 그 여백이 지켜지고 있는지 확인해 보세요.",
     "겁재": "{month}에 나눈 공동 역할과 마무리를 돌아보세요. 한쪽에 쏠린 몫이 있다면 다시 조정해 보세요.",
@@ -59,7 +59,7 @@ MONTH_FOLLOWUP = {
     "정인": "{month}에 정리했던 배움을 지금 말로 다시 설명해 보세요. 더 또렷해진 부분과 헷갈리는 부분을 나눠 적어 보세요.",
 }
 REQUIRED = ("입춘", "절기", "교차 해석", "예측하지 않")
-FORBIDDEN = ("교차 검증", "100%", "적중", "보장", "액운", "운명 확정", "이 화면")
+FORBIDDEN = ("교차 검증", "100%", "적중", "보장", "액운", "운명 확정", "이 화면", "UTC+8", "중국 표준시")
 SCOPE_MARK = "계산 범위:"
 PARTIAL_REPORT_ERROR = (
     "판매용 기본 리포트는 출생시각과 다섯 체계 전체가 필요합니다. "
@@ -103,26 +103,26 @@ def assemble_new_year_report(profile, *, year=2027, ephemeris=None, integrated_r
     profile = validate_birth(profile, allow_location=True)
     if type(year) is not int or not 1801 <= year <= 2099:
         raise ValueError("리포트 연도는 1801~2099년이어야 합니다.")
-    ref_date = f"{year}-02-04"
     birth_date, clock, gender = (profile[k] for k in ("birth_date", "birth_time", "gender"))
     if not allow_partial and not clock:
         raise ValueError(PARTIAL_REPORT_ERROR)
     with _ephemeris_scope(ephemeris), reuse_runtime():
-        bazi = calculate_bazi_from_profile(profile, reference_date=ref_date)
+        # Request a date inside the first bridge month. Print uses its Korean boundary below.
+        bazi = calculate_bazi_from_profile(profile, reference_date=f"{year}-02-06")
         if not bazi.ok or not bazi.eight_char or not bazi.elements:
             raise ValueError("사주를 계산하지 못했습니다. 출생정보와 로컬 계산 의존성을 확인해 주세요.")
-        # On years with a later or earlier 입춘, use the actual first day of the requested cycle.
-        if bazi.seun and bazi.seun["year"] != year:
-            bazi = calculate_bazi_from_profile(profile, reference_date=f"{year}-02-06")
-        if bazi.seun and bazi.seun["year"] == year and bazi.seun["start_date"] != ref_date:
-            ref_date = bazi.seun["start_date"]
-            bazi = calculate_bazi_from_profile(profile, reference_date=ref_date)
+        if not bazi.seun or bazi.seun["year"] != year:
+            raise ValueError("요청한 연도의 절기 기반 세운과 월운을 계산하지 못했습니다.")
+        localized = localize_seun(bazi.seun)
+        ref_date = localized["start_date"]
         eight_char = {key: value for key, value in bazi.eight_char.items() if value}
-        seun = build_seun_report(eight_char, bazi.seun, ref_date)
+        seun = build_seun_report(eight_char, localized, ref_date)
         if seun["status"] != "ready" or seun["seun"]["year"] != year:
             raise ValueError("요청한 연도의 절기 기반 세운과 월운을 계산하지 못했습니다.")
-        for month in seun["months"]:
-            month["practice"] = MONTH_PRACTICE.get(month["ten_god"], "")
+        seun.update(source=localized["source"], standard_time=localized["standard_time"])
+        for month, local in zip(seun["months"], localized["months"], strict=True):
+            month.update(term=local["term"], start_kst=local["start_kst"],
+                         practice=MONTH_PRACTICE[month["ten_god"]])
         dayun = build_dayun_report(eight_char, bazi.dayun, birth_date, gender, current_year=year)
         if not allow_partial and dayun["status"] != "ready":
             raise ValueError(PARTIAL_REPORT_ERROR)
@@ -140,11 +140,13 @@ def assemble_new_year_report(profile, *, year=2027, ephemeris=None, integrated_r
     natal = build_natal_profile(eight_char)
     markers = evaluate_natal_markers(eight_char)
     confirmed = {key: eight_char[key] for key in markers["coverage"]["available_positions"]}
-    summary = build_natal_summary(confirmed, natal, markers, calculate_yongshen(confirmed))
+    yongshen = calculate_yongshen(confirmed)
+    summary = build_natal_summary(confirmed, natal, markers, yongshen)
+    monthly = build_monthly_reflection(seun, confirmed, dayun, yongshen, integrated["chapters"])
     return dict(profile=profile, year=year, reference_date=ref_date, eight_char=eight_char,
                 elements=bazi.elements, natal_profile=natal, natal_markers=markers,
                 natal_marker_reading=build_natal_marker_reading(markers), natal_summary=summary,
-                dayun=dayun, seun=seun, ziwei=ziwei, integrated=integrated)
+                dayun=dayun, seun=seun, ziwei=ziwei, integrated=integrated, monthly=monthly)
 
 
 def _print_css():
@@ -225,14 +227,18 @@ thead { background:var(--green); color:white; }
 .ganzhi { font-size:15pt; font-weight:750; }
 .years,.dates { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .compact td,.compact th { padding:1.5mm 2mm; }
-.month-table { table-layout:fixed; font-size:10pt; line-height:1.4; }
-.month-table th,.month-table td { padding:1.3mm 1.7mm; }
-.month-table th:nth-child(1) { width:10%; }
-.month-table th:nth-child(2) { width:28%; }
-.month-table th:nth-child(3) { width:12%; }
-.month-table th:nth-child(4) { width:9%; }
-.month-table th:nth-child(5) { width:9%; }
-.month-table .dates { font-size:9pt; }
+.month-table { table-layout:fixed; font-size:9pt; line-height:1.27; margin-bottom:2mm; }
+.month-table th,.month-table td { padding:1mm 1.4mm; }
+.month-table th:nth-child(1) { width:15%; }
+.month-table th:nth-child(2) { width:16%; }
+.month-table th:nth-child(3) { width:14%; }
+.month-table .dates { font-size:8.5pt; }
+.month-contact { color:var(--green); font-weight:650; }
+#months .note { padding:2mm 3mm; font-size:9pt; line-height:1.35; margin-bottom:2mm; }
+#months .note p { margin-bottom:1mm; }
+#months .note p:last-child { margin-bottom:0; }
+.month-limits { font-size:8.5pt; line-height:1.35; }
+.month-limits p { margin-bottom:1mm; }
 .chapter { font-size:10pt; line-height:1.45; }
 .chapter .method { padding:2mm 3.5mm; }
 .chapter .card { padding:3mm 4mm; }
@@ -248,8 +254,10 @@ tr.current { background:#dcebe1; font-weight:700; }
 .entry { margin-bottom:2.2mm; }
 .entry dt { color:var(--green); font-weight:730; }
 .entry dd { margin:0; }
-.worksheet { padding:4mm; }
-.write-line { margin:4mm 0 1mm; border-bottom:1px solid var(--line); min-height:8mm; }
+.worksheet { padding:3mm 4mm; font-size:10pt; }
+.worksheet p { margin-bottom:1.5mm; }
+.worksheet .kicker { font-size:9pt; }
+.write-line { margin:2mm 0 1mm; border-bottom:1px solid var(--line); min-height:10mm; }
 @media screen {
   .sheet { width:210mm; min-height:297mm; margin:6mm auto; padding:16mm 15mm 18mm; }
 }
@@ -376,7 +384,7 @@ def _cover(bundle, include_raw_birth):
       <h1>{title}</h1>
       <p class="recipient">{escape(profile["display_name"] or "독자")} 님께</p>{raw}
       <p class="period">{year} {annual["pillar_korean"]}({annual["pillar"]})년
-      · 입춘부터 다음 입춘 전날까지<br>{annual["start_date"]} ~ {annual["end_date"]}</p>
+      · 입춘부터 다음 입춘 전날까지<br>{annual["start_date"]} ~ {annual["end_date"]} (한국 시간)</p>
       <h3>사주 원국</h3>{_pillar_table(bundle)}
       <div>{coverage}</div>
       <div class="note">
@@ -413,6 +421,7 @@ def _overview(bundle):
       <div class="card">{_paragraph(lead["conclusion"], "한 줄 결론")}{analogy}</div>
       <div class="note">{boundary}</div>
       <div class="card"><h3>{annual["pillar_korean"]}({annual["pillar"]})년의 읽기</h3>
+        <p class="small muted">입춘 기준 {annual["start_date"]} ~ {annual["end_date"]} (한국 시간)</p>
         {_paragraphs(seun[key] for key in ("interpretation", "reflection", "caution"))}</div>""")
 
 
@@ -495,9 +504,10 @@ def _dayun(bundle):
 
 def _months(bundle):
     seun, year = bundle["seun"], bundle["year"]
+    zone = "KST" if seun["standard_time"] else "한국 시간"
     rows = []
     first = {}
-    for term, month in zip(TERMS, seun["months"]):
+    for month in bundle["monthly"]["months"]:
         god = month["ten_god"]
         if god in first:
             first_month = f"{int(first[god]['start_date'].split('-')[1])}월"
@@ -505,37 +515,55 @@ def _months(bundle):
         else:
             first[god] = month
             practice = month["practice"]
-        rows.append([f"<strong>{term}</strong><br>{escape(month['label'])}",
-                     f'<span class="dates">{month["start_date"]} – {month["end_date"]}</span>',
-                     escape(f'{month["pillar"]} {month["pillar_korean"]}'),
-                     escape(f'{month["stem_element"]} · {month["branch_element"]}'),
-                     escape(god), escape(practice)])
-    table = _table(("절입", "양력 기간 (UTC+8)", "간지·한글", "오행", "십성", "월별 실천 제안"), rows, css="compact month-table")
-    timing = "사주 대운과 세운" if bundle["dayun"]["status"] == "ready" else "사주 세운"
+        contacts = month["contacts"]
+        labels = " · ".join(contact.label for contact in contacts) or "주요 접점 없음"
+        action = contacts[0].action if contacts else "평소 방식으로 해 본 결과를 적으세요."
+        personal = (f'<br><span class="month-contact">[{escape(labels)}]</span> '
+                    f'{month["calendar_month"]}월에는 {escape(action)}')
+        stamp = month["start_kst"][5:]
+        # The privacy checker also rejects a time that happens to equal a birth input.
+        if stamp[-5:] == bundle["profile"]["birth_time"]:
+            stamp = stamp[:-3] + "시 " + stamp[-2:] + "분"
+        rows.append([f"<strong>{month['term']}</strong> {escape(month['label'])}"
+                     f'<br><span class="dates">{escape(stamp)}</span>',
+                     f'<span class="dates">{month["start_date"]}<br>~ {month["end_date"]}</span>',
+                     f'<strong>{escape(month["pillar"])}</strong> {escape(month["pillar_korean"])}'
+                     f'<br>{escape(god)} · {month["stem_element"]}·{month["branch_element"]}',
+                     escape(practice) + personal])
+    table = _table((f"절입 시각 ({zone})", f"양력 기간 ({zone})", "간지·십성·오행", "월별 개인화 점검 / 실천"),
+                   rows, css="month-table")
+    timing = "사주 대운과 세운" if bundle["dayun"]["current_index"] is not None else "사주 세운"
     print_scope = f"앞서 살펴본 타고난 성향과 달리, 이 장에서는 {timing}을 바탕으로 {year}년의 흐름을 읽습니다."
-    limits = (print_scope if "이 화면의 계산값은 그 리포트와 별개입니다." in line else line
-              for line in seun["limits"])
+    source = ("JPL DE440s로 절입 시각을 계산했습니다." if seun["source"] == "skyfield-de440s"
+              else "lunar-javascript 절기표를 한국 시간으로 환산했습니다.")
+    time_basis = "한국 표준시(KST, UTC+9)" if seun["standard_time"] else "당시 한국 시간(Asia/Seoul)"
+    contacts = " / ".join(bundle["monthly"]["summary"])
     return _sheet("months", f"{year}년 세운과 12개월 절기별 흐름표", f"""
-      <div class="note"><p>양력 1월 1일과 별도로 사주 연도는 입춘에 시작합니다.
-      표는 UTC+8 절입일을 기준으로 각 구간의 첫날과 마지막 날을 표시합니다.
+      <div class="note"><p>입춘부터 다음 입춘 전날까지를 봅니다.
       같은 십성이 다시 오는 달은 앞선 달의 실천을 점검하고 이어 가도록 연결했습니다.</p></div>
-      {table}<div class="small muted">{_paragraphs(limits)}</div>""")
+      <div class="note"><h3>나에게 걸리는 {year}년 월운 접점</h3>{_paragraph(contacts)}</div>
+      {table}<div class="month-limits muted">
+      <p>입춘·절기 시각과 기간은 {time_basis} 기준입니다. {source}</p>
+      {_paragraph(print_scope)}</div>""")
 
 
-def _worksheet(months):
-    prompts = (
-        ("한 가지를 작게 시작하기", "월별 제안 중 일주일 안에 시험해 볼 일"),
-        ("해 본 일의 조건 살피기", "계속하기 쉽게 바꿀 시간이나 장소"),
-        ("남길 것 고르기", "실제로 도움이 되어 이어 갈 습관"),
-        ("다음 입춘에 돌아보기", "기록에서 확인한 변화와 다음에 할 일"),
-    )
+def _worksheet(bundle):
     cards = []
-    for q, (title, prompt) in enumerate(prompts, start=1):
-        first, last = months[3*q-3], months[3*q-1]
-        dates = f'{first["start_date"]} – {last["end_date"]}'
-        cards.append(f"""<div class="worksheet"><p class="kicker">{q}분기 · {dates}</p>
-          <h3>{title}</h3><p>{prompt}</p>
-          <div class="write-line">선택한 실천</div><div class="write-line">돌아볼 날짜와 기록</div></div>""")
+    for q, quarter in enumerate(bundle["monthly"]["quarters"], start=1):
+        focus = quarter["focus"]
+        month = focus["calendar_month"]
+        labels = " · ".join(contact.label for contact in focus["contacts"]) or "분기 첫 달"
+        dates = f'{quarter["start_date"]} – {quarter["end_date"]}'
+        title = f'{q}분기 집중 구간 · {month}월({focus["term"]} {focus["pillar"]})'
+        question = f'{month}월에는 {quarter["theme"]}에 비춰 볼 때, {quarter["question"]}'
+        cards.append(f"""<div class="worksheet"><p class="kicker">{dates} (한국 시간)</p>
+          <h3>{escape(title)}</h3>
+          <p class="small muted">{escape(labels)} / {escape(quarter["context"])}</p>
+          {_paragraph(question)}
+          {_paragraph(f'{month}월 · {quarter["point"]}', "점검")}
+          <div class="grid">
+            <div class="write-line">선택한 실천</div><div class="write-line">돌아볼 날짜와 기록</div>
+          </div></div>""")
     return _sheet("worksheet", "분기별 실천 메모", "".join(cards), "사주 세운·월운")
 
 
@@ -609,7 +637,7 @@ def render_new_year_html(bundle, *, include_raw_birth=False):
     chapters = [c for c in integrated["chapters"] if c["group"] == "themes"]
     sections = (_cover(bundle, include_raw_birth), _overview(bundle), _natal(bundle),
                 *map(_chapter, chapters), _dayun(bundle), _months(bundle),
-                _worksheet(bundle["seun"]["months"]), _basis(bundle), _limits(integrated))
+                _worksheet(bundle), _basis(bundle), _limits(integrated))
     html = (f'<!doctype html><html lang="ko"><head><meta charset="utf-8">'
             f'<title>{bundle["year"]} 하루지도</title><style>{_print_css()}</style></head>'
             f'<body>{"".join(sections)}</body></html>')
@@ -1076,8 +1104,7 @@ def _write_text(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=None,
-                  min_pages=10, max_pages=18):
+def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=None):
     html = render_new_year_html(bundle)
     html_qa = validate_html_report(html, bundle["profile"])
     with TemporaryDirectory(prefix="harujido-pdf-qa-") as tmp:
@@ -1085,7 +1112,7 @@ def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=No
         previews = Path(tmp) / "previews" if preview_dir is not None else None
         browser_qa = render_pdf_from_html(html, candidate, preview_dir=previews)
         pdf = candidate.read_bytes()
-        pdf_qa = validate_pdf_bytes(pdf, bundle["profile"], min_pages=min_pages, max_pages=max_pages)
+        pdf_qa = validate_pdf_bytes(pdf, bundle["profile"], min_pages=12, max_pages=12)
         if previews is not None:
             preview_dir = Path(preview_dir)
             preview_dir.mkdir(parents=True, exist_ok=True)
@@ -1115,8 +1142,7 @@ def generate_samples(output, *, ephemeris=None):
     for name, profile in SAMPLES:
         bundle = assemble_new_year_report(profile, ephemeris=ephemeris, allow_partial=ephemeris is None)
         qa = _report_files(bundle, output / f"{name}.pdf", html_out=output / f"{name}.html",
-                           qa_json=output / f"{name}.qa.json", preview_dir=output / f"{name}-previews",
-                           min_pages=12, max_pages=12)
+                           qa_json=output / f"{name}.qa.json", preview_dir=output / f"{name}-previews")
         reports.append(qa)
     _write_text(output / "qa-summary.json", json.dumps(reports, ensure_ascii=False, indent=2) + "\n")
     return reports

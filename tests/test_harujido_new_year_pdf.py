@@ -1,6 +1,7 @@
 """Offline annual report coverage using local chart bridges and Python PDF fixtures."""
 import importlib.util
 from html import escape
+from itertools import combinations
 import os
 from pathlib import Path
 import re
@@ -13,10 +14,22 @@ SPEC = importlib.util.spec_from_file_location("harujido_new_year_pdf", SCRIPT)
 pdf = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(pdf)
 
+from hermes_ext.harujido import ephemeris, new_year_monthly  # noqa: E402
+
 
 @pytest.fixture(autouse=True)
-def no_astronomy(monkeypatch, tmp_path):
-    monkeypatch.setenv("HARUJIDO_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
+def no_astronomy(request, monkeypatch, tmp_path):
+    if "local_ephemeris" not in request.fixturenames:
+        monkeypatch.setenv("HARUJIDO_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
+
+
+@pytest.fixture
+def local_ephemeris():
+    try:
+        ephemeris.resources()
+    except ephemeris.EphemerisUnavailable:
+        pytest.skip("로컬 Skyfield와 검증된 DE440s가 필요합니다.")
+    return ephemeris.kernel_path()
 
 
 @pytest.fixture
@@ -80,9 +93,82 @@ def test_annual_span_and_actions(bundle):
         else:
             first[god] = month
             expected = pdf.MONTH_PRACTICE[god]
-        assert row.endswith(f"<td>{escape(expected)}</td></tr>")
+        assert f"<td>{escape(expected)}<br>" in row
     assert [text.split("에 ", 1)[0] for text in followups] == ["2월", "3월"]
     assert set(pdf.MONTH_FOLLOWUP) == set(pdf.MONTH_PRACTICE)
+
+
+def _assert_personal_pages_differ(left, right):
+    months_left, months_right = (sheet(html, "months") for html in (left, right))
+    summary_pattern = r"월운 접점</h3><p>(.*?)</p>"
+    assert re.search(summary_pattern, months_left)[1] != re.search(summary_pattern, months_right)[1]
+    monthly = [re.findall(r'<span class="month-contact">(.*?)</span> ([^<]+)', html)
+               for html in (months_left, months_right)]
+    assert [len(rows) for rows in monthly] == [12, 12]
+    assert sum(a != b for a, b in zip(*monthly, strict=True)) >= 4
+    cards = [re.findall(r'<div class="worksheet">.*?</h3>(.*?)<div class="grid">', sheet(html, "worksheet"), re.S)
+             for html in (left, right)]
+    assert [len(rows) for rows in cards] == [4, 4]
+    assert all(a != b for a, b in zip(*cards, strict=True))
+
+
+def test_same_day_stem_different_day_branch_and_dayun_differs_on_pages_9_and_10():
+    synthetic_geng = (
+        dict(birth_date="1990-06-04", birth_time="11:15", gender="female"),
+        dict(birth_date="1986-05-26", birth_time="08:24", gender="female"),
+    )
+    profiles = [*(profile for _, profile in pdf.SAMPLES), *synthetic_geng]
+    bundles = [pdf.assemble_new_year_report(profile, allow_partial=True) for profile in profiles]
+    assert [b["eight_char"]["day"] for b in bundles] == ["乙酉", "乙亥", "庚申", "庚子", "庚午"]
+    cycles = [next(c["pillar"] for c in b["dayun"]["cycles"] if c["is_current"]) for b in bundles]
+    assert cycles[:2] == ["丙午", "丁未"]
+    assert cycles[3] != cycles[4]
+    outputs = [pdf.render_new_year_html(b) for b in bundles]
+    for left, right in [*combinations(outputs[:3], 2), tuple(outputs[3:])]:
+        _assert_personal_pages_differ(left, right)
+    assert "일지 酉 충 3월" in outputs[0] and "일지 亥 충 5월" in outputs[1]
+    assert "대운 합(육합)" in sheet(outputs[0], "months")
+    assert "대운 중첩(간지·십성)" in sheet(outputs[1], "months")
+    assert "삼합 금 동참" in sheet(outputs[0], "months")
+    assert "삼합 목 완성" in sheet(outputs[1], "months")
+    focus = [[quarter["focus"]["calendar_month"] for quarter in b["monthly"]["quarters"]] for b in bundles[:2]]
+    assert focus == [[3, 7, 8, 12], [2, 5, 8, 1]]
+
+
+def test_kst_boundaries_from_bridge_fallback(bundle):
+    months = bundle["seun"]["months"]
+    assert bundle["seun"]["source"] == "lunar-javascript"
+    assert months[0]["term"] == "입춘" and months[0]["start_kst"] == "2027-02-04 10:46"
+    assert months[8]["term"] == "한로" and months[8]["end_date"] == "2027-11-07"
+    assert months[9]["term"] == "입동" and months[9]["start_date"] == "2027-11-08"
+    assert months[9]["start_kst"] == "2027-11-08 00:38"
+    assert months[-1]["term"] == "소한" and months[-1]["end_date"] == "2028-02-03"
+    html = pdf.render_new_year_html(bundle)
+    body = sheet(html, "months")
+    assert "양력 기간 (KST)" in body and "11-08 00:38" in body
+    assert "lunar-javascript 절기표를 한국 시간으로 환산했습니다." in body
+    assert "2027-11-07" in sheet(html, "worksheet") and "2027-11-08" in sheet(html, "worksheet")
+
+
+def test_de440s_kst_boundaries_match_bridge_fallback(local_ephemeris, tmp_path):
+    profile = pdf.validate_birth(pdf.SAMPLES[0][1], allow_location=True)
+    raw = pdf.calculate_bazi_from_profile(profile, reference_date="2027-02-06").seun
+    assert raw["basis"] == "lichun_and_jieqi_utc_plus_8"
+    assert raw["months"][9]["start_date"] == "2027-11-07"
+    precise, source = new_year_monthly.solar_month_boundaries(raw)
+    assert source == "skyfield-de440s"
+    localized = new_year_monthly.localize_seun(raw)
+    with pdf._ephemeris_scope(tmp_path / "absent.bsp"):
+        fallback, source = new_year_monthly.solar_month_boundaries(raw)
+        assert source == "lunar-javascript"
+        fallback_localized = new_year_monthly.localize_seun(raw)
+    assert len(precise) == len(fallback) == 13
+    assert all(abs((a - b).total_seconds()) < 3 for a, b in zip(precise, fallback, strict=True))
+    for a, b in zip(localized["months"], fallback_localized["months"], strict=True):
+        assert (a["start_date"], a["end_date"]) == (b["start_date"], b["end_date"])
+    assert localized["months"][0]["start_kst"] == "2027-02-04 10:46"
+    assert localized["months"][9]["start_kst"] == "2027-11-08 00:38"
+    assert localized["end_date"] == "2028-02-03"
 
 
 def test_calculation_scope_appears_only_on_basis_sheet(bundle):
@@ -144,6 +230,8 @@ def test_unknown_clock_keeps_honest_limits():
     assert "<li>현재 대운</li>" not in cover
     assert "<strong>현재 구간</strong> · 사주 대운" not in cover
     assert "이 장에서는 사주 세운을 바탕으로 2027년의 흐름을 읽습니다." in sheet(html, "months")
+    assert "대운" not in sheet(html, "worksheet")
+    assert "일지 亥" in sheet(html, "worksheet") and "보완 오행" in sheet(html, "worksheet")
 
 
 def test_cover_discloses_missing_gender_and_ephemeris():
