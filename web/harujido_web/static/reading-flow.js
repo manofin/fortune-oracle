@@ -118,6 +118,10 @@ window.HarujidoReadingFlow = (() => {
     return wrap;
   }
 
+  const CLOSING_CHAPTERS = {
+    basis: ["체계별 계산 근거를 모았어요.", "계산 근거 보기"],
+    limits: ["성향 풀이는 참고로만 봐 주세요.", "풀이의 한계 보기"],
+  };
   function chapterMarkup(chapter, glossary, failureNotice) {
     const section = document.createElement("section");
     section.className = "reading-chapter";
@@ -235,7 +239,20 @@ window.HarujidoReadingFlow = (() => {
       if (chapter.paragraphs.length) appendParagraph(chapter.paragraphs[0], 0, glossary);
       appendRest(glossary);
     }
-    section.append(body);
+    const close = Object.hasOwn(CLOSING_CHAPTERS, chapter.id) ? CLOSING_CHAPTERS[chapter.id] : null;
+    let content = section;
+    if (close) {
+      const [text, label] = close;
+      const fold = document.createElement("details");
+      fold.className = "chapter-close-fold";
+      const summary = document.createElement("summary");
+      summary.textContent = label;
+      fold.append(summary);
+      section.append(paragraph(text, glossary), fold);
+      content = document.createDocumentFragment();
+      deferDisclosure(fold, () => fold.append(content));
+    }
+    content.append(body);
     // Rule identifiers stay in the audit payload. Only show the human-readable basis.
     if (chapter.why && chapter.why.positions.length) {
       const details = document.createElement("details");
@@ -252,7 +269,7 @@ window.HarujidoReadingFlow = (() => {
         period.textContent = [chapter.why.period, chapter.why.scope].filter(Boolean).join(" ");
         details.append(period);
       });
-      section.append(details);
+      content.append(details);
     }
     return section;
   }
@@ -394,8 +411,7 @@ window.HarujidoReadingFlow = (() => {
       }
     });
     nav.hidden = false;
-    // The free report says so itself, so a `무료` mark on the paid outline is not
-    // mistaken for a lock on this one.
+    // The report is free in full. Keep the paid outline in its own card.
     const note = $("reading-toc-note");
     if (note) note.hidden = false;
   }
@@ -413,7 +429,24 @@ window.HarujidoReadingFlow = (() => {
     const analogy = document.createElement("p");
     analogy.className = "lead-analogy";
     analogy.append(document.createTextNode(lead.analogy));
-    box.append(kicker, conclusion, analogy);
+    box.append(kicker, conclusion);
+    if (typeof lead.personal_fact === "string" && lead.personal_fact.trim()) {
+      const fact = document.createElement("p");
+      fact.className = "lead-personal-fact";
+      const label = document.createElement("strong");
+      label.textContent = "나만의 사실";
+      const text = document.createElement("span");
+      text.className = "personal-fact-value";
+      // Keep the reading and its parenthesized characters on the same line.
+      for (const word of lead.personal_fact.split(/(\s+)/)) {
+        text.append(word.includes("(")
+          ? Object.assign(document.createElement("span"), {className:"personal-fact-pillar", textContent:word})
+          : word);
+      }
+      fact.append(label, text);
+      box.append(fact);
+    }
+    box.append(analogy);
     const boundaries = document.createElement("dl");
     boundaries.className = "lead-boundary";
     lead.boundary.forEach(item => {
@@ -423,7 +456,6 @@ window.HarujidoReadingFlow = (() => {
       dd.textContent = item.text;
       boundaries.append(dt, dd);
     });
-    box.append(boundaries);
     box.setAttribute("aria-label", "한 줄 요약");
     if (result.cross_summary) {
       const summary = document.createElement("p");
@@ -466,9 +498,9 @@ window.HarujidoReadingFlow = (() => {
         : (isCrossBlock && block.systems.length
           ? `${countWord[block.systems.length]} 체계 교차 요약 보기` : "교차 요약 보기");
       box.setAttribute("aria-label", singleSystem ? `한 줄 요약과 ${onlyLabel} 요약` : "한 줄 요약과 교차 요약");
-      fold.append(toggle, anchor);
+      fold.append(toggle, anchor, boundaries);
       box.append(fold);
-    }
+    } else box.append(boundaries);
     box.hidden = false;
   }
 

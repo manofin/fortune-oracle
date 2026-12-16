@@ -17,8 +17,9 @@ from zoneinfo import ZoneInfo
 
 from .astro_method_card import format_sign_degree
 from .bazi_bridge import shichen_boundary_notice
+from .bazi_reference import EARTHLY_BRANCHES, HEAVENLY_STEMS
 from .ephemeris import exclusion_reason
-from .natal_pillars import is_valid_pillar
+from .natal_pillars import confirmed_pillars, is_valid_pillar
 from .oracle_input import from_profile
 from .oracle_method_adapters import adapt_all
 from .oracle_method_card import OracleMethodCard
@@ -360,7 +361,37 @@ def _reader_name(profile):
     return text or None
 
 
-def build_integrated_report(profile=None):
+def _personal_fact(eight_char, *, time_known, time_basis=None):
+    pillars, _, _ = confirmed_pillars(eight_char)
+    clock = time_basis if isinstance(time_basis, dict) else {}
+    uncertain = clock.get("uncertain_pillars", ())
+    if not isinstance(uncertain, (list, tuple)):
+        uncertain = ("year", "month")
+    pillars = {key: value for key, value in pillars.items() if key not in uncertain}
+    boundary = clock.get("shichen_boundary")
+    if boundary in ("month", "year_month"):
+        pillars.pop("month", None)
+    if boundary == "year_month":
+        pillars.pop("year", None)
+    if not time_known:
+        pillars.pop("time", None)
+    if "day" not in pillars:
+        return None
+
+    stem = HEAVENLY_STEMS[pillars["day"][0]]
+    symbol = {"목": "나무를", "화": "불을", "토": "흙을", "금": "쇠를", "수": "물을"}[stem["element"]]
+    labels = {"year": "년", "month": "월", "day": "일", "time": "시"}
+    names = []
+    for key, pillar in pillars.items():
+        korean = HEAVENLY_STEMS[pillar[0]]["kor"] + EARTHLY_BRANCHES[pillar[1]]["kor"]
+        if key == "day":
+            korean += f"({pillar})"
+        names.append(f"{korean}{labels[key]}")
+    first = stem["kor"]
+    return f"태어난 때는 {' '.join(names)}이고, 날의 첫 글자 ‘{first}’{_topic_particle(first)} {symbol} 뜻해요."
+
+
+def build_integrated_report(profile=None, *, include_personal_fact=False):
     """Return all five statuses and an evidence-linked natal report, without persistence."""
     reader_name = _reader_name(profile)
     valid = True
@@ -384,6 +415,7 @@ def build_integrated_report(profile=None):
     findings = _Findings()
     methods = []
     bazi_pillars = None
+    personal_fact = None
     for method, label in METHODS.items():
         card = by_method.get(method)
         staged = _Findings()
@@ -436,6 +468,8 @@ def build_integrated_report(profile=None):
             boundary = shichen_boundary_notice(clock)
             if boundary:
                 calculation_basis += " " + boundary
+            if include_personal_fact:
+                personal_fact = _personal_fact(card.facts["eight_char"], time_known=time_known, time_basis=clock)
             if not time_known:
                 calculation_basis = "출생지 하루 전체에서 확인된 기둥만 써요. 시주는 제외했어요."
         methods.append({"method": method, "label": label, "status": status, "used_in_reading": used,
@@ -495,4 +529,6 @@ def build_integrated_report(profile=None):
               "methods": methods, "themes": themes,
               "evidence": list(findings.evidence.values()), "limitations": limitations}
     report["text"] = render_story({**report, "lead": plain_lead, "chapters": plain_chapters})
+    if personal_fact:
+        report["lead"] = {**lead, "personal_fact": personal_fact}
     return report

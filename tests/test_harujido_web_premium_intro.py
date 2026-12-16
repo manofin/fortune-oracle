@@ -1,126 +1,109 @@
-"""Issue #20: chapter 01 of the paid reading is its own text, inside the free boundary.
-
-* It differs from the free reading's first chapter (and shares no sentence with the
-  free integrated report or today's free reading).
-* It is a function of the projected free chart only: the same values the free
-  ``/api/chart`` response already carries, nothing the boundary removed.
-* Missing calculations are named instead of silently shrinking the chapter.
-"""
+"""The free preview shares the PDF's first dayun paragraph and exposes only it."""
 from datetime import datetime, timezone
+from html import unescape
 import re
 
 import pytest
 
-import test_harujido_web  # noqa: F401  (puts plugins/ and web/ on sys.path)
-from harujido_web import premium_intro, service
+from test_harujido_web import PROFILE, app, session
+from test_harujido_new_year_pdf import pdf
+from harujido_web import chart_boundary, service
+from harujido_web.reading_cache import profile_fingerprint
 
 NOW = datetime(2026, 12, 7, 3, tzinfo=timezone.utc)
-PROFILE = {"birth_date": "1990-05-17", "birth_time": "12:30", "gender": "female",
-           "timezone": "Asia/Seoul", "birth_calendar": "solar"}
+FORBIDDEN = ("조심", "위험", "흉", "액운", "불길", "손해", "경고")
 
 
-def sentences(text):
-    return {part.strip() for part in re.split(r"(?<=[.!?])\s+|\n+", text) if len(part.strip()) > 12}
+def test_preview_matches_the_actual_pdf_page():
+    profile = {**PROFILE, "birth_date": "1992-03-08", "birth_time": "09:15", "gender": "female"}
+    bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
+    page = pdf._dayun(bundle)
+    first = unescape(re.search(r"<p>(.*?)</p>", page)[1])
+    intro = service.chart(profile, NOW)["premium_intro"]
+    assert intro == {
+        "schema_version": 1, "rule_version": "premium-intro-v2", "title": "대운 정밀 풀이 미리보기",
+        "status": "ready", "paragraphs": [first], "basis": "", "reason": "",
+    }
+    assert first == bundle["dayun"]["summary"][0]
+    assert all(word not in first for word in FORBIDDEN)
 
 
-def intro_text(intro):
-    return "\n".join(intro["paragraphs"] + [intro["basis"]])
+def test_paid_prose_is_absent_from_free_http_json_html_and_cache(app, monkeypatch):
+    app.config.update(NOW=NOW, INTEGRATED_ENABLED=True)
+    real_build = service.build_dayun_report
+    source = {}
+
+    def build(*args, **kwargs):
+        report = real_build(*args, **kwargs)
+        source.update(report)
+        source["future_fields"] = {"paragraphs": [report["interpretation"], report["reflection"]]}
+        source["cycles"][0]["future_detail"] = {"summary": ["PRIVATE-FUTURE-PARAGRAPH"]}
+        return source
+
+    monkeypatch.setattr(service, "build_dayun_report", build)
+    client = app.test_client()
+    assert client.put("/api/profile", headers=session(client), json=PROFILE).status_code == 200
+    chart = client.get("/api/chart")
+    assert chart.status_code == 200 and chart.headers["Cache-Control"] == "no-store"
+    assert chart.json["premium_intro"]["paragraphs"] == source["summary"][:1]
+    cookie = client.get_cookie(app.config["COOKIE_NAME"]).value
+    store = app.extensions["harujido_store"]
+    fp = profile_fingerprint(store.find(cookie)["profile"])
+    cache = app.extensions["harujido_reading_cache"]
+    payload = cache.get(store.key(cookie), fp, "chart", "2026-12-07")
+    assert payload == chart.data
+
+    def unexpected_chart(*args):
+        pytest.fail("expected a chart cache hit")
+
+    monkeypatch.setattr(service, "chart", unexpected_chart)
+    cached = client.get("/api/chart")
+    assert cached.data == payload
+    private = [*source["summary"][1:], source["interpretation"], source["reflection"], "PRIVATE-FUTURE-PARAGRAPH"]
+    integrated = client.get("/api/readings/integrated")
+    for response in (chart, cached, integrated, client.get("/"), client.get("/samples")):
+        assert response.status_code == 200
+        assert all(text and text not in response.text for text in private)
+    copy = " ".join([str(chart.json["premium_intro"]), str(chart.json["time_frame"]),
+                     chart.json["dayun"]["reason"], integrated.json["lead"]["personal_fact"]])
+    assert all(word not in copy for word in FORBIDDEN)
 
 
-def test_chapter_one_differs_from_the_free_reading():
-    chart = service.chart(PROFILE, NOW)
-    intro = chart["premium_intro"]
-    assert intro["status"] == "ready" and intro["rule_version"] == "premium-intro-v1"
-    report = service.integrated(PROFILE)
-    first = report["chapters"][0]
-    free_first = "\n".join(first["paragraphs"] + [first["closing"]])
-    assert intro["paragraphs"] != first["paragraphs"]
-    assert not sentences(intro_text(intro)) & sentences(free_first)
-    # No sentence of chapter 01 is already in the free integrated report or today's reading.
-    daily = service.daily(PROFILE, "today", NOW)
-    free_texts = [report["text"], daily.get("text", "")]
-    for free in free_texts:
-        assert not sentences(intro_text(intro)) & sentences(free)
-
-
-def test_chapter_one_is_built_only_from_the_projected_free_chart():
-    chart = service.chart(PROFILE, NOW)
-    assert chart["premium_intro"] == premium_intro.build(chart["dayun"], chart["seun"], chart["ziwei"])
-    cycle, = chart["dayun"]["cycles"]
-    month, = chart["seun"]["months"]
-    ming, = chart["ziwei"]["palaces"]
-    text = intro_text(chart["premium_intro"])
-    for value in (cycle["pillar"], f"{cycle['start_year']}~{cycle['end_year']}년", chart["seun"]["seun"]["pillar"],
-                  month["pillar"], month["label"], ming["ganzhi_korean"], ming["reading"]):
-        assert value in text, value
-
-
-def test_chapter_one_cannot_quote_what_the_boundary_removed(monkeypatch):
-    # Every full engine report grows a private field; the chapter must not see it.
-    original = {name: getattr(service, f"build_{name}_report") for name in ("dayun", "seun", "ziwei")}
-    captured = {}
-
-    def wrap(name):
-        def build(*args, **kwargs):
-            report = original[name](*args, **kwargs)
-            captured[name] = report
-            report["private_marker"] = "PRIVATE-ENGINE-TEXT"
-            for row in report.get("cycles", []) + report.get("months", []) + report.get("palaces", []):
-                row["interpretation"] = "PRIVATE-INTERPRETATION"
-            return report
-        return build
-
-    for name in original:
-        monkeypatch.setattr(service, f"build_{name}_report", wrap(name))
-    chart = service.chart(PROFILE, NOW)
-    text = intro_text(chart["premium_intro"])
-    assert "PRIVATE" not in text
-    current = chart["dayun"]["current_index"]
-    for cycle in captured["dayun"]["cycles"]:
-        if cycle["index"] != current:
-            assert f"{cycle['start_year']}~{cycle['end_year']}년" not in text
-    for month in captured["seun"]["months"]:
-        if month["index"] != chart["seun"]["current_month_index"]:
-            assert f"{month['start_date'].replace('-', '.')}~" not in text
-    for palace in captured["ziwei"]["palaces"]:
-        if palace["id"] != "ming" and palace.get("reading"):
-            assert palace["reading"] not in text
-
-
-def test_unknown_birth_time_names_what_was_left_out():
-    chart = service.chart({**PROFILE, "birth_time": None}, NOW)
-    intro = chart["premium_intro"]
-    assert intro["status"] == "ready"
-    assert "명궁은 계산값이 없어 이 장에서 뺐습니다." in intro["basis"]
-    assert not any("명궁은" in paragraph and "주성" in paragraph for paragraph in intro["paragraphs"])
-    if not chart["dayun"]["cycles"]:
-        assert "대운은 계산값이 없어 이 장에서 뺐습니다." in intro["basis"]
-        assert not any("대운 구간입니다" in paragraph for paragraph in intro["paragraphs"])
-
-
-def test_empty_ming_palace_is_stated_without_borrowed_stars():
-    chart = service.chart({**PROFILE, "birth_date": "1990-05-07", "birth_time": "09:30"}, NOW)
-    ming, = chart["ziwei"]["palaces"]
-    assert ming["is_empty"] is True
-    intro = chart["premium_intro"]
-    assert any("주성이 없는 공궁입니다." in paragraph for paragraph in intro["paragraphs"])
-    assert "명궁 풀이 외의" not in intro["basis"] and "영역별 해석은 2장부터" in intro["basis"]
-
-
-@pytest.mark.parametrize("reports", [
-    (None, None, None),
-    ({"status": "unavailable"}, {"status": "unavailable"}, {"status": "unavailable"}),
-    ({"status": "ready", "cycles": []}, {"status": "ready", "seun": None, "months": []},
-     {"status": "ready", "palaces": []}),
+@pytest.mark.parametrize("update", [
+    {"summary": None},
+    {"summary": "PRIVATE-TEXT"},
+    {"summary": {"0": "PRIVATE-TEXT"}},
+    {"summary": [{"text": "PRIVATE-TEXT"}]},
+    {"summary": [["PRIVATE-TEXT"]]},
+    {"summary": [True]},
+    {"summary": ["", "PRIVATE-TEXT"]},
+    {"summary": ["공개 문장\nPRIVATE-TEXT"]},
+    {"schema_version": True},
+    {"schema_version": 2},
+    {"rule_version": "dayun-display-v2"},
 ])
-def test_no_period_values_returns_an_unavailable_chapter(reports):
-    intro = premium_intro.build(*reports)
-    assert intro["status"] == "unavailable" and intro["paragraphs"] == [] and intro["reason"]
+def test_preview_refuses_non_v1_or_malformed_summary(update):
+    report = {"schema_version": 1, "rule_version": "dayun-display-v1",
+              "summary": ["PRIVATE-TEXT"], "interpretation": "PRIVATE-TEXT", **update}
+    public_dayun = {"status": "ready", "cycles": [{}], "current_index": 0}
+    result = chart_boundary.free_premium_intro(report, public_dayun)
+    assert result["status"] == "unavailable" and result["paragraphs"] == []
+    assert result["reason"] and result["basis"] == "" and "PRIVATE" not in str(result)
 
 
-def test_partial_values_keep_the_closing_and_name_the_omissions():
-    chart = service.chart(PROFILE, NOW)
-    intro = premium_intro.build(None, chart["seun"], None)
-    assert intro["status"] == "ready" and len(intro["paragraphs"]) == 2
-    assert intro["paragraphs"][-1] == premium_intro.CLOSING
-    assert "대운은 계산값이 없어" in intro["basis"] and "명궁은 계산값이 없어" in intro["basis"]
+@pytest.mark.parametrize("profile,now,reason", [
+    ({**PROFILE, "birth_time": ""}, NOW, "출생시각"),
+    ({**PROFILE, "gender": "unknown"}, NOW, "성별"),
+    (PROFILE, datetime(1990, 5, 18, tzinfo=timezone.utc), "기준 연도"),
+    ({**PROFILE, "birth_date": "1901-05-17"}, NOW, "기준 연도"),
+])
+def test_preview_requires_an_actual_current_cycle(profile, now, reason):
+    chart = service.chart(profile, now)
+    intro = chart["premium_intro"]
+    assert chart["dayun"]["cycles"] == []
+    assert chart["dayun"]["reason"]
+    assert chart["time_frame"]["next_change_year"] is None
+    assert chart["time_frame"]["annual"]["year"] == 2027
+    assert intro["status"] == "unavailable" and intro["paragraphs"] == []
+    assert reason in intro["reason"] and intro["basis"] == ""
+    assert all(word not in intro["reason"] + chart["dayun"]["reason"] for word in FORBIDDEN)

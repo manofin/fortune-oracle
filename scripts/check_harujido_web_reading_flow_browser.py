@@ -332,12 +332,26 @@ def main():
             expect(page.locator("#reading-mode-toggle")).to_have_text("한 장씩 보기")
             assert page.locator(".reading-chapter:visible").count() == 7
             expect(page.locator("#chapter-pager")).to_be_hidden()
-            expect(page.locator("#chapter-limits .chapter-body p:not(.chapter-closing)")).to_have_text(
-                data["limitations"], use_inner_text=True)
+            for chapter in data["chapters"][-2:]:
+                panel = page.locator(f"#chapter-{chapter['id']}")
+                expect(panel.locator(":scope > p")).to_be_visible()
+                fold = panel.locator(".chapter-close-fold")
+                assert fold.get_attribute("open") is None
+                expect(fold.locator(".chapter-body")).to_have_count(0)
+                fold.locator("summary").press("Enter")
+                expect(fold.locator(".chapter-body p:not(.chapter-closing)")).to_have_text(
+                    chapter["paragraphs"], use_inner_text=True)
+                fold.locator("summary").press("Enter")
+                expect(fold.locator(".chapter-body")).to_be_hidden()
+            page.locator('#reading-toc a[data-chapter="intro"]').press("Enter")
+            assert data["chapters"][-1]["paragraphs"] == data["limitations"]
             expect(page.locator("#integrated-limits-section")).to_be_hidden()
             passed.append("chapter 07 shows every limitation once in the full report")
             for width in (320, 390):
                 page.set_viewport_size({"width": width, "height": 844})
+                for part in ("basis", "limits"):
+                    line = page.locator(f"#chapter-{part} > p")
+                    assert line.evaluate("el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1")
                 numbers = page.locator(".chapter-number").evaluate_all("""nodes => nodes.map(node => {
                   const range = document.createRange();
                   range.selectNodeContents(node);

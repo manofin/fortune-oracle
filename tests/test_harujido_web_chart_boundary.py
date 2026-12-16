@@ -244,15 +244,16 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     encoded = json.dumps(chart, ensure_ascii=False)
     assert set(chart) == {"ok", "computed", "text", "warnings", "pillars", "elements",
                           "natal_marker_reading", "natal_markers", "natal_profile", "natal_summary", "dayun", "seun", "ziwei",
-                          "premium_intro", "solar_time_correction"}
+                          "premium_intro", "solar_time_correction", "time_frame"}
     correction = chart["solar_time_correction"]
     assert correction["reason"] == "disabled" and correction["applied"] is False
     assert correction["true_solar_time"] is None and correction["longitude"] is None
-    # Issue #20: chapter 01 of the paid outline is plain text built from the
-    # projected reports above; it carries no structured period rows of its own.
     intro = chart["premium_intro"]
     assert set(intro) == {"schema_version", "rule_version", "status", "title", "paragraphs", "basis", "reason"}
-    assert all(isinstance(text, str) for text in intro["paragraphs"])
+    assert intro["paragraphs"] == [full["dayun"]["summary"][0]] and intro["basis"] == ""
+    frame = chart["time_frame"]
+    assert set(frame) == {"next_change_year", "annual"}
+    assert set(frame["annual"]) == {"year", "pillar", "pillar_korean", "clash_months", "harmony_months"}
     summary = chart["natal_summary"]
     assert set(summary) == {"schema_version", "rule_version", "headline", "lines", "disclaimer"}
     assert [line["id"] for line in summary["lines"]] == ["strength", "tension", "balance"]
@@ -399,6 +400,9 @@ def test_missing_calculations_do_not_expose_fallback_readings(app, monkeypatch, 
     expected = "unavailable" if status == "empty_cycles" else status
     assert dayun["status"] == expected and dayun["reason"]
     assert dayun["cycles"] == [] and dayun["current_index"] is None and dayun["summary"] == []
+    assert response.json["premium_intro"]["status"] == "unavailable"
+    assert response.json["time_frame"]["next_change_year"] is None
+    assert response.json["time_frame"]["annual"]["year"] == 2027
     if status != "empty_cycles":
         assert ziwei["status"] == expected and ziwei["palaces"] == [] and ziwei["reason"]
     if status == "unavailable":

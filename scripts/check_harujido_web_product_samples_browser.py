@@ -278,22 +278,27 @@ def main():
             page.set_viewport_size({"width": 390, "height": 844})
 
         def inspect_boundary(product):
-            """Issue #13: chapter one is real text, then one free boundary, then locked titles."""
+            """Issue #13: the first preview paragraph is real text, then one free boundary, then locked titles."""
             article = page.locator(f'article[data-product="{product}"]')
             states = article.locator(".toc-preview li").evaluate_all(
                 "items => items.map(item => item.dataset.tocState)")
             assert states == ["free", "locked", "locked", "locked", "locked"], (product, states)
             assert article.locator(".toc-state.is-locked").count() >= 4
-            assert article.locator(".toc-state.is-free").first.inner_text() == "무료"
+            assert article.locator(".toc-state.is-free").first.inner_text() == "미리보기"
             chapter_four_title = "04 · 연애·인간관계의 습관"
             expect(article.locator(".toc-preview li").nth(3).locator(".toc-item-title")).to_have_text(chapter_four_title)
             report = page.locator(f"#sp-report-{product}")
             free = report.locator('.sample-chapter[data-chapter-state="free"]')
             expect(free).to_be_visible()
-            assert len(free.inner_text().strip()) > 120
+            paragraph = free.locator("p.lh-multi")
+            expect(paragraph).to_have_count(1)
+            expect(paragraph).to_contain_text("첫 대운은")
+            assert free.locator("p").count() == 1
             boundary = report.locator(".free-boundary")
             expect(boundary).to_be_visible()
             assert boundary.locator(".free-boundary-label").inner_text() == "여기까지 무료"
+            expect(boundary.locator(".free-boundary-note")).to_have_text(
+                "돈·일·관계와 다음 대운, 12개월 흐름의 해석은 정밀 풀이에서")
             locked = report.locator('.sample-chapter[data-chapter-state="locked"]')
             assert locked.count() == 4
             expect(locked.nth(2).locator("h3")).to_have_text(chapter_four_title)
@@ -335,7 +340,7 @@ def main():
             offer_text = offer.inner_text()
             assert "준비하고 있어요" not in offer_text and "3,900" not in offer_text
             assert offer.get_by_role("link").get_attribute("href") == "#sample-question"
-            passed.append("The precise outline marks 1장 무료 and 2-5장 잠김 with titles kept, reads chapter one as "
+            passed.append("The precise outline marks 미리보기 and 2-5장 잠김 with titles kept, reads one summary paragraph as "
                           "real text, ends it with 여기까지 무료, prices its own interest button and links the four notices")
 
         for width, height in ((320, 640), (390, 844), (1280, 960)):

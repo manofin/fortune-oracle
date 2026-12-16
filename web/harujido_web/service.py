@@ -23,12 +23,12 @@ from hermes_ext.harujido.ziwei_bridge import calculate_ziwei_chart
 from hermes_ext.harujido.ziwei_report import build_ziwei_report
 
 from .chart_boundary import (
-    free_dayun, free_natal_marker_reading, free_natal_markers, free_natal_summary, free_qimen_now, free_seun,
-    free_solar_time_correction, free_ziwei,
+    free_dayun, free_natal_marker_reading, free_natal_markers, free_natal_summary, free_premium_intro,
+    free_qimen_now, free_seun, free_solar_time_correction, free_time_frame, free_ziwei,
 )
-from . import premium_intro
 from .concern_preview import build_concern_preview
 from .dday_copy import SCENARIO_CAUTIONS, SCENARIO_PRACTICES, ScenarioPractice
+from .time_frame import annual_contacts
 
 
 LOGGER = logging.getLogger("harujido_web.service")
@@ -195,7 +195,7 @@ def _valid_coordinate(value, limit):
 def integrated(profile):
     """Natal report: no date forecasts, remote model, or additional persistence."""
     from hermes_ext.harujido.integrated_report import build_integrated_report
-    return build_integrated_report(profile)
+    return build_integrated_report(profile, include_personal_fact=True)
 
 
 def qimen_now(now=None, *, pan_style="拆補"):
@@ -248,10 +248,10 @@ def chart(profile, now=None):
     free = {"dayun": free_dayun(dayun), "seun": free_seun(seun), "ziwei": free_ziwei(ziwei)}
     notice = {}
     warnings = result.warnings
-    text = shichen_boundary_notice(result.time_basis)
-    if text:
-        notice["shichen_boundary_notice"] = text
-        warnings = [*warnings, text]
+    boundary_notice = shichen_boundary_notice(result.time_basis)
+    if boundary_notice:
+        notice["shichen_boundary_notice"] = boundary_notice
+        warnings = [*warnings, boundary_notice]
     natal_profile = build_natal_profile(result.eight_char)
     natal_markers = evaluate_natal_markers(result.eight_char)
     confirmed = {key: result.eight_char[key] for key in natal_markers["coverage"]["available_positions"]}
@@ -264,9 +264,9 @@ def chart(profile, now=None):
             "natal_markers": free_natal_markers(natal_markers),
             "natal_marker_reading": free_natal_marker_reading(build_natal_marker_reading(natal_markers)),
             **free,
-            # Chapter 01 of the paid reading is built from the projected free
-            # reports only, so it cannot widen the free boundary (issue #20).
-            "premium_intro": premium_intro.build(free["dayun"], free["seun"], free["ziwei"]),
+            "time_frame": free_time_frame(dayun, free["dayun"], annual_contacts(result.eight_char.get("day")),
+                                          shichen_boundary=bool(boundary_notice)),
+            "premium_intro": free_premium_intro(dayun, free["dayun"], shichen_boundary=bool(boundary_notice)),
             "text": "간지는 출생정보로 계산했습니다. 성향과 조언은 전통적 해석입니다."}
 
 

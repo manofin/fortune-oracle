@@ -116,11 +116,12 @@ for (const highlights of [
   leadMarkup({cross_summary: text, cross_summary_block: {...block, highlights},
               lead: {conclusion: "", analogy: "", boundary: []}});
   assert.deepEqual(box.children.map(node => node.className),
-                   ["lead-kicker", "lead-conclusion", "lead-analogy", "lead-boundary", "cross-summary-fold"]);
+                   ["lead-kicker", "lead-conclusion", "lead-analogy", "cross-summary-fold"]);
   assert.equal(box.children[0].textContent, "한 줄 요약");
   const fold = box.children.at(-1);
   assert.equal(fold.children[0].textContent, "사주 요약과 제외 사유 보기");
   assert.equal(fold.children[1].children[0].textContent, "사주 요약");
+  assert.equal(fold.children[2].className, "lead-boundary");
   assert.equal(box.attrs["aria-label"], "한 줄 요약과 사주 요약");
   const summary = fold.children[1].children.at(-1);
   assert.equal(summary.className, "cross-summary");

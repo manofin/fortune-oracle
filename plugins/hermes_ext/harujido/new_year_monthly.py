@@ -94,12 +94,21 @@ def _matches(pairs, left, right):
     return (left, right) in pairs or (right, left) in pairs
 
 
+def day_branch_contacts(day_branch, month_branch):
+    """Identify the two pairwise contacts with the natal day branch."""
+    return (
+        _matches(BRANCH_CLASHES, day_branch, month_branch),
+        _matches(BRANCH_SIX_HARMONIES, day_branch, month_branch),
+    )
+
+
 def _natal_contacts(month, day_branch, natal_branches):
     branch = month["branch"]
     contacts = []
-    if _matches(BRANCH_CLASHES, day_branch, branch):
+    clash, harmony = day_branch_contacts(day_branch, branch)
+    if clash:
         contacts.append(Contact("일지 충", "일지 충", "늘 하던 반응과 다른 선택 하나를 적으세요."))
-    if _matches(BRANCH_SIX_HARMONIES, day_branch, branch):
+    if harmony:
         contacts.append(Contact("일지 합", "일지 합", "함께 할 일의 역할을 먼저 정해 보세요."))
     if day_branch == branch:
         contacts.append(Contact("일지 동지", "일지 동지", "되풀이한 습관 한 가지를 기록해 보세요."))

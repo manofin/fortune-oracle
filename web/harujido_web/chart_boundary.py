@@ -1,6 +1,10 @@
 """Public chart projections. New engine fields require explicit opt-in."""
 
+from hermes_ext.harujido.dayun_report import BRANCH_KOREAN, STEM_KOREAN
+from hermes_ext.harujido.natal_pillars import is_valid_pillar
 from hermes_ext.harujido.ziwei_report import ming_only_reading
+
+from .time_frame import YEAR
 
 _COMMON = ("schema_version", "rule_version", "status", "reason")
 _PILLAR = ("pillar", "pillar_korean", "stem", "branch", "stem_element", "branch_element", "ten_god")
@@ -22,6 +26,12 @@ _NATAL_MARKER_EVIDENCE = (
     "position", "positions", "branch", "branches", "stem", "stems", "reference_position",
     "reference_stem", "kind", "adjacent", "pillar",
 )
+_PREVIEW_VERSION = "premium-intro-v2"
+_PREVIEW_TITLE = "대운 정밀 풀이 미리보기"
+_PREVIEW_UNAVAILABLE = "대운 미리보기에 사용할 계산 결과가 없습니다."
+_PREVIEW_INPUT_REQUIRED = "출생시각과 성별이 있어야 대운 미리보기를 계산할 수 있습니다."
+_PREVIEW_SHICHEN_BOUNDARY = "시진 안에 절입이 있어 대운 미리보기를 보류했어요."
+_NO_CURRENT_DAYUN = "기준 연도에 해당하는 대운 구간이 없습니다."
 
 
 def _fields(source, names):
@@ -104,8 +114,100 @@ def free_dayun(report):
         result["summary"].append(f"대운 방향은 {report['direction_label']}이며 첫 대운은 "
                                  f"{start}(연 나이 {report['start_age']}세)에 시작합니다.")
         if not result["cycles"]:
-            result["summary"].append("기준 연도에 해당하는 대운 구간이 없습니다.")
+            result["reason"] = _NO_CURRENT_DAYUN
+            result["summary"].append(result["reason"])
     return result
+
+
+def _single_line(value):
+    return type(value) is str and bool(value.strip()) and value == value.strip() and value.splitlines() == [value]
+
+
+def free_premium_intro(dayun, public_dayun, *, shichen_boundary=False):
+    """Project the first paragraph of the PDF's dayun page."""
+    intro = {
+        "schema_version": 1, "rule_version": _PREVIEW_VERSION, "status": "unavailable",
+        "title": _PREVIEW_TITLE, "paragraphs": [], "basis": "", "reason": _PREVIEW_UNAVAILABLE,
+    }
+    if shichen_boundary:
+        intro["reason"] = _PREVIEW_SHICHEN_BOUNDARY
+    elif public_dayun["status"] == "insufficient_input":
+        intro["reason"] = _PREVIEW_INPUT_REQUIRED
+    elif (public_dayun["status"] == "ready" and not public_dayun["cycles"]
+          and public_dayun["current_index"] is None):
+        intro["reason"] = _NO_CURRENT_DAYUN
+    elif (public_dayun["status"] == "ready" and len(public_dayun["cycles"]) == 1
+          and isinstance(dayun, dict)
+          and type(dayun.get("schema_version")) is int and dayun["schema_version"] == 1
+          and dayun.get("rule_version") == "dayun-display-v1"):
+        summary = dayun.get("summary")
+        if type(summary) is list and summary and _single_line(summary[0]):
+            intro.update(status="ready", paragraphs=[summary[0]], reason="")
+    return intro
+
+
+def valid_premium_intro(intro):
+    if (not isinstance(intro, dict) or set(intro) != set(_COMMON) | {"title", "paragraphs", "basis"}
+            or type(intro["schema_version"]) is not int or intro["schema_version"] != 1
+            or intro["rule_version"] != _PREVIEW_VERSION or intro["title"] != _PREVIEW_TITLE
+            or intro["basis"] != "" or type(intro["paragraphs"]) is not list):
+        return False
+    paragraphs = intro["paragraphs"]
+    if intro["status"] == "ready":
+        return len(paragraphs) == 1 and _single_line(paragraphs[0]) and intro["reason"] == ""
+    return (intro["status"] == "unavailable" and not paragraphs
+            and intro["reason"] in (_PREVIEW_UNAVAILABLE, _PREVIEW_INPUT_REQUIRED,
+                                    _PREVIEW_SHICHEN_BOUNDARY, _NO_CURRENT_DAYUN))
+
+
+def _valid_months(months):
+    return (type(months) is list and len(months) <= 12
+            and all(type(month) is int and 1 <= month <= 12 for month in months)
+            and len(set(months)) == len(months))
+
+
+def _free_annual(annual):
+    if not isinstance(annual, dict) or type(annual.get("year")) is not int or annual["year"] != YEAR:
+        return None
+    pillar, korean = annual.get("pillar"), annual.get("pillar_korean")
+    if (type(pillar) is not str or not is_valid_pillar(pillar) or type(korean) is not str
+            or korean != STEM_KOREAN[pillar[0]] + BRANCH_KOREAN[pillar[1]]):
+        return None
+    clash, harmony = annual.get("clash_months"), annual.get("harmony_months")
+    if _valid_months(clash) and _valid_months(harmony):
+        clash, harmony = list(clash), list(harmony)
+    elif not ("clash_months" in annual and "harmony_months" in annual and clash is None and harmony is None):
+        return None
+    return {"year": YEAR, "pillar": pillar, "pillar_korean": korean,
+            "clash_months": clash, "harmony_months": harmony}
+
+
+def _valid_change_year(year):
+    return type(year) is int and 1800 <= year <= 2200
+
+
+def free_time_frame(dayun, public_dayun, annual, *, shichen_boundary=False):
+    """Add one transition year and the localized annual contact month numbers."""
+    next_year = None
+    if not shichen_boundary and public_dayun["status"] == "ready" and public_dayun["cycles"]:
+        current = public_dayun["cycles"][0]
+        index, end = current.get("index"), current.get("end_year")
+        if type(index) is int and _valid_change_year(end):
+            for cycle in dayun["cycles"]:
+                if type(cycle.get("index")) is int and cycle["index"] == index + 1:
+                    start = cycle.get("start_year")
+                    if _valid_change_year(start) and start > end:
+                        next_year = start
+                    break
+    return {"next_change_year": next_year, "annual": _free_annual(annual)}
+
+
+def cacheable_time_frame(frame):
+    if not isinstance(frame, dict) or set(frame) != {"next_change_year", "annual"}:
+        return False
+    year, annual = frame["next_change_year"], frame["annual"]
+    clean = _free_annual(annual)
+    return (year is None or _valid_change_year(year)) and clean is not None and clean == annual
 
 
 def free_seun(report):

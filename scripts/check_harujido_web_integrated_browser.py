@@ -289,6 +289,12 @@ def check_body_system_colors(page, output, actual, passed):
     cdp.send("CSS.enable")
     ties = set()
     rows = []
+    for chapter in ("basis", "limits"):
+        page.locator(f'#reading-toc a[data-chapter="{chapter}"]').press("Enter")
+        fold = page.locator(f"#chapter-{chapter} .chapter-close-fold")
+        expect(fold.locator(".chapter-body")).to_have_count(0)
+        fold.locator("summary").press("Enter")
+        expect(fold.locator(".chapter-body")).to_be_visible()
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         for width in (320, 390):
@@ -637,7 +643,10 @@ def check_cross_anchor(page, output, passed):
             }""")
             label = (scheme, width)
             assert facts["documentWidth"] == width, (label, facts)
-            assert facts["order"] == ["lead-kicker", "lead-conclusion", "lead-analogy", "lead-boundary", "cross-summary-fold"]
+            assert facts["order"] == ["lead-kicker", "lead-conclusion", "lead-personal-fact", "lead-analogy",
+                                      "cross-summary-fold"]
+            expect(fold.locator(".lead-boundary dt")).to_have_text(["입력", "계산", "해석"])
+            expect(fold.locator(".lead-boundary")).to_be_visible()
             assert facts["kicker"] == "교차 요약" and facts["kickerFirst"], (label, facts)
             assert len(facts["rows"]) >= 2, (label, facts)
             for row in facts["rows"]:
@@ -824,7 +833,7 @@ def main():
         expect(page.locator('.tabs > button').first).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#integrated-result")).to_be_visible(timeout=30000)
         expect(page.locator("#chart-section")).to_be_hidden()
-        disclosures = page.locator("#integrated-result details:not(.cross-summary-fold), #premium-free-chapter")
+        disclosures = page.locator("#integrated-result details:not(.cross-summary-fold)")
         assert disclosures.evaluate_all("""nodes => nodes.every(d => !d.open && !d.dataset.hydrated
           && d.childNodes.length === 1 && d.firstChild.matches('summary'))""")
         expect(page.locator(".chapter-evidence-fold")).to_have_count(4)
@@ -848,12 +857,12 @@ def main():
             && !el.open""")
         expect(page.locator("#integrated-methods")).to_have_count(0)
         invite = page.locator("#reading-lead + #invite-controls")
-        toc = page.locator("#reading-lead + #invite-controls + #reading-toc")
+        toc = page.locator("#time-frame + #premium-jump + #reading-toc")
         expect(invite).to_be_visible()
         expect(toc).to_be_visible()
-        invite_box, toc_box = invite.bounding_box(), toc.bounding_box()
-        assert 0 <= toc_box["y"] - (invite_box["y"] + invite_box["height"]) < 120, (invite_box, toc_box)
-        passed.append("one-line summary leads, then the invite and TOC, with method detail folded below the chapters")
+        jump_box, toc_box = page.locator("#premium-jump").bounding_box(), toc.bounding_box()
+        assert 0 <= toc_box["y"] - (jump_box["y"] + jump_box["height"]) < 120, (jump_box, toc_box)
+        passed.append("one-line summary leads, then the invite, timing card, preview link, and TOC")
         for private in ("가상<나>", "1996-04-18", "09:30"):
             assert private not in actual["text"]
         check_cross_anchor(page, args.output, passed)
@@ -978,7 +987,7 @@ def main():
         saved = page.evaluate("fetch('/api/session').then(r=>r.json()).then(r=>r.profile)")
         expect(page.locator("#reading-lead")).to_contain_text("새독자")
         assert "가상<나>" not in page.locator("#integrated-result").text_content()
-        expect(page.locator("#integrated-result [data-hydrated], #premium-free-chapter[data-hydrated]")).to_have_count(0)
+        expect(page.locator("#integrated-result [data-hydrated]")).to_have_count(0)
         replacement = page.evaluate("fetch('/api/readings/integrated').then(r=>r.json())")
         chapter = replacement["chapters"][1]
         options = chapter["paragraph_blocks"][0]["tie_options"]

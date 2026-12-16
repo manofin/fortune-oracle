@@ -38,12 +38,12 @@ def test_form_jump_uses_card_and_preserves_input_focus():
     assert "preventDefault" not in handler
     result = subprocess.run(["node", "-e", """
 const calls = [], frames = [], listeners = [];
-let viewBeforeForm;
-const location = {hash:""}, viewFromAddress = () => undefined;
+let viewBeforeForm, profileFormOrigin, scrollY = 0;
+const location = {hash:""}, viewFromAddress = () => location.hash.startsWith("#chapter-") ? "integrated" : undefined;
 const card = {hidden:true};
 const $ = id => id === "profile-card" ? card : ({focus: options => calls.push([id, options])});
 const requestAnimationFrame = callback => frames.push(callback);
-const document = {querySelectorAll: selector => {
+const document = {body:{dataset:{}}, querySelectorAll: selector => {
  if (selector !== 'a[href="#form-card"]') throw Error(selector);
  return [0, 1].map(() => ({addEventListener: (type, callback) => {
   if (type !== "click") throw Error(type);
@@ -51,10 +51,20 @@ const document = {querySelectorAll: selector => {
  }}));
 }};
 """ + handler + """
-for (const click of listeners) {
+for (const [index, click] of listeners.entries()) {
+ const reading = index === 0;
+ document.body.dataset.route = reading ? "integrated" : undefined;
+ location.hash = reading ? "#reading-title" : "";
+ scrollY = reading ? 480 : 0;
  for (let repeat = 0; repeat < 2; repeat++) {
   click({preventDefault() { throw Error("Native navigation blocked"); }});
   if (card.hidden) throw Error("Card must open before navigation");
+  if (reading) {
+   if (viewBeforeForm !== "integrated" || profileFormOrigin?.hash !== "#reading-title" ||
+       profileFormOrigin.scroll !== 480 || profileFormOrigin.view !== "integrated") throw Error("Lost reading position");
+  } else if (profileFormOrigin.view !== undefined) throw Error("Kept an unrelated reading position");
+  location.hash = "#form-card";
+  scrollY = 960;
   card.hidden = true;
   if (calls.length || frames.length !== 1) throw Error("Focus must wait for navigation");
   frames.shift()();

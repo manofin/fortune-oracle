@@ -228,7 +228,7 @@ def measure(browser, origin, cookies=()):
             expect(fold.locator(".chapter-basis-foot")).to_be_visible()
             record("chapter_02_evidence")
             for selector in ("#reading-glossary", "#integrated-methods-section", "#integrated-facts",
-                             "#integrated-original", "#premium-free-chapter"):
+                             "#integrated-original"):
                 page.locator(selector + " > summary").click()
                 expect(page.locator(selector)).to_have_attribute("data-hydrated", "1")
             for method in page.locator("details.integrated-method").all():
