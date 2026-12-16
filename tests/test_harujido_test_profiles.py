@@ -209,10 +209,26 @@ def test_core_preflight_reports_missing_pinned_python_dependencies(monkeypatch):
         runner.check_profile_requirements("core")
 
 
+@pytest.mark.parametrize("executable, version", [
+    (None, b""),
+    ("/synthetic/openssl", b"OpenSSL 1.1.1w"),
+    ("/synthetic/openssl", b"LibreSSL 3.9.2"),
+])
+def test_core_preflight_requires_openssl_3(monkeypatch, executable, version):
+    monkeypatch.setattr(runner, "importlib", SimpleNamespace(import_module=lambda _: None))
+    monkeypatch.setattr(runner, "shutil", SimpleNamespace(which=lambda _: executable))
+    monkeypatch.setattr(runner.subprocess, "check_output", lambda *args, **kwargs: version)
+    with pytest.raises(ValueError, match=r"OpenSSL 3 or later.*docs/PUBLIC_SETUP\.md"):
+        runner.check_profile_requirements("core")
+
+
 def test_core_preflight_rejects_bridge_version_drift(monkeypatch):
     monkeypatch.setattr(runner, "importlib", SimpleNamespace(import_module=lambda _: None))
-    monkeypatch.setattr(runner, "shutil", SimpleNamespace(which=lambda _: "/synthetic/node"))
+    monkeypatch.setattr(runner, "shutil", SimpleNamespace(which=lambda name: f"/synthetic/{name}"))
     monkeypatch.setattr(runner, "subprocess", SimpleNamespace(
+        check_output=lambda *a, **kw: b"OpenSSL 3.5.5",
+        DEVNULL=subprocess.DEVNULL,
+        PIPE=subprocess.PIPE,
         run=lambda *a, **kw: SimpleNamespace(returncode=0, stdout='{"iztro":"0.0.0"}'),
         TimeoutExpired=subprocess.TimeoutExpired,
     ))

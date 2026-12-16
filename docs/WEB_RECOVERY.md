@@ -2,23 +2,40 @@
 
 이 절차는 운영자가 선택한 SQLite 파일을 다루는 수동 도구다. 자동 백업 일정이나 운영 배포를 설정하지 않는다. 먼저 폐기 가능한 가상 자료로 연습하고, 실제 운영 파일은 담당자가 경로·보관 기간·접근 권한을 확인한 뒤 사용한다.
 
+## 서버 밖에서 키 쌍 만들기
+
+백업과 암호화 복구에 OpenSSL 3 이상이 필요하다. macOS의 Mac Studio 등 서버와 분리된 장비에서는 `brew install openssl@3`로 설치하고 `export PATH="$(brew --prefix openssl@3)/bin:$PATH"`로 그 실행 파일을 선택한다. `openssl version`으로 확인한다. 아래 명령은 **서버 밖에서** 실행한다.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  KEY_DIR="/path/to/offline-keys/harujido-backup-key-$(date +%Y%m%d-%H%M%S)"
+  mkdir -m 0700 "$KEY_DIR" && openssl req -x509 -newkey ec \
+    -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -subj '/CN=Harujido backup recipient' -days 365 \
+    -keyout "$KEY_DIR/backup-private.key" -out "$KEY_DIR/backup-recipient.crt"
+)
+```
+
+먼저 `/path/to/offline-keys`를 서버 밖의 접근 제한 디렉터리로 준비한다. 같은 이름의 키 디렉터리가 이미 있으면 명령은 중단한다. 서버에는 공개 인증서 `backup-recipient.crt`만 복사하고, 암호 없이 생성된 `backup-private.key`는 서버 밖의 접근 제한 저장소에 둔다. 키를 교체할 때는 이전 공개키로 암호화한 마지막 스냅샷이 만료·폐기될 때까지(생성일부터 최대 30일) 이전 개인키도 오프라인에 보관한다. 인증서와 상위 디렉터리는 백업 실행 사용자 소유여야 하고 그룹과 다른 사용자의 쓰기 권한이 없어야 한다. 지원하는 수신 키는 EC P-256·P-384·P-521 또는 RSA 2048비트 이상이다.
+
 ## 백업 파일 만들기
 
-기본 웹 Python 환경에서 저장소 루트의 명령을 실행한다. 아래 `/path/to/...`는 운영자가 바꿀 예시 경로다. 원본 파일은 현재 사용자 소유의 `0600`, 원본과 출력 디렉터리는 현재 사용자만 접근하는 `0700`이어야 한다. 출력 디렉터리는 먼저 준비하며, 파일은 이 소스 checkout 밖에 둔다. 도구가 다른 저장소의 추적 여부까지 검사하는 것은 아니므로 다른 Git 저장소에도 백업을 두지 않는다.
+기본 웹 Python 환경에서 저장소 루트의 명령을 실행한다. 아래 경로는 운영자가 바꿀 예시다. 원본은 백업 실행 사용자 소유의 `0600` 파일이어야 하며 원본과 출력 디렉터리는 `0700`으로 미리 준비한다. 원본, 인증서, 출력은 소스 checkout 밖에 둔다.
 
 ```bash
 .venv/bin/python scripts/harujido_web_snapshot.py backup \
   --source /path/to/private-data/web.sqlite3 \
-  --destination /path/to/private-snapshots/snapshot-new.sqlite3
+  --destination /path/to/private-snapshots/snapshot-new.cms \
+  --recipient-cert /path/to/certificates/backup-recipient.crt
 ```
 
-`backup`은 세션·프로필·궁합 초대 기록·집계 영수증을 포함한 **개인정보가 있는 전체 복사본**을 만든다. 파일을 공개 저장소, 이슈, 테스트 산출물에 첨부하지 않는다. 백업 보관·폐기와 저장 장치의 보호는 운영자가 관리한다. 이 도구는 암호화나 외부 보관을 제공하지 않는다.
+`backup`은 [SQLite Online Backup API](https://www.sqlite.org/backup.html)로 WAL에 커밋된 내용까지 복사하고 스키마와 무결성을 검사한다. 세션·프로필·궁합 초대 기록·집계 영수증이 담긴 전체 사본을 공개키로 암호화해 CMS AES-256-GCM DER 파일로 게시한다. 대응하는 개인키로 복호화한 SQLite 사본은 WAL 파일 없이 열 수 있다. 운영자는 사본 접근을 제한하고 생성일부터 최대 30일 안에 순환 폐기한다. 스냅샷 안의 개별 기록은 만료 처리하거나 삭제할 수 없다.
 
-파일 복사 명령 대신 [SQLite Online Backup API](https://www.sqlite.org/backup.html)를 사용한다. WAL에만 기록된 커밋도 반영하며, 출력은 부가 WAL 파일 없이 열 수 있는 SQLite 파일이다. 현재 앱의 테이블·열·기본키·외래키와 무결성을 확인한 뒤 새 파일을 게시한다. 원본의 응용 데이터와 메인 DB 내용을 변경하지 않지만 SQLite가 원본 옆의 WAL/SHM 관리 파일을 만들거나 갱신할 수는 있다.
+출력은 `0600`이다. 기존 출력과 출력 옆의 `-wal`·`-shm`·`-journal`, 심볼릭 링크가 있는 경로는 거부한다. SQLite와 OpenSSL의 기본 작업 예산은 10초이며 `--timeout`으로 최대 60초까지 지정한다. 파일시스템 동기화 호출에는 이 제한시간이 적용되지 않는다. 실패 시 경로나 OpenSSL 오류 원문을 출력하지 않는다. `publication_uncertain`이면 출력의 상태를 비공개로 확인한 뒤 재시도한다.
 
-기존 출력 파일, `-wal`·`-shm`·`-journal`이 남은 출력 경로, 심볼릭 링크는 거부한다. 출력은 `0600`이며 기존 파일을 덮어쓰지 않는다. SQLite 복사·검사의 기본 작업 예산은 10초, `--timeout`으로 최대 60초까지 지정할 수 있다. 파일시스템의 동기화 호출 자체를 강제로 중단하는 제한시간은 아니다. 잠금이나 검사 실패 시 원인을 담은 DB 내용·경로를 출력하지 않는다. `publication_uncertain`이면 파일 게시 후 디스크 동기화 또는 정리에 문제가 생긴 것이므로 출력 경로를 비공개로 확인한 뒤 재시도한다.
-
-프로세스를 강제 종료하면 출력 디렉터리에 `.harujido-snapshot-*` 임시 디렉터리가 남을 수 있다. 내부 DB도 개인정보를 포함할 수 있으므로 비공개 백업으로 취급한다. 해당 작업이 종료됐는지와 완성된 출력의 상태를 확인한 뒤 운영 보관 정책에 따라 정리한다. 도구는 다른 작업의 임시 디렉터리를 자동 삭제하지 않는다.
+백업은 평문 SQLite 사본을 메모리에서 만들고 파이프로 OpenSSL에 전달한다. 암호화한 백업의 복구도 메모리로 복호화하고 인증에 성공한 뒤 집계 파일을 준비한다. 작업 중이나 게시 직전·직후에 강제 종료돼도 평문 원본·복호화 SQLite 파일은 스테이징에 남지 않는다. `.harujido-snapshot-*`에는 백업의 암호문과 공개 인증서 또는 복구한 날짜별 합계 DB가 남을 수 있다. 종료된 작업의 스테이징은 비공개로 확인하고 정리한다. 큰 백업을 처리할 때는 DB 전체와 암호화·복호화 버퍼를 담을 메모리가 필요하다.
 
 ## 삭제한 프로필을 되살리지 않는 복구
 
@@ -28,8 +45,31 @@
 
 ```bash
 .venv/bin/python scripts/harujido_web_snapshot.py restore-aggregates \
-  --source /path/to/private-snapshots/snapshot-new.sqlite3 \
-  --destination /path/to/private-recovery/recovered-new.sqlite3
+  --source /path/to/private-snapshots/snapshot-new.cms \
+  --destination /path/to/private-recovery/recovered-new.sqlite3 \
+  --private-key /path/to/offline-key-directory/backup-private.key
+```
+
+복구는 개인키가 있는 서버 외부 장비에서 실행한다. 암호화한 입력 파일과 개인키는 실행 사용자 소유의 `0600` 파일로 각각 `0700` 디렉터리에 둔다. 합계만 담긴 결과 파일을 운영 환경으로 옮긴다. 이전 평문 SQLite 백업을 읽을 때는 `--private-key`를 생략한다.
+
+일반 복구에는 위 `restore-aggregates --private-key` 명령을 사용한다. GCM 인증에 실패하면 출력 파일을 만들기 전에 중단한다. 원본 전체를 별도로 점검해야 할 때만 서버 밖의 비공개 장비에서 다음 예시를 실행한다. 점검용 평문은 새 소유자 전용 임시 디렉터리에만 쓰며, 복호화 실패 시 즉시 삭제한다. `sqlite3` CLI로 무결성을 확인한 뒤 점검한다.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  INSPECT_DIR="$(mktemp -d /path/to/private-recovery/inspect.XXXXXXXX)"
+  trap 'rm -f -- "$INSPECT_DIR/inspection.sqlite3"; rmdir -- "$INSPECT_DIR"' EXIT
+  if ! openssl cms -decrypt -binary -inform DER \
+    -in /path/to/private-snapshots/snapshot-new.cms \
+    -inkey /path/to/offline-key-directory/backup-private.key \
+    -out "$INSPECT_DIR/inspection.sqlite3"; then
+    rm -f -- "$INSPECT_DIR/inspection.sqlite3"
+    exit 1
+  fi
+  test "$(sqlite3 -readonly "$INSPECT_DIR/inspection.sqlite3" 'PRAGMA integrity_check;')" = ok
+  sqlite3 -readonly "$INSPECT_DIR/inspection.sqlite3" '.tables'
+)
 ```
 
 복구 대상은 서비스가 사용하지 않는 새로운 경로여야 한다. 이 명령은 서비스를 멈추거나 설정을 바꾸지 않는다. 세션을 포함한 완전 복구는 지원하지 않는다. 백업 이후의 삭제·만료를 반영할 별도 기록과 검증 절차가 없기 때문이다.

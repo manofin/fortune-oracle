@@ -27,6 +27,8 @@ Python 의존성과 Node 의존성은 별개다. Python 설치만으로 `lunar-j
 .venv/bin/python -B scripts/run_harujido_tests.py --profile guard
 ```
 
+`core`의 백업·복구 테스트에는 OpenSSL 3 이상이 필요하다. macOS에서는 `brew install openssl@3`로 설치하고 `export PATH="$(brew --prefix openssl@3)/bin:$PATH"`를 실행한다. `openssl version`으로 사용 중인 버전을 확인한다.
+
 `core`는 웹 HTTP·세션·삭제·공유·보안 경계와 실제 Node 계산, 엔진·렌더링 계약을 검사한다. Skyfield와 DE440s가 필요한 테스트는 `astronomy`와 `sweep`에서 실행한다. 해당 모듈의 의존성 누락·개인정보·부분 계산 검사들은 계속 core에서 실행된다. 분리 목록의 테스트가 삭제되거나 이름이 바뀌면 collection을 실패시켜 목록 수정을 요구한다. 요구 패키지나 잠금 파일과 일치하는 Node 브리지가 없으면 설치 명령과 함께 중단한다. 테스트용 Python 의존성은 전이 의존성까지 고정하며, Node 설치에서는 패키지 lifecycle script를 실행하지 않는다.
 
 `guard`는 공개 파일·비밀값 검사기의 가상 저장소 회귀를 따로 실행한다. 어떤 프로필도 skip을 허용하지 않으며 skip이 하나라도 있으면 프로필 명령이 실패한다. 각 프로필은 선택·제외 수와 skip 사유를 출력한다. CI의 [Core and guard tests](../.github/workflows/core-tests.yml)는 push/PR마다 Python 3.14 core·guard와 별도 Python 3.14 astronomy job을 실행한다.
@@ -93,6 +95,8 @@ PYTHONPATH=plugins .venv-astronomy/bin/python -m hermes_ext.harujido.ephemeris_s
 
 `.env.example`은 값이 없는 참고 목록이며 앱이 자동으로 읽지 않는다. 실제 비밀값은 **소스 트리 밖의 `runtime.env`**에 두고 소유자만 읽도록 한다. DB·백업·로그도 소스 밖에 보관한다. 테스트에는 운영 비밀값이나 실사용자 자료를 복사하지 않는다.
 
+Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 때는 서비스 시작 전에 비공개 `runtime.env`에 `HARUJIDO_WEB_TRUSTED_PROXY_HOPS=1`을 설정한다. 기본값(빈 값 또는 `0`)은 직접 연결 주소를 사용한다. 이 설정은 앱의 요청 제한에만 `X-Forwarded-For`를 읽으며 IPv6 주소는 `/64` 단위로 묶는다. 앱의 `PUBLIC_ORIGIN`·`TRUSTED_HOSTS`·`Origin` 검사와 기존 WSGI/Gunicorn의 스킴 처리는 그대로 적용된다. 요청 제한은 앱에서 적용하며 Caddy rate-limit 플러그인은 사용하지 않는다.
+
 다음 예시는 새 파일에만 쓰며 비밀값을 화면에 출력하거나 CLI 인자로 전달하지 않는다. 기존 파일이 있으면 중단하므로 덮어쓰지 않는다. 예시 origin은 실제 운영 origin으로 교체하기 전에는 서비스용으로 사용할 수 없다.
 
 ```bash
@@ -111,6 +115,7 @@ values = {
     "HARUJIDO_WEB_STORE": str(runtime / "data/web.sqlite3"),
     "HARUJIDO_WEB_VERSION": "local-unpublished",
     "HARUJIDO_WEB_PUBLIC_ORIGIN": "https://example.invalid",
+    "HARUJIDO_WEB_TRUSTED_PROXY_HOPS": "",  # Set to "1" for a single loopback Caddy proxy.
 }
 fd = os.open(runtime / "runtime.env", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 with os.fdopen(fd, "w", encoding="utf-8") as stream:
@@ -126,7 +131,7 @@ PYENV
 1. 소스·venv·Node 의존성과 쓰기 가능한 DB 디렉터리를 분리한다.
 2. `web/deploy/harujido-web.service`는 템플릿이다. `@RUNTIME@`과 `@NODE_DIR@`을 자신의 경로로 바꾸고 `EnvironmentFile`이 비공개 `runtime.env`를 가리키는지 확인한다. 쓰기 허용 경로도 실제 DB 위치에 맞춘다.
 3. 비밀키는 32자 이상 무작위 값, store는 웹 전용 절대 경로, version은 배포한 소스 식별자로 지정한다. 실제 HTTPS origin은 경로·사용자정보 없는 정확한 origin이어야 한다. 서비스를 시작하기 전에 [운영자 정보 환경변수 6개](../web/README.md#개인정보-처리방침과-운영자-정보)를 `runtime.env`에 추가한다.
-4. HTTPS reverse proxy 뒤에서 backend를 loopback에만 바인딩한다. 기본 쿠키는 Secure/HttpOnly/SameSite=Lax다. 클라이언트의 X-Forwarded-*를 신뢰하지 않는다.
+4. HTTPS reverse proxy 뒤에서 backend를 loopback에만 바인딩한다. 기본 쿠키는 Secure/HttpOnly/SameSite=Lax다. 단일 루프백 Caddy 구성이라면 위 프록시 홉 값을 시작 전에 설정한다. 시작 후 이 값을 변경하면 `systemctl --user restart harujido-web.service`로 재시작한다.
 5. Gunicorn은 하나의 worker와 여러 threads 구성을 사용하며 `--preload`는 사용하지 않는다. 만료 정리 스레드가 앱 시작 후 실행되어야 한다. 접근 로그에는 개인정보가 남지 않도록 한다.
 
 템플릿 설치·서비스 시작·방화벽·외부 노출은 이 문서 작성으로 수행되지 않는다. 개발용 미리보기를 공개 서버로 쓰지 않는다. Python/Node subprocess가 필요한 현재 서버는 Worker 전용 호스팅에 그대로 올릴 수 없다.

@@ -44,6 +44,8 @@ npm ci --prefix "$RUNTIME/current/plugins/hermes_ext/harujido/scripts" --ignore-
 - `HARUJIDO_WEB_VERSION`: 위에서 확인한 커밋
 - 운영자 정보 6개
 
+Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 때는 서비스 시작 전에 비공개 `runtime.env`에 `HARUJIDO_WEB_TRUSTED_PROXY_HOPS=1`을 설정한다. 기본값(빈 값 또는 `0`)은 직접 연결 주소를 사용한다. 이 설정은 앱의 요청 제한에만 `X-Forwarded-For`를 읽으며 IPv6 주소는 `/64` 단위로 묶는다. 앱의 `PUBLIC_ORIGIN`·`TRUSTED_HOSTS`·`Origin` 검사와 기존 WSGI/Gunicorn의 스킴 처리는 그대로 적용된다. 요청 제한은 앱에서 적용하며 Caddy rate-limit 플러그인은 사용하지 않는다. 설정을 나중에 바꾸면 `systemctl --user restart harujido-web.service`로 재시작한다.
+
 파일 권한은 `0600`, 디렉터리는 `0700`이다.
 
 ## 4. 서비스 등록
@@ -105,5 +107,5 @@ curl -sS "$ORIGIN/privacy" | grep -c '미기재'                                
 실제 iPhone Safari에서 `오늘 · 내 성향 · 궁합 · 더보기`와 더보기 하단 시트가 `safe-area-inset-bottom`만큼 홈 표시줄 위에 놓이는지 확인한다. 입력에 초점을 맞추고 가상 키보드를 열었을 때 하단 메뉴가 숨고, 입력을 마치면 돌아오는지 확인한다. 내 성향 마지막 장의 `#read-cta`는 본문에서 넘기기 버튼 다음에 보인다.
 
 - 업데이트: `git -C "$RUNTIME/current" pull`, 의존성이 바뀌었으면 2단계 반복, `HARUJIDO_WEB_VERSION` 갱신 후 `systemctl --user restart harujido-web`.
-- 백업: [백업·복구 도구](WEB_RECOVERY.md)로 비공개 사본을 만들고 30일 안에 폐기한다.
+- 백업: [백업·복구 도구](WEB_RECOVERY.md)로 공개키로 암호화한 사본을 만들고 30일 안에 폐기한다.
 - 이용 합계: [web/README.md](../web/README.md)의 읽기 전용 명령으로 확인한다.

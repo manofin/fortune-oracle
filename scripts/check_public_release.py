@@ -106,7 +106,7 @@ def forbidden_path(path: str, *, directory: bool = False) -> str | None:
     if any(name == base or (name.startswith(base + ".") and name != base + ".example")
            for base in {"auth.json", "credentials.json", "token.json", "tokens.json"}):
         return "auth-store"
-    if re.search(r"\.(?:bak|backup|old|orig)(?:$|[._-])", name, re.I) or name.endswith("~"):
+    if re.search(r"\.(?:bak|backup|old|orig|cms|p7m)(?:$|[._-])", name, re.I) or name.endswith("~"):
         return "backup-file"
     if re.search(r"\.(?:db|sqlite|sqlite3)(?:$|[.-])", name, re.I):
         return "runtime-database"

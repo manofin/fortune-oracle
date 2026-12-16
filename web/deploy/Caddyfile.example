@@ -1,3 +1,8 @@
+# For this single loopback Caddy proxy, set HARUJIDO_WEB_TRUSTED_PROXY_HOPS=1
+# in the app's runtime.env before starting the service. This setting reads only
+# X-Forwarded-For for app rate limits (IPv6 /64 buckets). PUBLIC_ORIGIN,
+# TRUSTED_HOSTS, Origin checks, and WSGI/Gunicorn scheme handling stay as configured.
+# No Caddy rate-limit plugin is used.
 # Harujido public HTTPS front for the loopback Gunicorn backend.
 # Replace harujido.example.com with the exact host in HARUJIDO_WEB_PUBLIC_ORIGIN.
 # Caddy obtains and renews the TLS certificate automatically once DNS points here
