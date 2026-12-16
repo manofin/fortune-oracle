@@ -1,10 +1,12 @@
 """Same-origin mobile web API. All user data lives outside the Telegram store."""
+import base64
 from datetime import date, datetime, timezone
 from functools import lru_cache, wraps
 import gzip
 import hashlib
 import hmac
 from io import BytesIO
+from ipaddress import IPv4Address
 import json
 import math
 import os
@@ -305,6 +307,7 @@ _WHOIS_PROXY_EMAIL = re.compile(
 )
 _DOMAIN_DOTS = str.maketrans("\u3002\uff0e\uff61", "...")
 _DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_ORIGIN_FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs"}
 _PRIVACY_KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
                  "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
 _FEATURE_FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED")
@@ -363,12 +366,26 @@ def _valid_public_privacy_setting(value):
     )
 
 
+def _is_canonical_base64(value):
+    if not value.isascii() or len(value) % 4 != 0 or not value.endswith("="):
+        return False
+    encoded = value.encode("ascii")
+    for altchars, encoder in ((None, base64.b64encode), (b"-_", base64.urlsafe_b64encode)):
+        try:
+            raw = base64.b64decode(encoded, altchars=altchars, validate=True)
+        except ValueError:
+            continue
+        if encoder(raw) == encoded:
+            return True
+    return False
+
+
 def _is_corrupted_secret(value):
     if re.search(rf"{_CONFIG_CONTROL}|HARUJIDO_WEB_|HERMES_", value):
         return True
     if not _SWALLOWED_ENV_ASSIGNMENT.search(value):
         return False
-    return len(value) % 4 != 0 or re.fullmatch(r"[A-Za-z0-9+/_-]+={1,2}", value) is None
+    return not _is_canonical_base64(value)
 
 
 def _validate_env_corruption(config, remaining_env, overrides):
@@ -396,36 +413,62 @@ def _validate_env_corruption(config, remaining_env, overrides):
         raise RuntimeError("Corrupted Harujido environment settings: " + ", ".join(corrupted))
 
 
+def _stable_idna_spelling(value):
+    return all(ch.isascii() or (ch == ch.casefold() and ch == normalize("NFKC", ch)) for ch in value)
+
+
+def _valid_punycode_label(label):
+    payload = label.removeprefix("xn--")
+    decoded = payload.encode("ascii").decode("punycode")
+    return (bool(decoded) and not decoded.isascii()
+            and decoded.encode("punycode").decode("ascii") == payload
+            and decoded == normalize("NFC", decoded)
+            and not category(decoded[0]).startswith("M")
+            and not decoded.startswith("-") and not decoded.endswith("-") and decoded[2:4] != "--"
+            and not any(ch.isspace() or ch in "./\\?#%@" or category(ch) in _ORIGIN_FORBIDDEN_CATEGORIES
+                        for ch in decoded.translate(_DOMAIN_DOTS)))
+
+
+def _ascii_origin_label(label):
+    ascii_label = label.lower()
+    if not label.isascii():
+        if not _stable_idna_spelling(label):
+            raise ValueError
+        ascii_label = ascii_label.encode("idna").decode("ascii").lower()
+        if ascii_label.encode("ascii").decode("idna") != label.lower():
+            raise ValueError
+    if not _DNS_LABEL.fullmatch(ascii_label) or (ascii_label.startswith("xn--") and not _valid_punycode_label(ascii_label)):
+        raise ValueError
+    return ascii_label
+
+
 def _normalize_public_origin(origin):
     error = "HARUJIDO_WEB_PUBLIC_ORIGIN must be an HTTPS origin without a path"
     # urlsplit strips some control characters, so inspect the original setting first.
     if (not isinstance(origin, str) or not origin or _CONFIG_ENV_ARTIFACT.search(origin)
             or _CONFIG_PLACEHOLDER.search(origin) or re.search(r"""[\s"'\\%?#@]""", origin)
-            or any(category(ch) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs") for ch in origin)):
+            or any(category(ch) in _ORIGIN_FORBIDDEN_CATEGORIES for ch in origin)):
         raise RuntimeError(error)
     try:
         parsed = urlsplit(origin)
         port = parsed.port
         raw_host = parsed.hostname or ""
         # Check the original spelling too, since urlsplit lowercases .hostname.
-        if not all(ch.isascii() or (ch == ch.casefold() and ch == normalize("NFKC", ch))
-                   for ch in parsed.netloc + raw_host):
-            raise RuntimeError(error)
-        hostname = raw_host.lower()
-        if not raw_host.isascii():
-            ascii_host = hostname.encode("idna").decode("ascii").lower()
-            if ascii_host.encode("ascii").decode("idna") != hostname:
-                raise RuntimeError(error)
-            hostname = ascii_host
-    except ValueError:  # Includes UnicodeError from IDNA conversion.
+        if (parsed.scheme != "https" or parsed.netloc.startswith("[") or parsed.netloc.endswith(":")
+                or parsed.path not in ("", "/") or (port is not None and not 1 <= port <= 65535)
+                or not _stable_idna_spelling(parsed.netloc)):
+            raise ValueError
+        ascii_labels = [_ascii_origin_label(label) for label in raw_host.removesuffix(".").split(".")]
+        domain = ".".join(ascii_labels)
+        hostname = domain + ("." if raw_host.endswith(".") else "")
+        # Browsers also parse 0x with no following digits as an IPv4 number.
+        if re.fullmatch(r"[0-9]+|0x[0-9a-f]*", ascii_labels[-1]):
+            if str(IPv4Address(domain)) != domain:
+                raise ValueError
+            hostname = domain
+    except ValueError:  # Includes UnicodeError from hostname decoding.
         raise RuntimeError(error) from None
-    if (parsed.scheme != "https" or not hostname or parsed.netloc.endswith(":")
-            or parsed.path not in ("", "/") or (port is not None and not 1 <= port <= 65535)):
-        raise RuntimeError(error)
-    domain = hostname.removesuffix(".")
-    if (parsed.netloc.startswith("[") or len(domain) > 253
-            or not all(_DNS_LABEL.fullmatch(label) for label in domain.split("."))
-            or ("." + domain).endswith((".invalid", ".example.com", ".example.net", ".example.org"))):
+    if len(domain) > 253 or ("." + domain).endswith((".invalid", ".example.com", ".example.net", ".example.org")):
         raise RuntimeError(error)
     port_part = f":{port}" if port is not None and port != 443 else ""
     return hostname, f"https://{hostname}{port_part}"

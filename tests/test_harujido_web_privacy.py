@@ -266,6 +266,10 @@ def test_local_startup_accepts_base64_secret(tmp_path, monkeypatch, encoder, dig
 
 
 @pytest.mark.parametrize("value", [
+    "a" * 32 + "FOO_BAR=",
+    "a" * 64 + "FOO_BAR=",
+    "a" * 31 + "FOO_BAR==",
+    "a" * 31 + "+FOO_BAQ=",
     "a" * 33 + "FOO_BAR=",
     "a" * 31 + " FOO_BAR=",
     "a" * 31 + "=FOO_BAR=",
@@ -279,6 +283,25 @@ def test_local_startup_rejects_corrupted_secret(tmp_path, monkeypatch, value):
         create_app({"TESTING": True, "PUBLIC_ORIGIN": "", "WEB_STORE": tmp_path / "web.sqlite3"})
     assert str(excinfo.value) == "Corrupted Harujido environment settings: HARUJIDO_WEB_SECRET"
     assert not (tmp_path / "web.sqlite3").exists()
+
+
+def test_local_startup_rejects_secret_with_swallowed_line_continuation(tmp_path, monkeypatch):
+    # EnvironmentFile joins an unquoted backslash-newline before passing the value to the app.
+    env_key = "HARUJIDO_WEB_SECRET"
+    env_file = f"{env_key}=" + "a" * 32 + "\\\nFOO_BAR=\n"
+    key, value = env_file.replace("\\\n", "").rstrip("\n").split("=", 1)
+    monkeypatch.setenv(key, value)
+    with pytest.raises(RuntimeError) as excinfo:
+        create_app({"TESTING": True, "PUBLIC_ORIGIN": "", "WEB_STORE": tmp_path / "web.sqlite3"})
+    assert str(excinfo.value) == "Corrupted Harujido environment settings: HARUJIDO_WEB_SECRET"
+    assert not (tmp_path / "web.sqlite3").exists()
+
+
+def test_local_startup_accepts_non_base64_secret(tmp_path):
+    signing_phrase = "synthetic.key:local-development-only"
+    app = create_app({"TESTING": True, "PUBLIC_ORIGIN": "", "WEB_STORE": tmp_path / "web.sqlite3",
+                      "SECRET_KEY": signing_phrase})
+    assert app.test_client().get("/api/session").status_code == 200
 
 
 @pytest.mark.parametrize("origin", [
@@ -323,6 +346,14 @@ def test_local_startup_rejects_corrupted_secret(tmp_path, monkeypatch, value):
     "https://K.test",
     "https://sample。test",
     "https://n\u0303.test",
+    "https://xn--abc.test",
+    "https://xn--r6j.test",
+    "https://xn--a-wbb.test",
+    "https://127.1",
+    "https://0177.0.0.1",
+    "https://2130706433",
+    "https://0x7f000001",
+    "https://0x",
     "https://[::1]",
     "https://[2001:0db8::1]:8443",
     None,
@@ -337,7 +368,10 @@ def test_public_origin_rejects_malformed_origin(tmp_path, origin):
 
 @pytest.mark.parametrize(("configured_origin", "browser_origin"), [
     ("https://하루지도.example.test:65535/", "https://xn--hq1bm1hv7qf3k.example.test:65535"),
+    ("https://하루지도.xn--fa-hia.test", "https://xn--hq1bm1hv7qf3k.xn--fa-hia.test"),
     ("https://xn--fa-hia.test", "https://xn--fa-hia.test"),
+    ("https://127.0.0.1", "https://127.0.0.1"),
+    ("https://127.0.0.1.", "https://127.0.0.1"),
     ("https://harujido.test:443", "https://harujido.test"),
     ("https://HARUJIDO.test", "https://harujido.test"),
 ])
