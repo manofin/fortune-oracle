@@ -330,6 +330,9 @@ def test_local_date_rollover_keeps_only_latest_scope_and_preserves_natal(app, mo
         "summary": {"headline": "요약", "text": "설명"}, "groups": [{"title": "신살", "items": None}]}}, 200),
     ("chart", "/api/chart", {**CHART, "solar_time_correction": {"applied": "false"}}, 200),
     ("chart", "/api/chart", {**CHART, "dayun": {"status": "ready", "cycles": None}}, 200),
+    ("chart", "/api/chart", {**CHART, "dayun": {
+        "schema_version": 1, "rule_version": "dayun-display-v1", "status": "ready",
+        "current_year": 2026, "current_index": 0, "cycles": [], "summary": []}}, 200),
     ("chart", "/api/chart", {**CHART, "elements": {"水": False}}, 200),
 ])
 def test_failed_and_partial_calculations_are_retried(app, mocked_readings, monkeypatch, engine, path, result, status):
@@ -684,11 +687,22 @@ def test_real_charts_are_cacheable_with_optional_birth_inputs(app, monkeypatch, 
     assert client.get("/api/chart").data == chart.data
 
 
-def test_chart_before_first_dayun_cycle_still_explains_the_empty_period(app):
-    app.config["NOW"] = datetime(1990, 5, 18, tzinfo=timezone.utc)
-    client, _ = register(app)
+@pytest.mark.parametrize("birth_date", ["2025-05-17", "1901-05-17"], ids=["before-first", "after-last"])
+def test_chart_outside_dayun_cycles_is_cached(app, monkeypatch, birth_date):
+    client, _ = register(app, {**PROFILE, "birth_date": birth_date})
+    calls = []
+    calculate = service.chart
+
+    def counted_chart(profile, now):
+        calls.append(True)
+        return calculate(profile, now)
+
+    monkeypatch.setattr(service, "chart", counted_chart)
     response = client.get("/api/chart")
     assert response.status_code == 200
     assert response.json["dayun"]["status"] == "ready"
+    assert response.json["dayun"]["current_index"] is None
     assert response.json["dayun"]["cycles"] == []
-    assert app.extensions["harujido_reading_cache"].stats() == EMPTY
+    assert client.get("/api/chart").data == response.data
+    assert len(calls) == 1
+    assert app.extensions["harujido_reading_cache"].stats()["entries"] == 1

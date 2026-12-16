@@ -1120,8 +1120,10 @@ def test_untagged_bootstrap_does_not_share_pending_chart_or_mix_response_states(
             route.continue_()
 
     context.route("**/api/session", strip_state)
-    context.route("**/api/chart", chart_transport)
-    page = open_reading_at_top(context, preview, 390, 844, "integrated")
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    page.route("**/api/chart", chart_transport)
+    with page.expect_response("**/api/readings/integrated"):
+        open_reading_view(page, "integrated")
     assert old_chart and page.evaluate("!browserStateTag && chartFlight === null")
     old_tag = old_chart[0][1].headers["x-harujido-state"]
 
@@ -1146,7 +1148,7 @@ def test_untagged_bootstrap_does_not_share_pending_chart_or_mix_response_states(
       drawDaily = (...args) => { renderedPair.push(responseState.get(args[0])?.tag); return daily(...args); };
     }""")
     with page.expect_response("**/api/readings/tomorrow"), page.expect_response("**/api/chart"):
-        open_reading_view(page, "tomorrow")
+        page.evaluate("location.hash = '#view-tomorrow'")
     try:
         old_chart[0][0].fulfill(response=old_chart[0][1])
     except Error:
@@ -1206,3 +1208,103 @@ def test_dday_without_score_is_not_restored_from_route_memory(context, preview):
     open_reading_view(page, "compat")
     open_reading_view(page, "dday")
     expect(page.locator("#daily-result")).to_be_hidden()
+
+
+@pytest.mark.parametrize("first", ["chart", "integrated"])
+@pytest.mark.parametrize("mismatch", ["different-tags", "chart-untagged"])
+def test_unverified_integrated_and_intro_cannot_mix_in_either_arrival_order(context, browser, preview, first, mismatch):
+    base, _ = preview
+    paths = {"integrated": "/api/readings/integrated", "chart": "/api/chart"}
+
+    def register(client, birth_date):
+        csrf = client.request.get(base + "/api/session").json()["csrf"]
+        assert client.request.put(base + "/api/profile", headers={"Origin": base, "X-CSRF-Token": csrf},
+                                  data={"birth_date": birth_date, "birth_time": "10:30", "gender": "male"}).ok
+
+    register(context, "1992-08-14")
+    report = context.request.get(base + paths["integrated"])
+    other = browser.new_context()
+    try:
+        if mismatch == "different-tags":
+            register(other, "1988-08-21")
+        chart = (other if mismatch == "different-tags" else context).request.get(base + paths["chart"])
+        assert report.ok and chart.ok
+        assert (report.headers["x-harujido-state"] != chart.headers["x-harujido-state"]) == (mismatch == "different-tags")
+
+        def strip_bootstrap_tag(route):
+            response = route.fetch()
+            headers = dict(response.headers)
+            headers.pop("x-harujido-state")
+            route.fulfill(response=response, headers=headers)
+
+        held = {}
+        context.route("**/api/session", strip_bootstrap_tag)
+        def hold_response(route):
+            held[urlsplit(route.request.url).path] = route
+
+        for path in paths.values():
+            context.route("**" + path, hold_response)
+        page = context.new_page()
+        with page.expect_request("**" + paths["chart"]), page.expect_request("**" + paths["integrated"]):
+            page.goto(base + "/#view-integrated")
+        assert page.evaluate("!browserStateTag && chartFlight === null")
+        page.evaluate("""() => {
+          window.receivedParts = [];
+          window.paintedParts = [];
+          const record = responseState.set.bind(responseState);
+          responseState.set = (result, state) => {
+            if (result.kind === "integrated" || result.pillars) {
+              window.receivedParts.push(result.kind === "integrated" ? "integrated" : "chart");
+            }
+            return record(result, state);
+          };
+          const integrated = drawIntegrated, intro = drawPremiumIntro;
+          drawIntegrated = (...args) => { window.paintedParts.push("integrated"); return integrated(...args); };
+          drawPremiumIntro = chart => {
+            if (chart) window.paintedParts.push("chart");
+            return intro(chart);
+          };
+        }""")
+
+        def release(kind):
+            response = chart if kind == "chart" else report
+            headers = dict(response.headers)
+            if mismatch == "chart-untagged" and kind == "chart":
+                headers.pop("x-harujido-state")
+            held[paths[kind]].fulfill(response=response, headers=headers)
+
+        release(first)
+        page.wait_for_function("kind => window.receivedParts[0] === kind", arg=first)
+        assert page.evaluate("window.paintedParts") == []
+        expect(page.locator("#integrated-result")).to_be_hidden()
+        release("chart" if first == "integrated" else "integrated")
+        expect(page.locator("#empty-state")).to_be_visible()
+        expect(page.locator("#status")).to_have_text(
+            "다른 탭에서 출생정보나 세션이 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요."
+        )
+        assert page.evaluate("window.receivedParts.length === 2 && !window.paintedParts.length && !profile && !viewCache.size && !cachedChart")
+        expect(page.locator("#integrated-result")).to_be_hidden()
+        expect(page.locator("#premium-free-chapter")).to_be_hidden()
+    finally:
+        other.close()
+
+
+@pytest.mark.parametrize("birth_date", ["2025-05-17", "1901-05-17"], ids=["before-first", "after-last"])
+def test_chart_outside_dayun_cycles_is_reused_in_browser(context, preview, birth_date):
+    base, app = preview
+    app.config["NOW"] = datetime(2026, 10, 28, 1, tzinfo=timezone.utc)
+    csrf = context.request.get(base + "/api/session").json()["csrf"]
+    assert context.request.put(base + "/api/profile", headers={"Origin": base, "X-CSRF-Token": csrf},
+                               data={"birth_date": birth_date, "birth_time": "12:30", "gender": "male"}).ok
+    page = context.new_page()
+    page.clock.set_fixed_time(app.config["NOW"])
+    requests = []
+    page.on("request", lambda request: requests.append(request.url) if request.url.endswith("/api/chart") else None)
+    page.goto(base + "/#view-chart")
+    expect(page.locator("#chart-section")).to_be_visible()
+    assert page.evaluate("getCachedChart()?.dayun?.current_index === null && getCachedChart().dayun.cycles.length === 0")
+    expect(page.locator("#dayun-summary-label")).to_have_text("표시 구간 밖")
+    open_reading_view(page, "compat")
+    open_reading_view(page, "chart")
+    expect(page.locator("#chart-section")).to_be_visible()
+    assert len(requests) == 1

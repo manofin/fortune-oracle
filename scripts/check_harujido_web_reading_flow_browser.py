@@ -557,7 +557,7 @@ def main():
 
             # --- an older server without the story still renders the list layout ---
             legacy = {key: value for key, value in data.items() if key not in {"chapters", "lead", "glossary"}}
-            page.route("**/api/readings/integrated", lambda route: route.fulfill(json=legacy))
+            page.route("**/api/readings/integrated", lambda route: route.fulfill(response=route.fetch(), json=legacy))
             page.reload()
             expect(page.locator("#integrated-result")).to_be_visible(timeout=20000)
             expect(page.locator("#integrated-themes")).to_be_visible()

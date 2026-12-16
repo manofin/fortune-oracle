@@ -510,8 +510,7 @@ function isObject(value) {
 function isCacheableChart(chart) {
   return isObject(chart) && chart.ok === true && chart.computed === true
     && isObject(chart.pillars) && Object.keys(chart.pillars).length > 0 && isObject(chart.elements)
-    && Array.isArray(chart.warnings) && ["dayun", "seun", "ziwei"].every(key => chart[key]?.status !== "unavailable")
-    && (chart.dayun?.status !== "ready" || chart.dayun.cycles?.length === 1);
+    && Array.isArray(chart.warnings) && ["dayun", "seun", "ziwei"].every(key => chart[key]?.status !== "unavailable");
 }
 function isCacheableMonth(result) {
   return result?.ok === true && result.computed !== false && typeof result.text === "string"
@@ -551,6 +550,15 @@ function getCachedView(view) {
   if (!browserStateTag) return null;
   const entry = viewCache.get(view);
   return entry && (view === "integrated" || currentReadingDay(entry.day)) ? entry.result : null;
+}
+function responseStateTag(result) {
+  return responseState.get(result)?.tag || "";
+}
+function verifyReadingPair(result, chart) {
+  if (responseStateTag(result) === responseStateTag(chart)) return true;
+  forgetView();
+  invalidateBrowserState(STATE_CHANGED_MESSAGE);
+  return false;
 }
 const INTEGRATED_FAILURE = "이 체계는 지금 계산하지 못했어요.";
 function isCacheableIntegrated(result) {
@@ -1979,23 +1987,34 @@ async function loadView(view) {
       if (chartResult) cachedRender = {generation:mine, day};
       renderChart(chart, day);
     } else if (view === "integrated") {
-      // Chapter 01 of the paid outline uses the same free chart values.
-      const loadPremiumChart = () => {
-        fetchChart(signal, !!cachedView).then(chart => {
-          if (mine === generation) renderChart(chart, day, {visible:false});
-        }).catch(() => {});
+      let introChart = chartResult, renderedReport = null;
+      const drawIntro = chart => {
+        if (chart === chartResult) drawPremiumIntro(chart);
+        else {
+          try { renderChart(chart, day, {visible:false}); }
+          catch (_) { /* The outline can be shown without its optional chart. */ }
+        }
       };
-      if (chartResult) drawPremiumIntro(chartResult);
-      else loadPremiumChart();
+      const loadPremiumChart = () => fetchChart(signal, !!cachedView).then(chart => {
+        if (mine !== generation) return;
+        introChart = chart;
+        if (renderedReport && verifyReadingPair(renderedReport, chart)) drawIntro(chart);
+      }).catch(() => {});
+      let pendingIntro = chartResult ? null : loadPremiumChart();
       const result = cachedView || await api("/api/readings/integrated", {requireStateTag:!!chartResult});
       if (mine !== generation) return;
       if (chartResult && !currentReadingDay(day)) {
-        drawPremiumIntro(null);
-        loadPremiumChart();
+        introChart = null;
+        pendingIntro = loadPremiumChart();
       }
       if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("통합 리포트 형식을 확인하지 못했습니다. 오늘의 풀이는 다른 탭에서 볼 수 있습니다.");
       if (result.ok !== true || result.computed !== true) { showError("reading-error", typeof result.text === "string" ? result.text : "통합 풀이에 사용할 계산 근거가 없습니다."); return; }
+      // A report verified against bootstrap can render while its optional chart loads.
+      if (pendingIntro && (!browserStateTag || responseStateTag(result) !== browserStateTag)) await pendingIntro;
+      if (mine !== generation || (introChart && !verifyReadingPair(result, introChart))) return;
       drawIntegrated(result);
+      renderedReport = result;
+      if (introChart) drawIntro(introChart);
       if (cachedView || chartResult) cachedRender = {generation:mine, day:chartResult ? day : ""};
       if (!cachedView) setCachedView(view, result, responseDay(result, day));
     } else {
@@ -2011,13 +2030,7 @@ async function loadView(view) {
         chart = await fetchChart(signal, true);
       }
       if (mine !== generation) return;
-      const readingTag = responseState.get(result)?.tag || "";
-      const chartTag = responseState.get(chart)?.tag || "";
-      if (readingTag !== chartTag) {
-        forgetView();
-        invalidateBrowserState(STATE_CHANGED_MESSAGE);
-        return;
-      }
+      if (!verifyReadingPair(result, chart)) return;
       const resultDay = responseDay(result, day);
       if (resultDay !== responseDay(chart, day)) {
         throw new Error("풀이 기준일이 바뀌었어요. 다시 열어 주세요.");

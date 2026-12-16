@@ -148,13 +148,14 @@ def _period_pillar(record):
 def _valid_dayun(section):
     cycles = section.get("cycles")
     index = section.get("current_index")
-    # The chart can still explain that its reference year has no active cycle.
-    return (_strings(section.get("summary")) and _integer_fields(section, "current_year")
-            and type(index) is int
-            and _records(cycles, lambda cycle: _period_pillar(cycle)
-                         and _integer_fields(cycle, "index", "start_year", "end_year", "age_from", "age_to")
-                         and cycle.get("is_current") is True and cycle["index"] == index
-                         and cycle["start_year"] <= section["current_year"] <= cycle["end_year"])
+    if not _strings(section.get("summary")) or not _integer_fields(section, "current_year"):
+        return False
+    if "current_index" in section and index is None:
+        return cycles == []
+    return (type(index) is int and _records(cycles, lambda cycle: _period_pillar(cycle)
+                                            and _integer_fields(cycle, "index", "start_year", "end_year", "age_from", "age_to")
+                                            and cycle.get("is_current") is True and cycle["index"] == index
+                                            and cycle["start_year"] <= section["current_year"] <= cycle["end_year"])
             and len(cycles) == 1)
 
 
