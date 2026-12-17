@@ -1042,6 +1042,26 @@ function perspective(node, method) {
   if (PERSPECTIVE_IDS.has(method)) node.dataset.method = method;
   return node;
 }
+// Different rule IDs can refer to the same displayed calculation. Preserve the
+// links during validation, then group equal fact sets within a single theme.
+function distinctFacts(facts) {
+  return new Map(facts.map(fact => [JSON.stringify([fact.method, fact.label, fact.value]), fact]));
+}
+function claimRows(claims, evidence) {
+  const rows = new Map();
+  for (const claim of claims) {
+    const facts = distinctFacts(claim.evidence_ids.map(id => evidence.get(id)));
+    const key = JSON.stringify([...facts.keys()].sort());
+    if (!rows.has(key)) rows.set(key, {method: claim.method, facts, readings: new Set()});
+    rows.get(key).readings.add(claim.text);
+  }
+  return [...rows.values()];
+}
+function claimFacts(facts) {
+  const list = reportElement("ul", "claim-facts");
+  facts.forEach(fact => list.append(reportElement("li", "", `${fact.label}: ${fact.value}`)));
+  return list;
+}
 function integratedMethodCard(method, themes, evidence) {
   // These are views of the report's existing claims and facts. Opening a card
   // does not calculate, fetch or remember another reading.
@@ -1068,16 +1088,11 @@ function integratedMethodCard(method, themes, evidence) {
         if (!claims.length) return;
         const section = reportElement("section", "method-theme");
         section.append(reportElement("h5", "", theme.title));
-        claims.forEach(claim => {
+        claimRows(claims, evidence).forEach(({facts, readings}) => {
           const pair = reportElement("dl", "method-claim");
-          const facts = reportElement("ul", "claim-facts");
-          claim.evidence_ids.forEach(id => {
-            const fact = evidence.get(id);
-            facts.append(reportElement("li", "", `${fact.label}: ${fact.value}`));
-          });
-          const values = reportElement("dd"); values.append(facts);
+          const values = reportElement("dd"); values.append(claimFacts(facts));
           pair.append(reportElement("dt", "", "계산값"), values,
-            reportElement("dt", "", "해석"), reportElement("dd", "method-interpretation", claim.text));
+            reportElement("dt", "", "해석"), reportElement("dd", "method-interpretation", [...readings].join(" ")));
           section.append(pair);
         });
         body.append(section);
@@ -1160,16 +1175,11 @@ function drawIntegrated(result, {recordView = true} = {}) {
     deferDisclosure(details, () => {
       if (failureNotice) details.append(reportElement("div", "error", failureNotice));
       const list = reportElement("ul", "theme-claims");
-      (theme.claims || []).forEach(claim => {
-        const item = perspective(reportElement("li"), claim.method);
-        item.append(perspective(reportElement("span", "claim-method", methodLabels.get(claim.method) || claim.method), claim.method),
-          reportElement("p", "", claim.text));
-        const refs = reportElement("ul", "claim-facts");
-        (claim.evidence_ids || []).forEach(id => {
-          const fact = evidence.get(id);
-          if (fact) refs.append(reportElement("li", "", `${fact.label}: ${fact.value}`));
-        });
-        item.append(refs); list.append(item);
+      claimRows(theme.claims, evidence).forEach(({method, facts, readings}) => {
+        const item = perspective(reportElement("li"), method);
+        item.append(perspective(reportElement("span", "claim-method", methodLabels.get(method) || method), method),
+          reportElement("p", "", [...readings].join(" ")), claimFacts(facts));
+        list.append(item);
       });
       details.append(list);
     });
@@ -1179,7 +1189,7 @@ function drawIntegrated(result, {recordView = true} = {}) {
   deferDisclosure(facts, () => {
     const list = reportElement("dl");
     list.id = "integrated-evidence";
-    list.append(...result.evidence.flatMap(fact => [
+    list.append(...[...distinctFacts(result.evidence).values()].flatMap(fact => [
       perspective(reportElement("dt", "", `${methodLabels.get(fact.method) || fact.method} · ${fact.label}`), fact.method),
       perspective(reportElement("dd", "", fact.value), fact.method),
     ]));

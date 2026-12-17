@@ -12,7 +12,7 @@ same honesty rules as ``integrated_report`` apply: no certainty words such as
 "반드시" or "100%", no forecast of events, and the counting scope (the
 characters actually computed, no hidden stems) is stated in the sentence that
 uses it. Each system contributes to one pole or is listed separately if it
-spans several. The lead counts chapters with a single winner.
+spans several. Only a strict majority contributes to the lead.
 """
 from __future__ import annotations
 
@@ -32,30 +32,32 @@ METHOD_LABELS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 �
 
 COUNT_ADNOMINAL = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯"}
 
+TIE_GUIDE = "그중 가까운 쪽이 이번 읽기의 중심이에요."
+
 CHAPTERS = {
     "temperament": {
         "title": "기질",
         "closing": "고른 것은 달라도 그때마다 눈이 먼저 가는 곳은 같았나요?",
         "scene": "처음 간 식당에서 메뉴판을 펼쳤을 때",
-        "tie": "처음 간 식당에서 메뉴를 골랐던 때를 떠올리고, 주문 전에 한 행동을 {poles}의 예시와 맞춰 보세요. 그 답이 이 장의 결과예요.",
+        "tie": "처음 간 식당에서 주문 전에 한 일이 {poles} 중 무엇과 닮았는지 떠올려 보세요. " + TIE_GUIDE,
     },
     "relationships": {
         "title": "관계",
         "closing": "상대의 답을 듣고 처음 제안한 날짜나 장소를 바꾼 적이 있나요?",
         "scene": "친구와 약속을 잡을 때",
-        "tie": "최근 약속을 잡은 대화에서 첫 메시지를 찾아 {poles}의 예시 중 무엇과 닮았는지 살펴보세요. 그 답이 이 장의 결과예요.",
+        "tie": "최근 약속을 잡을 때 내가 먼저 꺼낸 말이 {poles} 중 무엇과 닮았는지 살펴보세요. " + TIE_GUIDE,
     },
     "work": {
         "title": "일·학습",
         "closing": "처음 정한 방법 중 끝까지 쓴 것은 무엇이었나요?",
         "scene": "발표 과제를 받았을 때",
-        "tie": "최근 끝낸 과제의 첫 메모를 펴고, 시작할 때 한 일이 {poles} 중 어느 예시와 가까운지 살펴보세요. 그 답이 이 장의 결과예요.",
+        "tie": "최근 끝낸 과제의 첫 메모를 펴고, 시작할 때 한 일이 {poles} 중 무엇과 닮았는지 살펴보세요. " + TIE_GUIDE,
     },
     "resources": {
         "title": "자원 관리",
         "closing": "이번 주에 돈을 가장 많이 쓴 곳에서 시간도 가장 오래 보냈나요?",
         "scene": "주말 계획을 세울 때",
-        "tie": "지난 주말에 돈을 쓰기 직전 무엇부터 살폈는지 떠올리고 {poles}의 예시와 맞춰 보세요. 그 답이 이 장의 결과예요.",
+        "tie": "지난 주말에 돈을 쓰기 직전에 한 일이 {poles} 중 무엇과 닮았는지 떠올려 보세요. " + TIE_GUIDE,
     },
 }
 
@@ -123,7 +125,7 @@ CONTRAST_CALLOUT_BASE = {
 POLE_SIDE_LABEL = {
     "temperament": {
         "initiative": "새 선택을 먼저 해 보는 쪽",
-        "structure": "늘 고르던 기준을 지키는 쪽",
+        "structure": "익숙한 기준을 지키는 쪽",
         "connection": "주변 의견을 먼저 묻는 쪽",
         "reflection": "장단점을 따져 보는 쪽",
         "adaptation": "상황에 맞춰 바꾸는 쪽",
@@ -152,134 +154,115 @@ POLE_SIDE_LABEL = {
 }
 
 
+# Three or more tied directions fit in one sentence when named as actions.
+TIED_ACTIONS = {
+    "temperament": {
+        "initiative": "새 선택지 시도하기", "structure": "익숙한 기준 지키기",
+        "connection": "주변 의견 묻기", "reflection": "장단점 따져 보기", "adaptation": "상황에 맞춰 바꾸기",
+    },
+    "relationships": {
+        "initiative": "먼저 제안하기", "structure": "약속 지키기", "connection": "상대에게 맞추기",
+        "reflection": "지난 대화 돌아보기", "adaptation": "달라진 사정에 맞춰 약속 바꾸기",
+    },
+    "work": {
+        "initiative": "새 방법 시도하기", "structure": "정한 순서 지키기", "connection": "역할 나누기",
+        "reflection": "근거 확인하기", "adaptation": "일정에 맞춰 순서 바꾸기",
+    },
+    "resources": {
+        "initiative": "새 경험에 쓰기", "structure": "예산 지키기", "connection": "함께 의논해 나누기",
+        "reflection": "지난 기록 살피기", "adaptation": "필요에 맞춰 다시 나누기",
+    },
+}
+
+
 TIE_SELF_CHECK = {
     "temperament": {
         ("initiative", "structure"): (
-            "낯선 빵이 진열된 날 처음 보는 맛을 골랐는지, 늘 사던 빵을 집었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "낯선 빵이 진열된 날 처음 보는 맛을 골랐는지, 늘 사던 빵을 집었는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "connection"): (
-            "처음 간 식당에서 눈에 띈 메뉴를 골랐는지, 일행이 먹어 본 메뉴부터 물었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "처음 간 식당에서 눈에 띈 메뉴를 골랐는지, 일행이 먹어 본 메뉴부터 물었는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "reflection"): (
-            "새 책을 고를 때 첫 장을 펼쳤는지, 서평부터 찾아봤는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "새 책을 고를 때 첫 장을 펼쳤는지, 서평부터 찾아봤는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "adaptation"): (
-            "가려던 가게가 닫힌 날 궁금했던 다른 동네로 갔는지, 근처에서 비슷한 가게를 찾았는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "가려던 가게가 닫힌 날 궁금했던 다른 동네로 갔는지, 근처에서 비슷한 가게를 찾았는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "connection"): (
-            "카페에서 자리를 잡을 때 늘 앉던 창가를 골랐는지, 일행이 앉고 싶은 곳부터 물었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "여럿이 함께 고를 때 평소 기준부터 떠올렸는지, 일행의 의견부터 물었는지 살펴보세요. " + TIE_GUIDE),
         ("structure", "reflection"): (
-            "장을 볼 때 늘 사던 빵을 집었는지, 지난번에 얼마나 남겼는지부터 따져 봤는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "장을 볼 때 늘 사던 빵을 집었는지, 지난번에 얼마나 남겼는지부터 따져 봤는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "adaptation"): (
-            "늦잠 잔 아침에 평소 순서대로 준비했는지, 남은 시간에 맞춰 순서를 바꿨는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "늦잠 잔 아침에 평소 순서대로 준비했는지, 남은 시간에 맞춰 순서를 바꿨는지 떠올려 보세요. " + TIE_GUIDE),
         ("connection", "reflection"): (
-            "비슷한 물건을 두고 고를 때 써 본 사람에게 먼저 물었는지, 둘의 장단점을 먼저 적었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "비슷한 물건을 두고 고를 때 써 본 사람에게 먼저 물었는지, 둘의 장단점을 먼저 적었는지 떠올려 보세요. " + TIE_GUIDE),
         ("connection", "adaptation"): (
-            "함께 걷다 비가 온 날 일행에게 더 걸을지 물었는지, 지붕 있는 길부터 찾았는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "함께 걷다 비가 온 날 일행에게 더 걸을지 물었는지, 지붕 있는 길부터 찾았는지 떠올려 보세요. " + TIE_GUIDE),
         ("reflection", "adaptation"): (
-            "가게가 옮겼다는 소식을 듣고 안내에 적힌 날짜를 확인했는지, 지도에서 목적지부터 바꿨는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "가게가 옮겼다는 소식을 듣고 안내에 적힌 날짜를 확인했는지, 지도에서 목적지부터 바꿨는지 떠올려 보세요. " + TIE_GUIDE),
     },
     "relationships": {
         ("initiative", "structure"): (
-            "친구를 보고 싶던 날 먼저 연락해 따로 보자고 했는지, 정기 모임 날짜를 기다렸는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "친구를 보고 싶던 날 먼저 연락해 따로 보자고 했는지, 정기 모임 날짜를 기다렸는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "connection"): (
-            "약속을 잡을 때 가 보고 싶던 곳을 먼저 보냈는지, 상대가 가고 싶은 곳부터 물었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "약속을 잡을 때 가 보고 싶던 곳을 먼저 보냈는지, 상대가 가고 싶은 곳부터 물었는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "reflection"): (
-            "오랜만에 연락할 때 새로 찍은 사진을 보냈는지, 지난 대화에서 못다 한 얘기를 찾았는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "오랜만에 연락할 때 새로 찍은 사진을 보냈는지, 지난 대화에서 못다 한 얘기를 찾았는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "adaptation"): (
-            "저녁 약속이 어려워졌을 때 새로 할 일을 제안했는지, 같은 날 점심으로 옮겼는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "저녁 약속이 어려워졌을 때 새로 할 일을 제안했는지, 같은 날 점심으로 옮겼는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "connection"): (
-            "정기 모임 약속을 잡을 때 늘 보던 요일을 꺼냈는지, 이번에 다들 되는 날부터 물었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "정기 모임 약속을 잡을 때 늘 보던 요일을 꺼냈는지, 이번에 다들 되는 날부터 물었는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "reflection"): (
-            "친구 생일에 연락할 때 늘 보내던 축하 인사를 먼저 썼는지, 지난 대화를 읽고 안부를 물었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "친구 생일에 연락할 때 늘 보내던 축하 인사를 먼저 썼는지, 지난 대화를 읽고 안부를 물었는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "adaptation"): (
-            "최근 약속이 틀어졌을 때 원래 날을 지키자고 했는지, 다른 날을 찾았는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "최근 약속이 틀어졌을 때 원래 날을 지키자고 했는지, 다른 날을 찾았는지 떠올려 보세요. " + TIE_GUIDE),
         ("connection", "reflection"): (
-            "친구가 대화 중에 나중에 보자고 했을 때 언제가 좋은지 물었는지, 앞서 나눈 대화에서 날짜를 찾았는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "친구가 대화 중에 나중에 보자고 했을 때 언제가 좋은지 물었는지, 앞서 나눈 대화에서 날짜를 찾았는지 떠올려 보세요. " + TIE_GUIDE),
         ("connection", "adaptation"): (
-            "전화할 때마다 시간이 어긋났던 친구에게 편한 때를 물었는지, 문자로 연락을 남겼는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "전화할 때마다 시간이 어긋났던 친구에게 편한 때를 물었는지, 문자로 연락을 남겼는지 떠올려 보세요. " + TIE_GUIDE),
         ("reflection", "adaptation"): (
-            "약속 장소를 옮긴 날 처음 그곳을 고른 이유부터 짚었는지, 지금 있는 곳에서 가까운 곳부터 찾았는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "약속 장소를 옮긴 날 처음 그곳을 고른 이유부터 짚었는지, 지금 있는 곳에서 가까운 곳부터 찾았는지 떠올려 보세요. " + TIE_GUIDE),
     },
     "work": {
         ("initiative", "structure"): (
-            "과제를 받은 날 떠오른 방법을 바로 시험했는지, 지난번에 쓰던 순서를 펴 놓고 시작했는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "과제를 받은 날 떠오른 방법을 바로 시험했는지, 지난번에 쓰던 순서를 펴 놓고 시작했는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "connection"): (
-            "팀 발표를 준비할 때 첫 장부터 만들어 갔는지, 동료가 하고 싶은 얘기부터 물었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "팀 발표를 준비할 때 첫 장부터 만들어 갔는지, 동료가 하고 싶은 얘기부터 물었는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "reflection"): (
-            "막힌 문제에서 떠오른 답을 여백에 먼저 썼는지, 비슷한 문제의 풀이를 펼쳤는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "막힌 문제에서 떠오른 답을 여백에 먼저 썼는지, 비슷한 문제의 풀이를 펼쳤는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "adaptation"): (
-            "발표 시간이 줄었을 때 새 목차를 짰는지, 준비한 부분 중 덜어 낼 곳부터 골랐는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "발표 시간이 줄었을 때 새 목차를 짰는지, 준비한 부분 중 덜어 낼 곳부터 골랐는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "connection"): (
-            "함께 하는 일을 나눌 때 정해 둔 순서에 맞춰 나눴는지, 동료가 맡고 싶은 부분부터 들었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "함께 하는 일을 나눌 때 정해 둔 순서에 맞춰 나눴는지, 동료가 맡고 싶은 부분부터 들었는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "reflection"): (
-            "문제를 틀렸을 때 첫 줄부터 다시 풀었는지, 지난 풀이에서 틀어진 줄부터 찾았는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "문제를 틀렸을 때 첫 줄부터 다시 풀었는지, 지난 풀이에서 틀어진 줄부터 찾았는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "adaptation"): (
-            "마감이 앞당겨졌을 때 하던 일부터 끝냈는지, 남은 일 가운데 오래 걸리는 것을 앞으로 옮겼는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "마감이 앞당겨졌을 때 하던 일부터 끝냈는지, 남은 일 가운데 오래 걸리는 것을 앞으로 옮겼는지 떠올려 보세요. " + TIE_GUIDE),
         ("connection", "reflection"): (
-            "동료와 답이 달랐을 때 상대의 풀이부터 들었는지, 두 풀이가 처음 갈린 줄을 찾았는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "동료와 답이 달랐을 때 상대의 풀이부터 들었는지, 두 풀이가 처음 갈린 줄을 찾았는지 떠올려 보세요. " + TIE_GUIDE),
         ("connection", "adaptation"): (
-            "팀 일정이 바뀐 날 동료들이 끝낸 분량부터 물었는지, 작업 순서를 먼저 고쳤는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "팀 일정이 바뀐 날 동료들이 끝낸 분량부터 물었는지, 작업 순서를 먼저 고쳤는지 떠올려 보세요. " + TIE_GUIDE),
         ("reflection", "adaptation"): (
-            "초안을 쓰다 새 자료를 받았을 때 원래 자료와 대조했는지, 달라진 숫자부터 본문에 반영했는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "초안을 쓰다 새 자료를 받았을 때 원래 자료와 대조했는지, 달라진 숫자부터 본문에 반영했는지 떠올려 보세요. " + TIE_GUIDE),
     },
     "resources": {
         ("initiative", "structure"): (
-            "듣고 싶은 수업을 발견한 날 수업료부터 빼 뒀는지, 매달 나가는 돈을 먼저 떼어 뒀는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "듣고 싶은 수업을 발견한 날 수업료부터 빼 뒀는지, 매달 나가는 돈을 먼저 떼어 뒀는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "connection"): (
-            "친구와 나들이를 정할 때 처음 가 볼 곳의 입장료부터 찾았는지, 각자 쓸 금액을 먼저 물었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "친구와 나들이를 정할 때 처음 가 볼 곳의 입장료부터 찾았는지, 각자 쓸 금액을 먼저 물었는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "reflection"): (
-            "새 이용권을 고르던 날 처음 쓸 날짜부터 골랐는지, 지난 이용권을 몇 번 썼는지 세어 봤는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "새 이용권을 고르던 날 처음 쓸 날짜부터 골랐는지, 지난 이용권을 몇 번 썼는지 세어 봤는지 떠올려 보세요. " + TIE_GUIDE),
         ("initiative", "adaptation"): (
-            "주말에 시간이 남았을 때 근처에서 처음 해 볼 일을 찾았는지, 이미 간 곳에 더 머물렀는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "주말에 시간이 남았을 때 근처에서 처음 해 볼 일을 찾았는지, 이미 간 곳에 더 머물렀는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "connection"): (
-            "함께 여행을 준비한 날 매달 쓸 생활비부터 빼 뒀는지, 일행과 숙박비를 나눌 몫부터 정했는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "함께 여행을 준비한 날 매달 쓸 생활비부터 빼 뒀는지, 일행과 숙박비를 나눌 몫부터 정했는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "reflection"): (
-            "달이 바뀌었을 때 늘 쓰던 식비를 떼어 뒀는지, 지난달 장 본 횟수부터 세었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "달이 바뀌었을 때 늘 쓰던 식비를 떼어 뒀는지, 지난달 장 본 횟수부터 세었는지 떠올려 보세요. " + TIE_GUIDE),
         ("structure", "adaptation"): (
-            "갑자기 살 물건이 생겼을 때 다음 달 목록에 적었는지, 다른 항목에서 돈을 옮겼는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "갑자기 살 물건이 생겼을 때 다음 달 목록에 적었는지, 다른 항목에서 돈을 옮겼는지 떠올려 보세요. " + TIE_GUIDE),
         ("connection", "reflection"): (
-            "함께 밥을 먹고 계산할 때 일행에게 나눌 방법을 물었는지, 영수증에서 같이 시킨 음식부터 짚었는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "함께 밥을 먹고 계산할 때 일행에게 나눌 방법을 물었는지, 영수증에서 같이 시킨 음식부터 짚었는지 떠올려 보세요. " + TIE_GUIDE),
         ("connection", "adaptation"): (
-            "모임 비용이 늘어난 날 함께 줄일 항목을 물었는지, 내가 다른 데 쓸 돈부터 옮겼는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "모임 비용이 늘어난 날 함께 줄일 항목을 물었는지, 내가 다른 데 쓸 돈부터 옮겼는지 떠올려 보세요. " + TIE_GUIDE),
         ("reflection", "adaptation"): (
-            "교통비가 모자랐던 주에 예상보다 더 쓴 날짜부터 찾았는지, 남은 일정의 이동 방법부터 바꿨는지 떠올려 보세요. "
-            "그 답이 이 장의 결과예요."),
+            "교통비가 모자랐던 주에 예상보다 더 쓴 날짜부터 찾았는지, 남은 일정의 이동 방법부터 바꿨는지 떠올려 보세요. " + TIE_GUIDE),
     },
 }
 
@@ -782,6 +765,11 @@ def glossary_for(bazi_pillars=None, *, time_known=False) -> list:
     return entries
 
 
+def _chapter_winner(summary):
+    """A plurality can guide one chapter without winning a comparison across chapters."""
+    return None if summary.get("headline") == "갈림" else summary.get("top_pole")
+
+
 def _ordered_wins(wins):
     pole_order = list(POLE_LABELS)
     return sorted(wins.items(), key=lambda kv: (-len(kv[1]), pole_order.index(kv[0])))
@@ -830,15 +818,18 @@ def build_lead(chapters, reader_name=None) -> dict:
     single_prefix = f"{only_label}{_instrument_particle(only_label)}만 읽으면 " if only_label else ""
 
     wins, ties, splits, missing = {}, [], [], []
-    win_counts = {}
+    counts_by_theme, pluralities = {}, {}
     for chapter in theme_chapters:
         theme = chapter["id"]
         summary = chapter["paragraph_blocks"][0]
-        if summary.get("top_pole"):
-            wins.setdefault(summary["top_pole"], []).append(theme)
-            win_counts[theme] = _summary_counts(chapter, summary)
-        elif summary["mode"] == "tie":
+        if winner := _chapter_winner(summary):
+            wins.setdefault(winner, []).append(theme)
+            counts_by_theme[theme] = _summary_counts(chapter, summary)
+        elif summary["mode"] == "tie" or summary.get("headline") == "갈림":
             ties.append(theme)
+            if summary.get("top_pole"):
+                pluralities.setdefault(summary["top_pole"], []).append(theme)
+                counts_by_theme[theme] = _summary_counts(chapter, summary)
         elif summary["mode"] == "split":
             splits.append(theme)
         else:
@@ -865,7 +856,7 @@ def build_lead(chapters, reader_name=None) -> dict:
         conclusion = f"{single_prefix}{context} {LEAD_UNITY_CLAUSE[p]}"
     elif len(ordered_wins) == 2:
         (p1, t1), (p2, t2) = ordered_wins
-        if len(t1) >= 2 and len(t2) == 1:
+        if len(t1) == 3 and len(t2) == 1:
             base = f"평소엔 {LEAD_BASE_CLAUSE[p1]}, {CONTRAST_CONTEXT[t2[0]]} {LEAD_END_CLAUSE[p2]}"
         else:
             (pa, ta), (pb, tb) = sorted(ordered_wins, key=lambda kv: min(chapter_order.index(t) for t in kv[1]))
@@ -887,29 +878,34 @@ def build_lead(chapters, reader_name=None) -> dict:
 
     sentences = []
     named_prefix = f"{reader_name}님의 " if reader_name and (ordered_wins or ties or splits) else ""
-    if ordered_wins:
+    # If every scene is divided, give the actual counts in the supporting
+    # sentence. These are never used to infer a winner or a contrast.
+    described = ordered_wins or list(pluralities.items())
+    if not ordered_wins and pluralities:
+        ties = [t for t in ties if t not in counts_by_theme]
+    if described:
         if max_systems == 1:
-            clauses = [f"{_with_topic_particle(_summary_titles(themes))} {POLE_LABELS[p]}" for p, themes in ordered_wins]
-            last_label = POLE_LABELS[ordered_wins[-1][0]]
+            clauses = [f"{_with_topic_particle(_summary_titles(themes))} {POLE_LABELS[p]}" for p, themes in described]
+            last_label = POLE_LABELS[described[-1][0]]
             speaker = f"{only_label} 1개 체계가" if only_label else "1개 체계가"
             sentences.append(f"{named_prefix}{', '.join(clauses)}{_particle(last_label, '을', '를')} {speaker} 짚었어요.")
         else:
-            all_explicit = all(win_counts[t][1] > 0 for _, themes in ordered_wins for t in themes)
+            all_explicit = all(counts_by_theme[t][1] > 0 for _, themes in described for t in themes)
             if all_explicit:
                 clauses = []
-                last_label = POLE_LABELS[ordered_wins[-1][0]]
-                for p, themes in ordered_wins:
+                last_label = POLE_LABELS[described[-1][0]]
+                for p, themes in described:
                     subgroups = {}
                     for t in themes:
-                        subgroups.setdefault(win_counts[t], []).append(t)
+                        subgroups.setdefault(counts_by_theme[t], []).append(t)
                     for (sys_n, top_k), sub_themes in subgroups.items():
                         titles = _with_topic_particle(_summary_titles(sub_themes))
                         count_phrase = "1개 체계가" if sys_n == 1 else f"{sys_n}개 중 {top_k}개가"
                         clauses.append(f"{titles} {count_phrase} {POLE_LABELS[p]}")
                 sentences.append(f"{named_prefix}{', '.join(clauses)}{_particle(last_label, '을', '를')} 짚었어요.")
             else:
-                clauses = [f"{_with_topic_particle(_summary_titles(themes))} {POLE_LABELS[p]}" for p, themes in ordered_wins]
-                last_label = POLE_LABELS[ordered_wins[-1][0]]
+                clauses = [f"{_with_topic_particle(_summary_titles(themes))} {POLE_LABELS[p]}" for p, themes in described]
+                last_label = POLE_LABELS[described[-1][0]]
                 sentences.append(f"{named_prefix}{', '.join(clauses)}{_particle(last_label, '을', '를')} {max_systems}개 체계에서 짚었어요.")
         named_prefix = ""
     if ties:
@@ -1023,17 +1019,20 @@ def _evidence_for(theme, evidence_by_id):
     return rows
 
 
+def _display_evidence(facts):
+    """Group identical displayed values without losing any source IDs or rules."""
+    groups = {}
+    for fact in facts:
+        key = fact["method"], fact["label"], fact["value"]
+        groups.setdefault(key, []).append(fact["id"])
+    return groups
+
+
 def _basis_sentence(facts, labels, scopes) -> str:
     if not facts:
         return ""
-    parts, seen = [], set()
-    for fact in facts:
-        method = fact["method"]
-        display_key = (method, fact["label"], fact["value"])
-        if display_key in seen:
-            continue
-        seen.add(display_key)
-        parts.append(f"{method_label(method, labels)} {fact['label']} {fact['value']}")
+    parts = [f"{method_label(method, labels)} {label} {value}"
+             for method, label, value in _display_evidence(facts)]
     used = []
     for method in SYSTEM_IDS:
         if any(fact["method"] == method for fact in facts) and method in scopes:
@@ -1047,24 +1046,35 @@ def _basis_sentence(facts, labels, scopes) -> str:
     return text + (f". 계산 범위: {scope}." if scope else ".")
 
 
-def _why(theme, facts, labels, scopes) -> dict:
-    positions = []
-    for fact in facts:
-        poles = list(dict.fromkeys(claim.get("pole") for claim in theme.get("claims", [])
-                                  if fact["id"] in claim.get("evidence_ids", [])
-                                  and claim.get("pole") in POLE_LABELS))
-        line = f"{method_label(fact['method'], labels)} · {fact['label']}: {fact['value']}"
-        if poles:
-            line += f" → 이 풀이의 해석 규칙에서 {_join_poles(poles)} 주제로 연결했어요."
-        positions.append(line)
+def _why(theme, facts, labels, scopes, split_methods):
+    # First collapse identical values across IDs, then combine distinct facts
+    # supporting the same reading. Each voting system occupies one list item.
+    rows = {}
+    for (method, label, value), ids in _display_evidence(facts).items():
+        poles = tuple(dict.fromkeys(claim["pole"] for claim in theme.get("claims", [])
+                                    if claim.get("method") == method and claim.get("pole") in POLE_LABELS
+                                    and any(key in ids for key in claim.get("evidence_ids", []))))
+        rows.setdefault((method, poles), {}).setdefault(label, []).append(value)
+
+    positions, split_positions = [], []
+    for (method, poles), values in rows.items():
+        parts = [f"{label}: {' · '.join(items)}" for label, items in values.items()]
+        line = f"{method_label(method, labels)} · {' / '.join(parts)}"
+        if method not in split_methods and len(poles) == 1 and sum(map(len, values.values())) > 1:
+            line += f" → 같은 체계의 근거라 {_list_poles(poles)} 한 표로 셌어요."
+        elif poles:
+            line += f" → 이 풀이의 해석 규칙에서 {_list_poles(poles)} 주제로 연결했어요."
+        target = split_positions if method in split_methods else positions
+        target.append(line)
     rules = []
     for claim in theme.get("claims", []):
         rule = claim.get("rule_id")
         if isinstance(rule, str) and rule not in rules:
             rules.append(rule)
-    return {"positions": positions, "rules": rules, "period": PERIOD_NOTE,
-            "scope": " · ".join(dict.fromkeys(scopes[fact["method"]] for fact in facts
-                                              if fact["method"] in scopes)) or "계산 범위 정보가 없어요."}
+    scope = " · ".join(dict.fromkeys(scopes[fact["method"]] for fact in facts if fact["method"] in scopes))
+    why = {"positions": positions + split_positions, "rules": rules, "period": PERIOD_NOTE,
+           "scope": scope or "계산 범위 정보가 없어요."}
+    return why, len(split_positions)
 
 
 def _theme_paragraphs(theme, claims, labels) -> list:
@@ -1290,6 +1300,59 @@ SOLO_COPY = {
 }
 
 
+# With no unique runner-up, both the observation and its action stand alone.
+LEADER_COPY = {
+    "temperament": {
+        "initiative": ("처음 보는 선택지도 직접 시도해 본 뒤에 판단해요.",
+                       "작게 시험해 볼 수 있는 선택지 하나를 골라 보세요."),
+        "structure": ("선택지가 달라져도 처음 정한 기준을 지키는 편이에요.",
+                      "다음에 고를 때도 지키고 싶은 기준을 하나 적어 보세요."),
+        "connection": ("여럿이 함께 고를 때는 다른 사람의 의견부터 들어요.",
+                       "함께 고를 때 각자 원하는 조건을 하나씩 말해 보세요."),
+        "reflection": ("결정하기 전에 각 선택의 장단점을 따져 봐요.",
+                       "두 가지를 놓고 고민할 때는 각각의 장점을 한 줄씩 적어 보세요."),
+        "adaptation": ("조건이 달라지면 그에 맞춰 선택도 바꿔요.",
+                       "계획이 바뀌면 지금도 가능한 선택지를 다시 추려 보세요."),
+    },
+    "relationships": {
+        "initiative": ("만나고 싶은 사람이 있으면 먼저 연락해 약속을 제안해요.",
+                       "다음에 연락할 때는 내가 편한 날짜도 함께 알려 주세요."),
+        "structure": ("약속을 정하면 그 시간을 먼저 비워 둬요.",
+                      "새 약속을 잡기 전에 이미 정해 둔 일정을 확인해 보세요."),
+        "connection": ("함께 결정할 때는 상대가 원하는 점부터 들어요.",
+                       "다음 대화에서 상대가 중요하게 여기는 조건을 하나 물어보세요."),
+        "reflection": ("다시 연락하기 전에 지난 대화에서 나눈 얘기부터 돌아봐요.",
+                       "지난 대화에서 이어 가고 싶은 주제 하나를 골라 보세요."),
+        "adaptation": ("서로의 사정이 달라지면 약속도 다시 조율해요.",
+                       "약속을 바꿀 때는 새로 정한 날짜와 장소를 한 줄로 남겨 보세요."),
+    },
+    "work": {
+        "initiative": ("과제를 시작할 때 떠오른 방법을 바로 시험해 봐요.",
+                       "최근에 시도한 풀이 하나를 골라 다른 문제에도 적용해 보세요."),
+        "structure": ("일을 시작할 때 정한 순서를 끝까지 따라가는 편이에요.",
+                      "하던 일에서 다음에도 유지할 단계를 하나 표시해 보세요."),
+        "connection": ("함께 할 일은 각자 맡을 부분부터 의논해요.",
+                       "동료와 나눠 할 일을 적고 각자 마칠 시점을 정해 보세요."),
+        "reflection": ("답을 내기 전에 근거가 된 자료부터 확인해요.",
+                       "풀이에 쓴 자료에서 핵심 문장을 찾아 표시해 보세요."),
+        "adaptation": ("일정이 바뀌면 남은 시간에 맞춰 할 일의 순서를 바꿔요.",
+                       "마감까지 남은 시간에 끝낼 수 있는 일부터 추려 보세요."),
+    },
+    "resources": {
+        "initiative": ("여유가 생기면 새로운 경험에 쓸 몫부터 생각해요.",
+                       "해 보고 싶은 일 하나에 필요한 시간과 비용을 적어 보세요."),
+        "structure": ("돈과 시간을 쓸 때는 미리 정한 한도를 지키는 편이에요.",
+                      "이번 주에 쓸 수 있는 금액과 시간을 나란히 적어 보세요."),
+        "connection": ("함께 쓰는 돈은 각자 낼 몫부터 의논해요.",
+                       "공동 지출을 정하기 전에 각자 쓸 수 있는 금액을 확인해 보세요."),
+        "reflection": ("돈과 시간을 어디에 쓸지 정하기 전에 지난 기록부터 살펴요.",
+                       "지난달에 반복된 지출 하나를 골라 이번 달에도 필요한지 따져 보세요."),
+        "adaptation": ("그때그때 필요한 일에 맞춰 돈과 시간을 다시 나눠요.",
+                       "예상 밖의 지출이 생기면 이번 달에 미뤄도 될 항목을 골라 보세요."),
+    },
+}
+
+
 DIRECTIONAL_COPY = {
     "temperament": {
         ("initiative", "structure"): (
@@ -1317,8 +1380,8 @@ DIRECTIONAL_COPY = {
             "가려던 곳이 닫혀 있으면 아쉬워하기보다 근처부터 둘러봐요.",
             "계획이 틀어진 날, 대안을 고르기 전에 원래 왜 가려 했는지 한 번 떠올려 보세요."),
         ("structure", "connection"): (
-            "여럿이 앉을 자리를 고를 때도 평소처럼 창가부터 봐요.",
-            "자리를 잡기 전에 일행이 앉고 싶은 곳도 물어보세요."),
+            "여럿이 함께 고를 때도 평소 중요하게 여기는 기준부터 살펴요.",
+            "함께 결정할 때 각자 꼭 지키고 싶은 조건을 하나씩 말해 보세요."),
         ("connection", "structure"): (
             "평소에 앉던 자리가 비어 있어도 일행에게 어디가 좋은지 먼저 물어요.",
             "권해 준 자리와 늘 앉던 자리 중 어디가 더 편했는지 떠올려 보세요."),
@@ -1604,7 +1667,7 @@ def _summary_text(summary) -> str:
 
 def _chapter_summary(theme_id, poles_of, labels, facts):
     # Repeated claims in the same direction still give a system only one vote.
-    # A split affects neither the ranking nor the threshold for a solo reading.
+    # Split systems appear in the denominator and the evidence, but cast no vote.
     systems = {p: [] for p in POLE_LABELS}
     split_systems = []
     for method, poles in poles_of.items():
@@ -1632,20 +1695,30 @@ def _chapter_summary(theme_id, poles_of, labels, facts):
             options.append(dict(pole=p, label=POLE_LABELS[p], systems=[SYSTEM_IDS[m] for m in systems[p]],
                                 reading=check, practice=action))
         sides = [f"{POLE_SIDE_LABEL[theme_id][p]}({POLE_LABELS[p]})" for p in directions]
-        practice = CHAPTERS[theme_id]["tie"].format(poles=_list_poles(directions))
         if mode == "split":
+            practice = CHAPTERS[theme_id]["tie"].format(poles=_list_poles(directions))
             headline = "여러 방향"
             joined = _join_with_and(sides) if len(sides) <= 2 else " · ".join(sides)
-            reading = f"{joined} 방향이 한 체계 안에서 함께 나왔어요."
+            reading = (f"{joined} 방향이 한 체계 안에서 함께 나왔어요." if len(poles_of) == 1
+                       else f"{joined} 방향이 나왔고, 모든 체계가 여러 방향을 함께 짚었어요.")
         else:
-            headline = "체계마다 갈림"
+            headline = "갈림"
+            others = ranked[len(leaders):]
+            if others:
+                tied = "·".join(POLE_LABELS[p] for p in leaders)
+                rest = ", ".join(f"{POLE_LABELS[p]} {counts[p]}표" for p in others)
+                basis_line = f"{len(poles_of)}개 체계 중 {tied} 각 {peak}표, {rest}"
+            else:
+                basis_line = f"{len(poles_of)}개 체계에서 {count_word(len(leaders))} 방향에 {peak}표씩"
             if len(leaders) == 2:
                 a, b = sides
-                ending = "반반으로 나왔어요." if len(ranked) == 2 else "같은 수로 나왔어요."
+                ending = "반반으로 나왔어요." if len(ranked) == 2 and not split_systems else "같은 수로 나왔어요."
                 reading = f"{a}{_and_particle(a)} {b}{_subject_particle(b)} {ending}"
                 practice = TIE_SELF_CHECK[theme_id][tuple(p for p in POLE_LABELS if p in leaders)]
             else:
-                reading = f"{' · '.join(sides)} {count_word(len(leaders))} 방향이 같은 수로 나왔어요."
+                actions = ", ".join(f"{TIED_ACTIONS[theme_id][p]}({POLE_LABELS[p]})" for p in leaders)
+                reading = f"{_with_topic_particle(CHAPTER_SUMMARY_SOLO[theme_id])} {actions}로 해석이 갈려요."
+                practice = CHAPTERS[theme_id]["tie"].format(poles=f"위 {count_word(len(leaders))} 가지 행동")
     else:
         pole_label = POLE_LABELS[top]
         n_systems = len(poles_of)
@@ -1655,7 +1728,12 @@ def _chapter_summary(theme_id, poles_of, labels, facts):
             basis_line = f"{method_label(only, labels)} 1개 체계가 {pole_label}"
         else:
             basis_line = f"{n_systems}개 체계 중 {peak}개가 {pole_label}"
-        if peak >= solo_min and (len(ranked) == 1 or counts[ranked[1]] <= 1):
+        tied_runners = len(ranked) > 2 and counts[ranked[1]] == counts[ranked[2]]
+        if tied_runners:
+            # Neither the comparison nor the action should depend on pole order.
+            mode, label = "solo", "큰 줄기"
+            reading, practice = LEADER_COPY[theme_id][top]
+        elif peak >= solo_min and (len(ranked) == 1 or counts[ranked[1]] <= 1):
             mode, label = "solo", "큰 줄기"
             low = min((b for a, b in SOLO_COPY[theme_id] if a == top), key=lambda p: len(systems[p]))
             reading, practice = SOLO_COPY[theme_id][top, low]
@@ -1663,6 +1741,9 @@ def _chapter_summary(theme_id, poles_of, labels, facts):
             mode, label = "pair", "두 방향 비교"
             reading, practice = DIRECTIONAL_COPY[theme_id][top, ranked[1]]
 
+    split_notes = [f"{_with_topic_particle(method_label(m, labels))} {count_word(len(poles))} 방향(집계 제외)"
+                   for m, poles in split_systems]
+    basis_line = " · ".join(filter(None, (basis_line, *split_notes)))
     basis_detail = _anchor_sentence(theme_id, facts, labels) + _vote_basis(systems, ranked, leaders, split_systems, labels)
     if low and not systems[low] and not split_systems:
         contrast = POLE_LABELS[low]
@@ -1735,10 +1816,13 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
         basis = _basis_sentence(facts, labels, scopes)
         blocks = _theme_blocks(theme, claims, labels, facts=facts, caveat_shown=caveat_shown)
         summary = blocks[0]
-        if summary.get("top_pole"):
-            wins.setdefault(summary["top_pole"], []).append(theme["id"])
+        if winner := _chapter_winner(summary):
+            wins.setdefault(winner, []).append(theme["id"])
         caveat_shown = caveat_shown or any(CAVEAT in block["text"] for block in blocks)
         practice = summary.get("practice", "")
+        split_systems = {block["system"] for block in blocks if block["role"] == "split"}
+        split_methods = {m for m, system in SYSTEM_IDS.items() if system in split_systems}
+        why, split_count = _why(theme, facts, labels, scopes, split_methods)
         chapters.append({
             "id": theme["id"], "group": "themes", "number": number,
             "title": copy.get("title", theme["title"]),
@@ -1751,14 +1835,14 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
             "practice": practice,
             "closing": copy.get("closing", "") if claims else "",
             "claim_ids": [claim["id"] for claim in claims],
-            "why": _why(theme, facts, labels, scopes),
+            "why": why, "why_split_count": split_count,
         })
         number += 1
     outlier = None
     contrast_note = ""
     if len(wins) == 2:
         (base_pole, base_themes), (_, other_themes) = _ordered_wins(wins)
-        if len(base_themes) >= 2 and len(other_themes) == 1:
+        if len(base_themes) == 3 and len(other_themes) == 1:
             outlier = other_themes[0]
             contrast_note = f"다른 장면에선 {CONTRAST_CALLOUT_BASE[base_pole]}, 여기서만 달라져요."
     for chapter in chapters:
@@ -1952,9 +2036,9 @@ def render_story(report) -> str:
                 continue
             written.add(claim["text"])
             lines.append(claim["text"])
-    for evidence in report.get("evidence", []):
-        label = report_method_label(evidence["method"])
-        lines.append(f"[{evidence['id']}] {label} · {evidence['label']}: {evidence['value']}")
+    for (method, label, value), ids in _display_evidence(report.get("evidence", [])).items():
+        anchors = " ".join(f"[{key}]" for key in ids)
+        lines.append(f"{anchors} {report_method_label(method)} · {label}: {value}")
     if not any(chapter["id"] == "limits" for chapter in report.get("chapters", [])):
         # The limits chapter already carries these sentences; never print them twice.
         lines.extend(["", "성향 분석의 한계", *report.get("limitations", [])])

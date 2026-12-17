@@ -63,7 +63,7 @@ window.HarujidoReadingFlow = (() => {
     vedic: ["베딕", "베딕 점성술"], qimen: ["기문", "기문둔갑"]};
   const SYSTEM_ORDER = ["saju", "ziwei", "western", "vedic", "qimen"];  // badges always read in this order
   const EVIDENCE_HEADINGS = {
-    majority: "큰 줄기에서 본 근거", minority: "다른 시각 · 소수 의견", split: "여러 방향에 걸친 근거",
+    majority: "큰 줄기에서 본 근거", minority: "다른 시각 · 소수 의견", split: "여러 방향을 짚은 체계 · 집계 제외",
   };
   const SYSTEM_PALETTE = {saju: "bazi", ziwei: "ziwei", western: "western", vedic: "vedic", qimen: "qimen"};  // --sys-<id>-* in style.css
 
@@ -208,7 +208,18 @@ window.HarujidoReadingFlow = (() => {
         reading.className = "chapter-reading";
         content.append(reading);
       }
-      if (core.basis_line) content.append(labeled("근거", core.basis_line, "chapter-basis-line", glossary));
+      if (core.basis_line) {
+        // Keep each note together when it wraps onto a second line on phones.
+        const [count, ...notes] = core.basis_line.split(" · ");
+        const line = labeled("근거", count, "chapter-basis-line", glossary);
+        for (const note of notes) {
+          const span = document.createElement("span");
+          span.className = "chapter-basis-note";
+          span.append("· ", ...decorate(note, glossary));
+          line.append(" ", span);
+        }
+        content.append(line);
+      }
       if (core.practice) content.append(labeled("해 볼 것", core.practice, "chapter-practice", glossary));
       const card = systemBlock(content, core);
       // An untagged block can still use the summary layout.
@@ -261,9 +272,23 @@ window.HarujidoReadingFlow = (() => {
       summary.textContent = "왜 이렇게 읽었나요?";
       details.append(summary);
       deferDisclosure(details, () => {
-        const list = document.createElement("ul");
-        chapter.why.positions.forEach(item => list.append(itemNode(item)));
-        details.append(list);
+        const positions = chapter.why.positions;
+        const split = chapter.why_split_count;
+        const boundary = Number.isInteger(split) && split > 0 && split <= positions.length
+          ? positions.length - split : positions.length;
+        function appendPositions(items) {
+          const list = document.createElement("ul");
+          items.forEach(item => list.append(itemNode(item)));
+          details.append(list);
+        }
+        if (boundary) appendPositions(positions.slice(0, boundary));
+        if (boundary < positions.length) {
+          const heading = document.createElement("h4");
+          heading.className = "chapter-evidence-heading split";
+          heading.textContent = EVIDENCE_HEADINGS.split;
+          details.append(heading);
+          appendPositions(positions.slice(boundary));
+        }
         const period = document.createElement("p");
         period.className = "field-note";
         period.textContent = [chapter.why.period, chapter.why.scope].filter(Boolean).join(" ");

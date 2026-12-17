@@ -55,10 +55,27 @@ def assert_visible_votes(claims, summary):
     peak = max(map(len, singles.values()), default=0)
     leaders = {p for p, methods in singles.items() if len(methods) == peak}
     assert summary["top_pole"] == (next(iter(leaders)) if len(leaders) == 1 else None)
+    words = {2: "두", 3: "세", 4: "네", 5: "다섯"}
+    main, _, extra = summary["basis_line"].partition(" · ")
     if summary["top_pole"]:
-        assert summary["basis_line"] == f"{len(by_method)}개 체계 중 {peak}개가 {POLES[summary['top_pole']]}"
+        assert main == f"{len(by_method)}개 체계 중 {peak}개가 {POLES[summary['top_pole']]}"
+        assert (summary["headline"] == "갈림") == (2 * peak <= len(by_method))
+        counts_by_rank = sorted(counts, reverse=True)
+        if len(counts) > 2 and counts_by_rank[1] == counts_by_rank[2]:
+            assert summary["mode"] == "solo" and summary["low_pole"] is None
+    elif leaders:
+        assert summary["headline"] == "갈림"
+        if len(leaders) < len(singles):
+            assert f"각 {peak}표" in main
+            for p, methods in singles.items():
+                assert (POLES[p] if p in leaders else f"{POLES[p]} {len(methods)}표") in main
+        else:
+            assert main == f"{len(by_method)}개 체계에서 {words[len(leaders)]} 방향에 {peak}표씩"
     else:
-        assert not summary["basis_line"]
+        extra = main
+    assert extra.count("집계 제외") == len(split)
+    for method, poles in split.items():
+        assert re.search(rf"{LABELS[method]}[은는] {words[len(poles)]} 방향", extra)
     tied = leaders if len(leaders) > 1 else set()
     assert {o["pole"]: o["systems"] for o in summary["tie_options"]} == {
         p: [SYSTEM[m] for m in singles[p]] for p in tied
@@ -69,7 +86,21 @@ def assert_live_report(result):
     assert_report_grid(result)  # Includes the narrative and banned-word checks on all generated text.
     chapters = {chapter["id"]: chapter for chapter in result["chapters"]}
     for theme in result["themes"]:
-        assert_visible_votes(theme["claims"], chapters[theme["id"]]["paragraph_blocks"][0])
+        chapter = chapters[theme["id"]]
+        core = chapter["paragraph_blocks"][0]
+        assert_visible_votes(theme["claims"], core)
+        assert core["basis_line"] in theme["summary"]
+        cards = chapter["paragraph_blocks"][1:]
+        rows = chapter["why"]["positions"]
+        boundary = len(rows) - chapter["why_split_count"]
+        for card in cards:
+            name = next(LABELS[m] for m, system in SYSTEM.items() if system == card["system"])
+            if card["role"] == "split":
+                assert not any(row.startswith(name) for row in rows[:boundary])
+                assert any(row.startswith(name) for row in rows[boundary:])
+            else:
+                assert sum(row.startswith(name) for row in rows[:boundary]) == 1
+        assert boundary == sum(b["role"] != "split" for b in cards)
 
 
 @pytest.mark.parametrize("gender", ["female", "male"])

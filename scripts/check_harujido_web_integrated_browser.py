@@ -97,6 +97,12 @@ def check_visible_report_text(page, actual):
             continue
         assert any(SLASH_ID.search(rule) for rule in why["rules"])
         expect(fold.locator("li")).to_have_text(why["positions"])
+        split_count = chapter["why_split_count"]
+        if split_count:
+            expect(fold.locator("h4.split")).to_have_text("여러 방향을 짚은 체계 · 집계 제외")
+            expect(fold.locator("h4.split + ul li")).to_have_text(why["positions"][-split_count:])
+        else:
+            expect(fold.locator("h4.split")).to_have_count(0)
         expect(fold.locator(".field-note")).to_have_text(f'{why["period"]} {why["scope"]}')
 
     # Method cards are an accordion. Check the page while each one is open.
@@ -113,7 +119,10 @@ def check_visible_report_text(page, actual):
 def check_perspective_colors(page, output, actual, passed):
     """Each reading system reads as its own lens: distinct accent, border, tint and ink, all AA."""
     used = {m["method"] for m in actual["methods"]}
-    claimed = sorted(claim["method"] for theme in actual["themes"] for claim in theme["claims"])
+    values = {e["id"]: (e["method"], e["label"], e["value"]) for e in actual["evidence"]}
+    rows = {(theme["id"], c["method"], frozenset(values[key] for key in c["evidence_ids"]))
+            for theme in actual["themes"] for c in theme["claims"]}
+    claimed = sorted(method for _, method, _ in rows)
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         for width in (320, 390):
@@ -197,7 +206,7 @@ def check_perspective_colors(page, output, actual, passed):
             for group in ("claims", "evidence"):
                 for x in facts[group]:
                     assert x["ink"] == by_id[x["id"]]["ink"] and x["text"] >= 4.5, (label, group, x)
-            assert len(facts["evidence"]) == len(actual["evidence"]), label
+            assert len(facts["evidence"]) == len(set(values.values())), label
             page.locator("#integrated-methods-section").screenshot(
                 path=str(output / f"{width}-{scheme}-perspectives.png"), animations="disabled")
     page.emulate_media(color_scheme="light")
@@ -335,7 +344,7 @@ def check_body_system_colors(page, output, actual, passed):
                     check_evidence_fonts(page, cdp, chapter["id"])
                 roles = [b["role"] for b in blocks[1:]]
                 headings = {"majority": "큰 줄기에서 본 근거", "minority": "다른 시각 · 소수 의견",
-                            "split": "여러 방향에 걸친 근거"}
+                            "split": "여러 방향을 짚은 체계 · 집계 제외"}
                 assert body.locator(".chapter-evidence-heading:not(.tie-compare)").all_text_contents() == [
                     headings[role] for role in dict.fromkeys(roles)]
                 layout = body.evaluate(f"""body => {{

@@ -1,4 +1,4 @@
-"""Check the free reading against five synthetic charts in a local browser.
+"""Check the free reading against synthetic charts in a local browser.
 
 Use the five-engine test environment with HARUJIDO_EPHEMERIS_PATH set. The
 loopback preview fixes the reading date in 2026 and uses a temporary database.
@@ -13,15 +13,17 @@ from playwright.sync_api import expect, sync_playwright
 from check_harujido_web_font_budget_browser import preview
 from harujido_web_browser_forms import open_birth_form
 
-# The first two charts have identical chapter conclusions and the same day
-# stem. The third has no birth time on a solar-term boundary. The final
-# pair matches on the entire day pillar as well as all chapter conclusions.
+# The first two pairs share top poles but have majorities in different
+# chapters. Additional cases match the actual verdicts, even on the same day pillar.
 CASES = (
     ("a", "가람", "1986-07-14", "09:21", "己未", 2028, 1, 6),
     ("b", "나래", "1992-06-02", "07:11", "己酉", 2031, 3, 4),
     ("c", "다온", "1990-06-06", "", "壬寅", None, 8, 11),
     ("d", "라온", "1988-12-30", "12:30", "己未", 2036, 1, 6),
     ("e", "마루", "1989-10-26", "12:30", "己未", 2033, 1, 6),
+    ("f", "나래", "1992-06-02", "06:11", "己酉", 2031, 3, 4),
+    ("g", "라온", "1988-12-30", "22:30", "己未", 2036, 1, 6),
+    ("h", "마루", "1989-04-29", "12:30", "己未", 2031, 1, 6),
 )
 
 
@@ -106,8 +108,11 @@ def check_case(page, base, case, output):
                 assert block["headline"] == "갈림", block
             else:
                 assert block["headline"] != "갈림", block
-    chapters = tuple(block.get("top_pole") for block in theme_blocks)
-    return (chapters, lead["conclusion"]), lead["personal_fact"], frame.inner_text()
+    return {
+        "poles": [block.get("top_pole") for block in theme_blocks],
+        "headlines": [block["headline"] for block in theme_blocks],
+        "conclusion": lead["conclusion"], "fact": lead["personal_fact"], "frame": frame.inner_text(),
+    }
 
 
 def main():
@@ -132,13 +137,18 @@ def main():
                 page = context.new_page()
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 results.append(check_case(page, base, case, output))
-    a, b, _, d, e = results
+    a, b, _, d, e, f, g, h = results
     assert not errors, errors
+    for first, second in ((a, b), (d, e), (a, f), (g, h)):
+        assert first["poles"] == second["poles"] and len(first["poles"]) == 4
+        assert first["fact"] != second["fact"] and first["frame"] != second["frame"]
     for first, second in ((a, b), (d, e)):
-        assert first[0] == second[0] and len(first[0][0]) == 4
-        assert first[1] != second[1] and first[2] != second[2]
-    assert "갑자" in d[1] and "갑술" in e[1]
-    print("PASS – five real readings, two matching pairs, distinct facts and dates, fifteen 390px screenshots")
+        assert first["headlines"] != second["headlines"] and first["conclusion"] != second["conclusion"]
+    for first, second in ((a, f), (g, h)):
+        assert first["headlines"] == second["headlines"] and first["conclusion"] == second["conclusion"]
+    assert "갑자" in d["fact"] and "갑술" in e["fact"]
+    assert "갑자" in g["fact"] and "무진" in h["fact"]
+    print("PASS – eight real readings, two matching and two divided pairs, distinct facts and dates, 24 screenshots")
 
 
 if __name__ == "__main__":

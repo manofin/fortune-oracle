@@ -434,6 +434,9 @@ def test_authoritative_401_clears_readings_and_session(context, preview, monkeyp
     if session_loss == "expired-interest":
         open_reading_view(page, "today")
         expect(page.locator("#open-share")).to_be_visible()
+        # Finish revalidating the cached tab before expiring its session.
+        # The share event must be the first request to observe the 401.
+        page.wait_for_function("() => inviteRequest === null && sessionVerifyRequest === null")
     if session_loss.startswith("missing-cookie"):
         assert page.evaluate("viewCache.has('today') && !viewCache.has('tomorrow') && cachedChart !== null")
         cached = session_loss == "missing-cookie"

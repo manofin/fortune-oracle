@@ -480,11 +480,7 @@ def build_integrated_report(profile=None, *, include_personal_fact=False):
     for theme_id, title in THEMES.items():
         claims = findings.claims[theme_id]
         agreements, differences = _compare(claims)
-        summary = (agreements[0]["text"] if agreements else
-                   "체계별 관점을 함께 살펴보세요." if len({c["method"] for c in claims}) > 1 else
-                   "현재 한 체계의 근거만 있어 체계 간 공통점은 판단하지 않아요." if claims else
-                   "현재 계산 자료로 이 주제를 해석하지 않아요.")
-        themes.append({"id": theme_id, "title": title, "summary": summary, "agreements": agreements,
+        themes.append({"id": theme_id, "title": title, "agreements": agreements,
                        "differences": differences, "claims": claims, "reflection": REFLECTIONS[theme_id] if claims else ""})
     used_count = sum(m["used_in_reading"] for m in methods)
     limitations = list(LIMITATIONS)
@@ -512,11 +508,20 @@ def build_integrated_report(profile=None, *, include_personal_fact=False):
     plain_lead, plain_chapters = story_parts(None)
     lead, chapters = story_parts(reader_name) if reader_name else (plain_lead, plain_chapters)
     summary = [plain_lead["conclusion"]]
+    # Shared interpretations include split systems. Only the chapter knows which
+    # systems actually cast a vote, so use its counts in the list view as well.
+    by_theme = {c["id"]: c["paragraph_blocks"][0] for c in plain_chapters if c["group"] == "themes"}
     for theme in themes:
-        if theme["agreements"]:
-            summary.append(f"{theme['title']}: {theme['agreements'][0]['text']}")
-        if len(summary) == 3:
-            break
+        core = by_theme[theme["id"]]
+        if not theme["claims"]:
+            theme["summary"] = "현재 계산 자료로 이 주제를 해석하지 않아요."
+        elif core["system_count"] == 1:
+            theme["summary"] = "현재 한 체계의 근거만 있어 체계 간 공통점은 판단하지 않아요."
+        else:
+            prefix = "갈림 · " if core["headline"] == "갈림" else ""
+            theme["summary"] = prefix + core["basis_line"]
+            if len(summary) < 3:
+                summary.append(f"{theme['title']}: {theme['summary']}")
     if len(summary) == 1:
         summary.append("공통 해석을 억지로 만들지 않고, 확인된 관점과 제한사항을 함께 보여 드릴게요.")
     cross_summary, cross_highlights = build_cross_summary_parts(themes, methods, findings.evidence)
