@@ -428,8 +428,8 @@ def test_visible_anchors_follow_the_claims_including_borrowed_stars_and_partial_
     expected = [
         "기질 장은 사주 일간·자미두수 명궁(천이궁 차성)·서양 태양·베딕 달·기문 일간 팔문을",
         "관계 장은 사주 일지·자미두수 명궁(천이궁 차성)·서양 금성·베딕 금성·기문 일간 팔신을",
-        "일·학습 장은 사주 월지·자미두수 화과·서양 수성·베딕 수성·기문 직부성을",
-        "자원 관리 장은 사주 최다 오행·자미두수 화록·서양 토성·베딕 토성·기문 직사문을",
+        "일과 공부 장은 사주 월지·자미두수 화과·서양 수성·베딕 수성·기문 직부성을",
+        "돈과 시간 장은 사주 최다 오행·자미두수 화록·서양 토성·베딕 토성·기문 직사문을",
     ]
     for chapter, anchor in zip(report_data["chapters"][1:5], expected, strict=True):
         summary = chapter["paragraph_blocks"][0]

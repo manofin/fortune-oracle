@@ -49,16 +49,21 @@ def test_relationship_practices_address_contact_conversation_or_plans():
 
 
 @pytest.mark.parametrize("theme", story.CHAPTERS)
-def test_scene_asks_about_each_supported_choice_without_inventing_another(theme):
+def test_scene_describes_each_supported_choice_without_inventing_another(theme):
     voices = story.SCENES[theme]
     for size in range(1, len(voices) + 1):
         for poles in combinations(voices, size):
             block = summary(*poles, theme=theme)
             scene = story._scene(theme, block)
-            assert scene.count("“") == scene.count("”") == size
-            assert [p for p, line in voices.items() if f"“{line}”" in scene] == list(poles)
-            assert scene.endswith("했나요?")
-            if size > 1:
+            assert not any(mark in scene for mark in "?？“”")
+            assert scene.startswith(story.CHAPTERS[theme]["scene"] + " ")
+            assert [p for p, line in voices.items() if line in scene] == list(poles)
+            assert scene.endswith("요.")
+            if size == 1:
+                assert scene.endswith("는 모습이에요.")
+            else:
+                assert scene.count("기도") == size
+                assert all(sentence.count("기도") <= 2 for sentence in scene.split(". "))
                 split = dict(mode="split", tie_options=[], split_poles=list(poles))
                 assert story._scene(theme, split) == scene
 
@@ -278,7 +283,7 @@ def test_all_divided_lead_explains_pluralities_without_claiming_an_overall_winne
     lead = story.build_lead(chapters)
     assert lead["pole"] is None and lead["poles"] == []
     assert lead["conclusion"] == "장면마다 체계들의 의견이 갈렸어요."
-    assert lead["analogy"] == "관계, 일·공부와 돈·시간은 5개 중 2개가 꾸준함을 짚었어요. 기질은 체계마다 의견이 갈렸어요."
+    assert lead["analogy"] == "관계, 일과 공부, 돈과 시간은 5개 중 2개가 꾸준함을 짚었어요. 기질은 체계마다 의견이 갈렸어요."
 
 
 def test_tie_self_check_inventory():
@@ -430,4 +435,4 @@ def test_split_systems_stay_visible_without_voting_or_duplicating_evidence():
     assert len(why["positions"]) == 5 and len(why["rules"]) == len(chapters[-1]["claim_ids"]) == 7
     lead = story.build_lead(chapters)
     assert lead["conclusion"] == "일과 공부에서는 정한 순서대로 끝까지 가는 사람."
-    assert lead["analogy"] == "일과 공부는 5개 중 3개가 꾸준함을 짚었어요. 기질, 관계와 돈·시간은 체계마다 의견이 갈렸어요."
+    assert lead["analogy"] == "일과 공부는 5개 중 3개가 꾸준함을 짚었어요. 기질, 관계, 돈과 시간은 체계마다 의견이 갈렸어요."

@@ -132,7 +132,7 @@ D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_re
 
 ## 상품 샘플·관심 표시
 
-`/2027`은 양력 생일로 키워드를 계산한다. `POST /api/2027/keyword`는 같은 출처에서 CSRF 검증을 거친 `birth_date` 하나만 받고 저장하거나 기존 프로필을 수정하지 않는다. 별도 계측 없이 키워드와 질문, 계산 근거만 돌려준다. [가상 인물 PDF 3쪽](../docs/NEWYEAR_REPORT.md#웹-미리보기)은 키워드 계산 없이도 열 수 있다.
+`/2027`은 양력 생일로 키워드를 계산한다. `POST /api/2027/keyword`는 같은 출처에서 CSRF 검증을 거친 `birth_date` 하나만 받고 저장하거나 기존 프로필을 수정하지 않는다. 별도 계측 없이 키워드와 실천 시기 한 문장, 계산 근거만 돌려준다. 기존 응답 필드 `question`은 일지와 육합을 이루는 절기월의 한국 날짜와 실천 제안을 담은 서술문이다. [가상 인물 PDF 3쪽](../docs/NEWYEAR_REPORT.md#웹-미리보기)은 키워드 계산 없이도 열 수 있다.
 
 `/samples`는 먼저 같은 고민을 가진 가상 인물 두 사람의 해석·실천·멈출 지점을 나란히 보여 주고, 두 상품 카드를 둔 뒤, 계산값 16개 항목 표와 두 사람의 5장 예시를 둔다. 비교 영역은 `scripts/build_harujido_web_sample_comparison.py`가 `sample-comparison-lead`(상단)와 `sample-comparison-proof`(하단) 두 블록으로 만든다(`--check` / `--write`). 가상 인물의 대운은 계산값과 예시용 규칙표만 사용한다. 두 인물의 대운 해석과 실천 문장은 무료 HTML에서 제외한다.
 

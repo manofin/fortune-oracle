@@ -470,6 +470,12 @@ def check_basis_footnotes(page, output, actual, passed):
     expect(page.locator('#reading-toc a[data-chapter="limits"]')).to_contain_text("성향 분석의 한계")
     with_basis = [c for c in actual["chapters"] if c["basis"]]
     assert [c["number"] for c in with_basis] == [2, 3, 4, 5], [c["id"] for c in with_basis]
+    titles = ["기질", "관계", "일과 공부", "돈과 시간"]
+    assert [chapter["title"] for chapter in with_basis] == titles
+    expect(page.locator("#reading-toc-note")).to_contain_text(", ".join(titles))
+    for chapter in with_basis:
+        expect(page.locator(f'#reading-toc a[data-chapter="{chapter["id"]}"] .toc-title')).to_have_text(chapter["title"])
+        expect(page.locator(f'#chapter-title-{chapter["id"]}')).to_contain_text(chapter["title"] + ": ")
     rows = []
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
@@ -481,6 +487,8 @@ def check_basis_footnotes(page, output, actual, passed):
                 page.wait_for_timeout(100)
                 fold = page.locator(f'#chapter-{chapter["id"]} .chapter-evidence-fold')
                 fold.locator("summary").click()
+                expect(fold.locator(".chapter-scene")).to_contain_text(chapter["scene"])
+                assert not re.search(r"[?？]", chapter["scene"] + chapter["closing"])
                 f = page.evaluate(f"""(id) => {{
                   const contrast = {CONTRAST};
                   const css = getComputedStyle;
@@ -909,6 +917,9 @@ def main():
             expect(panel.locator(".method-takeaway")).to_have_text(method["takeaway"])
             reading = panel.locator(".method-reading")
             expect(reading).to_be_visible()
+            names = [theme["title"] for theme in actual["themes"]
+                     if any(c["method"] == method["method"] for c in theme["claims"])]
+            expect(reading.locator(".method-theme h5")).to_have_text(names)
             claims = [claim for theme in actual["themes"] for claim in theme["claims"]
                       if claim["method"] == method["method"]]
             for claim in claims:

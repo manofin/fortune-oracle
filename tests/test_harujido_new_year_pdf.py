@@ -204,8 +204,11 @@ def test_cover_cross_summary_privacy_and_notices(bundle):
     toc = re.search(r'<nav class="toc card".*?</nav>', sheet(html, "cover"), re.S)[0]
     assert "이 리포트의 구성" in toc and "1부 성향" in toc and "2부 시기" in toc
     assert re.findall(r"<li>(.*?)</li>", toc) == [
-        "한눈에 보기", "원국 요약", "기질", "관계", "일/학습", "자원 관리",
+        "한눈에 보기", "원국 요약", "기질", "관계", "일과 공부", "돈과 시간",
         "현재 대운", "2027년 12개월 흐름", "분기별 실천 메모", "계산 근거", "용어와 한계",
+    ]
+    assert re.findall(r'<section class="sheet chapter"[^>]*>.*?<h2>(.*?)</h2>', html, re.S) == [
+        "기질", "관계", "일과 공부", "돈과 시간",
     ]
     raw = pdf.render_new_year_html(bundle, include_raw_birth=True)
     assert profile["birth_date"] in raw and profile["birth_time"] in raw

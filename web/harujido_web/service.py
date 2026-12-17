@@ -10,8 +10,9 @@ from hermes_ext.harujido.daily_fortune_engine import (
 )
 from hermes_ext.harujido.bazi_relations import SAN_HE
 from hermes_ext.harujido.compatibility import build_compatibility
-from hermes_ext.harujido.dayun_report import STEM_KOREAN, build_dayun_report
+from hermes_ext.harujido.dayun_report import BRANCH_KOREAN, STEM_KOREAN, build_dayun_report
 from hermes_ext.harujido.natal_pillars import is_valid_pillar
+from hermes_ext.harujido.new_year_monthly import day_branch_contacts, localize_seun
 from hermes_ext.harujido.localization import local_today, reading_zone
 from hermes_ext.harujido.seun_report import build_seun_report
 from hermes_ext.harujido.natal_summary import build_natal_summary
@@ -222,20 +223,53 @@ def concern_preview(profile, payload, now=None):
         raise InvalidProfile(str(exc)) from exc
 
 
-# Free prompts use the same annual ten-god label as page 2 of the report.
-# The paid interpretation, monthly rows and raw chart never cross this boundary.
-_YEAR_PROMPTS = {
-    "비견": ("내 속도", "다른 사람의 진도와 상관없이 매주 꾸준히 할 수 있는 분량은 얼마인가요?"),
-    "겁재": ("몫 나누기", "함께하는 일에서 준비와 뒷정리는 늘 누가 맡고 있나요?"),
-    "식신": ("다시 시작", "한동안 덮어 둔 작업을 다시 펼친다면 어디부터 손대고 싶나요?"),
-    "상관": ("순서 바꾸기", "늘 하던 일에서 한 단계를 덜어 낸다면 무엇을 빼고 싶나요?"),
-    "편재": ("기회 고르기", "두 제안이 같은 날 들어오면 준비 시간까지 따져 어느 쪽을 고를까요?"),
-    "정재": ("고정 지출", "매달 돈이 나가는 것 중 지난달에 한 번도 쓰지 않은 건 무엇인가요?"),
-    "편관": ("우선순위", "마감이 겹친 날, 가장 먼저 시간을 비워 둘 일은 무엇인가요?"),
-    "정관": ("마무리 기준", "다음 사람이 내 일을 이어받을 때 가장 먼저 필요한 건 무엇일까요?"),
-    "편인": ("다른 관점", "같은 일에 대한 두 사람의 의견은 어디에서 갈리기 시작했나요?"),
-    "정인": ("배움의 쓰임", "최근에 배운 것 중 이번 주에 직접 써 볼 만한 것은 무엇인가요?"),
+# Use the annual ten-god label from page 2, with separate copy for the free result.
+_YEAR_KEYWORDS = {
+    "비견": ("내 속도", "매주 무리 없이 해낼 분량을 정해 볼 때예요."),
+    "겁재": ("몫 나누기", "함께하는 일의 준비와 뒷정리를 나눠 맡을 때예요."),
+    "식신": ("다시 시작", "한동안 덮어 둔 작업을 다시 펼쳐 볼 때예요."),
+    "상관": ("순서 바꾸기", "두 번 하던 일을 한 번에 끝내도록 순서를 바꿔 볼 때예요."),
+    "편재": ("기회 고르기", "준비에 드는 시간까지 따져 제안을 고를 때예요."),
+    "정재": ("고정 지출", "지난달에 쓰지 않은 유료 구독을 점검할 때예요."),
+    "편관": ("우선순위", "마감이 겹치는 일 중 먼저 끝낼 일을 정할 때예요."),
+    "정관": ("마무리 기준", "다음 사람에게 넘길 자료를 목록으로 정리할 때예요."),
+    "편인": ("다른 관점", "같은 일을 다르게 본 두 사람의 의견을 비교할 때예요."),
+    "정인": ("배움의 쓰임", "최근에 배운 방법을 하던 일에 써 볼 때예요."),
 }
+
+
+def _keyword_period(day_branch, seun):
+    """Pick the same 일지 합 as the free annual card and the PDF's Korean solar calendar."""
+    try:
+        months = localize_seun(seun)["months"]
+    except (ValueError, OverflowError):
+        return None
+    matches = []
+    for i, (raw, month) in enumerate(zip(seun["months"], months, strict=True)):
+        if month["branch"] != month["pillar"][1]:
+            return None
+        # A shift from the bridge's UTC+8 calendar to KST can only advance a date by one day.
+        for field in ("start_date", "end_date"):
+            shift = date.fromisoformat(month[field]) - date.fromisoformat(raw[field])
+            if shift.days not in (0, 1):
+                return None
+        _, harmony = day_branch_contacts(day_branch, month["branch"])
+        if harmony:
+            matches.append(i)
+    if len(matches) != 1:
+        return None
+    index, = matches
+    month = months[index]
+    start = date.fromisoformat(month["start_date"])
+    end = date.fromisoformat(month["end_date"])
+    end_year = f"{end.year}년 " if start.year != end.year else ""
+    period = f"{start.year}년 {start.month}월 {start.day}일부터 {end_year}{end.month}월 {end.day}일까지"
+    # The next boundary after 소한 is the following year's 입춘.
+    next_term = months[(index + 1) % len(months)]["term"]
+    pair = f"{BRANCH_KOREAN[day_branch]}·{BRANCH_KOREAN[month['branch']]}"
+    basis = (f"태어난 날과 그달의 둘째 글자가 짝을 이루는 시기(육합, {pair})를 골랐어요. "
+             f"한국 시간으로 {month['term']}부터 {next_term} 전날까지예요.")
+    return period, basis
 
 
 def new_year_keyword(payload):
@@ -253,12 +287,17 @@ def new_year_keyword(payload):
         return None
     annual = report["seun"]
     name = annual["ten_god"]
-    if annual["year"] != YEAR or annual["pillar"] != "丁未" or name not in _YEAR_PROMPTS:
+    if annual["year"] != YEAR or annual["pillar"] != "丁未" or name not in _YEAR_KEYWORDS:
         return None
-    keyword, question = _YEAR_PROMPTS[name]
-    stem = STEM_KOREAN[chart.eight_char["day"][0]]
-    return {"keyword": keyword, "question": question,
-            "basis": f"태어난 날의 첫 글자가 ‘{stem}’일 때, 사주에서 정미년의 ‘정’은 ‘{name}’에 해당해요."}
+    day = chart.eight_char["day"]
+    timing = _keyword_period(day[1], chart.seun)
+    if timing is None:
+        return None
+    period, basis = timing
+    keyword, action = _YEAR_KEYWORDS[name]
+    # Keep the existing wire key for clients that already render "question".
+    return {"keyword": keyword, "question": f"{period}는 {action}",
+            "basis": f"태어난 날의 첫 글자가 ‘{STEM_KOREAN[day[0]]}’일 때 정미년의 ‘정’은 ‘{name}’에 해당해요. {basis}"}
 
 
 def chart(profile, now=None):

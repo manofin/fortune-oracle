@@ -337,6 +337,8 @@ def _cover(bundle, include_raw_birth):
         values = (profile["birth_date_input"], profile["birth_time"])
         raw = _paragraph(f'{calendar} {" ".join(v for v in values if v)}', "출생정보")
     methods = bundle["integrated"]["methods"]
+    theme_items = "".join(f'<li>{escape(chapter["title"])}</li>'
+                          for chapter in bundle["integrated"]["chapters"] if chapter["group"] == "themes")
     used = [m["method"] for m in methods if m["used_in_reading"]]
     omitted = {}
     unknown_time = not profile["birth_time"]
@@ -400,8 +402,7 @@ def _cover(bundle, include_raw_birth):
         <h3 id="toc-title">이 리포트의 구성</h3>
         <div class="grid">
           <div><h4>1부 성향</h4><ul>
-            <li>한눈에 보기</li><li>원국 요약</li><li>기질</li>
-            <li>관계</li><li>일/학습</li><li>자원 관리</li>
+            <li>한눈에 보기</li><li>원국 요약</li>{theme_items}
           </ul></div>
           <div><h4>2부 시기</h4><ul>
             <li>{toc_dayun}</li><li>{year}년 12개월 흐름</li>

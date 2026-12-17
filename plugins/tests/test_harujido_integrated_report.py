@@ -448,9 +448,9 @@ def test_method_takeaway_is_scoped_to_available_claims_and_keeps_multiple_poles(
     assert ziwei.startswith("기질에서는 ") and "유연함" in ziwei and "소통" in ziwei
     assert "한 가지 성향으로 좁히지 않아요" in ziwei
     western = methods["western"]["takeaway"]
-    assert western.startswith("일·학습에서는 ") and "기질" not in western
+    assert western.startswith("일과 공부에서는 ") and "기질" not in western
     # The folded method card speaks in that system's own voice, not the shared sentence.
-    assert western == "일·학습에서는 " + story.METHOD_POLE_READING["western"]["work"]["adaptation"]
+    assert western == "일과 공부에서는 " + story.METHOD_POLE_READING["western"]["work"]["adaptation"]
     assert story.POLE_READING["work"]["adaptation"] not in western
 
 
