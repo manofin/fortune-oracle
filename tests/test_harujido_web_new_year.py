@@ -1,5 +1,6 @@
 """The 2027 campaign, one-shot keyword and isolated sample receipts."""
 from dataclasses import replace
+from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 import re
@@ -54,6 +55,8 @@ def test_keyword_uses_pdf_year_without_saving_or_replacing_a_profile(app):
     headers = {**session(client), "Origin": ORIGIN}
     bundle = pdf.assemble_new_year_report(pdf.SAMPLES[0][1], allow_partial=True)
     annual = bundle["seun"]
+    month, = [m for m in bundle["monthly"]["months"] if any(c.kind == "일지 합" for c in m["contacts"])]
+    assert (month["start_date"], month["end_date"]) == ("2027-04-05", "2027-05-05")
     for saved in (False, True):
         if saved:
             assert client.put("/api/profile", headers=headers, json=PROFILE).status_code == 200
@@ -64,7 +67,10 @@ def test_keyword_uses_pdf_year_without_saving_or_replacing_a_profile(app):
         assert result.keys() == {"ok", "computed", "keyword", "question", "basis"}
         assert result["ok"] is result["computed"] is True
         assert annual["seun"]["ten_god"] in result["basis"]
-        assert "다시 시작" == result["keyword"] and result["question"]
+        assert result["keyword"] == "다시 시작"
+        assert result["question"].startswith("2027년 4월 5일부터 5월 5일까지는 ")
+        assert month["term"] in result["basis"] and "육합" in result["basis"]
+        assert all(m["practice"] not in response.text for m in annual["months"])
         assert all(annual[k] not in response.text for k in ("interpretation", "reflection", "caution"))
         other = client.post(API, json={"birth_date": "1992-03-08"}, headers=headers).json
         assert result["keyword"] != other["keyword"] and result["question"] != other["question"]
@@ -76,9 +82,56 @@ def test_keyword_uses_pdf_year_without_saving_or_replacing_a_profile(app):
     assert {r["event"] for r in read_counts(app.config["WEB_STORE"])} == {"visit", "profile_saved"}
 
 
-def test_day_stems_all_have_a_keyword_including_a_solar_term_date():
-    prompts = [service.new_year_keyword({"birth_date": f"1990-02-{day:02d}"}) for day in range(1, 11)]
-    assert len({row["keyword"] for row in prompts}) == 10
+def test_each_keyword_has_one_sentence_and_a_personal_solar_month():
+    # Twelve consecutive birthdays span all branches, including two repeated day stems.
+    rows = [service.new_year_keyword({"birth_date": f"1990-02-{day:02d}"}) for day in range(1, 13)]
+    assert len({row["keyword"] for row in rows}) == 10
+    assert len({row["question"].split("까지는 ")[0] for row in rows}) == 12
+    for row in rows:
+        assert re.fullmatch(r"202[78]년 \d+월 \d+일부터 (?:2028년 )?\d+월 \d+일까지는 [^?？.!]+요\.", row["question"])
+        assert "육합" in row["basis"] and "한국 시간" in row["basis"]
+    assert rows[0]["keyword"] == rows[10]["keyword"]
+    assert rows[0]["question"].startswith("2027년 4월 5일부터 5월 5일까지는 ")
+    assert rows[10]["question"].startswith("2027년 6월 6일부터 7월 6일까지는 ")
+    # The solar year ends in 2028. 입동 is Nov 8 in Korea, Nov 7 in the raw UTC+8 bridge.
+    assert rows[3]["question"].startswith("2028년 1월 6일부터 2월 3일까지는 ")
+    assert "소한부터 입춘 전날까지" in rows[3]["basis"]
+    assert rows[4]["question"].startswith("2027년 12월 7일부터 2028년 1월 5일까지는 ")
+    assert rows[5]["question"].startswith("2027년 11월 8일부터 12월 6일까지는 ")
+    assert "입동부터 대설 전날까지" in rows[5]["basis"]
+
+
+def test_keyword_does_not_guess_a_period_if_korean_dates_are_unavailable(app, monkeypatch):
+    def missing_dates(_):
+        raise ValueError("solar calendar unavailable")
+
+    monkeypatch.setattr(service, "localize_seun", missing_dates)
+    client = app.test_client()
+    response = client.post(API, headers={**session(client), "Origin": ORIGIN}, json=DATE)
+    assert response.status_code == 503 and response.json["computed"] is False
+    assert not {"keyword", "question", "basis"}.intersection(response.json)
+
+
+def test_keyword_rejects_conflicting_month_pillars_and_shifted_solar_terms(app, monkeypatch, tmp_path):
+    monkeypatch.setenv("HARUJIDO_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
+    chart = service.calculate_bazi_from_profile(service.validate_birth(DATE), reference_date="2027-02-06")
+    raw = chart.seun
+    months = [dict(m) for m in raw["months"]]
+    months[2]["pillar"], months[3]["pillar"] = months[3]["pillar"], months[2]["pillar"]
+
+    def shifted(instant):
+        return (datetime.fromisoformat(instant) + timedelta(days=365)).isoformat()
+
+    wrong_branches = {**raw, "months": months}
+    wrong_year = {**raw, "next_start_at": shifted(raw["next_start_at"]),
+                  "months": [{**m, "start_at": shifted(m["start_at"])} for m in raw["months"]]}
+    client = app.test_client()
+    headers = {**session(client), "Origin": ORIGIN}
+    for seun in (wrong_branches, wrong_year):
+        monkeypatch.setattr(service, "calculate_bazi_from_profile", lambda *a, **kw: replace(chart, seun=seun))
+        response = client.post(API, headers=headers, json=DATE)
+        assert response.status_code == 503 and response.json["computed"] is False
+        assert not {"keyword", "question", "basis"}.intersection(response.json)
 
 
 def test_keyword_boundary_rejects_invalid_data_before_calculation(app, monkeypatch):

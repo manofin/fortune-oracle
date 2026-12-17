@@ -27,12 +27,12 @@ from .oracle_renderer import astrology_sign_positions, is_calculated_card
 from .vedic_schema import SIDEREAL_SIGNS
 from .western_schema import KOREAN_SIGN_MAP, TROPICAL_SIGNS
 from .qimen_chaibu import _TRIGRAMS
-from .reading_narrative import (POLE_LABELS, build_cross_summary_parts, build_chapters, cross_summary_block,
-                                build_lead, glossary_for, render_story, report_title, scopes_for, method_takeaway,
-                                reason_haeyo, _topic_particle, _join_with_and)
+from .reading_narrative import (CHAPTER_HEADING_LABEL, POLE_LABELS, build_cross_summary_parts, build_chapters,
+                                cross_summary_block, build_lead, glossary_for, render_story, report_title, scopes_for,
+                                method_takeaway, reason_haeyo, _topic_particle, _join_with_and)
 
 METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
-THEMES = {"temperament": "기질", "relationships": "관계", "work": "일·학습", "resources": "자원 관리"}
+THEMES = CHAPTER_HEADING_LABEL
 RULE_VERSION = "natal-reflection-2"
 METHOD_BACKENDS = {"bazi": "lunar-javascript", "ziwei": "ziwei-iztro-adapter",
                    "western": "skyfield-jpl-de440s", "vedic": "skyfield-jpl-de440s-lahiri", "qimen": "qimen-chaibu-v1"}

@@ -92,6 +92,21 @@ def test_conclusion_and_analogy_precede_the_cross_summary_and_detailed_terms(ful
         assert term not in lead["conclusion"] + lead["analogy"]
 
 
+def test_chapter_names_match_in_toc_headings_evidence_and_text(full_report):
+    names = {"temperament": "기질", "relationships": "관계", "work": "일과 공부", "resources": "돈과 시간"}
+    assert {theme["id"]: theme["title"] for theme in full_report["themes"]} == names
+    for chapter in full_report["chapters"][1:5]:
+        title = names[chapter["id"]]
+        assert chapter["title"] == title
+        assert chapter["question"].startswith(f"{title}: ")
+        assert f"{chapter['number']}. {title}: " in full_report["text"]
+        assert f"생활 장면 예시 — {chapter['scene']}" in full_report["text"]
+        assert chapter["closing"] in full_report["text"]
+    serialized = json.dumps(full_report, ensure_ascii=False)
+    for old_name in ("일·학습", "자원 관리", "일·공부", "돈·시간"):
+        assert old_name not in serialized
+
+
 def test_chapter_headings_scope_scene_and_closing(full_report):
     chapters = full_report["chapters"]
     assert len(chapters) == 7
@@ -103,9 +118,10 @@ def test_chapter_headings_scope_scene_and_closing(full_report):
         theme = chapter["id"]
         headline = chapter["paragraph_blocks"][0]["headline"]
         assert chapter["question"] == f"{story.CHAPTER_HEADING_LABEL[theme]}: {headline}"
-        assert chapter["scene"].endswith("했나요?")
+        assert chapter["scene"].endswith("요.")
         assert chapter["practice"]
-        assert chapter["closing"]
+        assert chapter["closing"].endswith("요.") and "?" not in chapter["closing"]
+        assert chapter["closing"] not in chapter["scene"]
         assert chapter["basis"]
         assert "지장간" in chapter["basis"]           # counting scope stated in the sentence
         assert chapter["why"]["positions"] and chapter["why"]["rules"]
@@ -382,7 +398,7 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
     assert lead["analogy"] == "기질은 체계마다 의견이 갈렸어요."
     assert chapter["paragraph_blocks"][0]["reading"].endswith("(소통)이 반반으로 나왔어요.")
     # A tied theme still gets its own scene and one action, not an empty page.
-    assert chapter["scene"].endswith("했나요?") and chapter["practice"]
+    assert chapter["scene"].endswith("요.") and chapter["practice"]
 
 
 def _tie_chapter(theme_id, claims):
@@ -410,7 +426,8 @@ def test_lead_requires_three_outright_chapter_wins_for_every_split():
         assert lead["poles"] == winners, votes
         assert lead["pole"] == (winners[0] if winners else None), votes
         conclusion = lead["conclusion"]
-        assert (", " in conclusion) == (len(distinct) >= 2), votes
+        contrasts = any(f"{story.LEAD_BASE_CLAUSE[p]}, " in conclusion for p in distinct)
+        assert contrasts == (len(distinct) >= 2), votes
         if len(distinct) == 1:
             pole, = distinct
             assert conclusion.endswith(story.LEAD_UNITY_CLAUSE[pole]), votes
@@ -440,8 +457,8 @@ def test_split_lead_names_chapters_and_does_not_count_repeated_claims():
     chapters = story.build_theme_chapters(themes, [], report.METHODS)
     lead = story.build_lead(chapters)
     assert lead["pole"] is None and not lead["poles"]
-    assert lead["conclusion"] == "관계와 일·공부에서는 정한 순서대로 가고, 돈과 시간 앞에서는 상황에 맞춰 바꾸는 사람."
-    assert lead["analogy"] == "관계와 일·공부는 1개 체계가 꾸준함, 돈과 시간은 1개 체계가 유연함을 짚었어요. 기질은 체계마다 의견이 갈렸어요."
+    assert lead["conclusion"] == "관계, 일과 공부에서는 정한 순서대로 가고, 돈과 시간 앞에서는 상황에 맞춰 바꾸는 사람."
+    assert lead["analogy"] == "관계, 일과 공부는 1개 체계가 꾸준함, 돈과 시간은 1개 체계가 유연함을 짚었어요. 기질은 체계마다 의견이 갈렸어요."
 
 
 @pytest.mark.parametrize("count", range(2, 6))
@@ -503,7 +520,7 @@ def test_split_chapters_still_have_evidence_when_only_ziwei_ran():
     lead = story.build_lead(chapters)
     assert lead["pole"] is None
     assert lead["conclusion"] == "자미두수로만 읽으면 돈과 시간에서는 정한 순서대로 끝까지 가는 사람."
-    assert lead["analogy"] == "돈과 시간은 꾸준함을 자미두수 1개 체계가 짚었어요. 기질, 관계와 일·공부는 한 체계 안에서도 여러 방향이 함께 나왔어요."
+    assert lead["analogy"] == "돈과 시간은 꾸준함을 자미두수 1개 체계가 짚었어요. 기질, 관계, 일과 공부는 한 체계 안에서도 여러 방향이 함께 나왔어요."
     assert "부족" not in lead["conclusion"] and "제외" not in lead["conclusion"]
 
 
@@ -525,7 +542,7 @@ def test_scene_and_practice_change_with_the_computed_pole(monkeypatch):
     assert page(adaptation) != page(tied)
     for report_data in (adaptation, tied):
         scene, practice = page(report_data)
-        assert scene.endswith("했나요?") and practice
+        assert scene.endswith("요.") and practice
     # The four themes no longer share one fixed pair of sentences.
     scenes = {chapter["scene"] for chapter in adaptation["chapters"] if chapter["scene"]}
     practices = {chapter["practice"] for chapter in adaptation["chapters"] if chapter["practice"]}
@@ -782,7 +799,7 @@ def test_agreeing_cards_lead_with_their_own_observation_and_say_do():
     opens with what its system saw, and the later card on the same pole says 도."""
     claims = [{"id": "a", "method": "ziwei", "pole": "adaptation"},
               {"id": "b", "method": "western", "pole": "adaptation"}]
-    chapter = story.build_theme_chapters([{"id": "resources", "title": "자원 관리", "claims": claims}],
+    chapter = story.build_theme_chapters([{"id": "resources", "title": "돈과 시간", "claims": claims}],
                                          [], report.METHODS)[0]
     blocks = chapter["paragraph_blocks"]
     assert blocks[0]["system"] == "cross"

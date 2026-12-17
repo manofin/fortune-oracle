@@ -37,37 +37,31 @@ TIE_GUIDE = "그중 가까운 쪽이 이번 읽기의 중심이에요."
 CHAPTERS = {
     "temperament": {
         "title": "기질",
-        "closing": "고른 것은 달라도 그때마다 눈이 먼저 가는 곳은 같았나요?",
+        "closing": "같은 메뉴를 골라도 선택의 기준은 다를 수 있어요.",
         "scene": "처음 간 식당에서 메뉴판을 펼쳤을 때",
         "tie": "처음 간 식당에서 주문 전에 한 일이 {poles} 중 무엇과 닮았는지 떠올려 보세요. " + TIE_GUIDE,
     },
     "relationships": {
         "title": "관계",
-        "closing": "상대의 답을 듣고 처음 제안한 날짜나 장소를 바꾼 적이 있나요?",
+        "closing": "약속을 잡는 짧은 대화에도 각자의 역할이 드러나요.",
         "scene": "친구와 약속을 잡을 때",
         "tie": "최근 약속을 잡을 때 내가 먼저 꺼낸 말이 {poles} 중 무엇과 닮았는지 살펴보세요. " + TIE_GUIDE,
     },
     "work": {
-        "title": "일·학습",
-        "closing": "처음 정한 방법 중 끝까지 쓴 것은 무엇이었나요?",
+        "title": "일과 공부",
+        "closing": "발표를 준비하는 순서에 일하는 습관이 묻어나요.",
         "scene": "발표 과제를 받았을 때",
         "tie": "최근 끝낸 과제의 첫 메모를 펴고, 시작할 때 한 일이 {poles} 중 무엇과 닮았는지 살펴보세요. " + TIE_GUIDE,
     },
     "resources": {
-        "title": "자원 관리",
-        "closing": "이번 주에 돈을 가장 많이 쓴 곳에서 시간도 가장 오래 보냈나요?",
+        "title": "돈과 시간",
+        "closing": "주말 예산과 일정에는 각자의 우선순위가 드러나요.",
         "scene": "주말 계획을 세울 때",
         "tie": "지난 주말에 돈을 쓰기 직전에 한 일이 {poles} 중 무엇과 닮았는지 떠올려 보세요. " + TIE_GUIDE,
     },
 }
 
-CHAPTER_HEADING_LABEL = {
-    "temperament": CHAPTERS["temperament"]["title"], "relationships": CHAPTERS["relationships"]["title"],
-    "work": "일과 공부", "resources": "돈과 시간",
-}
-CHAPTER_SUMMARY_COMPACT = {
-    "temperament": "기질", "relationships": "관계", "work": "일·공부", "resources": "돈·시간",
-}
+CHAPTER_HEADING_LABEL = {key: chapter["title"] for key, chapter in CHAPTERS.items()}
 CONTRAST_CONTEXT = {
     "temperament": "선택 앞에서는",
     "relationships": "사람 앞에서는",
@@ -249,32 +243,32 @@ TIE_SELF_CHECK = {
 # Alternatives within a theme share one concrete situation, including multi-way ties.
 SCENES = {
     "temperament": {
-        "initiative": "이건 처음 보는데 한번 먹어 볼까?",
-        "structure": "늘 먹던 걸로 할까?",
-        "connection": "여기선 뭐가 맛있어?",
-        "reflection": "이건 굽는 걸까, 찌는 걸까?",
-        "adaptation": "이건 맵대. 우리 둘 다 먹을 수 있는 걸로 바꿀까?",
+        "initiative": "낯선 요리를 주문하",
+        "structure": "평소 즐겨 먹는 메뉴를 찾",
+        "connection": "일행에게 좋아하는 음식을 묻",
+        "reflection": "재료와 조리법을 꼼꼼히 읽",
+        "adaptation": "매운 음식을 못 먹는 일행에 맞춰 주문을 바꾸",
     },
     "relationships": {
-        "initiative": "이번엔 같이 전시 보러 갈까?",
-        "structure": "늘 보던 토요일 어때?",
-        "connection": "넌 언제가 편해?",
-        "reflection": "지난번에 어디 가자고 했더라?",
-        "adaptation": "야근이면 내가 그쪽으로 갈까?",
+        "initiative": "새로운 장소를 제안하",
+        "structure": "늘 만나던 요일을 고르",
+        "connection": "상대에게 편한 시간을 묻",
+        "reflection": "지난 대화에서 함께 가자던 곳을 찾",
+        "adaptation": "상대의 일정에 맞춰 시간을 옮기",
     },
     "work": {
-        "initiative": "첫 장부터 만들어 볼까?",
-        "structure": "지난 발표 목차를 다시 쓸까?",
-        "connection": "누구랑 어느 부분을 나눠 맡지?",
-        "reflection": "이 숫자는 어디서 나왔지?",
-        "adaptation": "시간이 줄었네. 어디를 덜어 낼까?",
+        "initiative": "떠오른 생각을 첫 장에 바로 적",
+        "structure": "지난번 목차에 맞춰 자료를 정리하",
+        "connection": "팀원들과 각자 맡을 부분을 정하",
+        "reflection": "자료에 나온 통계의 출처를 확인하",
+        "adaptation": "주어진 시간에 맞춰 예시를 두 개에서 하나로 줄이",
     },
     "resources": {
-        "initiative": "이번 주말엔 처음 해 보는 일에 시간을 써 볼까?",
-        "structure": "한 주 생활비부터 빼 둘까?",
-        "connection": "차비는 어떻게 나눌까?",
-        "reflection": "지난 주말엔 얼마를 썼더라?",
-        "adaptation": "남은 돈으로는 하루만 다녀올까?",
+        "initiative": "새로 배워 보고 싶은 일에 시간을 배정하",
+        "structure": "다음 주 생활비를 따로 빼 두",
+        "connection": "함께 갈 친구와 차비를 어떻게 나눌지 정하",
+        "reflection": "지난 주말에 쓴 금액부터 확인하",
+        "adaptation": "남은 예산에 맞춰 1박 여행을 당일치기로 바꾸",
     },
 }
 
@@ -286,11 +280,12 @@ def _scene(theme_id, summary):
     if not poles:
         return ""
     situation = CHAPTERS[theme_id]["scene"]
-    lines = [f"“{SCENES[theme_id][p]}”" for p in poles]
-    prompt = "말을" if theme_id == "relationships" else "생각을"
-    if len(lines) == 1:
-        return f"{lines[0]} {situation} 이런 {prompt} 했나요?"
-    return f"{' '.join(lines)} {situation} 어떤 {prompt} 먼저 했나요?"
+    actions = [SCENES[theme_id][pole] for pole in poles]
+    if len(actions) == 1:
+        return f"{situation} {actions[0]}는 모습이에요."
+    # Give every supported action the same weight, at most two per sentence.
+    sentences = ["기도 하고, ".join(actions[i:i + 2]) + "기도 해요." for i in range(0, len(actions), 2)]
+    return f"{situation} {' '.join(sentences)}"
 
 
 # Shared examples for a missing system-specific reading. Each describes an action
@@ -604,7 +599,7 @@ GLOSSARY = (
     {"term": "일지", "one_line": "일주 아래 글자로, 관계 장면에서 주로 봐요.",
      "detail": "일지의 오행에 따라 관계에서의 제안 문구가 달라져요. 실제 관계가 어떨지는 이 글자만으로 알 수 없어요."},
     {"term": "월지", "one_line": "월주 아래 글자로, 일과 배움의 리듬을 읽는 자리예요.",
-     "detail": "태어난 달의 지지를 오행으로 나눠 일·학습 장의 근거로 써요."},
+     "detail": f"태어난 달의 지지를 오행으로 나눠 {CHAPTER_HEADING_LABEL['work']} 장의 근거로 써요."},
     {"term": "오행", "one_line": "각 글자를 목·화·토·금·수로 나눈 다섯 가지 분류예요.",
      "detail": "이 리포트의 개수는 천간 네 글자와 지지 네 글자, 모두 여덟 글자를 센 값이에요. 지지 안에 숨은 글자(지장간)는 넣지 않아요."},
     {"term": "지장간", "one_line": "지지 안에 숨어 있는 천간이에요.",
@@ -614,7 +609,8 @@ GLOSSARY = (
     {"term": "명궁", "one_line": "자미두수 명반에서 ‘나’를 상징하는 자리예요.",
      "detail": "명궁에 배치된 별을 기질과 관계 장의 근거로 읽어요. 별 이름은 성격 점수가 아니에요."},
     {"term": "사화", "one_line": "자미두수의 화록·화권·화과·화기 네 별의 작용이에요.",
-     "detail": "이 리포트는 화록(자원), 화권·화과(일·학습)만 근거로 써요. 화기는 해석에 넣지 않아요."},
+     "detail": f"이 리포트는 화록({CHAPTER_HEADING_LABEL['resources']}), 화권·화과({CHAPTER_HEADING_LABEL['work']})만 "
+               "근거로 써요. 화기는 해석에 넣지 않아요."},
     {"term": "대운", "one_line": "전통 사주에서 인생을 10년 단위로 나눈 시기예요.",
      "detail": "이 리포트는 출생 성향만 다루므로 대운·세운을 계산하거나 해석하지 않아요. 시기를 살피려면 별도 풀이가 필요해요."},
     {"term": "기문국", "one_line": "출생 시각의 절기와 간지로 아홉 궁에 팔문·구성·팔신을 배치한 기문둔갑 판이에요.",
@@ -755,9 +751,9 @@ def _ordered_wins(wins):
 
 
 def _summary_titles(themes) -> str:
-    if len(themes) == 1:
-        return CHAPTER_HEADING_LABEL[themes[0]]
-    return _list_names(CHAPTER_SUMMARY_COMPACT[theme] for theme in themes)
+    titles = [CHAPTER_HEADING_LABEL[theme] for theme in themes]
+    # Avoid chaining 와/과 when a chapter title already contains 과.
+    return ", ".join(titles) if any("과 " in title for title in titles) else _list_names(titles)
 
 
 def _summary_counts(chapter, summary) -> tuple[int, int]:

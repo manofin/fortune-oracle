@@ -67,8 +67,12 @@ def check(context, base, out, width, scheme):
         assert response.value.request.post_data_json == {"birth_date": "2002-09-14"}
         expect(page.locator("#keyword-value")).to_have_text(response.value.json()["keyword"])
         expect(page.locator("#keyword-result")).to_be_focused()
+        sentence = page.locator("#keyword-question")
+        expect(sentence).to_have_text("2027년 4월 5일부터 5월 5일까지는 한동안 덮어 둔 작업을 다시 펼쳐 볼 때예요.")
+        expect(page.locator(".keyword-basis summary")).to_have_text("키워드와 시기를 고른 근거")
         page.locator(".keyword-basis summary").click()
-        expect(page.locator("#keyword-basis")).to_contain_text("식신")
+        for text in ("식신", "육합", "청명부터 입하 전날까지"):
+            expect(page.locator("#keyword-basis")).to_contain_text(text)
         capture("keyword")
         field.fill("19920308")
         expect(page.locator("#keyword-result")).to_be_hidden()
@@ -76,8 +80,11 @@ def check(context, base, out, width, scheme):
         submit.click()
         expect(page.locator("#keyword-error")).to_contain_text("다시")
         expect(page.locator("#keyword-value")).to_be_empty()
+        expect(sentence).to_be_empty()
+        expect(page.locator("#keyword-basis")).to_be_empty()
         submit.click()
         expect(page.locator("#keyword-value")).to_have_text("기회 고르기")
+        expect(sentence).to_contain_text("2027년 6월 6일부터 7월 6일까지")
         assert KEYWORD in apis and "/api/profile" not in apis
 
     opener = page.locator(".book-open")

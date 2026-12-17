@@ -239,7 +239,7 @@ def test_report_and_web_copy_omit_template_fillers(monkeypatch):
     static = ROOT / "web/harujido_web/static"
     for text in (json.dumps(report, ensure_ascii=False), (static / "index.html").read_text(),
                  (static / "app.js").read_text()):
-        for phrase in ("이번 기질 풀이", "이번 관계 풀이", "이번 일·학습 풀이", "이번 자원 관리 풀이",
+        for phrase in ("이번 기질 풀이", "이번 관계 풀이", "이번 일과 공부 풀이", "이번 돈과 시간 풀이",
                        "이번 계산에서", "이번 풀이에", "이번 풀이의"):
             assert phrase not in text, phrase
 
@@ -249,7 +249,7 @@ def test_named_lead_addresses_the_reader_warmly(pole):
     lead = _lead_with_votes([pole], NAME)
     assert lead["kicker"] == f"{NAME}님의 한 줄 요약"
     assert lead["conclusion"] == f"사주로만 읽으면 네 장면 모두에서 {story.LEAD_UNITY_CLAUSE[pole]}"
-    assert lead["analogy"] == (f"{NAME}님의 기질, 관계, 일·공부와 돈·시간은 "
+    assert lead["analogy"] == (f"{NAME}님의 기질, 관계, 일과 공부, 돈과 시간은 "
                                f"{story.POLE_LABELS[pole]}{story._particle(story.POLE_LABELS[pole], '을', '를')} 사주 1개 체계가 짚었어요.")
 
 
@@ -260,7 +260,7 @@ def test_named_adaptation_lead_matches_the_requested_voice(monkeypatch):
     assert lead["pole"] == "adaptation"
     assert lead["kicker"] == f"{NAME}님의 한 줄 요약"
     assert lead["conclusion"] == "대부분의 장면에서 상황에 맞춰 움직이는 사람."
-    assert lead["analogy"] == (f"{NAME}님의 기질은 5개 중 4개가 유연함, 관계와 일·공부는 3개 중 2개가 유연함을 짚었어요. "
+    assert lead["analogy"] == (f"{NAME}님의 기질은 5개 중 4개가 유연함, 관계, 일과 공부는 3개 중 2개가 유연함을 짚었어요. "
                                "돈과 시간은 체계마다 의견이 갈렸어요.")
     intro, *_, limits = result["chapters"]
     assert intro["paragraphs"] == [f"네 장면에서 {NAME}님이 어떻게 움직이는지 다섯 체계로 봤어요."]
@@ -283,7 +283,7 @@ def test_missing_name_falls_back_to_warm_copy_without_empty_honorific(monkeypatc
     lead = result["lead"]
     assert lead["kicker"] == "한 줄 요약"
     assert lead["conclusion"] == "대부분의 장면에서 상황에 맞춰 움직이는 사람."
-    assert lead["analogy"].startswith("기질은 5개 중 4개가 유연함, 관계와 일·공부는 3개 중 2개가 유연함을 짚었어요.")
+    assert lead["analogy"].startswith("기질은 5개 중 4개가 유연함, 관계, 일과 공부는 3개 중 2개가 유연함을 짚었어요.")
     for text in _reader_prose(result):
         assert "님" not in text, text
         assert not re.search(r"(^|\s)(의|은|는|께) ", text), text
@@ -844,7 +844,7 @@ def test_synthetic_chapter_cards_differ_and_mark_a_repeated_pole(case):
 def test_third_card_on_one_pole_says_yeoksi():
     claims = _claims([("bazi", "connection"), ("western", "connection"), ("vedic", "connection"),
                       ("qimen", "reflection")])
-    blocks = story.build_theme_chapters([{"id": "work", "title": "일·학습", "claims": claims}],
+    blocks = story.build_theme_chapters([{"id": "work", "title": "일과 공부", "claims": claims}],
                                         [], story.METHOD_LABELS)[0]["paragraph_blocks"]
     cards = {block["system"]: block["text"] for block in blocks if block["system"] != "cross"}
     assert cards["saju"].endswith("그래서 ‘소통’ 쪽으로 봐요.")
