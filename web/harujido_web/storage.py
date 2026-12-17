@@ -9,12 +9,13 @@ import secrets
 import sqlite3
 import time
 
-from .metrics import INVITE_FRIEND_READ, INVITE_READ, TODAY_ACTIONS, TODAY_VIEW
+from . import feedback
+from .metrics import INVITE_FRIEND_READ, INVITE_READ, TODAY_ACTIONS, TODAY_VIEW, metric_day
 
 
 INVITE_LIFETIME = 72 * 60 * 60
 INVITE_READ_LIMIT = 5
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _ensure_v1_schema(db):
@@ -40,7 +41,20 @@ def _ensure_v1_schema(db):
     db.execute("CREATE INDEX IF NOT EXISTS compat_invite_expiry ON compat_invites(expires_at)")
 
 
-_MIGRATIONS = ()
+def _migrate_v2_campaign_feedback(db):
+    # No user, session or request identifiers. The daily receipt is stored separately.
+    db.execute("""CREATE TABLE campaign_feedback (
+        day TEXT NOT NULL, campaign TEXT NOT NULL, text TEXT NOT NULL)""")
+    db.execute("CREATE INDEX campaign_feedback_day ON campaign_feedback(day)")
+    # An insertion-ordered rowid would let readers pair receipts and text by order.
+    db.execute("""CREATE TABLE feedback_receipts (
+        session_id TEXT NOT NULL REFERENCES web_sessions(id) ON DELETE CASCADE,
+        day TEXT NOT NULL, campaign TEXT NOT NULL,
+        PRIMARY KEY (session_id, day, campaign)) WITHOUT ROWID""")
+    db.execute("CREATE INDEX feedback_receipt_day ON feedback_receipts(day)")
+
+
+_MIGRATIONS = ((2, _migrate_v2_campaign_feedback),)
 
 
 class WebStore:
@@ -55,12 +69,11 @@ class WebStore:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
                 raise RuntimeError(f"Unsupported web store schema version {version} (supported <= {SCHEMA_VERSION})")
-            if version <= 1:
-                # Re-verify baseline tables and legacy pre-counter upgrades idempotently.
-                _ensure_v1_schema(db)
-                if version < 1:
-                    db.execute("PRAGMA user_version = 1")
-                    version = 1
+            # Re-verify baseline tables and legacy pre-counter upgrades idempotently.
+            _ensure_v1_schema(db)
+            if version < 1:
+                db.execute("PRAGMA user_version = 1")
+                version = 1
             for target_version, migrate in _MIGRATIONS:
                 if version < target_version:
                     migrate(db)
@@ -84,22 +97,24 @@ class WebStore:
         return hashlib.sha256(token.encode()).hexdigest()
 
     @staticmethod
-    def _purge_expired(db):
+    def _purge_expired(db, today):
         now = int(time.time())
         db.execute("DELETE FROM compat_invites WHERE expires_at <= ?", (now,))
+        db.execute("DELETE FROM feedback_receipts WHERE day < ?", (today,))
+        db.execute("DELETE FROM campaign_feedback WHERE day < ?", (feedback.first_day(today),))
         return db.execute("DELETE FROM web_sessions WHERE expires <= ?", (now,)).rowcount
 
-    def create(self, lifetime):
+    def create(self, lifetime, *, today=None):
         token = secrets.token_hex(32)
         with self.connect() as db:
-            self._purge_expired(db)
+            self._purge_expired(db, today or metric_day())
             db.execute("INSERT INTO web_sessions(id, expires) VALUES (?, ?)",
                        (self.key(token), int(time.time()) + lifetime))
         return token
 
-    def purge_expired(self):
+    def purge_expired(self, *, today=None):
         with self.connect() as db:
-            return self._purge_expired(db)
+            return self._purge_expired(db, today or metric_day())
 
     def existing_session_ids(self, session_ids):
         ids = list(session_ids)
@@ -244,13 +259,16 @@ class WebStore:
             ON CONFLICT(day, event, view) DO UPDATE SET count = count + 1""", (day, event, view))
 
     def interests(self, token, day):
-        """This live session's explicit interest receipts for one KST day (read only)."""
+        """This live session's choices for one KST day. Never read feedback text."""
         with self.connect() as db:
-            rows = db.execute("""SELECT r.event, r.view FROM metric_receipts r
-                JOIN web_sessions s ON s.id = r.session_id
-                WHERE r.session_id = ? AND r.day = ? AND s.expires > ?
-                AND r.event IN ('premium_interest', 'product_sample_interest')
-                ORDER BY r.event, r.view""", (self.key(token), day, int(time.time()))).fetchall()
+            rows = db.execute("""WITH live AS (
+                    SELECT id AS session_id, ? AS day FROM web_sessions WHERE id = ? AND expires > ?
+                )
+                SELECT event, view FROM live JOIN metric_receipts USING (session_id, day)
+                WHERE event IN ('premium_interest', 'product_sample_interest')
+                UNION ALL
+                SELECT ?, campaign FROM live JOIN feedback_receipts USING (session_id, day)
+                ORDER BY event, view""", (day, self.key(token), int(time.time()), feedback.RECEIPT)).fetchall()
         return [(row["event"], row["view"]) for row in rows]
 
     def record_event(self, token, day, event, view):
@@ -281,28 +299,41 @@ class WebStore:
                 self._increment_count(db, day, event, view)
         return True
 
-    def record_sample_event(self, token, day, event, view):
-        """Return inserted/duplicate, session_expired, or sample_not_viewed atomically.
+    def record_sample_event(self, token, day, event, view, *, feedback_text=None):
+        """Serialize the live-session, preview and exclusive-choice checks with the write.
 
-        Reserve the writer before checking the live session and prerequisite so
-        deletion and concurrent retries cannot invalidate the acknowledgement.
-        Receipts cascade away with sessions; anonymous daily totals survive.
+        Feedback gets a receipt but never a metric count or a link from text to session.
+        A failed insert rolls the receipt back so that retry is safe.
         """
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            # A writer waiting across KST midnight can outlive yesterday's receipts.
+            # Resolve the request's clock only after acquiring the lock.
+            day = day() if callable(day) else day
             key = self.key(token)
             if db.execute("SELECT 1 FROM web_sessions WHERE id = ? AND expires > ?",
                           (key, int(time.time()))).fetchone() is None:
                 return "session_expired"
-            if event == "product_sample_interest" and db.execute(
-                """SELECT 1 FROM metric_receipts
-                   WHERE session_id = ? AND day = ? AND event = 'product_sample_viewed' AND view = ?""",
-                (key, day, view),
-            ).fetchone() is None:
-                return "sample_not_viewed"
+            if event in ("product_sample_interest", feedback.RECEIPT):
+                receipts = {row["event"] for row in db.execute(
+                    "SELECT event FROM metric_receipts WHERE session_id = ? AND day = ? AND view = ?",
+                    (key, day, view),
+                )}
+                if "product_sample_viewed" not in receipts:
+                    return "sample_not_viewed"
+                if db.execute("SELECT 1 FROM feedback_receipts WHERE session_id = ? AND day = ? AND campaign = ?",
+                              (key, day, view)).fetchone():
+                    return "feedback_already_submitted"
+                if event == feedback.RECEIPT:
+                    if "product_sample_interest" in receipts:
+                        return "interest_already_recorded"
+                    db.execute("INSERT INTO feedback_receipts VALUES (?, ?, ?)", (key, day, view))
+                    db.execute("INSERT INTO campaign_feedback(day, campaign, text) VALUES (?, ?, ?)",
+                               (day, view, feedback_text))
+                    return "inserted"
             inserted = db.execute("INSERT OR IGNORE INTO metric_receipts VALUES (?, ?, ?, ?)",
                                   (key, day, event, view)).rowcount
-            if inserted:
-                db.execute("""INSERT INTO metric_counts VALUES (?, ?, ?, 1)
-                    ON CONFLICT(day, event, view) DO UPDATE SET count = count + 1""", (day, event, view))
-            return "inserted" if inserted else "duplicate"
+            if not inserted:
+                return "duplicate"
+            self._increment_count(db, day, event, view)
+            return "inserted"

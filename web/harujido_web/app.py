@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from flask import Flask, g, jsonify, request, render_template, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from . import metrics, service
+from . import feedback, metrics, service
 from .chart_boundary import cacheable_time_frame, valid_premium_intro
 from .storage import WebStore
 from .rate_limit import FixedWindowLimiter
@@ -576,6 +576,7 @@ def create_app(config=None):
         READING_CACHE_TTL_SECONDS=86400,
         RATE_LIMIT_REQUESTS=120, RATE_LIMIT_WINDOW=60, RATE_LIMIT_CAPACITY=4096,
         RATE_LIMIT_INGRESS_REQUESTS=3600,
+        FEEDBACK_RATE_LIMIT_REQUESTS=20, FEEDBACK_RATE_LIMIT_WINDOW=600,
         TRUSTED_PROXY_HOPS=0, TRUSTED_PROXIES=("127.0.0.1", "::1"),
     )
     remaining_env = {key: value for key, value in os.environ.items() if key.startswith("HARUJIDO_")}
@@ -633,8 +634,17 @@ def create_app(config=None):
         app.config["RATE_LIMIT_CAPACITY"],
     )
     app.extensions["harujido_ingress_limiter"] = ingress
+    feedback_limiter = FixedWindowLimiter(
+        app.config["FEEDBACK_RATE_LIMIT_REQUESTS"], app.config["FEEDBACK_RATE_LIMIT_WINDOW"],
+        app.config["RATE_LIMIT_CAPACITY"],
+    )
+    app.extensions["harujido_feedback_limiter"] = feedback_limiter
+
+    def current_day():
+        return metrics.metric_day(app.config["NOW"])
+
     store = WebStore(app.config["WEB_STORE"])
-    store.purge_expired()
+    store.purge_expired(today=current_day())
     app.extensions["harujido_store"] = store
 
     def reading_cache_ttl():
@@ -651,7 +661,7 @@ def create_app(config=None):
         def cleanup():
             while not stop.wait(app.config["CLEANUP_INTERVAL"]):
                 try:
-                    store.purge_expired()
+                    store.purge_expired(today=current_day())
                     reading_cache.purge_expired(live_check=store.existing_session_ids)
                 except Exception:
                     app.logger.error("harujido-web: expired session cleanup failed")
@@ -697,7 +707,7 @@ def create_app(config=None):
 
     def measure(token, event, view):
         try:
-            store.record_event(token, metrics.metric_day(app.config["NOW"]), event, view)
+            store.record_event(token, current_day(), event, view)
         except Exception:
             # Measurement must not break registration or expose the input in logs.
             app.logger.warning("harujido-web: measurement unavailable")
@@ -705,18 +715,21 @@ def create_app(config=None):
     def current_today_layout(view):
         return view in (metrics.EVIDENCE_FIRST, metrics.WIDE)
 
-    def todays_interest(token):
-        day = metrics.metric_day(app.config["NOW"])
+    def todays_choices(token, day):
         found = {"day": day, "premium_interest": [], "product_sample_interest": []}
+        submitted = []
         try:
             for event, view in store.interests(token, day) if token else ():
                 # Retired labels stay in old receipts; never offer them to the page.
-                if view in metrics.CLIENT_EVENTS[event]:
+                if event == feedback.RECEIPT:
+                    if view == feedback.CAMPAIGN:
+                        submitted.append(view)
+                elif view in metrics.CLIENT_EVENTS[event]:
                     found[event].append(view)
         except Exception:
             # Display only: an unknown state must not block the session.
             app.logger.warning("harujido-web: interest state unavailable")
-        return found
+        return found, {"day": day, "campaigns": submitted}
 
     @app.before_request
     def boundaries():
@@ -747,6 +760,8 @@ def create_app(config=None):
         except Exception:
             if request.path == "/api/events" and request.method == "POST":
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
+            if request.path == "/api/feedback" and request.method == "POST":
+                return error("feedback_unavailable", "의견을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
             raise
         if not session_free and token and g.record is None:
             reading_cache.invalidate(store.key(token))
@@ -768,8 +783,14 @@ def create_app(config=None):
                     return error("csrf_invalid", "요청을 확인하지 못했습니다. 화면을 새로고침해 주세요.", 403)
             origin = request.headers.get("Origin")
             expected_origin = public_origin or request.host_url.rstrip("/")
-            if (origin or request.endpoint in {"invite_reading", "new_year_keyword"}) and (origin or "").rstrip("/") != expected_origin:
+            needs_origin = request.endpoint in {"invite_reading", "new_year_keyword", "submit_feedback"}
+            if (origin or needs_origin) and (origin or "").rstrip("/") != expected_origin:
                 return error("origin_invalid", "요청한 화면의 주소를 확인해 주세요.", 403)
+            if request.endpoint == "submit_feedback":
+                # Bound repeated submissions even when a client rotates session cookies.
+                decision = feedback_limiter.consume(peer)
+                if decision.error:
+                    return limited_response(decision)
 
     def accepts_gzip():
         return request.accept_encodings.best_match(("gzip", "identity")) == "gzip"
@@ -949,6 +970,7 @@ def create_app(config=None):
         return {
             "public_origin": public_origin or request.host_url.rstrip("/"),
             "business": _business_context(),
+            "feedback_retention_days": feedback.RETENTION_DAYS,
         }
 
     @app.get("/")
@@ -975,7 +997,8 @@ def create_app(config=None):
     @app.get("/2027")
     @app.get("/2027/")
     def new_year_page():
-        return render_template("new-year.html", channels=sorted(metrics.ENTRY_CHANNELS))
+        return render_template("new-year.html", channels=sorted(metrics.ENTRY_CHANNELS),
+                               feedback_max=feedback.MAX_LENGTH)
 
     @app.get("/samples")
     @app.get("/samples/")
@@ -999,6 +1022,7 @@ def create_app(config=None):
             birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
             retention_days=(lambda days: int(days) if days.is_integer() else round(days, 2))(
                 app.config["SESSION_LIFETIME"] / 86400),
+            feedback_rate_window=feedback_limiter.window,
             rate_window=app.config["RATE_LIMIT_WINDOW"],
         )
 
@@ -1008,7 +1032,8 @@ def create_app(config=None):
 
     @app.get("/api/session")
     def bootstrap():
-        token = g.token if g.record is not None else store.create(app.config["SESSION_LIFETIME"])
+        day = current_day()
+        token = g.token if g.record is not None else store.create(app.config["SESSION_LIFETIME"], today=day)
         profile = g.record["profile"] if g.record else None
         expires = store.session_expires(token)
         if expires is None or expires <= time.time():
@@ -1020,9 +1045,9 @@ def create_app(config=None):
                        "birth_date_input": profile["birth_date"], **profile}
         measure(token, *metrics.VISIT)
         window = service.reading_window(profile, app.config["NOW"])
+        interest, submitted = todays_choices(g.token if g.record is not None else None, day)
         response = jsonify(ok=True, profile=profile, csrf=csrf(token), storage="this_browser", retention_days=90,
-                           reading_window=window,
-                           interest=todays_interest(g.token if g.record is not None else None))
+                           reading_window=window, interest=interest, feedback=submitted)
         response.headers["X-Harujido-Session-Expires"] = str(expires)
         if g.record is None:
             response.set_cookie(app.config["COOKIE_NAME"], token, max_age=app.config["SESSION_LIFETIME"],
@@ -1092,7 +1117,7 @@ def create_app(config=None):
                 return error("origin_invalid", "요청한 화면의 주소를 확인해 주세요.", 403)
         if name in metrics.PRODUCT_SAMPLE_EVENTS:
             try:
-                result = store.record_sample_event(g.token, metrics.metric_day(app.config["NOW"]), name, view)
+                result = store.record_sample_event(g.token, current_day, name, view)
             except Exception:
                 app.logger.warning("harujido-web: sample measurement unavailable")
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
@@ -1100,6 +1125,8 @@ def create_app(config=None):
                 return expired_session()
             if result == "sample_not_viewed":
                 return error("sample_not_viewed", "샘플을 먼저 읽은 뒤 관심을 표시해 주세요.", 409)
+            if result == "feedback_already_submitted":
+                return error(result, "오늘 이미 의견을 보냈어요.", 409)
             if result not in {"inserted", "duplicate"}:
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
             return jsonify(ok=True), 202
@@ -1109,7 +1136,7 @@ def create_app(config=None):
             # This explicit user action needs an honest acknowledgement. Other
             # funnel events remain best-effort so metrics cannot break readings.
             try:
-                inserted = store.record_event(g.token, metrics.metric_day(app.config["NOW"]), name, view)
+                inserted = store.record_event(g.token, current_day(), name, view)
                 if not inserted and store.find(g.token) is None:
                     return expired_session()
             except Exception:
@@ -1118,6 +1145,41 @@ def create_app(config=None):
         else:
             measure(g.token, name, view)
         return jsonify(ok=True), 202
+
+    @app.post("/api/feedback")
+    def submit_feedback():
+        if not request.is_json:
+            return error("invalid_request", "요청 형식을 확인해 주세요.", 415)
+        try:
+            text = feedback.parse(request.get_json(silent=True, cache=False))
+        except ValueError as exc:
+            code = str(exc)
+            if code == "empty_feedback":
+                return error(code, "의견을 입력해 주세요.", 400, "text")
+            if code == "feedback_too_long":
+                return error(code, f"의견은 {feedback.MAX_LENGTH}자 이내로 입력해 주세요.", 400, "text")
+            if code == "invalid_campaign":
+                return error(code, "의견을 보낼 리포트를 확인해 주세요.", 400, "campaign")
+            return error("invalid_feedback", "의견 입력을 확인해 주세요.", 400, "text")
+        try:
+            result = store.record_sample_event(
+                g.token, current_day, feedback.RECEIPT, feedback.CAMPAIGN,
+                feedback_text=text,
+            )
+        except Exception:
+            app.logger.warning("harujido-web: feedback storage unavailable")
+            return error("feedback_unavailable", "의견을 보내지 못했어요. 잠시 후 다시 눌러 주세요.", 503)
+        if result == "session_expired":
+            return expired_session()
+        if result == "sample_not_viewed":
+            return error(result, "미리보기를 먼저 연 뒤 의견을 남길 수 있어요.", 409)
+        if result == "interest_already_recorded":
+            return error(result, "오늘 이미 이 가격에 관심을 표시했어요.", 409)
+        if result == "feedback_already_submitted":
+            return error(result, "오늘 이미 의견을 보냈어요.", 409)
+        if result != "inserted":
+            return error("feedback_unavailable", "의견을 보내지 못했어요. 잠시 후 다시 눌러 주세요.", 503)
+        return jsonify(ok=True), 201
 
     @app.delete("/api/profile")
     def delete_profile():
@@ -1269,7 +1331,7 @@ def create_app(config=None):
         result = service.invite_compatibility(profile, partner)
         # A reserved read may finish at the cap, but never after revocation or TTL expiry.
         try:
-            active = (store.record_invite_read(token, metrics.metric_day(app.config["NOW"]))
+            active = (store.record_invite_read(token, current_day())
                       if result["ok"] else store.invite_available(token, reserved=True))
         except Exception:
             app.logger.warning("harujido-web: invite measurement unavailable")

@@ -419,7 +419,7 @@ def test_public_origin_accepts_all_operator_fields(tmp_path, retention_days):
         assert phrase not in text
     assert ("회원가입과 계정이 없는 구조이므로, 브라우저 쿠키를 삭제하거나 분실하면 서버에서 "
             "이용자를 특정할 수 없어 별도 열람·정정·삭제 처리가 어렵습니다. "
-            f"해당 세션과 저장 정보는 생성일로부터 {retention_days}일이 지나면 자동 파기됩니다.") in text
+            f"해당 세션과 세션에 연결된 정보는 생성일로부터 {retention_days}일이 지나면 자동 파기됩니다.") in text
     for number in ("1833-6972", "118", "1301", "182"):
         assert f": {number} ·" in text
 
