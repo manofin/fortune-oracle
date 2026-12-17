@@ -787,14 +787,15 @@ body:has(#profile-card:not([hidden])) #read-cta { display: none; }
 .chapter-evidence-fold .system-block > p { font-size: 17px; }
 .chapter-body .chapter-summary .chapter-contrast { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: var(--green); }
 .chapter-summary .chapter-reading { margin: 0; font-size: 17px; line-height: 1.6; color: var(--ink); }
-.chapter-summary .chapter-basis-line { margin-top: 10px; font-size: 14px !important; line-height: 1.5; color: var(--muted); }
+.chapter-summary .chapter-basis-line { margin-top: 10px; word-break: keep-all; font-size: 14px !important; line-height: 1.5; color: var(--muted); }
+.chapter-basis-note { display: inline-block; max-width: 100%; }
 .chapter-summary .chapter-practice { margin-top: 12px; }
 .chapter-basis-detail { margin: 12px 0 4px; font-size: 15px; line-height: 1.65; color: var(--ink); }
 .chapter-tie-check { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--control); border-radius: 8px; }
 .chapter-tie-check p { margin: 0; }
 .chapter-tie-check p + p { padding-top: 6px; }
 .chapter-tie-check .label-tag { display: block; margin: 0 0 4px; font-size: var(--small); }
-.chapter-body .chapter-evidence-heading { margin: 22px 0 8px; font-size: 1rem; color: var(--green); }
+.reading-chapter .chapter-evidence-heading { margin: 22px 0 8px; font-size: 1rem; color: var(--green); }
 .chapter-evidence-heading.minority, .chapter-evidence-heading.split { padding-top: 16px; border-top: 1px solid var(--control); color: var(--muted); }
 .chapter-body > .system-block:last-child { margin-bottom: 0; }
 .system-block > p { margin: 0; color: var(--ink); }

@@ -19,10 +19,10 @@ _APPROACH = {
 }
 # Line 1: the dominant ten-god group as a concrete task.
 _SCENES = {
-    "비겁": "동료와 역할을 나누기", "식상": "예를 들어 설명하기", "재성": "일정에 맞춰 분량을 정하기",
+    "비겁": "동료와 역할을 나누기", "식상": "예를 들어 설명하기", "재성": "하루에 할 분량을 잡기",
     "관성": "시작 전에 담당 범위를 정하기", "인성": "지난 기록에서 단서를 찾기",
 }
-# Line 2: compare a specific action with what happened in the last such case.
+# Line 2: describe how a tendency can play out under pressure.
 _PRESSURE = {
     "甲": "마감이 겹친 날", "乙": "회의에서 반대에 부딪힌 날",
     "丙": "팀에 결과를 보고할 때", "丁": "질문을 한꺼번에 받았을 때",
@@ -31,11 +31,11 @@ _PRESSURE = {
     "壬": "팀을 대표해 결정할 때", "癸": "전체 과정을 요약할 때",
 }
 _TRADEOFFS = {
-    "비겁": "내 몫도 팀의 동의를 구한 뒤에 정했나요?",
-    "식상": "비유를 앞세우고 결론은 끝에 말했나요?",
-    "재성": "계획표부터 고치고 나중에 답을 보냈나요?",
-    "관성": "예외를 두지 않고 원칙대로 처리했나요?",
-    "인성": "자료를 더 찾은 뒤에야 답을 보냈나요?",
+    "비겁": "내 몫도 팀의 동의를 구한 뒤에 정해요.",
+    "식상": "비유를 앞세우고 결론은 끝에 전해요.",
+    "재성": "계획표부터 고치느라 답은 나중에 보내는 편이에요.",
+    "관성": "예외를 두기보다 원칙대로 처리하는 편이에요.",
+    "인성": "자료를 더 찾은 뒤에야 답을 보내는 편이에요.",
 }
 # Line 2 for tied groups: short labels that differ from the line 1 scenes.
 _TIE_LABELS = {
@@ -78,10 +78,10 @@ def _strength_text(stem, top, marker=None):
 
 def _tension_text(stem, top):
     if len(top) == 1:
-        return f"{_PRESSURE[stem]} {_TRADEOFFS[top[0]]}"
+        return f"{_PRESSURE[stem]}, {_TRADEOFFS[top[0]]}"
     labels = [f"‘{_TIE_LABELS[group]}’" for group in top]
     choices = f"{', '.join(labels[:-1])}와 {labels[-1]}"
-    return f"{_PRESSURE[stem]} {choices} 중 무엇부터 했나요?"
+    return f"{_PRESSURE[stem]}, {choices} 사이에서 저울질하는 편이에요."
 
 
 def _priority_reasons(strength, dm):

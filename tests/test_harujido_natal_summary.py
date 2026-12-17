@@ -298,11 +298,14 @@ def test_no_echo_for_every_master_group_tie_and_marker():
         for top in tops:
             tension = ns._tension_text(stem, top)
             assert not BANNED.search(tension)
+            assert tension.endswith("요.") and "?" not in tension, tension
+            check_narrative(tension)
             if len(top) == 1:
                 singles.add(tension)
             for marker in (None, *ns._MARKER_SCENES):
                 strength = ns._strength_text(stem, top, marker)
                 assert not BANNED.search(strength)
+                assert strength.count("맞춰") <= 1, strength
                 assert_no_echo(strength, tension, "")
                 assert not balance_trigrams & (trigrams(strength) | trigrams(tension))
                 assert not balance_roots & (roots(strength) | roots(tension)), (

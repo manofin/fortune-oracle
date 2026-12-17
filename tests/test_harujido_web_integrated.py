@@ -239,12 +239,13 @@ def test_shichen_term_crossing_defers_dayun_fields_and_uncertain_pillars(app):
     assert all(label not in crossing_fact for label in ("신미년", "임신년", "신축월", "임인월"))
 
 
-@pytest.mark.parametrize("position,profiles,labels,next_years", [
-    ("time", (("1988-12-30", "00:30"), ("1988-12-30", "02:30")), ("갑자시", "을축시"), (2036, 2036)),
-    ("year", (("1978-12-23", "12:30"), ("1968-12-15", "12:30")), ("무오년", "무신년"), (2034, 2031)),
+@pytest.mark.parametrize("position,profiles,labels,next_years,same_verdict", [
+    ("time", (("1988-12-30", "00:30"), ("1988-12-30", "02:30")), ("갑자시", "을축시"), (2036, 2036), True),
+    ("year", (("1978-12-23", "08:30"), ("1968-12-15", "08:30")), ("무오년", "무신년"), (2034, 2031), True),
+    ("year", (("1978-12-23", "12:30"), ("1968-12-15", "12:30")), ("무오년", "무신년"), (2034, 2031), False),
 ])
-def test_one_different_confirmed_pillar_distinguishes_same_conclusions(
-    app, tmp_path, monkeypatch, position, profiles, labels, next_years,
+def test_one_different_confirmed_pillar_distinguishes_profiles_with_same_top_poles(
+    app, tmp_path, monkeypatch, position, profiles, labels, next_years, same_verdict,
 ):
     monkeypatch.setenv("HARUJIDO_EPHEMERIS_PATH", str(tmp_path / "absent.bsp"))
     app.config["NOW"] = datetime(2026, 12, 7, 3, tzinfo=timezone.utc)
@@ -266,7 +267,7 @@ def test_one_different_confirmed_pillar_distinguishes_same_conclusions(
         for c in report["chapters"]:
             if c["group"] == "themes":
                 b = c["paragraph_blocks"][0]
-                top_poles.append(b["top_pole"])
+                top_poles.append((b["top_pole"], b["headline"]))
                 if b["top_pole"] is not None:
                     if b["system_count"] > 1 and b["top_count"] * 2 <= b["system_count"]:
                         assert b["headline"] == "갈림"
@@ -275,7 +276,9 @@ def test_one_different_confirmed_pillar_distinguishes_same_conclusions(
         results.append((report["lead"], top_poles, chart.json["pillars"], chart.json["time_frame"]))
 
     (left, left_poles, left_pillars, left_frame), (right, right_poles, right_pillars, right_frame) = results
-    assert left["conclusion"] == right["conclusion"] and left_poles == right_poles
+    assert [pole for pole, _ in left_poles] == [pole for pole, _ in right_poles]
+    assert (left_poles == right_poles) is same_verdict
+    assert (left["conclusion"] == right["conclusion"]) is same_verdict
     assert left["personal_fact"] != right["personal_fact"]
     assert [key for key in left_pillars if left_pillars[key] != right_pillars[key]] == [position]
     assert left_frame["annual"] == right_frame["annual"]
@@ -301,7 +304,8 @@ def test_equal_real_chapter_conclusions_yield_different_facts_and_time_frames(ap
         chart = client.get("/api/chart").json
         assert report["used_count"] == 2
         assert [c["paragraph_blocks"][0]["headline"] for c in report["chapters"]
-                if c["group"] == "themes"] == ["갈림"] * 3 + ["체계마다 갈림"]
+                if c["group"] == "themes"] == ["갈림"] * 4
+        assert report["lead"]["pole"] is None and "평소엔" not in report["lead"]["conclusion"]
         assert chart["pillars"]["day"] == pillar and korean in report["lead"]["personal_fact"]
         assert report["lead"]["personal_fact"] not in report["text"] and "time_frame" not in report
         leads.append(report["lead"])

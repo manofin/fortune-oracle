@@ -392,8 +392,20 @@ def main():
             turn_to(page, "resources")
             expect(page.locator("#read-cta")).to_be_visible(timeout=10000)
             expect(page.locator("#read-cta-free")).to_be_visible()
-            assert "마지막 장" in page.locator(".read-cta-copy").text_content()
-            passed.append("the choice bar stays hidden until the last theme, then appears")
+            copy = page.locator(".read-cta-copy")
+            expect(copy).to_have_text("성향 풀이를 다 읽었어요")
+            for number in (6, 7):
+                page.locator("#chapter-next").click()
+                expect(page.locator("#chapter-count")).to_have_text(f"{number} / 7")
+                expect(copy).to_be_visible()
+                expect(copy).to_have_text("성향 풀이를 다 읽었어요")
+            page.go_back()
+            expect(page.locator("#chapter-basis")).to_be_focused()
+            expect(page.locator("#chapter-count")).to_have_text("6 / 7")
+            expect(copy).to_be_visible()
+            expect(copy).to_have_text("성향 풀이를 다 읽었어요")
+            page.screenshot(path=args.output / "cta-back-basis.png")
+            passed.append("the bar confirms the end of the theme chapters on 5–7 and Back to 6")
 
             # --- leaving the last chapters hides the bar again (issue #17) ------
             turn_to(page, "work")

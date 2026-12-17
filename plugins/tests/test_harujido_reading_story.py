@@ -222,9 +222,12 @@ def test_tied_element_evidence_keeps_both_readings_in_why(monkeypatch):
     assert {c["pole"] for c in theme["claims"]} == {"adaptation", "initiative"}
     chapter = next(c for c in result["chapters"] if c["id"] == "resources")
     positions = chapter["why"]["positions"]
-    assert len(positions) == 2
-    assert any("→" in p and "유연함" in p for p in positions)
-    assert any("→" in p and "새 시도" in p for p in positions)
+    assert len(positions) == 1
+    assert "→" in positions[0] and "유연함" in positions[0] and "새 시도" in positions[0]
+    assert len(chapter["why"]["rules"]) == 2 and chapter["why_split_count"] == 1
+    assert result["text"].count("사주 · 팔자 오행 개수의 최다 항목:") == 1
+    for claim in theme["claims"]:
+        assert f"[{claim['evidence_ids'][0]}]" in result["text"]
     assert chapter["basis"].count("팔자 오행 개수의 최다 항목") == 1
 
 
@@ -377,7 +380,7 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
     assert lead["pole"] is None and lead["poles"] == []
     assert lead["conclusion"] == "장면마다 체계들의 의견이 갈렸어요."
     assert lead["analogy"] == "기질은 체계마다 의견이 갈렸어요."
-    assert chapter["paragraphs"][0].endswith("(소통)이 반반으로 나왔어요.")
+    assert chapter["paragraph_blocks"][0]["reading"].endswith("(소통)이 반반으로 나왔어요.")
     # A tied theme still gets its own scene and one action, not an empty page.
     assert chapter["scene"].endswith("했나요?") and chapter["practice"]
 
@@ -437,7 +440,7 @@ def test_split_lead_names_chapters_and_does_not_count_repeated_claims():
     chapters = story.build_theme_chapters(themes, [], report.METHODS)
     lead = story.build_lead(chapters)
     assert lead["pole"] is None and not lead["poles"]
-    assert lead["conclusion"] == "평소엔 정한 순서대로 가고, 돈과 시간 앞에서는 상황에 맞춰 바꾸는 사람."
+    assert lead["conclusion"] == "관계와 일·공부에서는 정한 순서대로 가고, 돈과 시간 앞에서는 상황에 맞춰 바꾸는 사람."
     assert lead["analogy"] == "관계와 일·공부는 1개 체계가 꾸준함, 돈과 시간은 1개 체계가 유연함을 짚었어요. 기질은 체계마다 의견이 갈렸어요."
 
 
@@ -453,7 +456,10 @@ def test_tie_scene_uses_only_the_tied_actions_in_each_domain(count):
         if count == 2:
             assert chapter["practice"] == story.TIE_SELF_CHECK[theme][tuple(poles)]
         else:
-            assert all(f"‘{story.POLE_LABELS[p]}’" in chapter["practice"] for p in poles)
+            reading = chapter["paragraph_blocks"][0]["reading"]
+            assert all(f"{story.TIED_ACTIONS[theme][p]}({story.POLE_LABELS[p]})" in reading for p in poles)
+            assert f"위 {story.count_word(count)} 가지 행동" in chapter["practice"]
+            assert chapter["practice"].endswith("그중 가까운 쪽이 이번 읽기의 중심이에요.")
 
 
 def test_tie_paragraph_distinguishes_a_tie_inside_one_system_from_a_tie_across_systems():
@@ -463,11 +469,11 @@ def test_tie_paragraph_distinguishes_a_tie_inside_one_system_from_a_tie_across_s
     summary = _tie_chapter("resources", mixed)["paragraph_blocks"][0]
     split = "사주는 ‘새 시도’ · ‘꾸준함’ · ‘탐구’ 세 방향에 걸쳐 어느 쪽에도 표를 더하지 않았어요."
     assert summary["mode"] == "solo" and summary["top_pole"] == "connection"
-    assert summary["basis_line"] == "2개 체계 중 1개가 소통"
+    assert summary["basis_line"] == "2개 체계 중 1개가 소통 · 사주는 세 방향(집계 제외)"
     assert summary["basis_detail"] == "자미두수(1개)에서 ‘소통’을 1순위로 꼽았어요. " + split
     inside = _tie_chapter("resources", mixed[:3])
     summary = inside["paragraph_blocks"][0]
-    assert summary["mode"] == "split" and not summary["basis_line"]
+    assert summary["mode"] == "split" and summary["basis_line"] == "사주는 세 방향(집계 제외)"
     assert summary["basis_detail"] == split
     assert summary["top_pole"] is None and not summary["tie_options"]
     assert inside["scene"] and inside["practice"]
@@ -596,7 +602,7 @@ def test_tied_bazi_elements_share_one_card_that_names_both_and_says_why(monkeypa
         # once and adds its second element with 에서도.
         assert chapter["paragraph_blocks"][0]["top_pole"] == "structure"
         assert chapter["paragraph_blocks"][0]["headline"] == "갈림"
-        assert chapter["paragraph_blocks"][0]["basis_line"] == "4개 체계 중 2개가 꾸준함"
+        assert chapter["paragraph_blocks"][0]["basis_line"] == "4개 체계 중 2개가 꾸준함 · 사주는 두 방향(집계 제외)"
         assert "자미두수·베딕 점성술(2개)에서 ‘꾸준함’" in chapter["paragraph_blocks"][0]["basis_detail"]
         assert "사주는 ‘새 시도’와 ‘꾸준함’ 두 방향" in chapter["paragraph_blocks"][0]["basis_detail"]
         assert "‘꾸준함’과 함께 ‘새 시도’ 쪽에서도 봐요." in text

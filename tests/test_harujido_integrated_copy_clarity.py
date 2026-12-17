@@ -591,7 +591,8 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
     if not leaders:
         assert summary["mode"] == "split" and not summary["top_pole"] and not summary["tie_options"]
         assert "동률" not in summary["text"] and "우세" not in summary["headline"]
-        assert summary["headline"] == "여러 방향" and not summary["basis_line"]
+        assert summary["headline"] == "여러 방향"
+        assert "표씩" not in summary["basis_line"] and "체계 중" not in summary["basis_line"]
         assert all(story.POLE_LABELS[p] in summary["reading"] for p in set.union(*poles.values()))
     elif len(leaders) == 1:
         assert summary["label"] == ("큰 줄기" if summary["mode"] == "solo" else "두 방향 비교")
@@ -601,11 +602,20 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
         if len(computed) == 1:
             assert summary["basis_line"] == f"{story.METHOD_LABELS[next(iter(computed))]} 1개 체계가 {pole_label}"
         else:
-            assert summary["basis_line"] == f"{len(computed)}개 체계 중 {peak}개가 {pole_label}"
+            assert summary["basis_line"].split(" · ")[0] == f"{len(computed)}개 체계 중 {peak}개가 {pole_label}"
     else:
         assert summary["label"] == "동률 비교"
-        assert summary["headline"] == "체계마다 갈림" and not summary["basis_line"]
+        assert summary["headline"] == "갈림"
+        assert summary["basis_line"].split(" · ")[0] == (
+            f"{len(computed)}개 체계에서 {story.count_word(len(leaders))} 방향에 {peak}표씩"
+        )
         assert all(f"({story.POLE_LABELS[p]})" in summary["reading"] for p in leaders)
+    for method in computed:
+        name = story.METHOD_LABELS[method]
+        if method in split:
+            assert f"{story._with_topic_particle(name)} {story.count_word(len(poles[method]))} 방향" in summary["basis_line"]
+        elif len(computed) > 1:
+            assert name not in summary["basis_line"]
     groups = (("majority", supporting), ("minority", computed - supporting - split), ("split", split))
     expected = [(system, role) for role, methods in groups
                 for method, system in story.SYSTEM_IDS.items() if method in methods]
