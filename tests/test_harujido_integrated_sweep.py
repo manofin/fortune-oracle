@@ -68,8 +68,12 @@ def assert_visible_votes(claims, summary):
             assert summary["mode"] == "solo" and summary["low_pole"] is None
     elif leaders:
         assert summary["headline"] == "갈림"
-        assert set(QUOTED.findall(summary["reading"])) == {POLES[p] for p in leaders}
-        assert summary["reading"].endswith("오가는 편이에요.")
+        if len(leaders) == 2:
+            assert set(QUOTED.findall(summary["reading"])) == {POLES[p] for p in leaders}
+            assert summary["reading"].endswith("오가는 편이에요.")
+        else:
+            assert not any(name in summary["reading"] for name in POLES.values())
+            assert {p for p, name in POLES.items() if name in summary["basis_line"]} == leaders
         assert "그중 가까운 쪽" not in summary["practice"]
         if len(leaders) < len(singles):
             assert f"각 {peak}표" in main

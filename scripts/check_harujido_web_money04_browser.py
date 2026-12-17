@@ -109,7 +109,9 @@ def check_case(page, base, case, output):
             assert block["reading"].endswith("편에 가까워요.") == qualified, block
         elif block["mode"] == "tie":
             assert block["headline"] == "갈림", block
-            assert all(opt["label"] in block["reading"] for opt in block["tie_options"]), block
+            options = block["tie_options"]
+            named = block["reading"] if len(options) == 2 else block["basis_line"]
+            assert all(opt["label"] in named for opt in options), block
     return {
         "poles": [block.get("top_pole") for block in theme_blocks],
         "headlines": [block["headline"] for block in theme_blocks],

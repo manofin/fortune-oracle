@@ -38,6 +38,7 @@ CHAPTERS = {
     "temperament": {
         "title": "기질",
         "context": "선택할 때는",
+        "multiway_reading": "선택할 때는 상황에 따라 중요하게 보는 기준이 달라지는 편이에요.",
         "closing": "같은 메뉴를 골라도 선택의 기준은 다를 수 있어요.",
         "scene": "처음 간 식당에서 메뉴판을 펼쳤을 때",
         "tie": "처음 간 식당에서 주문 전에 한 일이 {poles} 중 무엇과 닮았는지 떠올려 보세요. " + TIE_GUIDE,
@@ -45,6 +46,7 @@ CHAPTERS = {
     "relationships": {
         "title": "관계",
         "context": "관계에서는",
+        "multiway_reading": "약속을 잡을 때는 상대와 상황에 따라 맡는 역할이 달라지는 편이에요.",
         "closing": "약속을 잡는 짧은 대화에도 각자의 역할이 드러나요.",
         "scene": "친구와 약속을 잡을 때",
         "tie": "최근 약속을 잡을 때 내가 먼저 꺼낸 말이 {poles} 중 무엇과 닮았는지 살펴보세요. " + TIE_GUIDE,
@@ -52,6 +54,7 @@ CHAPTERS = {
     "work": {
         "title": "일과 공부",
         "context": "일과 공부에서는",
+        "multiway_reading": "일이나 공부를 시작할 때는 과제에 따라 첫 단계를 다르게 잡는 편이에요.",
         "closing": "발표를 준비하는 순서에 일하는 습관이 묻어나요.",
         "scene": "발표 과제를 받았을 때",
         "tie": "최근 끝낸 과제의 첫 메모를 펴고, 시작할 때 한 일이 {poles} 중 무엇과 닮았는지 살펴보세요. " + TIE_GUIDE,
@@ -59,6 +62,7 @@ CHAPTERS = {
     "resources": {
         "title": "돈과 시간",
         "context": "돈과 시간을 나눌 때는",
+        "multiway_reading": "그때 필요한 일에 따라 돈과 시간을 어디에 먼저 쓸지 정하는 편이에요.",
         "closing": "주말 예산과 일정에는 각자의 우선순위가 드러나요.",
         "scene": "주말 계획을 세울 때",
         "tie": "지난 주말에 돈을 쓰기 직전에 한 일이 {poles} 중 무엇과 닮았는지 떠올려 보세요. " + TIE_GUIDE,
@@ -1644,8 +1648,8 @@ def _tie_copy(theme_id, leaders):
         reading = f"{sides} 사이를 상황에 따라 오가는 편이에요."
         return reading, TIE_PRACTICE[theme_id][tuple(leaders)]
 
-    names = _list_names(f"‘{POLE_LABELS[p]}’" for p in leaders)
-    reading = f"{CHAPTERS[theme_id]['context']} 상황에 따라 {names} 사이를 오가는 편이에요."
+    # For three or more tied directions the evidence names each one.
+    reading = CHAPTERS[theme_id]["multiway_reading"]
     template, parts = TIE_PLANS[theme_id]
     items = _list_names(parts[p] for p in leaders)
     return reading, template.format(items=items + _particle(items, "을", "를"))
@@ -1696,7 +1700,7 @@ def _chapter_summary(theme_id, poles_of, labels, facts):
                 basis_line = f"{len(poles_of)}개 체계 중 {tied} 각 {peak}표, {rest}"
             else:
                 basis_line = f"{len(poles_of)}개 체계에서 {count_word(len(leaders))} 방향에 {peak}표씩"
-            if theme_id == "relationships":
+            if theme_id == "relationships" or len(leaders) >= 3:
                 if others:  # The 2:2:1 count already names all three directions.
                     basis_line += "로 해석이 갈려요"
                 else:

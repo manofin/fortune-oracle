@@ -274,7 +274,9 @@ def test_one_different_confirmed_pillar_distinguishes_profiles_with_same_top_pol
                     assert b["reading"].endswith("편에 가까워요.") == qualified
                 elif b["mode"] == "tie":
                     assert b["headline"] == "갈림"
-                    assert all(opt["label"] in b["reading"] for opt in b["tie_options"])
+                    options = b["tie_options"]
+                    named = b["reading"] if len(options) == 2 else b["basis_line"]
+                    assert all(opt["label"] in named for opt in options)
         results.append((report["lead"], top_poles, chart.json["pillars"], chart.json["time_frame"]))
 
     (left, left_poles, left_pillars, left_frame), (right, right_poles, right_pillars, right_frame) = results

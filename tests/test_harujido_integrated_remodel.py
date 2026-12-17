@@ -252,8 +252,14 @@ def assert_tie(block, theme, poles):
     assert block["mode"] == "tie" and block["headline"] == "갈림"
     assert block["top_pole"] is None and not block["contrast_note"]
     names = [story.POLE_LABELS[p] for p in poles]
-    assert QUOTED.findall(block["reading"]) == names
-    assert "상황에 따라" in block["reading"] and block["reading"].endswith("오가는 편이에요.")
+    if len(poles) == 2:
+        assert QUOTED.findall(block["reading"]) == names
+        assert block["reading"].endswith("사이를 상황에 따라 오가는 편이에요.")
+    else:
+        assert not any(name in block["reading"] for name in story.POLE_LABELS.values())
+        assert "·".join(names) in block["basis_line"]
+        for name in story.POLE_LABELS.values():
+            assert block["basis_line"].count(name) == names.count(name)
     assert "해석이 갈려요" not in block["reading"]
     assert block["text"].startswith(block["reading"] + " 근거: ")
     if theme == "relationships":
@@ -268,13 +274,30 @@ def assert_tie(block, theme, poles):
     assert block["practice"].endswith("세요.")
 
 
-@pytest.mark.parametrize("theme", story.CHAPTERS)
-def test_multiple_tied_directions_name_only_the_supported_actions(theme):
+@pytest.mark.parametrize("theme,pair_reading,multi_reading", [
+    ("temperament",
+     "새 선택지를 먼저 시도하는 ‘새 시도’와 처음 정한 기준을 지키는 ‘꾸준함’ 사이를 상황에 따라 오가는 편이에요.",
+     "선택할 때는 상황에 따라 중요하게 보는 기준이 달라지는 편이에요."),
+    ("relationships",
+     "먼저 연락해 만남을 제안하는 ‘새 시도’와 정한 약속을 지키는 ‘꾸준함’ 사이를 상황에 따라 오가는 편이에요.",
+     "약속을 잡을 때는 상대와 상황에 따라 맡는 역할이 달라지는 편이에요."),
+    ("work",
+     "새 방법부터 시도하는 ‘새 시도’와 정한 순서대로 끝까지 가는 ‘꾸준함’ 사이를 상황에 따라 오가는 편이에요.",
+     "일이나 공부를 시작할 때는 과제에 따라 첫 단계를 다르게 잡는 편이에요."),
+    ("resources",
+     "새 경험에 먼저 쓰는 ‘새 시도’와 정해 둔 예산을 지키는 ‘꾸준함’ 사이를 상황에 따라 오가는 편이에요.",
+     "그때 필요한 일에 따라 돈과 시간을 어디에 먼저 쓸지 정하는 편이에요."),
+], ids=list(story.CHAPTERS))
+def test_tie_reading_changes_at_three_directions_by_chapter(theme, pair_reading, multi_reading):
+    pair = summary("initiative", "structure", theme=theme)
+    assert pair["reading"] == pair_reading
     actions = story.TIE_PLANS[theme][1]
     for size in range(3, 6):
         for poles in combinations(story.POLE_LABELS, size):
             tied = summary(*reversed(poles), theme=theme)
             assert_tie(tied, theme, poles)
+            assert tied["reading"] == multi_reading
+            assert tied["basis_line"].startswith(f"{size}개 체계에서 {story.count_word(size)} 방향에 1표씩")
             assert [p for p, action in actions.items() if action in tied["practice"]] == list(poles)
 
 
@@ -445,7 +468,7 @@ def test_split_systems_stay_visible_without_voting_or_duplicating_evidence():
     assert cores[0]["basis_line"] == "5개 체계 중 2개가 꾸준함 · 자미두수는 두 방향(집계 제외)"
     assert cores[-1]["basis_line"] == "5개 체계 중 2개가 탐구 · 사주는 두 방향(집계 제외)"
     assert cores[0]["reading"] == "선택할 때는 처음 정한 기준을 지키는 편에 가까워요."
-    assert cores[1]["reading"] == "관계에서는 상황에 따라 ‘새 시도’, ‘꾸준함’, ‘소통’과 ‘탐구’ 사이를 오가는 편이에요."
+    assert cores[1]["reading"] == "약속을 잡을 때는 상대와 상황에 따라 맡는 역할이 달라지는 편이에요."
     assert cores[1]["practice"] == "다음 약속을 잡을 때 새로 가 볼 곳, 늘 만나던 요일, 상대가 편한 시간과 지난번에 나온 제안을 한 메시지에 담아 보세요."
     assert cores[2]["reading"] == "새 방법이 떠올라도 하던 문제는 끝까지 풀고 나서 바꿔요."
     assert cores[3]["reading"] == "돈과 시간을 나눌 때는 지난 기록부터 살피는 편에 가까워요."

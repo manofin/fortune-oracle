@@ -474,14 +474,16 @@ def test_tie_scene_uses_only_the_tied_actions_in_each_domain(count):
         actions = story.SCENES[theme]
         assert [p for p, action in actions.items() if action in chapter["scene"]] == poles
         core = chapter["paragraph_blocks"][0]
-        assert [p for p, name in story.POLE_LABELS.items() if f"‘{name}’" in core["reading"]] == poles
         assert "해석이 갈려요" not in core["reading"] and story.TIE_GUIDE not in chapter["practice"]
         if theme == "relationships":
             assert all(story.POLE_LABELS[p] in core["basis_line"] for p in poles)
             assert "해석이 갈려요" in core["basis_line"]
         if count == 2:
+            assert [p for p, name in story.POLE_LABELS.items() if f"‘{name}’" in core["reading"]] == poles
             assert chapter["practice"] == story.TIE_PRACTICE[theme][tuple(poles)]
         else:
+            assert core["reading"] == story.CHAPTERS[theme]["multiway_reading"]
+            assert [p for p, name in story.POLE_LABELS.items() if name in core["basis_line"]] == poles
             actions = story.TIE_PLANS[theme][1]
             assert [p for p, action in actions.items() if action in chapter["practice"]] == poles
 

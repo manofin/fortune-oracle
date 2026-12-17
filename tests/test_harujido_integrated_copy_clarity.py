@@ -628,7 +628,8 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
         if theme_id == "relationships":
             assert all(story.POLE_LABELS[p] in summary["basis_line"] for p in leaders)
             assert "해석이 갈려요" in summary["basis_line"]
-        assert {p for p, name in story.POLE_LABELS.items() if f"‘{name}’" in summary["reading"]} == set(leaders)
+        named = summary["reading"] if len(leaders) == 2 else summary["basis_line"]
+        assert {p for p, name in story.POLE_LABELS.items() if name in named} == set(leaders)
     for method in computed:
         name = story.METHOD_LABELS[method]
         if method in split:
