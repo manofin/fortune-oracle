@@ -34,8 +34,17 @@
 #keyword-date { width: 100%; min-width: 0; border: 1px solid var(--control); color: var(--ink); background: var(--white); font-variant-numeric: tabular-nums; }
 #keyword-date::placeholder { color: var(--muted); opacity: 1; }
 #keyword-date[aria-invalid=true] { border-color: var(--danger); }
-#keyword-submit { flex: none; padding-inline: clamp(1rem, 2vw, 1.85rem); font-weight: 680; background: var(--green); color: var(--on-green); border: 1px solid var(--green); }
-#keyword-submit:disabled { background: var(--soft); color: var(--muted); border-color: var(--line); }
+/* The enabled and disabled states reverse text contrast. Change both colors together. */
+#keyword-submit {
+  flex: none;
+  padding-inline: clamp(1rem, 2vw, 1.85rem);
+  font-weight: 680;
+  background: var(--green);
+  color: var(--on-green);
+  border: 1px solid var(--green);
+  transition-property: border-color;
+}
+#keyword-submit:disabled { background: var(--soft); color: var(--muted); border-color: var(--control); }
 #keyword-note, .keyword-basis { color: var(--muted); font-size: .875rem; margin: .7rem 0 0; }
 #keyword-error:not(:empty) { color: var(--danger); font-size: .9rem; margin: .75rem 0 0; }
 #keyword-error:empty { display: none; }
