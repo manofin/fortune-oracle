@@ -58,7 +58,10 @@ def check(context, base, out, width, scheme):
     field, submit = page.locator("#keyword-date"), page.locator("#keyword-submit")
     if width == 390:
         field.fill("20020230")
-        submit.click()
+        expect(submit).to_be_disabled()
+        field.press("Enter")
+        assert not apis
+        expect(page.locator("#keyword-date-preview")).to_contain_text("달력에 있는 날짜")
         expect(field).to_have_attribute("aria-invalid", "true")
         expect(page.locator("#keyword-result")).to_be_hidden()
         field.fill("20020914")

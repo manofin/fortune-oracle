@@ -854,7 +854,23 @@ def create_app(config=None):
         return wrapped
 
     def require_profile(fn):
-        return require_profile_session(calculation_slot(fn))
+        @wraps(fn)
+        def checked(*args, **kwargs):
+            # The visible birthday must match the profile used for a one-off
+            # reading, even if the browser cannot relay changes between tabs.
+            expected = request.headers.get("X-Harujido-State")
+            profile = g.record["profile"]
+            if expected is not None and (not expected.isascii()
+                                         or not hmac.compare_digest(expected, state_tag(g.token, profile))):
+                return error("profile_changed", "출생정보가 변경되었습니다. 다시 시도해 주세요.", 409)
+            response = fn(*args, **kwargs)
+            current = store.find(g.token)
+            if current is None:
+                return expired_session("session_required")
+            if current["profile"] != profile:
+                return error("profile_changed", "출생정보가 변경되었습니다. 다시 시도해 주세요.", 409)
+            return response
+        return require_profile_session(calculation_slot(checked))
 
     def cached_reading(endpoint_key, compute_fn, *, cacheable, natal=False, status_fn=lambda _: 200):
         now = app.config["NOW"] or datetime.now(timezone.utc)
@@ -971,6 +987,7 @@ def create_app(config=None):
             "public_origin": public_origin or request.host_url.rstrip("/"),
             "business": _business_context(),
             "feedback_retention_days": feedback.RETENTION_DAYS,
+            "lunar_preview_table": service.lunar_preview_table,
         }
 
     @app.get("/")

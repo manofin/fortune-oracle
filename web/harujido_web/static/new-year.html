@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#17231f" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
   <title>2027 신년 리포트 · 나의 한 해 사용설명서 — 하루지도</title>
-  <meta name="description" content="양력 생년월일로 2027년의 키워드를 무료로 찾아보세요. 한 해의 흐름과 12개월 실천을 담은 하루지도 PDF 중 세 쪽을 미리 읽어 볼 수 있어요.">
+  <meta name="description" content="양력 또는 음력 생년월일로 2027년의 키워드를 무료로 찾아보세요. 한 해의 흐름과 12개월 실천을 담은 하루지도 PDF 중 세 쪽을 미리 읽어 볼 수 있어요.">
   <link rel="canonical" href="{{ public_origin }}/2027">
   <link rel="manifest" href="/assets/manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
   <meta property="og:type" content="website">
@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/samples.css">
   <link rel="stylesheet" href="/assets/new-year.css">
+  <script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script>
   <script src="/assets/samples.js" defer></script>
 </head>
 <body>
@@ -37,7 +38,11 @@
         <h1 id="year-title">2027년, 무엇에<br><em>집중하면 좋을까?</em></h1>
         <p class="year-intro">생일로 한 해의 키워드를 찾아보세요.<br>리포트에는 달마다 해 볼 일을 담았어요.</p>
         <form id="keyword-form" data-channels="{{ channels|join(' ') }}" method="post" autocomplete="off" novalidate>
-          <label for="keyword-date">양력 생년월일 <span>숫자 8자리</span></label>
+          <div class="calendar-controls">
+            <label for="keyword-date">생년월일 <span>숫자 8자리</span></label>
+            <select id="keyword-calendar" aria-label="생년월일 달력"><option value="solar">양력</option><option value="lunar">음력</option></select>
+            <label id="keyword-leap-label" class="leap-choice" hidden><input id="keyword-leap" type="checkbox" disabled> 윤달</label>
+          </div>
           <div class="date-controls">
             <input id="keyword-date" type="text" inputmode="numeric" placeholder="예) 19920308" maxlength="10" required aria-describedby="keyword-note keyword-error">
             <button id="keyword-submit" type="submit" disabled>무료 키워드 보기</button>
@@ -45,6 +50,7 @@
           <p id="keyword-note">한국 날짜 기준이며 생일은 저장하지 않아요.</p>
           <p id="keyword-error" role="alert"></p>
           <div id="keyword-result" tabindex="-1" hidden>
+            <p id="keyword-birth" class="keyword-birth"></p>
             <h2>나의 2027 키워드 <strong id="keyword-value"></strong></h2>
             <p id="keyword-question"></p>
             <details class="keyword-basis"><summary>키워드와 시기를 고른 근거</summary><p id="keyword-basis"></p></details>

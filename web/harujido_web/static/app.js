@@ -507,16 +507,18 @@ function empty() {
   resetInviteControls();
   $("profile-card").hidden = true;
   if ($("entry-wizard").open) $("entry-wizard").close();
+  resetWizard();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
   clearDailyMetadata();
   drawSolarBasis(null);
+  showBirthLabel(null);
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   $("reading-panel").hidden = true; $("empty-state").hidden = false; document.body.dataset.state = "empty";
   syncEntryLabels();
   $("reading-title").textContent = "나의 하루";
-  ["month-text", "month-days", "month-day", "pillars", "natal-summary", "element-bars", "chart-warning", "kline-chart", "compat-text", "status"].forEach(id => $(id).replaceChildren());
+  ["month-text", "month-days", "month-day", "pillars", "natal-summary", "element-bars", "chart-warning", "kline-chart", "compat-text", "partner-calendar-basis", "status"].forEach(id => $(id).replaceChildren());
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
   resetChartDeck(); hideViewPager();
   showError("reading-error", "");
@@ -654,6 +656,7 @@ function fillForm(value) {
   syncBirthCalendar("birth");
   $("birth-leap-month").checked = value.birth_leap_month === true;
   $("birth-date").value = value.birth_date_input || value.birth_date;
+  birthPreviews.birth.refresh();
   $("birth-time").value = value.birth_time || ""; $("unknown-time").checked = !value.birth_time;
   $("birth-time").disabled = !value.birth_time; setBirthZone(value.timezone);
   restoreSolarFields(value);
@@ -684,7 +687,7 @@ function takeInviteHandoff() {
 function clearInviteReading() {
   inviteReadingBirth = null;
   $("invite-reading").hidden = true;
-  $("invite-reading-text").textContent = "";
+  $("invite-reading-birth").textContent = $("invite-reading-text").textContent = "";
   $("invite-save-guidance").hidden = true;
   $("invite-save-profile").disabled = false;
   showError("invite-save-error", "");
@@ -701,6 +704,7 @@ function showInviteReading(birth, reading) {
   $("profile-card").hidden = $("empty-state").hidden = true;
   document.body.dataset.state = "invite-reading";
   $("invite-reading-title").textContent = reading.kind === "integrated" ? "여러 관점으로 읽는 나" : "오늘의 풀이";
+  $("invite-reading-birth").textContent = HarujidoBirthCalendar.label(birth);
   $("invite-reading-text").textContent = reading.text;
   $("invite-reading").hidden = false;
   $("invite-reading-title").focus();
@@ -941,15 +945,21 @@ function drawDailySections(result) {
   $("daily-result").dataset.structured = "true";
 }
 let monthResizeObserver = null;
+function showBirthLabel(saved) {
+  const label = HarujidoBirthCalendar.label(saved);
+  $("birth-input-label").textContent = label ? `내 생일 · ${label}` : "";
+  $("birth-input-label").hidden = !label;
+}
 function clearResults() {
   clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
   clearDailyMetadata();
   drawSolarBasis(null);
+  showBirthLabel(null);
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
-  ["pillars", "natal-summary", "element-bars", "chart-warning", "compat-text", "month-text", "month-days", "month-day", "kline-chart"].forEach(id => $(id).replaceChildren());
+  ["pillars", "natal-summary", "element-bars", "chart-warning", "compat-text", "partner-calendar-basis", "month-text", "month-days", "month-day", "kline-chart"].forEach(id => $(id).replaceChildren());
   resetChartDeck(); hideViewPager();
 }
 // Page-by-page reading. '나의 팔자' is a small card deck (one focused page at a
@@ -2050,6 +2060,7 @@ async function loadView(view) {
   $("empty-state").hidden = true; $("reading-panel").hidden = false; document.body.dataset.state = "reading";
   setReadingRoute(view);
   clearResults();
+  showBirthLabel(profile);
   if (mobileReading.matches && previous && previous !== view) scrollTo({top:0});
   try {
     if (view === "dday" || view === "compat") {
@@ -2068,7 +2079,7 @@ async function loadView(view) {
         cachedRender = {generation:mine};
         if (view === "dday") {
           if (!pendingDdayRestore) restoreDday(saved);
-        } else drawCompatibility(saved.result);
+        } else drawCompatibility(saved.result, saved.partnerCalendar);
       }
       if (view === "compat" || fromCache || (day && day !== serverReadingDay)) {
         updateInvite("GET", {fromCache});
@@ -2548,7 +2559,8 @@ $("download-integrated-share").addEventListener("click", () => {
   link.click();
   setTimeout(() => { URL.revokeObjectURL(url); integratedUrls.delete(url); }, 60000);
 });
-function drawCompatibility(text) {
+function drawCompatibility(text, partnerCalendar) {
+  $("partner-calendar-basis").textContent = `상대 생일 · ${partnerCalendar}`;
   $("compat-text").textContent = text;
   $("compat-result").hidden = false;
   showPremiumInterest();
@@ -2569,17 +2581,23 @@ async function loadSpecial(view, payload) {
   delete saved.result;
   if (view === "dday") pendingDatedGeneration = mine;
   try {
-    const result = await api(view === "dday" ? "/api/readings/date" : "/api/compat", {method:"POST", body:JSON.stringify(payload)});
+    const result = await api(view === "dday" ? "/api/readings/date" : "/api/compat", {
+      method:"POST", body:JSON.stringify(payload), headers:{"X-Harujido-State":browserStateTag}
+    });
     if (mine !== generation) return;
     if (!result.ok || !result.computed) { showError("reading-error", result.text); return; }
+    showBirthLabel(profile);
     if (view === "dday") {
       drawDaily(result, view); $("daily-result").scrollIntoView({block:"start", behavior:"auto"});
       if (browserStateTag && isCacheableDaily(result)) {
         routePositions.set(view, {...saved, result, date:payload.date, scenario:payload.scenario});
       }
     } else {
-      routePositions.set(view, {...saved, result:browserStateTag ? result.text : null});
-      drawCompatibility(result.text);
+      // Keep only the calendar type with the result. Never retain the partner's dates.
+      const partnerCalendar = payload.partner.birth_calendar === "lunar"
+        ? (payload.partner.birth_leap_month ? "음력 윤달" : "음력") : "양력";
+      routePositions.set(view, {...saved, result:browserStateTag ? result.text : null, partnerCalendar});
+      drawCompatibility(result.text, partnerCalendar);
       $("compat-title").focus({preventScroll:true}); $("compat-result").scrollIntoView({block:"start", behavior:"auto"});
       measure("reading_viewed", "compat");
     }
@@ -2723,6 +2741,7 @@ $("compat-form").addEventListener("submit", event => {
   loadSpecial("compat", {partner});
   event.currentTarget.reset(); $("partner-time").disabled = true;
 });
+const birthPreviews = {};
 function syncBirthCalendar(prefix) {
   const lunar = $(prefix + "-calendar").value === "lunar", input = $(prefix + "-date");
   // Gregorian date controls reject valid lunar dates such as February 30.
@@ -2736,15 +2755,13 @@ function syncBirthCalendar(prefix) {
   } else {
     input.removeAttribute("pattern"); input.removeAttribute("maxlength");
     input.min = "1900-01-01";
-    const today = new Date();
-    input.max = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
-    $(prefix + "-leap-month").checked = false;
   }
-  $(prefix + "-leap-label").hidden = !lunar;
-  $(prefix + "-leap-month").disabled = !lunar;
   $(prefix + "-calendar-note").hidden = !lunar;
+  birthPreviews[prefix].refresh();
 }
 for (const [prefix, form] of [["birth", "birth-form"], ["partner", "compat-form"]]) {
+  birthPreviews[prefix] = HarujidoBirthCalendar.attach({
+    calendar: $(prefix + "-calendar"), leap: $(prefix + "-leap-month"), date: $(prefix + "-date")});
   $(prefix + "-calendar").addEventListener("change", () => syncBirthCalendar(prefix));
   // reset fires before the browser restores default values.
   $(form).addEventListener("reset", () => queueMicrotask(() => syncBirthCalendar(prefix)));
@@ -2780,9 +2797,11 @@ function syncWizardViewport() {
   wizardDialog.style.marginTop = `${vv.offsetTop + Math.max(8, (vv.height - height) / 2)}px`;
   wizardDialog.style.marginBottom = "auto";
 }
+HarujidoBirthCalendar.onDayChange(() => { if (wizardDialog.open) refreshWizardDate(); });
 wizardDialog.addEventListener("focusin", syncWizardViewport);
 wizardDialog.addEventListener("close", () => {
   if (wizardDialog.open) return;
+  resetWizard();
   window.visualViewport?.removeEventListener("resize", syncWizardViewport);
   window.visualViewport?.removeEventListener("scroll", syncWizardViewport);
   syncWizardViewport();
@@ -2809,13 +2828,20 @@ function wizardShow(index) {
 function wizardNext() {
   wizardShow(wizard.step + 1);
 }
+function resetWizard() {
+  Object.assign(wizard, {step:0, gender:"unknown", date:"", dateLabel:"", leap:false, time:"",
+    precision:"exact", timeLabel:"", city:null, name:""});
+  for (const id of ["wizard-year", "wizard-month", "wizard-day", "wizard-name", "wizard-time", "wizard-city-select"]) {
+    $(id).value = "";
+  }
+  $("wizard-summary").replaceChildren();
+  $("wizard-zi").hidden = true;
+  document.querySelector(".wizard-exact").open = false;
+  wizardCalendar("solar");
+}
 function wizardOpen() {
   if (profile || !wizardDialog.showModal) return false;
-  Object.assign(wizard, {gender:"unknown", calendar:"solar", date:"", leap:false, time:"", precision:"exact", timeLabel:"", city:null, name:""});
-  for (const id of ["wizard-year", "wizard-month", "wizard-day", "wizard-name", "wizard-time"]) $(id).value = "";
-  $("wizard-leap").checked = false; $("wizard-zi").hidden = true; wizardCalendar("solar");
-  document.querySelector(".wizard-exact").open = false;
-  showError("wizard-date-error", "");
+  resetWizard();
   wizard.openHeight = window.innerHeight;
   wizardDialog.showModal();
   window.visualViewport?.addEventListener("resize", syncWizardViewport);
@@ -2828,31 +2854,41 @@ function wizardCalendar(value) {
   wizard.calendar = value;
   document.querySelectorAll("#entry-wizard [data-calendar]").forEach(button =>
     button.setAttribute("aria-checked", String(button.dataset.calendar === value)));
-  $("wizard-leap-label").hidden = value !== "lunar";
+  $("wizard-leap-label").hidden = $("wizard-leap").disabled = value !== "lunar";
   if (value !== "lunar") $("wizard-leap").checked = false;
+  refreshWizardDate();
+}
+function wizardDateInput() {
+  const y = $("wizard-year").value.trim(), m = $("wizard-month").value.trim(), d = $("wizard-day").value.trim();
+  if (!/^\d{4}$/.test(y) || !/^\d{1,2}$/.test(m) || !/^\d{1,2}$/.test(d)) return "";
+  return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+}
+function refreshWizardDate() {
+  const iso = wizardDateInput(), lunar = wizard.calendar === "lunar";
+  const preview = lunar ? HarujidoBirthCalendar.preview(iso, $("wizard-leap").checked)
+    : {error:HarujidoBirthCalendar.solarError(iso)};
+  const note = $("wizard-date-preview");
+  note.textContent = preview?.note || "";
+  note.hidden = !note.textContent;
+  showError("wizard-date-error", preview?.error || "");
   if (wizardDialog.open) syncWizardViewport();
+  return preview;
 }
 function wizardDate() {
-  const y = $("wizard-year").value.trim(), m = $("wizard-month").value.trim(), d = $("wizard-day").value.trim();
-  if (!/^\d{4}$/.test(y) || !/^\d{1,2}$/.test(m) || !/^\d{1,2}$/.test(d)) return "연·월·일을 숫자로 입력해 주세요.";
-  const iso = `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
-  const year = Number(y), month = Number(m), day = Number(d);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return "월은 1~12, 일은 1~31 사이로 입력해 주세요.";
-  if (wizard.calendar === "solar") {
-    if (year < 1900 || year > 2100) return "양력은 1900년부터 2100년까지 입력할 수 있어요.";
-    const date = new Date(Date.UTC(year, month - 1, day));
-    if (date.getUTCMonth() !== month - 1) return "달력에 있는 날짜인지 확인해 주세요.";
-    if (date > new Date()) return "미래 날짜는 저장할 수 없어요.";
-  } else if (year < 1900 || year > 2050 || day > 30) {
-    return "음력은 1900~2050년, 1~30일까지 입력할 수 있어요.";
-  }
+  const iso = wizardDateInput();
+  if (!iso) return "연·월·일을 숫자로 입력해 주세요.";
+  const preview = refreshWizardDate();
+  if (preview?.error) return preview.error;
   wizard.date = iso; wizard.leap = wizard.calendar === "lunar" && $("wizard-leap").checked;
+  wizard.dateLabel = preview?.solar ? HarujidoBirthCalendar.label({
+    birth_date:preview.solar, birth_date_input:iso, birth_calendar:"lunar", birth_leap_month:wizard.leap
+  }) : "";
   return "";
 }
 function wizardSummary() {
   const zone = wizard.city?.dataset.zone || "Asia/Seoul";
   const zoneLabel = [...$("birth-zone").options].find(option => option.value === (TZ_LABEL[zone] || zone))?.label || zone;
-  const rows = [["생일", `${wizard.calendar === "lunar" ? "음력" : "양력"}${wizard.leap ? "(윤달)" : ""} ${wizard.date.split("-").map(Number).join(". ")}`],
+  const rows = [["생일", wizard.dateLabel || `양력 ${wizard.date.split("-").map(Number).join(". ")}`],
     ["시간", wizard.time ? wizard.timeLabel : "모름 · 시간 없이 계산"],
     ["태어난 곳", wizard.city?.value || "선택하지 않음"], ["시간대", zoneLabel],
     ["성별", {female:"여성", male:"남성"}[wizard.gender] || "선택하지 않음"], ["이름", wizard.name || "입력 안 함"]];
@@ -2867,6 +2903,7 @@ function wizardFillForm() {
   $("birth-calendar").value = wizard.calendar; syncBirthCalendar("birth");
   $("birth-leap-month").checked = wizard.leap;
   $("birth-date").value = wizard.date;
+  birthPreviews.birth.refresh();
   $("unknown-time").checked = !wizard.time; $("birth-time").disabled = !wizard.time; $("birth-time").value = wizard.time;
   setBirthZone("Asia/Seoul");
   cityPreset.value = wizard.city?.value || "";
@@ -2934,6 +2971,9 @@ $("entry-wizard").addEventListener("click", event => {
 });
 $("wizard-year").addEventListener("input", () => { if ($("wizard-year").value.length === 4) $("wizard-month").focus(); });
 $("wizard-month").addEventListener("input", () => { if ($("wizard-month").value.length === 2) $("wizard-day").focus(); });
+for (const id of ["wizard-year", "wizard-month", "wizard-day", "wizard-leap"]) {
+  $(id).addEventListener("input", refreshWizardDate);
+}
 $("wizard-date-next").addEventListener("click", () => {
   const problem = wizardDate();
   showError("wizard-date-error", problem);
@@ -3296,7 +3336,7 @@ for (const id of ["birth-date", "birth-zone", "birth-zone-custom"]) {
   $(id).addEventListener("input", () => {
     const field = id.startsWith("birth-zone") ? "birth-zone" : id;
     showError(field + "-error", "");
-    $(field).removeAttribute("aria-invalid");
+    if (!$(field).validity.customError) $(field).removeAttribute("aria-invalid");
     if (field === "birth-zone") $("birth-zone-custom").removeAttribute("aria-invalid");
   });
 }

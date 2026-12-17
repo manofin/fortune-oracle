@@ -18,7 +18,17 @@
 .year-intro { margin: 0; line-height: 1.65; color: var(--muted); font-size: clamp(1rem, 1.45vw, 1.2rem); }
 #keyword-form { margin-top: clamp(1.75rem, 3.6vw, 3rem); max-width: 29rem; }
 #keyword-form label { font-size: .94rem; font-weight: 700; }
-#keyword-form label span { font-size: .82rem; margin-left: .25rem; color: var(--muted); font-weight: 500; }
+#keyword-form label span { font-size: .875rem; margin-left: .25rem; color: var(--muted); font-weight: 500; }
+.calendar-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .65rem; }
+#keyword-calendar { min-width: 4.75rem; min-height: 2.75rem; border: 1px solid var(--control); border-radius: .4rem; padding: .4rem .7rem; color: var(--ink); background: var(--white); font: inherit; }
+#keyword-calendar:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+#keyword-form .leap-choice { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; font-weight: 600; }
+#keyword-leap { width: 1.25rem; height: 1.25rem; accent-color: var(--green); }
+.birth-preview, .birth-preview-error { margin: .7rem 0 0; font-size: .9rem; }
+.birth-preview { color: var(--green); font-weight: 650; }
+.birth-preview-error { color: var(--danger); }
+.keyword-birth { margin: 0 0 .5rem; color: var(--muted); font-size: .875rem; }
+.keyword-birth:empty { display: none; }
 .date-controls { display: flex; gap: .6rem; margin-top: .55rem; }
 .date-controls > * { min-height: 3.4rem; border-radius: .4rem; padding: .65rem 1rem; }
 #keyword-date { width: 100%; min-width: 0; border: 1px solid var(--control); color: var(--ink); background: var(--white); font-variant-numeric: tabular-nums; }
@@ -26,7 +36,7 @@
 #keyword-date[aria-invalid=true] { border-color: var(--danger); }
 #keyword-submit { flex: none; padding-inline: clamp(1rem, 2vw, 1.85rem); font-weight: 680; background: var(--green); color: var(--on-green); border: 1px solid var(--green); }
 #keyword-submit:disabled { background: var(--soft); color: var(--muted); border-color: var(--line); }
-#keyword-note, .keyword-basis { color: var(--muted); font-size: .8125rem; margin: .7rem 0 0; }
+#keyword-note, .keyword-basis { color: var(--muted); font-size: .875rem; margin: .7rem 0 0; }
 #keyword-error:not(:empty) { color: var(--danger); font-size: .9rem; margin: .75rem 0 0; }
 #keyword-error:empty { display: none; }
 #keyword-result { margin-top: 1.5rem; padding: 1.1rem 1.25rem; background: var(--soft); border-left: 4px solid var(--green); border-radius: .375rem; scroll-margin: 1rem; }
@@ -203,6 +213,12 @@
   .book-caption h2 { font-size: 1rem; }
   .leaf, .leaf-1 { width: 27%; }
   .book-link { padding-block: .65rem; }
+}
+@media (max-width: 22rem) and (max-height: 42rem) {
+  .year-layout { padding-top: .75rem; gap: .875rem; }
+  #keyword-form { margin-top: .65rem; }
+  .date-controls, #keyword-note { margin-top: .35rem; }
+  .book-art { aspect-ratio: 2.08; }
 }
 @media (forced-colors:active) {
   .book-open { border: 1px solid ButtonText; }

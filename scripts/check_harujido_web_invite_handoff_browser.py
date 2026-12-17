@@ -62,6 +62,8 @@ def read_invite(page, link, *, date=RECIPIENT, lunar=False):
         page.locator("#invite-calendar").select_option("lunar")
         page.locator("#invite-leap").check()
     page.locator("#invite-date").fill(date)
+    if lunar and date == "2023-02-01":
+        expect(page.locator("#invite-date-preview")).to_have_text("양력 2023년 3월 22일로 계산해요")
     page.locator("#invite-submit").tap()
     expect(page.locator("#invite-convert")).to_be_visible()
     assert page.evaluate("sessionStorage.length") == 0
@@ -92,6 +94,9 @@ def test_recipient_reading_is_unsaved_until_explicit_consent(context, browser, p
 
         page.on("request", observe)
         read_invite(page, link, date=date, lunar=lunar)
+        label = "음력 2023년 윤2월 1일(양력 2023년 3월 22일)" if lunar else "양력 1998년 7월 24일"
+        expect(page.locator("#invite-birth-label")).to_have_text(label)
+        expect(page.locator("#invite-date-preview")).to_be_empty()
         assert not guest.cookies()
         payload = {"birth_date": date, "timezone": "Asia/Seoul"}
         assert guest.request.post(base + "/api/readings/invite", data=payload,
@@ -101,6 +106,7 @@ def test_recipient_reading_is_unsaved_until_explicit_consent(context, browser, p
             page.locator("#invite-convert").tap()
             expect(page.locator("#invite-reading")).to_be_visible(timeout=25000)
         assert receipt.value.status == 202
+        expect(page.locator("#invite-reading-birth")).to_have_text(label)
         assert guest.request.post(base + "/api/readings/invite", data=payload,
                                   headers={"Origin": base}).status == 403
         assert page.evaluate("window.handoffAtBootstrap === null")

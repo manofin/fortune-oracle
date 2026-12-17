@@ -477,13 +477,21 @@ def exercise_timezone_validation(page, context, origin):
 
     custom.fill("Europe/Paris")
     birth.fill("1990-02-31")
+    page.locator("#profile-save").click()
+    expect(page.locator("#concern-birth-date-preview")).to_contain_text("달력에 있는 날짜")
+    expect(birth).to_be_focused()
+    assert not puts
+    # The calendar now catches missing days locally. A nonexistent time zone
+    # still exercises the server's rejection without losing an edit.
+    birth.fill("1990-02-28")
+    custom.fill("Europe/Invalid")
     with page.expect_response(PROFILE) as rejected:
         page.locator("#profile-save").click()
     assert rejected.value.status == 400 and rejected.value.json()["error"] == "invalid_profile"
     expect(page.locator("#profile-error")).to_have_text(rejected.value.json()["text"])
     expect(form).to_be_visible()
-    expect(birth).to_have_value("1990-02-31")
-    expect(custom).to_have_value("Europe/Paris")
+    expect(birth).to_have_value("1990-02-28")
+    expect(custom).to_have_value("Europe/Invalid")
     expect(sibling.locator("#concern-result-section")).to_be_visible()
     expect(sibling.locator("#concern-refresh")).to_be_hidden()
     choose(sibling, "direction")

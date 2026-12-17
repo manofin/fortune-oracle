@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="계산 근거와 해석을 구분하는 자기성찰용 풀이">
   <meta name="twitter:image" content="{{ public_origin }}/assets/share/harujido-og.png">
   <link rel="stylesheet" href="/assets/fonts.css">
-  <link rel="stylesheet" href="/assets/style.css"><script src="/assets/share-card.js" defer></script>{% if integrated_enabled %}<script src="/assets/integrated-card.js" defer></script><script src="/assets/reading-flow.js" defer></script>{% endif %}<script src="/assets/app.js" defer></script>
+  <link rel="stylesheet" href="/assets/style.css"><script src="/assets/share-card.js" defer></script>{% if integrated_enabled %}<script src="/assets/integrated-card.js" defer></script><script src="/assets/reading-flow.js" defer></script>{% endif %}<script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script><script src="/assets/app.js" defer></script>
 </head>
 <body data-integrated-enabled="{{ 'true' if integrated_enabled else 'false' }}" data-birth-location-enabled="{{ 'true' if birth_location_enabled else 'false' }}" data-public-origin="{{ public_origin }}">
   <a class="skip skip-input" href="#form-card">출생정보 입력으로 이동</a>
@@ -70,6 +70,7 @@
       <article id="invite-reading" class="result-card" aria-labelledby="invite-reading-title" hidden>
         <h2 id="invite-reading-title" tabindex="-1">내 풀이</h2>
         <button id="invite-more-readings" class="text-button" type="button">다른 풀이 보기</button>
+        <p id="invite-reading-birth" class="field-note"></p>
         <p id="invite-reading-text" class="preserve-lines"></p>
         <div>
           <p id="invite-save-guidance" role="status" hidden>다른 풀이를 보려면 이 정보를 먼저 저장해 주세요.</p>
@@ -142,6 +143,7 @@
           <p class="field-note">결과 문구를 그대로 여러 장에 나눕니다. 이름·출생정보는 넣지 않지만, 명식에서 파생된 계산 근거와 해석은 포함됩니다.</p>
         </article>
         <nav id="view-pager" class="view-pager" aria-label="다음 풀이로 넘기기" hidden><p class="view-pager-label"><span id="view-count"></span> 이 풀이를 다 읽었다면</p><button id="view-prev" class="text-button" type="button" data-goto-view=""></button><button id="view-next" class="view-pager-next" type="button" data-goto-view=""></button></nav>
+        <p id="birth-input-label" class="field-note" hidden></p>
         <section id="chart-section" class="birth-chart" hidden>
           <div class="section-top"><h3>나의 팔자</h3><span class="small-label">계산값</span></div>
           <div id="chart-deck-head" class="chart-deck-head" hidden><div class="chart-tabs" role="group" aria-label="나의 팔자 페이지"><button type="button" data-chart-page="origin" aria-pressed="true"><span class="chart-tab-num" aria-hidden="true"></span>원국 · 십성</button><button type="button" data-chart-page="markers" aria-pressed="false"><span class="chart-tab-num" aria-hidden="true"></span>신살 · 귀인</button><button type="button" data-chart-page="flow" aria-pressed="false"><span class="chart-tab-num" aria-hidden="true"></span>대운 · 세운 · 명궁</button></div><button id="chart-deck-mode" class="text-button" type="button">전체 보기</button></div>
@@ -214,7 +216,7 @@
           </details>
           <details id="compat-details" data-icon="合"><summary>우리의 닮은 점과 다른 점 <span>두 사람 궁합</span></summary>
             <p class="field-note">내 정보와 상대의 사주를 비교합니다. 상대에게 동의를 받은 정보만 입력해 주세요. 이름은 받지 않고, 상대의 입력과 결과는 저장하지 않습니다.</p>
-            <form id="compat-form" autocomplete="off">
+            <form id="compat-form" method="post" autocomplete="off">
               <label for="partner-calendar">상대 생년월일 달력</label>
               <select id="partner-calendar" name="birth_calendar"><option value="solar">양력</option><option value="lunar">음력 (한국 달력)</option></select>
               <label id="partner-leap-label" class="check" hidden><input id="partner-leap-month" type="checkbox" disabled> 윤달에 태어났어요</label>
@@ -226,7 +228,7 @@
               <p class="field-note">시각을 모르면 시주를 제외한 부분 비교만 합니다. 상대 입력칸은 요청 후 비웁니다.</p>
               <button id="compat-submit" class="secondary" type="submit">두 사람의 계산 근거 비교하기</button>
             </form>
-            <article id="compat-result" class="compat-result" hidden><h3 tabindex="-1" id="compat-title">서로를 이해하는 작은 실마리</h3><p class="field-note">A는 나, B는 상대입니다. 좋은 관계·나쁜 관계의 판정이 아닙니다.</p><p id="compat-text" class="preserve-lines"></p>
+            <article id="compat-result" class="compat-result" hidden><h3 tabindex="-1" id="compat-title">서로를 이해하는 작은 실마리</h3><p class="field-note">A는 나, B는 상대입니다. 좋은 관계·나쁜 관계의 판정이 아닙니다.</p><p id="partner-calendar-basis" class="field-note"></p><p id="compat-text" class="preserve-lines"></p>
               <details class="reading-glossary"><summary>궁합 용어 풀이</summary><dl>
                 <dt>일간</dt><dd>태어난 날을 나타내는 두 글자 중 첫 글자로, 풀이에서 나를 나타냅니다.</dd>
                 <dt>육합</dt><dd>두 지지가 서로 어울린다고 보는 여섯 가지 짝입니다.</dd>
@@ -336,11 +338,12 @@
       <h2 id="wizard-heading-date" tabindex="-1">태어난 날을 알려 주세요</h2>
       <div class="wizard-toggle" role="radiogroup" aria-label="달력"><button type="button" role="radio" data-calendar="solar" aria-checked="true">양력</button><button type="button" role="radio" data-calendar="lunar" aria-checked="false">음력</button></div>
       <div class="wizard-date">
-        <label><input id="wizard-year" inputmode="numeric" maxlength="4" enterkeyhint="next" autocomplete="bday-year" aria-label="태어난 해" placeholder="1990"><span aria-hidden="true">년</span></label>
-        <label><input id="wizard-month" inputmode="numeric" maxlength="2" enterkeyhint="next" autocomplete="bday-month" aria-label="태어난 월" placeholder="01"><span aria-hidden="true">월</span></label>
-        <label><input id="wizard-day" inputmode="numeric" maxlength="2" enterkeyhint="next" autocomplete="bday-day" aria-label="태어난 일" placeholder="01"><span aria-hidden="true">일</span></label>
+        <label><input id="wizard-year" aria-describedby="wizard-date-preview wizard-date-error" inputmode="numeric" maxlength="4" enterkeyhint="next" autocomplete="bday-year" aria-label="태어난 해" placeholder="1990"><span aria-hidden="true">년</span></label>
+        <label><input id="wizard-month" aria-describedby="wizard-date-preview wizard-date-error" inputmode="numeric" maxlength="2" enterkeyhint="next" autocomplete="bday-month" aria-label="태어난 월" placeholder="01"><span aria-hidden="true">월</span></label>
+        <label><input id="wizard-day" aria-describedby="wizard-date-preview wizard-date-error" inputmode="numeric" maxlength="2" enterkeyhint="next" autocomplete="bday-day" aria-label="태어난 일" placeholder="01"><span aria-hidden="true">일</span></label>
       </div>
       <label id="wizard-leap-label" class="check" hidden><input id="wizard-leap" type="checkbox"> 윤달에 태어났어요</label>
+      <p id="wizard-date-preview" class="field-note" role="status" hidden></p>
       <p id="wizard-date-error" class="error" role="alert" hidden></p>
       <button id="wizard-date-next" class="wizard-next" type="button">다음</button>
       <p class="wizard-note">음력 생일도 괜찮아요.</p>

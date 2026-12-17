@@ -26,6 +26,19 @@ python -B scripts/build_harujido_new_year_pdf.py \
 - 일부 체계로 단일 리포트를 만들려면 `--allow-partial`을 지정합니다. 출생시각을 모르면 `--unknown-time --allow-partial`을 함께 씁니다. 표지는 포함 및 제외 체계와 그 사유, 대운 미산출 여부를 표시합니다. 시각 미상은 시주 제외와 3주 기준을 고지하며, 절기 경계일에는 확인된 기둥만 표시합니다.
 - `--samples-dir`은 가상 성인 3명의 PDF·HTML·PNG와 개별 QA JSON, `qa-summary.json`을 생성합니다. `--ephemeris`를 지정하면 판매용과 같은 기준을 검사하며, 생략하면 부분 계산을 허용합니다. PNG는 로컬 PDF 렌더러가 있으면 PDF를 직접 변환하고, 없으면 Chromium 인쇄 레이아웃을 캡처합니다. 샘플 PDF·PNG는 `/tmp`에 보관하고 Git에 커밋하지 않습니다.
 
+## 입력한 달력과 출생일 표시
+
+`--birth-date`는 기본적으로 양력입니다. 한국 음력은 `--birth-calendar lunar`를 지정하고, 윤달이면 `--birth-leap-month`도 추가합니다. 사주와 대운은 [변환된 양력 날짜](web-lunar-calendar.md)와 입력한 현지 시각으로 계산합니다.
+
+기본 PDF의 ‘계산 근거’에는 양력·한국 음력·한국 음력 윤달 중 어떤 달력을 썼는지 표시합니다. 생년월일과 시각은 숨깁니다. 본인에게만 전달할 단일 리포트에서 `--include-birth-date`를 지정하면 표지에 ‘음력 1987년 8월 23일(양력 1987년 10월 15일)’처럼 날짜를 한 번 표시합니다. 출생시각은 계속 숨깁니다. 이 옵션은 `--samples-dir`과 함께 쓸 수 없습니다. 날짜가 담긴 PDF, HTML, 미리보기 이미지는 공개하지 마세요.
+
+```bash
+python -B scripts/build_harujido_new_year_pdf.py \
+  --birth-date 1987-08-23 --birth-calendar lunar --include-birth-date \
+  --birth-time 14:30 --gender female --ephemeris /path/to/de440s.bsp \
+  --output /tmp/harujido-new-year/personal.pdf
+```
+
 ## 웹 미리보기
 
 `/2027`에서 12쪽 PDF를 14,900원으로 안내하고 가격에 대한 관심 표시나 개선 의견을 받습니다. 고정 가상 성인 다온의 표지(1쪽), 한 해 요약(2쪽), 12개월 흐름(9쪽)을 다시 만들려면 위 환경에 PDFium 파이썬 바인딩(`pypdfium2`)과 Pillow를 설치한 뒤 실행합니다.

@@ -1,5 +1,6 @@
 """Explicit profile input; reuse the existing engines without gateway globals."""
 from datetime import date, timedelta
+from functools import lru_cache
 import logging
 import re
 
@@ -112,6 +113,45 @@ def _validate_birth_identity(profile, clock):
         raise InvalidProfile("성별 항목을 다시 선택해 주세요.")
 
 
+LUNAR_FIRST, LUNAR_LAST = "1900-01-01", "2050-11-18"
+
+
+@lru_cache(maxsize=1)
+def lunar_preview_table():
+    """Public month starts for local previews. Never pass a user's date to this cache."""
+    from korean_lunar_calendar import KoreanLunarCalendar
+
+    # The same offline converter validates submissions. A year row contains the
+    # leap month (0 for none) and the one-based solar day of each lunar month
+    # start, relative to January 1. The final offset is exclusive.
+    converter = KoreanLunarCalendar()
+    rows = {}
+    for year in range(int(LUNAR_FIRST[:4]), int(LUNAR_LAST[:4]) + 1):
+        jan1 = date(year, 1, 1)
+        starts = []
+        leap = 0
+        for month in range(1, 13):
+            for intercalary in (False, True):
+                if not converter.setLunarDate(year, month, 1, intercalary):
+                    continue
+                if intercalary:
+                    leap = month
+                starts.append((date.fromisoformat(converter.SolarIsoFormat()) - jan1).days + 1)
+        rows[year] = (leap, starts)
+    for year, (_, starts) in rows.items():
+        if year + 1 in rows:
+            starts.append((date(year + 1, 1, 1) - date(year, 1, 1)).days + rows[year + 1][1][0])
+        else:
+            starts.append(starts[-1] + int(LUNAR_LAST[-2:]))
+    # Rows are in year order. Only the two range bounds need to be transmitted.
+    return {"first": LUNAR_FIRST, "last": LUNAR_LAST, "years": list(rows.values())}
+
+
+def _birth_today():
+    """The birth forms use the Korean calendar day, including on UTC hosts."""
+    return local_today(reading_timezone="Asia/Seoul")
+
+
 def _validate_birth_date(payload, profile):
     """Validate solar/lunar calendar dates and Bazi clock consistency in timezone."""
     from korean_lunar_calendar import KoreanLunarCalendar
@@ -126,7 +166,7 @@ def _validate_birth_date(payload, profile):
             raise InvalidProfile("음력 날짜는 YYYY-MM-DD 형식으로 입력해 주세요.", "birth_date")
         year, month, day = map(int, original.split("-"))
         converter = KoreanLunarCalendar()
-        if not "1900-01-01" <= original <= "2050-11-18":
+        if not LUNAR_FIRST <= original <= LUNAR_LAST:
             raise InvalidProfile("지원하는 음력 범위는 1900-01-01부터 2050-11-18까지입니다.", "birth_date")
         if leap and 1 <= month <= 12:
             converter.setLunarDate(year, month, 1, True)
@@ -143,7 +183,7 @@ def _validate_birth_date(payload, profile):
         raise InvalidProfile("실제 달력에 있는 날짜를 입력해 주세요.", "birth_date") from None
     if not 1900 <= parsed_date.year <= 2100:
         raise InvalidProfile("지원하는 양력 범위는 1900년부터 2100년까지입니다.", "birth_date")
-    if parsed_date > date.today():
+    if parsed_date > _birth_today():
         raise InvalidProfile("미래의 출생일은 입력할 수 없습니다.", "birth_date")
     profile.update(birth_calendar=calendar, birth_leap_month=leap, birth_date_input=original)
     if BaziInput(birth_date=profile["birth_date"], birth_time=profile["birth_time"],
@@ -273,8 +313,9 @@ def _keyword_period(day_branch, seun):
 
 
 def new_year_keyword(payload):
-    if not isinstance(payload, dict) or set(payload) != {"birth_date"}:
-        raise InvalidProfile("양력 생년월일만 입력해 주세요.")
+    if (not isinstance(payload, dict) or "birth_date" not in payload
+            or set(payload) - ({"birth_date"} | CALENDAR_FIELDS)):
+        raise InvalidProfile("생년월일과 달력 정보만 입력해 주세요.")
     profile = validate_birth(payload)
     # As in the PDF builder, choose a day safely inside the first solar month.
     reference = f"{YEAR}-02-06"

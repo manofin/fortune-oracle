@@ -32,6 +32,7 @@ let interestDay;
 let readingRequest;
 let lastReadingDate;
 let profile;
+let profileTag;
 let csrf;
 let currentConcern;
 let currentResult;
@@ -55,6 +56,7 @@ function renderProfile() {
   const managedProfile = hasManagedLocationOrSolar(profile);
   form.hidden = !csrf || (Boolean(profile) && !editing);
   byId("profile-ready").hidden = !profile || editing;
+  byId("profile-birth-label").textContent = HarujidoBirthCalendar.label(profile);
   byId("profile-cancel").hidden = !profile || !editing;
   byId("profile-save").disabled = saving;
   byId("profile-cancel").disabled = saving;
@@ -89,12 +91,12 @@ function clearReading() {
   renderInterest();
 }
 
+const birthPreview = HarujidoBirthCalendar.attach({
+  calendar: fields.birth_calendar, leap: fields.birth_leap_month, date: fields.birth_date,
+  anchor: fields.birth_date.closest("label"), noteClass: "note wide", errorClass: "error wide"});
 function refreshFields() {
   fields.birth_time.disabled = fields.unknown_time.checked;
-  const lunar = fields.birth_calendar.value === "lunar";
-  byId("leap-choice").hidden = !lunar;
-  fields.birth_leap_month.disabled = !lunar;
-  if (!lunar) fields.birth_leap_month.checked = false;
+  birthPreview.refresh();
   const customZone = fields.timezone.value === "custom";
   byId("custom-zone").hidden = !customZone;
   fields.custom_timezone.disabled = !customZone;
@@ -129,6 +131,7 @@ function invalidateSession(text = refreshMessage) {
   sessionRequest.abort();
   sessionRequest = new AbortController();
   profile = undefined;
+  profileTag = undefined;
   csrf = undefined;
   editing = false;
   saving = false;
@@ -147,6 +150,7 @@ function invalidateSession(text = refreshMessage) {
 async function api(path, {method = "GET", payload, signal = sessionRequest.signal} = {}) {
   const headers = method === "GET" ? {} : {"X-CSRF-Token": csrf};
   if (payload !== undefined) headers["Content-Type"] = "application/json";
+  if (path === "/api/readings/concern") headers["X-Harujido-State"] = profileTag || "";
   const timeout = AbortSignal.timeout(10000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const response = await fetch(path, {method, headers, signal: requestSignal, body: JSON.stringify(payload)});
@@ -158,7 +162,14 @@ async function api(path, {method = "GET", payload, signal = sessionRequest.signa
     return;
   }
   const data = await response.json();
-  if (!signal?.aborted) return {response, data};
+  if (signal?.aborted) return;
+  const tag = response.headers.get("X-Harujido-State");
+  if (path !== "/api/profile" && ((response.status === 403 && data.error === "csrf_invalid")
+      || (response.status === 409 && ["profile_changed", "profile_required"].includes(data.error)))) {
+    invalidateSession();
+    return;
+  }
+  return {response, data, tag};
 }
 
 async function loadSession(method) {
@@ -171,6 +182,7 @@ async function loadSession(method) {
     if (!result.response.ok || !result.data?.ok || typeof result.data.csrf !== "string"
         || !(result.data.profile === null || typeof result.data.profile?.birth_date === "string")) throw new Error();
     ({profile, csrf} = result.data);
+    profileTag = result.tag;
     loadInterest(result.data.interest);
     renderProfile();
     if (method === "DELETE" && profile) {
@@ -208,7 +220,7 @@ function syncInterest(force = false) {
   const {signal} = interestRequest;
   interestSync = api("/api/session", {signal}).then(result => {
     if (!result?.response.ok || !result.data?.ok) return;
-    if (result.data.csrf !== csrf) {
+    if (result.data.csrf !== csrf || result.tag !== profileTag) {
       invalidateSession();
       return;
     }
@@ -268,6 +280,11 @@ form.addEventListener("submit", event => {
   if (!fields.timezone.value || (fields.timezone.value === "custom" && !fields.custom_timezone.value.trim())) {
     message(profileError, "출생 시간대를 선택하거나 직접 입력해 주세요.");
     (fields.timezone.value ? fields.custom_timezone : fields.timezone).focus();
+    return;
+  }
+  if (birthPreview.refresh()?.error) {
+    message(profileError, "");
+    fields.birth_date.focus();
     return;
   }
   if (!form.checkValidity()) {
@@ -334,9 +351,13 @@ async function changeProfile(method, payload) {
   }
   const code = result?.response.status;
   const data = result?.data;
+  if (code === 403 && data?.error === "csrf_invalid") {
+    if (!signal.aborted) invalidateSession();
+    return;
+  }
   const rejected = (method === "PUT" && ((code === 400 && data?.error === "invalid_profile")
     || (code === 409 && data?.error === "profile_exists")))
-    || (code === 403 && ["csrf_invalid", "origin_invalid"].includes(data?.error))
+    || (code === 403 && data?.error === "origin_invalid")
     || (code === 429 && ["busy", "rate_limited"].includes(data?.error));
   if (rejected) {
     if (!signal.aborted) {
@@ -365,6 +386,7 @@ async function changeProfile(method, payload) {
   }
   clearReading();
   profile = data.profile;
+  profileTag = result.tag;
   editing = false;
   saving = false;
   resetForm();

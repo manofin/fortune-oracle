@@ -123,7 +123,10 @@
           updateFeedback(p);
         }
       });
-      if (keywordForm) keywordForm.querySelector("button").disabled = deleting || Boolean(keywordRequest);
+      if (keywordForm) {
+        document.getElementById("keyword-submit").disabled = deleting || Boolean(keywordRequest)
+          || document.getElementById("keyword-date").validity.customError;
+      }
       if (deleteButton) deleteButton.disabled = deleting;
       if (confirm) { confirm.disabled = deleting || deletionComplete; confirm.textContent = deleting ? "삭제 확인 중…" : "삭제하기"; }
       if (cancel) cancel.disabled = deleting;
@@ -230,13 +233,27 @@
       const result = document.getElementById("keyword-result");
       const error = document.getElementById("keyword-error");
       const submit = document.getElementById("keyword-submit");
+      const calendar = document.getElementById("keyword-calendar");
+      const leap = document.getElementById("keyword-leap");
+      const parseDate = value => {
+        const match = /^(\d{4})(-?)(\d{2})\2(\d{2})$/.exec(value);
+        return match && `${match[1]}-${match[3]}-${match[4]}`;
+      };
+      const keywordPreview = HarujidoBirthCalendar.attach({
+        calendar, leap, date: input, anchor: keywordForm.querySelector(".date-controls"), parse: parseDate,
+        noteClass: "birth-preview", errorClass: "birth-preview-error", afterDayChange: render});
       resetKeyword = clearInput => {
         keywordRequest?.abort();
         keywordRequest = null;
-        if (clearInput) input.value = "";
-        input.removeAttribute("aria-invalid");
+        if (clearInput) {
+          input.value = "";
+          calendar.value = "solar";
+          syncCalendar();
+        }
+        if (!input.validity.customError) input.removeAttribute("aria-invalid");
         error.textContent = "";
         result.hidden = true;
+        document.getElementById("keyword-birth").textContent = "";
         document.getElementById("keyword-value").textContent = "";
         document.getElementById("keyword-question").textContent = "";
         document.getElementById("keyword-basis").textContent = "";
@@ -244,18 +261,35 @@
         submit.textContent = "무료 키워드 보기";
         keywordForm.setAttribute("aria-busy", "false");
       };
+      function syncCalendar() {
+        const lunar = calendar.value === "lunar";
+        input.placeholder = lunar ? "예) 19870823" : "예) 19920308";
+        keywordPreview.refresh();
+      }
       input.addEventListener("input", () => { resetKeyword(false); render(); });
+      for (const control of [calendar, leap]) {
+        control.addEventListener("change", () => { if (control === calendar) syncCalendar(); resetKeyword(false); render(); });
+      }
+      syncCalendar();
       keywordForm.addEventListener("submit", async event => {
         event.preventDefault();
         if (deleting || keywordRequest) return;
         resetKeyword(false);
-        const date = /^(\d{4})(-?)(\d{2})\2(\d{2})$/.exec(input.value.trim());
-        const invalid = () => {
-          error.textContent = "양력 생년월일을 확인해 주세요. 예를 들어 1992년 3월 8일은 19920308로 입력해요.";
+        const date = parseDate(input.value.trim());
+        const lunar = calendar.value === "lunar";
+        const invalid = reason => {
+          error.textContent = reason || (lunar
+            ? "음력 생년월일을 확인해 주세요. 예를 들어 음력 1987년 8월 23일은 19870823으로 입력해요."
+            : "양력 생년월일을 확인해 주세요. 예를 들어 1992년 3월 8일은 19920308로 입력해요.");
           input.setAttribute("aria-invalid", "true");
           input.focus();
         };
         if (!date) { invalid(); return; }
+        const preview = keywordPreview.refresh();
+        if (preview?.error) { input.focus(); render(); return; }
+        const payload = lunar ? {birth_date: date, birth_calendar: "lunar", birth_leap_month: leap.checked}
+          : {birth_date: date};
+        const birthLabel = HarujidoBirthCalendar.label(payload);
         const mine = generation, attempt = new AbortController();
         keywordRequest = attempt;
         const current = () => keywordRequest === attempt && generation === mine && !deleting;
@@ -267,10 +301,10 @@
           if (!current()) return;
           const {status, data} = await requestJSON("/api/2027/keyword", {
             method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
-            body: JSON.stringify({birth_date: `${date[1]}-${date[3]}-${date[4]}`})
+            body: JSON.stringify(payload)
           }, attempt.signal);
           if (!current()) return;
-          if (status === 400) { invalid(); return; }
+          if (status === 400) { invalid(lunar && typeof data?.text === "string" ? data.text : ""); return; }
           if (status === 401 || status === 403) {
             invalidate("세션이 바뀌었어요. 샘플 다시 읽기로 확인해 주세요.");
             error.textContent = "세션이 바뀌었어요. 생년월일을 다시 입력해 주세요.";
@@ -280,6 +314,7 @@
               ![data.keyword, data.question, data.basis].every(item => typeof item === "string" && item.trim())) {
             throw new Error("unavailable");
           }
+          document.getElementById("keyword-birth").textContent = `${birthLabel} 기준`;
           document.getElementById("keyword-value").textContent = data.keyword;
           document.getElementById("keyword-question").textContent = data.question;
           document.getElementById("keyword-basis").textContent = data.basis;

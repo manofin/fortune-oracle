@@ -8,6 +8,7 @@
   <link rel="icon" href="/assets/icons/icon-192.png">
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/concern-preview.css">
+  <script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script>
   <script src="/assets/concern-preview.js" defer></script>
 </head>
 <body>
@@ -21,6 +22,7 @@
       <button type="button" id="concern-refresh" hidden>출생정보 다시 불러오기</button>
       <div id="profile-ready" class="profile-ready" hidden>
         <strong>출생정보가 준비되었어요</strong>
+        <p class="note" id="profile-birth-label"></p>
         <div class="profile-actions">
           <button type="button" id="profile-edit">출생정보 수정</button>
           <button type="button" id="profile-delete" aria-expanded="false"
@@ -39,7 +41,7 @@
           <button type="button" id="profile-delete-confirm-btn">삭제 확인</button>
         </div>
       </section>
-      <form id="concern-profile-form" hidden novalidate>
+      <form id="concern-profile-form" method="post" hidden novalidate>
         <h2>출생정보</h2>
         <p class="note">출생정보는 이 브라우저의 이용 세션에 저장돼요. 고른 고민은 저장하지 않아요.</p>
         <div class="form-grid">
@@ -51,15 +53,15 @@
               <option value="male">남성</option>
             </select>
           </label>
-          <label>생년월일 달력
+          <label class="wide">생년월일 달력
             <select name="birth_calendar">
               <option value="solar">양력</option>
               <option value="lunar">음력</option>
             </select>
           </label>
-          <label>생년월일<input name="birth_date" required placeholder="YYYY-MM-DD" maxlength="10"
-                              pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" autocomplete="off"></label>
           <label class="check wide" id="leap-choice" hidden><input name="birth_leap_month" type="checkbox">윤달</label>
+          <label class="wide">생년월일<input id="concern-birth-date" name="birth_date" required placeholder="YYYY-MM-DD" maxlength="10"
+                              pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" autocomplete="off"></label>
           <label class="check"><input name="unknown_time" type="checkbox" checked>출생시각 모름</label>
           <label>출생시각<input name="birth_time" type="time" required disabled></label>
           <label>출생 시간대
