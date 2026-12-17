@@ -62,10 +62,8 @@ CHAPTERS = {
 }
 
 CHAPTER_HEADING_LABEL = {
-    "temperament": "선택 앞에서", "relationships": "관계", "work": "일과 공부", "resources": "돈과 시간",
-}
-CHAPTER_SUMMARY_SOLO = {
-    "temperament": "기질", "relationships": "관계", "work": "일과 공부", "resources": "돈과 시간",
+    "temperament": CHAPTERS["temperament"]["title"], "relationships": CHAPTERS["relationships"]["title"],
+    "work": "일과 공부", "resources": "돈과 시간",
 }
 CHAPTER_SUMMARY_COMPACT = {
     "temperament": "기질", "relationships": "관계", "work": "일·공부", "resources": "돈·시간",
@@ -154,15 +152,18 @@ POLE_SIDE_LABEL = {
 }
 
 
+# In relationships a tie describes changing roles. The vote itself stays
+# divided, so this observation cannot become a cross-chapter winner.
+RELATIONSHIP_TIE_COPY = (
+    "관계에서는 상황에 따라 역할을 바꾸는 편이에요.",
+    "다음 약속에서는 날짜를 먼저 제안하는 역할을 서로 바꿔 보세요.",
+)
+
 # Three or more tied directions fit in one sentence when named as actions.
 TIED_ACTIONS = {
     "temperament": {
         "initiative": "새 선택지 시도하기", "structure": "익숙한 기준 지키기",
         "connection": "주변 의견 묻기", "reflection": "장단점 따져 보기", "adaptation": "상황에 맞춰 바꾸기",
-    },
-    "relationships": {
-        "initiative": "먼저 제안하기", "structure": "약속 지키기", "connection": "상대에게 맞추기",
-        "reflection": "지난 대화 돌아보기", "adaptation": "달라진 사정에 맞춰 약속 바꾸기",
     },
     "work": {
         "initiative": "새 방법 시도하기", "structure": "정한 순서 지키기", "connection": "역할 나누기",
@@ -197,28 +198,6 @@ TIE_SELF_CHECK = {
             "함께 걷다 비가 온 날 일행에게 더 걸을지 물었는지, 지붕 있는 길부터 찾았는지 떠올려 보세요. " + TIE_GUIDE),
         ("reflection", "adaptation"): (
             "가게가 옮겼다는 소식을 듣고 안내에 적힌 날짜를 확인했는지, 지도에서 목적지부터 바꿨는지 떠올려 보세요. " + TIE_GUIDE),
-    },
-    "relationships": {
-        ("initiative", "structure"): (
-            "친구를 보고 싶던 날 먼저 연락해 따로 보자고 했는지, 정기 모임 날짜를 기다렸는지 떠올려 보세요. " + TIE_GUIDE),
-        ("initiative", "connection"): (
-            "약속을 잡을 때 가 보고 싶던 곳을 먼저 보냈는지, 상대가 가고 싶은 곳부터 물었는지 떠올려 보세요. " + TIE_GUIDE),
-        ("initiative", "reflection"): (
-            "오랜만에 연락할 때 새로 찍은 사진을 보냈는지, 지난 대화에서 못다 한 얘기를 찾았는지 떠올려 보세요. " + TIE_GUIDE),
-        ("initiative", "adaptation"): (
-            "저녁 약속이 어려워졌을 때 새로 할 일을 제안했는지, 같은 날 점심으로 옮겼는지 떠올려 보세요. " + TIE_GUIDE),
-        ("structure", "connection"): (
-            "정기 모임 약속을 잡을 때 늘 보던 요일을 꺼냈는지, 이번에 다들 되는 날부터 물었는지 떠올려 보세요. " + TIE_GUIDE),
-        ("structure", "reflection"): (
-            "친구 생일에 연락할 때 늘 보내던 축하 인사를 먼저 썼는지, 지난 대화를 읽고 안부를 물었는지 떠올려 보세요. " + TIE_GUIDE),
-        ("structure", "adaptation"): (
-            "최근 약속이 틀어졌을 때 원래 날을 지키자고 했는지, 다른 날을 찾았는지 떠올려 보세요. " + TIE_GUIDE),
-        ("connection", "reflection"): (
-            "친구가 대화 중에 나중에 보자고 했을 때 언제가 좋은지 물었는지, 앞서 나눈 대화에서 날짜를 찾았는지 떠올려 보세요. " + TIE_GUIDE),
-        ("connection", "adaptation"): (
-            "전화할 때마다 시간이 어긋났던 친구에게 편한 때를 물었는지, 문자로 연락을 남겼는지 떠올려 보세요. " + TIE_GUIDE),
-        ("reflection", "adaptation"): (
-            "약속 장소를 옮긴 날 처음 그곳을 고른 이유부터 짚었는지, 지금 있는 곳에서 가까운 곳부터 찾았는지 떠올려 보세요. " + TIE_GUIDE),
     },
     "work": {
         ("initiative", "structure"): (
@@ -777,7 +756,7 @@ def _ordered_wins(wins):
 
 def _summary_titles(themes) -> str:
     if len(themes) == 1:
-        return CHAPTER_SUMMARY_SOLO[themes[0]]
+        return CHAPTER_HEADING_LABEL[themes[0]]
     return _list_names(CHAPTER_SUMMARY_COMPACT[theme] for theme in themes)
 
 
@@ -1704,20 +1683,26 @@ def _chapter_summary(theme_id, poles_of, labels, facts):
         else:
             headline = "갈림"
             others = ranked[len(leaders):]
+            tied = "·".join(POLE_LABELS[p] for p in leaders)
             if others:
-                tied = "·".join(POLE_LABELS[p] for p in leaders)
                 rest = ", ".join(f"{POLE_LABELS[p]} {counts[p]}표" for p in others)
                 basis_line = f"{len(poles_of)}개 체계 중 {tied} 각 {peak}표, {rest}"
             else:
                 basis_line = f"{len(poles_of)}개 체계에서 {count_word(len(leaders))} 방향에 {peak}표씩"
-            if len(leaders) == 2:
+            if theme_id == "relationships":
+                reading, practice = RELATIONSHIP_TIE_COPY
+                if others:  # The 2:2:1 count already names all three directions.
+                    basis_line += "로 해석이 갈려요"
+                else:
+                    basis_line += f" · {tied}{_instrument_particle(tied)} 해석이 갈려요"
+            elif len(leaders) == 2:
                 a, b = sides
                 ending = "반반으로 나왔어요." if len(ranked) == 2 and not split_systems else "같은 수로 나왔어요."
                 reading = f"{a}{_and_particle(a)} {b}{_subject_particle(b)} {ending}"
                 practice = TIE_SELF_CHECK[theme_id][tuple(p for p in POLE_LABELS if p in leaders)]
             else:
                 actions = ", ".join(f"{TIED_ACTIONS[theme_id][p]}({POLE_LABELS[p]})" for p in leaders)
-                reading = f"{_with_topic_particle(CHAPTER_SUMMARY_SOLO[theme_id])} {actions}로 해석이 갈려요."
+                reading = f"{_with_topic_particle(CHAPTER_HEADING_LABEL[theme_id])} {actions}로 해석이 갈려요."
                 practice = CHAPTERS[theme_id]["tie"].format(poles=f"위 {count_word(len(leaders))} 가지 행동")
     else:
         pole_label = POLE_LABELS[top]
