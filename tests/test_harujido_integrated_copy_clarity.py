@@ -142,6 +142,22 @@ def test_particles_follow_the_last_syllable_inside_parentheses(word, particles):
     assert story._topic_particle(word) == topic
 
 
+@pytest.mark.parametrize("word,particles", [
+    ("쪽(탐구)", ("과", "이", "은", "을", "으로")),
+    ("‘시도(꾸준함)’", ("와", "가", "는", "를", "로")),
+    ("‘점성술’(탐구)", ("과", "이", "은", "을", "로")),
+    ("사주(四柱)", ("와", "가", "는", "를", "로")),
+    ("기문둔갑(奇門遁甲)", ("과", "이", "은", "을", "으로")),
+    ("쪽", ("과", "이", "은", "을", "으로")),
+    ("(점성술)", ("과", "이", "은", "을", "로")),
+])
+def test_particles_follow_the_main_word(word, particles):
+    assert (
+        story._and_particle(word), story._subject_particle(word), story._topic_particle(word),
+        story._particle(word, "을", "를"), story._instrument_particle(word),
+    ) == particles
+
+
 def test_scenes_use_their_own_domain():
     for theme, scenes in story.SCENES.items():
         assert set(scenes) == set(story.POLE_LABELS)
@@ -530,10 +546,7 @@ def test_tie_and_split_practices_follow_the_chapter_verdict(theme_id):
         ("vedic", "initiative"), ("qimen", "reflection"),
     ])
     assert same_system == story.CHAPTERS[theme_id]["tie"].format(poles="‘새 시도’와 ‘꾸준함’")
-    if theme_id == "relationships":
-        assert different_systems == "다음 약속에서는 날짜를 먼저 제안하는 역할을 서로 바꿔 보세요."
-    else:
-        assert different_systems == story.TIE_SELF_CHECK[theme_id]["initiative", "structure"]
+    assert different_systems == story.TIE_PRACTICE[theme_id]["initiative", "structure"]
 
 
 @pytest.mark.parametrize("theme_id", THEMES)
@@ -600,7 +613,7 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
     elif len(leaders) == 1:
         assert summary["label"] == ("큰 줄기" if summary["mode"] == "solo" else "두 방향 비교")
         pole_label = story.POLE_LABELS[leaders[0]]
-        expected_headline = "갈림" if len(computed) > 1 and peak * 2 <= len(computed) else pole_label
+        expected_headline = pole_label if peak * 2 > len(computed) else f"{pole_label} 쪽"
         assert summary["headline"] == expected_headline
         if len(computed) == 1:
             assert summary["basis_line"] == f"{story.METHOD_LABELS[next(iter(computed))]} 1개 체계가 {pole_label}"
@@ -614,10 +627,8 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
         )
         if theme_id == "relationships":
             assert all(story.POLE_LABELS[p] in summary["basis_line"] for p in leaders)
-            assert not any(label in summary["reading"] for label in story.POLE_LABELS.values())
             assert "해석이 갈려요" in summary["basis_line"]
-        else:
-            assert all(f"({story.POLE_LABELS[p]})" in summary["reading"] for p in leaders)
+        assert {p for p, name in story.POLE_LABELS.items() if f"‘{name}’" in summary["reading"]} == set(leaders)
     for method in computed:
         name = story.METHOD_LABELS[method]
         if method in split:
