@@ -391,12 +391,15 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
     assert chapter["paragraphs"][1].endswith(" 그래서 ‘꾸준함’ 쪽으로 봐요.")
     assert chapter["paragraphs"][2].startswith("자미두수에서는 ")
     assert chapter["paragraphs"][2].endswith(" 그런 만큼 ‘소통’ 쪽으로 봐요.")
-    # The calculation does not pick a side; the reader's own record does.
+    # The two directions can coexist without either winning the chapter.
     lead = story.build_lead(chapters)
     assert lead["pole"] is None and lead["poles"] == []
     assert lead["conclusion"] == "장면마다 체계들의 의견이 갈렸어요."
     assert lead["analogy"] == "기질은 체계마다 의견이 갈렸어요."
-    assert chapter["paragraph_blocks"][0]["reading"].endswith("(소통)이 반반으로 나왔어요.")
+    assert chapter["paragraph_blocks"][0]["reading"] == (
+        "처음 정한 기준을 지키는 ‘꾸준함’과 주변 의견을 먼저 묻는 ‘소통’ 사이를 상황에 따라 오가는 편이에요."
+    )
+    assert chapter["practice"] == "평소 지키는 기준을 하나 말하고 함께 고르는 사람의 기준도 물어보세요."
     # A tied theme still gets its own scene and one action, not an empty page.
     assert chapter["scene"].endswith("요.") and chapter["practice"]
 
@@ -470,18 +473,19 @@ def test_tie_scene_uses_only_the_tied_actions_in_each_domain(count):
         chapter = _tie_chapter(theme, claims)
         actions = story.SCENES[theme]
         assert [p for p, action in actions.items() if action in chapter["scene"]] == poles
+        core = chapter["paragraph_blocks"][0]
+        assert "해석이 갈려요" not in core["reading"] and story.TIE_GUIDE not in chapter["practice"]
         if theme == "relationships":
-            core = chapter["paragraph_blocks"][0]
             assert all(story.POLE_LABELS[p] in core["basis_line"] for p in poles)
-            assert "해석이 갈려요" not in core["reading"] and "해석이 갈려요" in core["basis_line"]
-            assert chapter["practice"].endswith("역할을 서로 바꿔 보세요.")
-        elif count == 2:
-            assert chapter["practice"] == story.TIE_SELF_CHECK[theme][tuple(poles)]
+            assert "해석이 갈려요" in core["basis_line"]
+        if count == 2:
+            assert [p for p, name in story.POLE_LABELS.items() if f"‘{name}’" in core["reading"]] == poles
+            assert chapter["practice"] == story.TIE_PRACTICE[theme][tuple(poles)]
         else:
-            reading = chapter["paragraph_blocks"][0]["reading"]
-            assert all(f"{story.TIED_ACTIONS[theme][p]}({story.POLE_LABELS[p]})" in reading for p in poles)
-            assert f"위 {story.count_word(count)} 가지 행동" in chapter["practice"]
-            assert chapter["practice"].endswith("그중 가까운 쪽이 이번 읽기의 중심이에요.")
+            assert core["reading"] == story.CHAPTERS[theme]["multiway_reading"]
+            assert [p for p, name in story.POLE_LABELS.items() if name in core["basis_line"]] == poles
+            actions = story.TIE_PLANS[theme][1]
+            assert [p for p, action in actions.items() if action in chapter["practice"]] == poles
 
 
 def test_tie_paragraph_distinguishes_a_tie_inside_one_system_from_a_tie_across_systems():
@@ -623,7 +627,7 @@ def test_tied_bazi_elements_share_one_card_that_names_both_and_says_why(monkeypa
         # 자미두수·베딕 also read structure, so it leads; 사주's card restates that side
         # once and adds its second element with 에서도.
         assert chapter["paragraph_blocks"][0]["top_pole"] == "structure"
-        assert chapter["paragraph_blocks"][0]["headline"] == "갈림"
+        assert chapter["paragraph_blocks"][0]["headline"] == "꾸준함 쪽"
         assert chapter["paragraph_blocks"][0]["basis_line"] == "4개 체계 중 2개가 꾸준함 · 사주는 두 방향(집계 제외)"
         assert "자미두수·베딕 점성술(2개)에서 ‘꾸준함’" in chapter["paragraph_blocks"][0]["basis_detail"]
         assert "사주는 ‘새 시도’와 ‘꾸준함’ 두 방향" in chapter["paragraph_blocks"][0]["basis_detail"]
@@ -704,9 +708,9 @@ def test_non_leading_systems_each_speak_in_their_own_voice_with_one_caveat():
                                          [], report.METHODS)[0]
     blocks = chapter["paragraph_blocks"]
     assert blocks[0]["system"] == "cross" and blocks[0]["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
-    # The 2:1 single-pole tally meets the solo threshold even with two split systems.
-    assert blocks[0]["mode"] == "solo"
-    assert story.SOLO_COPY["relationships"]["structure", "initiative"][0] == blocks[0]["reading"]
+    # The two split systems keep this 2:1 lead below a majority of all five.
+    assert blocks[0]["mode"] == "solo" and blocks[0]["headline"] == "꾸준함 쪽"
+    assert blocks[0]["reading"] == "관계에서는 정한 약속을 지키는 편에 가까워요."
     assert _single_systems(chapter) == ["saju", "ziwei", "vedic", "western", "qimen"]
     assert [b["role"] for b in blocks[1:]] == ["majority", "majority", "minority", "split", "split"]
     cards = {block["system"]: block["text"] for block in blocks[1:]}

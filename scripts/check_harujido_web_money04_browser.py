@@ -104,10 +104,14 @@ def check_case(page, base, case, output):
     theme_blocks = [ch["paragraph_blocks"][0] for ch in report["chapters"] if ch["group"] == "themes"]
     for block in theme_blocks:
         if block.get("top_pole") is not None:
-            if block["system_count"] > 1 and block["top_count"] * 2 <= block["system_count"]:
-                assert block["headline"] == "갈림", block
-            else:
-                assert block["headline"] != "갈림", block
+            qualified = block["top_count"] * 2 <= block["system_count"]
+            assert block["headline"] != "갈림" and block["headline"].endswith(" 쪽") == qualified, block
+            assert block["reading"].endswith("편에 가까워요.") == qualified, block
+        elif block["mode"] == "tie":
+            assert block["headline"] == "갈림", block
+            options = block["tie_options"]
+            named = block["reading"] if len(options) == 2 else block["basis_line"]
+            assert all(opt["label"] in named for opt in options), block
     return {
         "poles": [block.get("top_pole") for block in theme_blocks],
         "headlines": [block["headline"] for block in theme_blocks],

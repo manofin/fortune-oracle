@@ -269,10 +269,14 @@ def test_one_different_confirmed_pillar_distinguishes_profiles_with_same_top_pol
                 b = c["paragraph_blocks"][0]
                 top_poles.append((b["top_pole"], b["headline"]))
                 if b["top_pole"] is not None:
-                    if b["system_count"] > 1 and b["top_count"] * 2 <= b["system_count"]:
-                        assert b["headline"] == "갈림"
-                    else:
-                        assert b["headline"] != "갈림"
+                    qualified = b["top_count"] * 2 <= b["system_count"]
+                    assert b["headline"] != "갈림" and b["headline"].endswith(" 쪽") == qualified
+                    assert b["reading"].endswith("편에 가까워요.") == qualified
+                elif b["mode"] == "tie":
+                    assert b["headline"] == "갈림"
+                    options = b["tie_options"]
+                    named = b["reading"] if len(options) == 2 else b["basis_line"]
+                    assert all(opt["label"] in named for opt in options)
         results.append((report["lead"], top_poles, chart.json["pillars"], chart.json["time_frame"]))
 
     (left, left_poles, left_pillars, left_frame), (right, right_poles, right_pillars, right_frame) = results
@@ -304,7 +308,7 @@ def test_equal_real_chapter_conclusions_yield_different_facts_and_time_frames(ap
         chart = client.get("/api/chart").json
         assert report["used_count"] == 2
         assert [c["paragraph_blocks"][0]["headline"] for c in report["chapters"]
-                if c["group"] == "themes"] == ["갈림"] * 4
+                if c["group"] == "themes"] == ["꾸준함 쪽", "꾸준함 쪽", "꾸준함 쪽", "갈림"]
         assert report["lead"]["pole"] is None and "평소엔" not in report["lead"]["conclusion"]
         assert chart["pillars"]["day"] == pillar and korean in report["lead"]["personal_fact"]
         assert report["lead"]["personal_fact"] not in report["text"] and "time_frame" not in report

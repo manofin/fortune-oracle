@@ -29,7 +29,7 @@ from .western_schema import KOREAN_SIGN_MAP, TROPICAL_SIGNS
 from .qimen_chaibu import _TRIGRAMS
 from .reading_narrative import (CHAPTER_HEADING_LABEL, POLE_LABELS, build_cross_summary_parts, build_chapters,
                                 cross_summary_block, build_lead, glossary_for, render_story, report_title, scopes_for,
-                                method_takeaway, reason_haeyo, _topic_particle, _join_with_and)
+                                method_takeaway, reason_haeyo, _topic_particle, _join_with_and, _chapter_winner)
 
 METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
 THEMES = CHAPTER_HEADING_LABEL
@@ -518,7 +518,8 @@ def build_integrated_report(profile=None, *, include_personal_fact=False):
         elif core["system_count"] == 1:
             theme["summary"] = "현재 한 체계의 근거만 있어 체계 간 공통점은 판단하지 않아요."
         else:
-            prefix = "갈림 · " if core["headline"] == "갈림" else ""
+            show_verdict = core["mode"] == "tie" or (core["top_pole"] and not _chapter_winner(core))
+            prefix = f"{core['headline']} · " if show_verdict else ""
             theme["summary"] = prefix + core["basis_line"]
             if len(summary) < 3:
                 summary.append(f"{theme['title']}: {theme['summary']}")

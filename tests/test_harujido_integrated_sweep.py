@@ -59,12 +59,22 @@ def assert_visible_votes(claims, summary):
     main, _, extra = summary["basis_line"].partition(" · ")
     if summary["top_pole"]:
         assert main == f"{len(by_method)}개 체계 중 {peak}개가 {POLES[summary['top_pole']]}"
-        assert (summary["headline"] == "갈림") == (2 * peak <= len(by_method))
+        label = POLES[summary["top_pole"]]
+        majority = 2 * peak > len(by_method)
+        assert summary["headline"] == (label if majority else f"{label} 쪽")
+        assert summary["reading"].endswith("편에 가까워요.") == (not majority)
         counts_by_rank = sorted(counts, reverse=True)
         if len(counts) > 2 and counts_by_rank[1] == counts_by_rank[2]:
             assert summary["mode"] == "solo" and summary["low_pole"] is None
     elif leaders:
         assert summary["headline"] == "갈림"
+        if len(leaders) == 2:
+            assert set(QUOTED.findall(summary["reading"])) == {POLES[p] for p in leaders}
+            assert summary["reading"].endswith("오가는 편이에요.")
+        else:
+            assert not any(name in summary["reading"] for name in POLES.values())
+            assert {p for p, name in POLES.items() if name in summary["basis_line"]} == leaders
+        assert "그중 가까운 쪽" not in summary["practice"]
         if len(leaders) < len(singles):
             assert f"각 {peak}표" in main
             for p, methods in singles.items():
@@ -89,7 +99,9 @@ def assert_live_report(result):
         chapter = chapters[theme["id"]]
         core = chapter["paragraph_blocks"][0]
         assert_visible_votes(theme["claims"], core)
-        assert core["basis_line"] in theme["summary"]
+        assert chapter["question"] == f"{theme['title']}: {core['headline']}"
+        prefix = core["headline"] + " · " if core["headline"].endswith(" 쪽") or core["mode"] == "tie" else ""
+        assert theme["summary"] == prefix + core["basis_line"]
         cards = chapter["paragraph_blocks"][1:]
         rows = chapter["why"]["positions"]
         boundary = len(rows) - chapter["why_split_count"]
