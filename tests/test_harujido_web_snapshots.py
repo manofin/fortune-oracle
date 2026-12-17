@@ -84,6 +84,10 @@ def test_aggregate_recovery_does_not_revive_deleted_cookie_even_with_new_secret(
     store, token, profile = state
     snapshot, restored = tmp_path / "old.cms", tmp_path / "recovered.sqlite3"
     with store.connect() as db:
+        # Exercise actual pre-feedback snapshots, including the unversioned invite layouts.
+        db.execute("DROP TABLE campaign_feedback")
+        db.execute("DROP TABLE feedback_receipts")
+        db.execute("PRAGMA user_version = 1" if schema == "with-read-cap" else "PRAGMA user_version = 0")
         if schema == "before-invites":
             db.execute("DROP TABLE compat_invites")
         else:
@@ -264,11 +268,19 @@ def test_absent_destination_with_old_sidecars_is_not_a_fresh_target(operation, s
     assert sidecar.read_bytes() == b"synthetic stale bookkeeping"
 
 
-def test_weakened_schema_with_same_column_names_is_rejected(state, tmp_path, snapshot_credentials):
+@pytest.mark.parametrize("table", ["metric_receipts", "feedback_receipts"])
+def test_weakened_schema_with_same_column_names_is_rejected(state, tmp_path, snapshot_credentials, table):
     store, _, _ = state
     with sqlite3.connect(store.path) as db:
-        db.execute("DROP TABLE metric_receipts")
-        db.execute("CREATE TABLE metric_receipts(session_id TEXT, day TEXT, event TEXT, view TEXT)")
+        if table == "metric_receipts":
+            db.execute("DROP TABLE metric_receipts")
+            db.execute("CREATE TABLE metric_receipts(session_id TEXT, day TEXT, event TEXT, view TEXT)")
+        else:
+            # Same columns, foreign key and primary key, but leaks insertion order.
+            db.execute("DROP TABLE feedback_receipts")
+            db.execute("""CREATE TABLE feedback_receipts (
+                session_id TEXT NOT NULL REFERENCES web_sessions(id) ON DELETE CASCADE,
+                day TEXT NOT NULL, campaign TEXT NOT NULL, PRIMARY KEY(session_id, day, campaign))""")
     for operation in (backup, restore_aggregates):
         destination = tmp_path / (operation.__name__ + ".sqlite3")
         with pytest.raises(ValueError, match="Unsupported database"):

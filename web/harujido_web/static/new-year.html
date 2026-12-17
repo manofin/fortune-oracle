@@ -105,14 +105,27 @@
           <p class="offer-status" id="offer-status">가설 가격 · 판매 준비 중 · 청구되지 않음</p>
           <label class="check"><input type="checkbox" data-sample-adult="new_year_2027_v1"> 만 19세 이상이며 가상 인물의 예시임을 확인했어요.</label>
           <button type="button" class="sample-interest-button" data-sample-interest="new_year_2027_v1" aria-describedby="offer-price offer-status offer-note" disabled>이 가격이면 관심 있어요</button>
-          <p class="sample-status" data-sample-status="new_year_2027_v1" role="status" aria-live="polite"></p>
-          <p id="offer-note">관심만 기록해요. 결제나 예약, 출시 알림 신청은 진행되지 않아요.</p>
+          <label class="check feedback-toggle">
+            <input type="checkbox" data-feedback-toggle="new_year_2027_v1" aria-controls="feedback-form" autocomplete="off" disabled>
+            관심 없어요
+          </label>
+          <form id="feedback-form" method="post" data-feedback-panel data-limit="{{ feedback_max }}" autocomplete="off" hidden>
+            <label for="feedback-text">어떤 점이 바뀌면 관심이 생길까요? (가격, 내용, 분량 등) <span>이름·연락처는 적지 말아 주세요.</span></label>
+            <textarea id="feedback-text" rows="4" required spellcheck="false" aria-describedby="feedback-count feedback-error"></textarea>
+            <p id="feedback-error" role="alert"></p>
+            <div class="feedback-actions">
+              <span id="feedback-count">0 / {{ feedback_max }}자</span>
+              <button type="submit" disabled>보내기</button>
+            </div>
+          </form>
+          <p class="sample-status" data-sample-status="new_year_2027_v1" role="status" tabindex="-1" aria-live="polite"></p>
+          <p id="offer-note">결제나 예약, 출시 알림 신청은 진행되지 않아요.</p>
           <nav aria-label="판매 관련 정책"><a href="/terms#refund">환불 조건</a><a href="/terms#terms">이용약관</a><a href="/terms#business">사업자 정보</a><a href="/terms#privacy">개인정보 처리</a></nav>
         </section>
       </div>
     </details>
     <div class="year-notes">
-      <p>예시 열람과 관심은 브라우저 세션별로 한국 날짜 기준 하루 한 번씩 집계해요. 세션이 끝나거나 기록을 지우면 날짜별 합계만 남아요.</p>
+      <p>예시 열람은 하루 한 번 집계해요. 같은 브라우저 세션에서는 한국 날짜 기준으로 하루에 한 번, 관심 표시와 의견 보내기 중 하나를 선택할 수 있어요. 브라우저 기록을 지워도 의견은 제출일부터 {{ feedback_retention_days }}일간 보관해요.</p>
       <button type="button" id="sp-delete-button" class="delete-link">이 브라우저 기록 삭제</button>
     </div>
   </main>

@@ -8,6 +8,15 @@
   }).format(new Date());
 
   function init() {
+    const form = document.getElementById("feedback-form");
+    const feedback = form && {
+      form, limit: Number(form.dataset.limit),
+      toggle: document.querySelector("[data-feedback-toggle]"),
+      input: document.getElementById("feedback-text"),
+      count: document.getElementById("feedback-count"),
+      error: document.getElementById("feedback-error"),
+      submit: form.querySelector("button")
+    };
     const products = PRODUCTS.map(id => ({
       id,
       open: document.querySelector(`[data-sample-open="${id}"]`),
@@ -17,7 +26,8 @@
       report: document.getElementById(`sp-report-${id}`),
       close: document.querySelector(`[data-sample-close="${id}"]`),
       title: document.getElementById(`sp-title-${id}`)?.textContent || "리포트",
-      viewed: false, confirmed: false, request: null, retry: false, nativeToggle: false
+      feedback: id === YEAR_REPORT ? feedback : null,
+      viewed: false, choice: null, request: null, retry: false, nativeToggle: false
     })).filter(p => p.open && p.interest && p.adult && p.status && p.report);
     const keywordForm = document.getElementById("keyword-form");
     let resetKeyword, keywordRequest;
@@ -37,7 +47,7 @@
     // or deleting one; merely ignoring its JSON would not prevent a cookie race.
     let sessionFlight = null, browserStateChannel = null;
     // Today's receipts from the latest session response. Memory only.
-    let interest = null;
+    let interest = null, submitted = null;
 
     function connectBrowserState() {
       if (browserStateChannel || !window.BroadcastChannel) return;
@@ -62,6 +72,26 @@
       p.open.setAttribute("aria-expanded", String(value));
     }
     function message(p, text) { p.status.textContent = text; }
+    function clearFeedback(p) {
+      if (!p.feedback) return;
+      const f = p.feedback;
+      f.toggle.checked = p.choice === "feedback";
+      f.input.value = "";
+      f.input.removeAttribute("aria-invalid");
+      f.error.textContent = "";
+    }
+    function updateFeedback(p) {
+      const f = p.feedback;
+      // HTML maxlength counts UTF-16 units. Match Python's code point count instead.
+      const length = Array.from(f.input.value).length;
+      const over = length > f.limit;
+      f.count.textContent = `${length} / ${f.limit}자`;
+      f.count.dataset.over = String(over);
+      // Match feedback.parse: marks may accompany text, but fillers alone are empty.
+      const visible = /[\p{L}\p{N}\p{P}\p{S}]/u.test(f.input.value.replace(/[\u115f\u1160\u3164\uffa0\u2800]/gu, ""));
+      f.submit.disabled = f.form.hidden || f.input.disabled || over || !visible;
+      return over;
+    }
     function render() {
       products.forEach(p => {
         const busy = Boolean(p.request);
@@ -74,13 +104,24 @@
         action.textContent = busy && p.request.kind === "view" ? "샘플 확인 중…"
           : p.retry ? "샘플 다시 읽기" : isOpen(p) && p.viewed ? "샘플 닫기" : label;
         p.open.setAttribute("aria-label", `${p.title} · ${action.textContent}`);
-        p.adult.disabled = deleting || busy;
-        p.interest.disabled = deleting || busy || !isOpen(p) || !p.viewed || !p.adult.checked || p.confirmed;
+        const locked = deleting || busy || !isOpen(p) || !p.viewed || Boolean(p.choice);
+        const editing = p.feedback?.toggle.checked;
+        p.adult.disabled = deleting || busy || editing;
+        p.interest.disabled = locked || !p.adult.checked || editing;
         p.interest.setAttribute("aria-busy", String(busy && p.request.kind === "interest"));
-        p.interest.dataset.confirmed = String(p.confirmed);
+        p.interest.dataset.confirmed = String(p.choice === "interest");
         p.interest.textContent = busy && p.request.kind === "interest" ? "관심 기록 중…"
-          : p.confirmed ? "관심을 기록했어요" : p.id === YEAR_REPORT ? "이 가격이면 관심 있어요" : "이런 풀이에 관심 있어요";
+          : p.choice === "interest" ? "관심을 기록했어요" : p.id === YEAR_REPORT ? "이 가격이면 관심 있어요" : "이런 풀이에 관심 있어요";
         p.interest.setAttribute("aria-label", `${p.title} · ${p.interest.textContent}`);
+        if (p.feedback) {
+          const f = p.feedback;
+          f.toggle.disabled = locked;
+          f.form.hidden = !editing || !p.viewed || Boolean(p.choice) || !isOpen(p);
+          f.input.disabled = locked;
+          f.submit.setAttribute("aria-busy", String(p.request?.kind === "feedback"));
+          f.submit.textContent = p.request?.kind === "feedback" ? "보내는 중…" : "보내기";
+          updateFeedback(p);
+        }
       });
       if (keywordForm) keywordForm.querySelector("button").disabled = deleting || Boolean(keywordRequest);
       if (deleteButton) deleteButton.disabled = deleting;
@@ -90,6 +131,7 @@
     }
     function invalidate(text, forgetSession = true) {
       ++generation;
+      interest = submitted = null;
       if (forgetSession) {
         csrf = "";
         resetKeyword?.(true);
@@ -101,7 +143,8 @@
         p.request?.controller.abort();
         p.request = null;
         p.nativeToggle = false;
-        p.viewed = false; p.confirmed = false; p.adult.checked = false;
+        p.viewed = false; p.choice = null; p.adult.checked = false;
+        clearFeedback(p);
         p.retry = isOpen(p);
         message(p, text);
       });
@@ -150,6 +193,7 @@
           throw new Error("session_unconfirmed");
         }
         interest = data.interest;
+        submitted = data.feedback;
         return data.csrf;
       })();
       sessionFlight = flight;
@@ -257,20 +301,32 @@
     async function record(p, kind) {
       if (deleting || p.request) return;
       refreshDay();
-      if (kind === "interest" && (!p.viewed || !isOpen(p) || !p.adult.checked || p.confirmed)) return;
+      if (kind !== "view" && (!p.viewed || !isOpen(p) || p.choice)) return;
+      if (kind === "interest" && (!p.adult.checked || p.feedback?.toggle.checked)) return;
+      const sending = kind === "feedback";
+      if (sending) {
+        if (!p.feedback?.toggle.checked) return;
+        updateFeedback(p);
+        if (p.feedback.submit.disabled) return;
+        p.feedback.error.textContent = "";
+        p.feedback.input.removeAttribute("aria-invalid");
+      }
       const mine = generation, requestDay = day;
       const request = {kind, controller: new AbortController()};
       p.request = request;
       p.retry = false;
-      message(p, kind === "view" ? "샘플을 열었어요. 조회 기록을 확인하고 있어요…" : "관심을 기록하고 있어요…");
+      message(p, kind === "view" ? "샘플을 열었어요. 조회 기록을 확인하고 있어요…"
+        : sending ? "의견을 보내고 있어요…" : "관심을 기록하고 있어요…");
       render();
       const current = () => generation === mine && !deleting && p.request === request;
       try {
         const token = await ensureSession(mine);
         if (!current()) return;
-        const {status, data} = await requestJSON("/api/events", {
+        const payload = sending ? {campaign: p.id, text: p.feedback.input.value}
+          : {event: kind === "view" ? "product_sample_viewed" : "product_sample_interest", view: p.id};
+        const {status, data} = await requestJSON(sending ? "/api/feedback" : "/api/events", {
           method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
-          body: JSON.stringify({event: kind === "view" ? "product_sample_viewed" : "product_sample_interest", view: p.id})
+          body: JSON.stringify(payload)
         }, request.controller.signal);
         if (!current()) return;
         if (status === 401 || status === 403) {
@@ -279,31 +335,63 @@
         }
         if (requestDay !== dayKey()) { refreshDay(); return; }
         if (status === 409 && data?.error === "sample_not_viewed") {
-          p.viewed = false; p.confirmed = false; p.retry = true;
+          p.viewed = false; p.choice = null; p.retry = true;
           message(p, "조회 기록을 다시 확인해야 해요. 샘플 다시 읽기를 눌러 주세요.");
           return;
         }
-        if (status !== 202 || data?.ok !== true) throw new Error("unconfirmed");
-        if (kind === "view") {
+        // Another tab or a lost acknowledgement may have settled today's choice.
+        if (status === 409 && p.feedback && data?.error === "feedback_already_submitted") {
+          p.choice = "feedback";
+          message(p, "오늘 이미 의견을 보냈어요.");
+        } else if (sending && status === 409 && data?.error === "interest_already_recorded") {
+          p.choice = "interest";
+          message(p, "오늘 이미 이 가격에 관심을 표시해서 의견을 보낼 수 없어요.");
+        } else if (sending && (status === 400 || status === 429)) {
+          message(p, "");
+          p.feedback.error.textContent = status === 429
+            ? "요청이 많아요. 잠시 후 다시 보내 주세요." : "입력한 내용을 확인해 주세요.";
+          if (status === 400) p.feedback.input.setAttribute("aria-invalid", "true");
+        } else if (status !== (sending ? 201 : 202) || data?.ok !== true) {
+          throw new Error("unconfirmed");
+        } else if (kind === "view") {
           p.viewed = true;
-          p.confirmed = interest?.day === requestDay && Array.isArray(interest.product_sample_interest)
-            && interest.product_sample_interest.includes(p.id);
-          message(p, p.confirmed ? "오늘 이미 관심을 남겼어요. 결제나 알림 신청은 진행되지 않아요."
-            : "샘플 조회를 기록했어요. 성인 확인 후 관심을 표시할 수 있어요.");
+          if (interest?.day === requestDay && Array.isArray(interest.product_sample_interest)
+              && interest.product_sample_interest.includes(p.id)) {
+            p.choice = "interest";
+            message(p, "오늘 이미 관심을 남겼어요. 결제나 알림 신청은 진행되지 않아요.");
+          } else if (p.feedback && submitted?.day === requestDay && Array.isArray(submitted.campaigns)
+                     && submitted.campaigns.includes(p.id)) {
+            p.choice = "feedback";
+            message(p, "의견 고마워요");
+          } else {
+            message(p, p.feedback ? "샘플 조회를 기록했어요. 의견은 성인 확인 없이 보낼 수 있어요."
+              : "샘플 조회를 기록했어요. 성인 확인 후 관심을 표시할 수 있어요.");
+          }
         } else {
-          p.confirmed = true;
-          message(p, "관심을 기록했어요. 결제나 알림 신청은 진행되지 않아요.");
+          p.choice = kind;
+          message(p, sending ? "의견 고마워요" : "관심을 기록했어요. 결제나 알림 신청은 진행되지 않아요.");
         }
+        if (p.choice) clearFeedback(p);
       } catch (_) {
         if (!current()) return;
         if (kind === "view") {
           p.viewed = false; p.retry = true;
           message(p, "조회 기록을 확인하지 못했어요. 본문은 읽을 수 있어요. 샘플 다시 읽기로 재시도해 주세요.");
+        } else if (sending) {
+          message(p, "");
+          p.feedback.error.textContent = "의견이 전달됐는지 확인하지 못했어요. 잠시 후 다시 보내 주세요.";
         } else {
           message(p, "관심이 기록됐는지 확인하지 못했어요. 잠시 후 다시 눌러 주세요.");
         }
       } finally {
-        if (p.request === request) { p.request = null; render(); }
+        if (p.request === request) {
+          p.request = null;
+          render();
+          if (sending && isOpen(p)) {
+            if (p.choice) p.status.focus();
+            else if (p.feedback.input.hasAttribute("aria-invalid")) p.feedback.input.focus();
+          }
+        }
       }
     }
 
@@ -341,6 +429,20 @@
       }
       p.interest.addEventListener("click", () => { void record(p, "interest"); });
       p.adult.addEventListener("change", () => { refreshDay(); render(); });
+      if (p.feedback) {
+        const f = p.feedback;
+        f.toggle.addEventListener("change", () => { refreshDay(); render(); });
+        f.input.addEventListener("input", () => {
+          const over = updateFeedback(p);
+          f.error.textContent = over ? `의견은 ${f.limit}자 이내로 입력해 주세요.` : "";
+          if (over) f.input.setAttribute("aria-invalid", "true");
+          else f.input.removeAttribute("aria-invalid");
+        });
+        f.form.addEventListener("submit", event => {
+          event.preventDefault();
+          void record(p, "feedback");
+        });
+      }
       // Native summary keyboard/click activation also counts as an explicit open.
       // Gate on the activation, since initial markup and bfcache can dispatch
       // toggle events too, and neither should silently bootstrap a session.
@@ -371,7 +473,7 @@
       deleteButton.addEventListener("click", () => {
         if (deleting) return;
         deletionComplete = false;
-        deleteStatus.textContent = "이 브라우저의 출생정보와 이용 기록을 삭제합니다. 익명 일별 집계는 남습니다.";
+        deleteStatus.textContent = "이 브라우저의 출생정보와 이용 기록을 삭제합니다.";
         render();
         if (!dialog.open) dialog.showModal();
       });
@@ -408,7 +510,7 @@
           if (status !== 401 && (status !== 200 || data?.ok !== true)) throw new Error("delete_unconfirmed");
           invalidate("이 브라우저의 정보를 삭제했어요. 샘플은 계속 읽을 수 있어요.");
           deletionComplete = true;
-          deleteStatus.textContent = "이 브라우저의 출생정보와 이용 기록을 삭제했어요. 익명 일별 집계는 남습니다.";
+          deleteStatus.textContent = "이 브라우저의 출생정보와 이용 기록을 삭제했어요.";
         } catch (_) {
           notifyBrowserState();
           invalidate("삭제 완료를 확인하지 못했어요. 삭제 창에서 다시 시도해 주세요.");

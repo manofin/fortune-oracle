@@ -15,7 +15,7 @@ import tempfile
 import time
 
 from .metrics import CLIENT_EVENTS, RETIRED_EVENT_VIEWS, SERVER_EVENTS
-from .storage import WebStore
+from .storage import SCHEMA_VERSION, WebStore
 
 
 INVITE_COLUMNS_BEFORE_READ_CAP = (
@@ -29,6 +29,10 @@ COLUMNS = {
     "metric_counts": (("day", "TEXT", 1, None, 1), ("event", "TEXT", 1, None, 2),
                       ("view", "TEXT", 1, None, 3), ("count", "INTEGER", 1, None, 0)),
     "compat_invites": (*INVITE_COLUMNS_BEFORE_READ_CAP, ("read_count", "INTEGER", 1, "0", 0)),
+    "campaign_feedback": (("day", "TEXT", 1, None, 0), ("campaign", "TEXT", 1, None, 0),
+                          ("text", "TEXT", 1, None, 0)),
+    "feedback_receipts": (("session_id", "TEXT", 1, None, 1), ("day", "TEXT", 1, None, 2),
+                          ("campaign", "TEXT", 1, None, 3)),
 }
 EVENTS = {**CLIENT_EVENTS, **SERVER_EVENTS}
 # A backup taken before a label was retired must stay restorable.
@@ -89,18 +93,29 @@ def _source(path, end):
 
 def _validate(db):
     objects = dict(db.execute("SELECT name, type FROM sqlite_master WHERE type != 'index'"))
-    # Backups from before compatibility invites contain the other three tables.
-    tables = COLUMNS.keys() if "compat_invites" in objects else COLUMNS.keys() - {"compat_invites"}
+    # Backups from before compatibility invites or campaign feedback remain restorable.
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if not 0 <= version <= SCHEMA_VERSION:
+        raise ValueError("Unsupported database schema")
+    tables = set(COLUMNS)
+    if version < 2:
+        tables.difference_update({"campaign_feedback", "feedback_receipts"})
+    if version == 0 and "compat_invites" not in objects:
+        tables.remove("compat_invites")
     if objects != dict.fromkeys(tables, "table"):
         raise ValueError("Unsupported database schema")
+    if version >= 2 and not db.execute(
+        "SELECT wr FROM pragma_table_list WHERE schema = 'main' AND name = 'feedback_receipts'"
+    ).fetchone()[0]:
+        raise ValueError("Unsupported database receipt layout")
     for table in tables:
         # Table names are constants, never database-provided SQL.
         columns = tuple(tuple(row)[1:] for row in db.execute(f"PRAGMA table_info({table})"))
-        legacy_invites = table == "compat_invites" and columns == INVITE_COLUMNS_BEFORE_READ_CAP
+        legacy_invites = version == 0 and table == "compat_invites" and columns == INVITE_COLUMNS_BEFORE_READ_CAP
         if columns != COLUMNS[table] and not legacy_invites:
             raise ValueError("Unsupported database columns")
         expected_keys = ([(0, 0, "web_sessions", "session_id", "id", "NO ACTION", "CASCADE", "NONE")]
-                         if table in {"metric_receipts", "compat_invites"} else [])
+                         if table in {"metric_receipts", "compat_invites", "feedback_receipts"} else [])
         if [tuple(row) for row in db.execute(f"PRAGMA foreign_key_list({table})")] != expected_keys:
             raise ValueError("Unsupported database foreign keys")
     if tuple(db.execute("PRAGMA integrity_check(1)").fetchone()) != ("ok",):

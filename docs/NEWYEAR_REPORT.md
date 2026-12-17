@@ -28,7 +28,7 @@ python -B scripts/build_harujido_new_year_pdf.py \
 
 ## 웹 미리보기
 
-`/2027`에서 12쪽 PDF를 14,900원으로 안내하고 관심만 받습니다. 고정 가상 성인 다온의 표지(1쪽), 한 해 요약(2쪽), 12개월 흐름(9쪽)을 다시 만들려면 위 환경에 PDFium 파이썬 바인딩(`pypdfium2`)과 Pillow를 설치한 뒤 실행합니다.
+`/2027`에서 12쪽 PDF를 14,900원으로 안내하고 가격에 대한 관심 표시나 개선 의견을 받습니다. 고정 가상 성인 다온의 표지(1쪽), 한 해 요약(2쪽), 12개월 흐름(9쪽)을 다시 만들려면 위 환경에 PDFium 파이썬 바인딩(`pypdfium2`)과 Pillow를 설치한 뒤 실행합니다.
 
 ```bash
 python -B scripts/build_harujido_new_year_preview.py --ephemeris /path/to/de440s.bsp

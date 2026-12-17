@@ -116,26 +116,178 @@ def check(context, base, out, width, scheme):
     page.locator("#sheet-9 summary").click()
     adult.check()
     expect(interest).to_be_enabled()
+    feedback_toggle = page.locator("[data-feedback-toggle]")
+    feedback_panel = page.locator("[data-feedback-panel]")
+    expect(feedback_toggle).to_be_enabled()
+    expect(feedback_panel).to_be_hidden()
     page.locator(".year-offer").evaluate("el => el.scrollIntoView()")
     capture("offer")
     interest.press("Space")
     expect(interest).to_have_attribute("data-confirmed", "true")
+    expect(feedback_toggle).to_be_disabled()
+    expect(feedback_toggle).not_to_be_checked()
+    expect(feedback_panel).to_be_hidden()
     interest.evaluate("el => el.click()")
     expect(interest).to_be_disabled()
     assert events.count(INTEREST) == 1
     page.reload()
     opener.click()
     expect(interest).to_have_attribute("data-confirmed", "true")
+    expect(feedback_toggle).to_be_disabled()
     expect(field).to_be_empty()
     assert events.count(INTEREST) == 1
     page.locator("#sp-delete-button").click()
     page.locator("#sp-delete-confirm").click()
     expect(page.locator("#sp-delete-status")).to_contain_text("삭제했어요")
     expect(interest).to_be_disabled()
+    expect(feedback_toggle).to_be_disabled()
     assert not context.cookies() and not errors
     assert page.evaluate("localStorage.length + sessionStorage.length") == 0
     size = f"{total} B" if total else "size unavailable"
     print(f"PASS {width} {scheme}: {size}, 3 PDF sheets, 1 interest, restore and delete")
+
+
+def check_feedback_flow(browser, base, out, width, height, scheme):
+    with browser.new_context(viewport={"width": width, "height": height},
+                             color_scheme=scheme, is_mobile=width < 800, has_touch=width < 800,
+                             reduced_motion="reduce", timezone_id="Asia/Seoul", locale="ko-KR",
+                             service_workers="block") as context:
+        page = context.new_page()
+        errors, feedbacks = [], []
+        page.on("pageerror", lambda _: errors.append("page error"))
+
+        def local(route):
+            request = route.request
+            if not request.url.startswith(base + "/"):
+                errors.append("external request")
+                return route.abort()
+            if request.url == base + "/api/feedback":
+                feedbacks.append(request.post_data_json)
+            return route.continue_()
+
+        context.route("**/*", local)
+
+        def capture(label):
+            page.evaluate("() => document.fonts.ready")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, label)
+            check_text_contrast(page)
+            page.screenshot(path=out / f"{width}-{scheme}-{label}.png", animations="disabled", scale="css")
+
+        # The preview server uses this fixed KST day for daily receipts.
+        page.clock.set_fixed_time("2026-10-28T01:00:00Z")
+        page.goto(base + "/2027", wait_until="networkidle")
+        opener = page.locator(".book-open")
+        adult = page.locator("[data-sample-adult]")
+        interest = page.locator("[data-sample-interest]")
+        toggle = page.locator("[data-feedback-toggle]")
+        panel = page.locator("[data-feedback-panel]")
+        textarea = page.locator("#feedback-text")
+        count = page.locator("#feedback-count")
+        submit = page.locator("#feedback-form button")
+        status = page.locator("[data-sample-status]")
+        error_box = page.locator("#feedback-error")
+
+        expect(toggle).to_be_disabled()
+        opener.click()
+        expect(page.locator("[data-sample-status]")).to_contain_text("조회를 기록했어요")
+        # Feedback is available without confirming age or saving a profile.
+        expect(adult).not_to_be_checked()
+        expect(interest).to_be_disabled()
+        expect(toggle).to_be_enabled()
+        expect(panel).to_be_hidden()
+        page.locator(".year-offer").evaluate("el => el.scrollIntoView()")
+        capture("feedback-collapsed")
+
+        # Keyboard operation keeps the checkbox available for collapsing the form.
+        toggle.press("Space")
+        expect(panel).to_be_visible()
+        expect(toggle).to_be_focused()
+        expect(page.locator("#feedback-form label")).to_have_text(
+            "어떤 점이 바뀌면 관심이 생길까요? (가격, 내용, 분량 등) 이름·연락처는 적지 말아 주세요."
+        )
+        expect(count).to_have_text("0 / 500자")
+        expect(submit).to_be_disabled()
+        toggle.press("Space")
+        expect(panel).to_be_hidden()
+        adult.check()
+        expect(interest).to_be_enabled()
+        toggle.check()
+        expect(interest).to_be_disabled()
+        toggle.uncheck()
+        expect(interest).to_be_enabled()
+        adult.uncheck()
+        toggle.check()
+        expect(panel).to_be_visible()
+        expect(adult).not_to_be_checked()
+
+        # Blank input, including fillers and isolated variation selectors.
+        for empty in ("   \n  ", "\u200b", "\u3164", "\ufe0f", "\u2800"):
+            textarea.fill(empty)
+            expect(submit).to_be_disabled()
+        textarea.fill("👩‍💻")
+        expect(submit).to_be_enabled()
+
+        # Count code points, including non-BMP emoji. Never silently truncate a paste.
+        textarea.fill("가" * 499 + "🌱")
+        expect(count).to_have_text("500 / 500자")
+        expect(submit).to_be_enabled()
+        textarea.fill("가" * 500 + "🌱")
+        expect(count).to_have_text("501 / 500자")
+        expect(count).to_have_attribute("data-over", "true")
+        expect(error_box).to_contain_text("500자 이내")
+        expect(submit).to_be_disabled()
+        expect(textarea).to_have_attribute("aria-invalid", "true")
+        assert not feedbacks
+
+        # Valid text enables submit without adult check
+        sample_feedback = "가격이 조금 부담돼요. 분량이나 구성 예시를 더 보고 싶어요."
+        textarea.fill(sample_feedback)
+        expect(count).to_have_text(f"{len(sample_feedback)} / 500자")
+        expect(error_box).to_be_empty()
+        expect(submit).to_be_enabled()
+        page.locator(".year-offer").evaluate("el => el.scrollIntoView()")
+        capture("feedback-expanded")
+        if width == 390 and scheme == "light":
+            for code, fragment in ((429, "요청이 많아요"), (503, "다시 보내 주세요")):
+                page.route("**/api/feedback", lambda route: route.fulfill(
+                    status=code, json={"ok": False, "text": "untrusted message"}), times=1)
+                submit.click()
+                expect(error_box).to_contain_text(fragment)
+                expect(error_box).not_to_contain_text("untrusted")
+                expect(textarea).to_have_value(sample_feedback)
+                expect(submit).to_be_enabled()
+                expect(panel).to_be_visible()
+        submit.click()
+        expect(status).to_have_text("의견 고마워요")
+        expect(panel).to_be_hidden()
+        expect(toggle).to_be_disabled()
+        expect(toggle).to_be_checked()
+        expect(adult).not_to_be_checked()
+        expect(interest).to_be_disabled()
+        expect(textarea).to_have_value("")
+        expect(status).to_be_focused()
+        assert feedbacks == [{"campaign": REPORT, "text": sample_feedback}]
+        page.locator(".year-offer").evaluate("el => el.scrollIntoView()")
+        capture("feedback-submitted")
+
+        # Reload restores feedback state and keeps interest disabled
+        page.reload(wait_until="networkidle")
+        opener.click()
+        expect(status).to_contain_text("의견 고마워요")
+        expect(toggle).to_be_disabled()
+        expect(toggle).to_be_checked()
+        expect(interest).to_be_disabled()
+        expect(textarea).to_have_value("")
+        assert len(feedbacks) == 1
+        assert page.evaluate("localStorage.length + sessionStorage.length") == 0
+        page.locator("#sp-delete-button").click()
+        page.locator("#sp-delete-confirm").click()
+        expect(page.locator("#sp-delete-status")).to_contain_text("삭제했어요")
+        expect(toggle).not_to_be_checked()
+        expect(status).not_to_contain_text("의견 고마워요")
+        assert not context.cookies()
+        assert not errors
+        print(f"PASS {width} {scheme}: feedback toggle, validation, submit, mutual exclusion, and reload restore")
 
 
 def main():
@@ -153,6 +305,7 @@ def main():
                                          is_mobile=width < 800, has_touch=width < 800, reduced_motion="reduce",
                                          timezone_id="Asia/Seoul", locale="ko-KR", service_workers="block") as context:
                     check(context, base, args.output, width, scheme)
+                check_feedback_flow(browser, base, args.output, width, height, scheme)
 
 
 if __name__ == "__main__":

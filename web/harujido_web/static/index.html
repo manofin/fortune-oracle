@@ -304,7 +304,7 @@
           <p id="form-error" class="error" role="alert" hidden></p>
           <button class="primary" id="save-button" type="submit" disabled>{% if integrated_enabled %}저장하고 내 성향 보기{% else %}저장하고 오늘의 풀이 보기{% endif %} <span aria-hidden="true">↗</span></button>
           <p class="privacy-note">출생정보는 이 브라우저 쿠키와 연결된 서버에 저장됩니다. 세션 생성일부터 기본 최대 90일간 이용하며, 첫 저장이나 수정으로 기간이 늘어나지 않습니다.</p>
-          <p class="privacy-note">이용 단계별 횟수만 자체 집계합니다. 통계에는 이름·출생정보·풀이 본문을 넣지 않으며, 삭제 후에는 개인과 연결되지 않는 날짜별 합계만 남습니다.</p>
+          <p class="privacy-note">이용 단계별 횟수만 자체 집계합니다. 통계에는 이름·출생정보·풀이 본문을 넣지 않으며, 삭제 후에도 개인과 연결되지 않는 날짜별 합계는 남습니다.</p>
         </form>
       </section>
     </aside>
@@ -385,7 +385,7 @@
       <p class="wizard-note">출생정보는 이 브라우저와 연결된 서버에 최대 90일 저장돼요.</p>
     </section>
   </dialog>
-  <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">출생정보를 삭제할까요?</h2><p>서버의 출생정보와 이 브라우저의 이용 기록을 삭제합니다. 날짜별 합계는 남으며, 다시 이용하려면 입력해야 합니다.</p><p>삭제 후에도 호스팅·파일시스템 백업에 사본이 남아 있을 수 있습니다.</p><div class="dialog-actions"><button id="cancel-delete" type="button">돌아가기</button><button id="confirm-delete" class="danger" type="button">모두 삭제</button></div></dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">출생정보를 삭제할까요?</h2><p>서버의 출생정보와 이 브라우저의 이용 기록을 삭제합니다. 다시 이용하려면 출생정보를 입력해야 합니다. 날짜별 합계는 남으며, 신년 리포트 의견은 제출일부터 {{ feedback_retention_days }}일간 보관합니다.</p><p>삭제 후에도 호스팅·파일시스템 백업에 사본이 남아 있을 수 있습니다.</p><div class="dialog-actions"><button id="cancel-delete" type="button">돌아가기</button><button id="confirm-delete" class="danger" type="button">모두 삭제</button></div></dialog>
   <dialog id="share-dialog" aria-labelledby="share-title" data-native-share="false">
     <header class="share-header"><div><h2 id="share-title">마음에 남은 세 단어</h2></div><button id="close-share" type="button" aria-label="공유 카드 닫기">닫기</button></header>
     <div class="share-body">

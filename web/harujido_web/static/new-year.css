@@ -107,6 +107,44 @@
 .year-offer button { width: 100%; margin: .6rem 0; }
 .year-offer .sample-interest-button:not(:disabled) { color: var(--on-green); background: var(--green); }
 .year-offer .sample-status { font-weight: 650; color: var(--green); margin: .5rem 0; }
+.feedback-toggle { font-size: .94rem; font-weight: 600; color: var(--ink); }
+.feedback-toggle:has(:disabled) { color: var(--muted); cursor: not-allowed; }
+#feedback-form { margin: .25rem 0 1rem; font-size: .875rem; }
+#feedback-form label { display: block; margin-bottom: .75rem; font-weight: 650; text-wrap: balance; }
+#feedback-form label span { display: block; color: var(--muted); font-weight: 400; }
+#feedback-text {
+  display: block;
+  width: 100%;
+  min-height: 6rem;
+  padding: .75rem;
+  border: 1px solid var(--control);
+  border-radius: .4rem;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+#feedback-text:focus-visible, .year-offer .sample-status:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+#feedback-text[aria-invalid="true"] { border-color: var(--danger); }
+#feedback-error:empty { display: none; }
+#feedback-error:not(:empty) { color: var(--danger); margin: .75rem 0 0; }
+.feedback-actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .75rem; }
+#feedback-count { font-variant-numeric: tabular-nums; color: var(--muted); }
+#feedback-count[data-over="true"] { color: var(--danger); font-weight: 650; }
+.feedback-actions button {
+  width: auto;
+  min-width: 7rem;
+  min-height: 44px;
+  margin: 0;
+  padding: .5rem 1.25rem;
+  border: 1px solid var(--green);
+  border-radius: .4rem;
+  background: transparent;
+  color: var(--green);
+  font-weight: 650;
+}
+.feedback-actions button:disabled { color: var(--muted); border-color: var(--control); background: var(--soft); }
 .year-offer nav { display: flex; flex-wrap: wrap; gap: 0 .9rem; font-size: .875rem; }
 .year-offer nav a { display: flex; align-items: center; min-height: 44px; }
 .year-notes { display: flex; gap: .5rem 2rem; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-top: 1.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .8125rem; }
@@ -115,6 +153,7 @@
 @media (hover: hover) {
   .book-open:hover .book-link { text-decoration: underline; text-underline-offset: .22em; }
   #keyword-submit:not(:disabled):hover, .year-offer .sample-interest-button:not(:disabled):hover { background: var(--ink); }
+  .feedback-actions button:not(:disabled):hover { background: var(--soft); }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   .leaf { transition: translate .22s ease; }
