@@ -523,14 +523,17 @@ def _practice_for(theme_id, pairs):
 
 
 @pytest.mark.parametrize("theme_id", THEMES)
-def test_tie_and_split_practices_check_recent_behavior(theme_id):
+def test_tie_and_split_practices_follow_the_chapter_verdict(theme_id):
     same_system = _practice_for(theme_id, [("ziwei", "initiative"), ("ziwei", "structure")])
     different_systems = _practice_for(theme_id, [
         ("bazi", "initiative"), ("ziwei", "structure"), ("western", "structure"),
         ("vedic", "initiative"), ("qimen", "reflection"),
     ])
     assert same_system == story.CHAPTERS[theme_id]["tie"].format(poles="‘새 시도’와 ‘꾸준함’")
-    assert different_systems == story.TIE_SELF_CHECK[theme_id]["initiative", "structure"]
+    if theme_id == "relationships":
+        assert different_systems == "다음 약속에서는 날짜를 먼저 제안하는 역할을 서로 바꿔 보세요."
+    else:
+        assert different_systems == story.TIE_SELF_CHECK[theme_id]["initiative", "structure"]
 
 
 @pytest.mark.parametrize("theme_id", THEMES)
@@ -609,7 +612,12 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
         assert summary["basis_line"].split(" · ")[0] == (
             f"{len(computed)}개 체계에서 {story.count_word(len(leaders))} 방향에 {peak}표씩"
         )
-        assert all(f"({story.POLE_LABELS[p]})" in summary["reading"] for p in leaders)
+        if theme_id == "relationships":
+            assert all(story.POLE_LABELS[p] in summary["basis_line"] for p in leaders)
+            assert not any(label in summary["reading"] for label in story.POLE_LABELS.values())
+            assert "해석이 갈려요" in summary["basis_line"]
+        else:
+            assert all(f"({story.POLE_LABELS[p]})" in summary["reading"] for p in leaders)
     for method in computed:
         name = story.METHOD_LABELS[method]
         if method in split:
