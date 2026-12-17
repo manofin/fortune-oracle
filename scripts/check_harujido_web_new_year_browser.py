@@ -12,6 +12,9 @@ REPORT = "new_year_2027_v1"
 OPEN = {"event": "product_sample_viewed", "view": REPORT}
 INTEREST = {"event": "product_sample_interest", "view": REPORT}
 KEYWORD = "/api/2027/keyword"
+SHARE = {"event": "share_requested", "view": REPORT}
+ARRIVAL = {"event": "shared_link_visit", "view": REPORT}
+PUBLIC_LINK = "https://harujido.kr/2027?ref=share"
 
 
 def check(context, base, out, width, scheme):
@@ -259,6 +262,7 @@ def check_feedback_flow(browser, base, out, width, height, scheme):
                 expect(panel).to_be_visible()
         submit.click()
         expect(status).to_have_text("의견 고마워요")
+        expect(page.locator("#year-share")).to_be_enabled()
         expect(panel).to_be_hidden()
         expect(toggle).to_be_disabled()
         expect(toggle).to_be_checked()
@@ -290,6 +294,202 @@ def check_feedback_flow(browser, base, out, width, height, scheme):
         print(f"PASS {width} {scheme}: feedback toggle, validation, submit, mutual exclusion, and reload restore")
 
 
+def check_friend_share(context, base, out, width, scheme):
+    page = context.new_page()
+    errors, events, apis = [], [], []
+    page.on("pageerror", lambda _: errors.append("page error"))
+
+    def local(route):
+        request = route.request
+        if not request.url.startswith(base + "/"):
+            errors.append("external request")
+            return route.abort()
+        if request.url.startswith(base + "/api/"):
+            apis.append(request.url.removeprefix(base))
+            if request.url == base + "/api/events":
+                events.append(request.post_data_json)
+        return route.continue_()
+
+    def capture(label):
+        page.locator(".year-offer").evaluate("el => el.scrollIntoView()")
+        page.evaluate("document.fonts.ready")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        check_text_contrast(page)
+        page.screenshot(path=out / f"{width}-{scheme}-{label}.png", animations="disabled", scale="css")
+
+    context.route("**/*", local)
+    page.clock.set_fixed_time("2026-10-28T01:00:00Z")
+    if width == 390 and scheme == "light":
+        for query in ("?ref=other", "?ref=share&ref=share"):
+            page.goto(base + "/2027" + query, wait_until="networkidle")
+            assert page.url == base + "/2027" and not apis and not context.cookies()
+
+    # A real landing is recorded even before opening the PDF or entering a birthday.
+    page.goto(base + "/2027?ref=share&session_id=PRIVATE_CANARY#private", wait_until="networkidle")
+    assert page.url == base + "/2027#private"
+    assert apis == ["/api/session", "/api/events"] and events == [ARRIVAL]
+    page.locator(".book-open").click()
+    status = page.locator("[data-sample-status]")
+    expect(status).to_contain_text("샘플 조회를 기록했어요")
+    expect(page.locator("[data-sample-adult]")).not_to_be_checked()
+    button = page.get_by_role("button", name="친구에게 공유하기")
+    notice = page.locator("#year-share-status")
+    manual_link = page.locator("#year-share-link")
+    expect(button).to_be_enabled()
+    assert button.bounding_box()["height"] >= 44
+    assert button.bounding_box()["y"] < status.bounding_box()["y"]
+    capture("friend-share")
+
+    # The native sheet and the OS clipboard are test doubles. The session and
+    # fixed-label measurements use the local server and its real CSRF checks.
+    page.evaluate("""() => {
+      window.copies = []; window.shared = [];
+      Object.defineProperties(navigator, {
+        share: {configurable: true, writable: true, value: undefined},
+        canShare: {configurable: true, value: () => true},
+        clipboard: {configurable: true, value: {writeText: async text => copies.push(text)}}
+      });
+      history.replaceState(null, "", "/2027?birth_date=19920308&session_id=PRIVATE_CANARY#private");
+    }""")
+    with page.expect_response(lambda r: r.url == base + "/api/events" and r.request.post_data_json == SHARE) as receipt:
+        button.click()
+    assert receipt.value.status == 202
+    expect(notice).to_have_text("링크를 복사했어요")
+    expect(manual_link).to_be_hidden()
+    assert page.evaluate("copies") == [PUBLIC_LINK]
+    assert events == [ARRIVAL, OPEN, SHARE]
+    capture("link-copied")
+
+    if width == 390:
+        # Neither the keyword result nor a draft opinion may reach another app.
+        page.locator("#keyword-date").fill("19920308")
+        page.locator("#keyword-submit").click()
+        expect(page.locator("#keyword-result")).to_be_visible()
+        page.locator("[data-feedback-toggle]").check()
+        page.locator("#feedback-text").fill("PRIVATE_DRAFT")
+        page.evaluate("""() => {
+          navigator.share = data => new Promise(resolve => { shared.push(data); window.finish = resolve; });
+        }""")
+        button.press("Enter")
+        expect(button).to_be_disabled()
+        button.evaluate("el => el.click()")
+        assert page.evaluate("shared") == [{"title": "2027년, 무엇에 집중하면 좋을까?",
+                                            "text": "2027년 내 흐름을 미리 보는 하루지도", "url": PUBLIC_LINK}]
+        page.evaluate("finish()")
+        expect(button).to_be_enabled()
+        expect(notice).to_contain_text("공유 화면")
+        page.evaluate("() => { navigator.share = async () => { throw new DOMException('', 'AbortError'); }; }")
+        button.click()
+        expect(notice).to_have_text("공유를 취소했어요.")
+        assert page.evaluate("copies") == [PUBLIC_LINK]
+        expect(manual_link).to_be_hidden()
+        expect(page.locator("#feedback-text")).to_have_value("PRIVATE_DRAFT")
+        page.evaluate("() => { navigator.share = async () => { throw new DOMException('', 'NotSupportedError'); }; }")
+        button.click()
+        expect(notice).to_have_text("링크를 복사했어요")
+        assert page.evaluate("copies") == [PUBLIC_LINK] * 2
+        page.evaluate("""() => {
+          Object.defineProperty(navigator, "canShare", {value: () => false});
+          navigator.share = async () => { throw new Error("must not call share"); };
+        }""")
+        button.click()
+        expect(notice).to_have_text("링크를 복사했어요")
+        assert page.evaluate("copies") == [PUBLIC_LINK] * 3
+        page.evaluate("""() => {
+          navigator.share = undefined;
+          navigator.clipboard.writeText = async () => { throw new DOMException('', 'NotAllowedError'); };
+        }""")
+        button.click()
+        expect(notice).to_contain_text("직접 복사")
+        expect(manual_link).to_have_value(PUBLIC_LINK)
+        expect(manual_link).to_be_focused()
+        expect(status).to_contain_text("샘플 조회를 기록했어요")
+        page.wait_for_load_state("networkidle")
+        assert events == [ARRIVAL, OPEN] + [SHARE] * 6
+    assert not errors and not page.evaluate("localStorage.length + sessionStorage.length")
+    print(f"PASS {width} {scheme}: public friend link, click and referral metrics, clipboard")
+
+
+def check_share_tabs(browser, base):
+    # Delay the link tab's first cookie. The other tab must wait before it can
+    # create or delete a session. Use the preview server's fixed KST day.
+    for action in ("delete", "interest", "feedback", "both-open"):
+        with browser.new_context(timezone_id="Asia/Seoul", locale="ko-KR") as context:
+            link, other = context.new_page(), context.new_page()
+            pending, events, errors = [], [], []
+            for page in (link, other):
+                page.clock.set_fixed_time("2026-10-28T01:00:00Z")
+                page.on("pageerror", lambda _: errors.append("page error"))
+            link.route("**/api/session", lambda route: pending.append(route), times=1)
+            link.on("request", lambda r: events.append(r.post_data_json) if r.url == base + "/api/events" else None)
+            link.bring_to_front()
+            with link.expect_request("**/api/session") as arrival:
+                link.goto(base + "/2027?ref=share&c=friend")
+            assert arrival.value.headers.get("x-harujido-session") == "metrics"
+            other.goto(base + "/2027")
+            other.locator(".book-open").click()
+            other.wait_for_function("""async () => {
+              const {pending} = await navigator.locks.query();
+              return pending.some(lock => lock.name === 'harujido-session');
+            }""")
+            assert not context.cookies()
+            pending[0].continue_()
+            expect(other.locator("[data-sample-status]")).to_contain_text("샘플 조회를 기록했어요")
+            link.wait_for_load_state("networkidle")
+            assert events == [ARRIVAL] and len(context.cookies()) == 1
+            if action == "delete":
+                other.locator("#sp-delete-button").click()
+                other.locator("#sp-delete-confirm").click()
+                expect(other.locator("#sp-delete-status")).to_contain_text("삭제했어요")
+                expect(link.locator("[data-sample-status]")).to_contain_text("다른 탭")
+                assert not context.cookies() and not errors
+                continue
+            if action == "both-open":
+                link.locator(".book-open").click()
+                expect(link.locator("[data-sample-status]")).to_contain_text("샘플 조회를 기록했어요")
+                link.locator("[data-feedback-toggle]").check()
+                link.locator("#feedback-text").fill("LOCAL_DRAFT")
+            if action in ("interest", "both-open"):
+                other.locator("[data-sample-adult]").check()
+                other.locator("[data-sample-interest]").click()
+                expect(other.locator("[data-sample-interest]")).to_have_attribute("data-confirmed", "true")
+            else:
+                # The first view must refresh choices even after a keyword lookup.
+                link.locator("#keyword-date").fill("19920308")
+                link.locator("#keyword-submit").click()
+                expect(link.locator("#keyword-result")).to_be_visible()
+                other.locator("[data-feedback-toggle]").check()
+                other.locator("#feedback-text").fill("분량이 궁금해요.")
+                other.locator("#feedback-form button").click()
+                expect(other.locator("[data-sample-status]")).to_have_text("의견 고마워요")
+            link.bring_to_front()
+            if action == "both-open":
+                expect(link.locator("[data-sample-status]")).to_contain_text("다른 탭")
+                expect(link.locator("[data-feedback-toggle]")).to_be_disabled()
+                expect(link.locator("#feedback-form")).to_be_hidden()
+                expect(link.locator("#year-share")).to_be_enabled()
+            link.locator(".book-open").click()
+            expect(link.locator("[data-sample-status]")).to_contain_text(
+                "의견 고마워요" if action == "feedback" else "이미 관심을 남겼어요")
+            expect(link.locator("[data-feedback-toggle]")).to_be_disabled()
+            expect(link.locator("#feedback-text")).to_have_value("")
+            views = [OPEN] * (2 if action == "both-open" else 1)
+            assert events == [ARRIVAL, {"event": "channel_visit", "view": "friend"}, *views] and not errors
+    print("PASS delayed referral across tabs, delete, fresh interest/feedback, explicit channel attribution")
+
+    with browser.new_context() as context:
+        page = context.new_page()
+        page.add_init_script('Object.defineProperty(navigator, "locks", {value: undefined})')
+        events = []
+        page.on("request", lambda r: events.append(r.post_data_json) if r.url == base + "/api/events" else None)
+        page.goto(base + "/2027?ref=share", wait_until="networkidle")
+        assert not context.cookies() and not events
+        page.locator(".book-open").click()
+        expect(page.locator("[data-sample-status]")).to_contain_text("샘플 조회를 기록했어요")
+        assert events == [ARRIVAL, OPEN]
+    print("PASS when Web Locks are unavailable, referral waits for an explicit action")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -299,6 +499,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     with (preview() as base, sync_playwright() as pw,
           getattr(pw, args.browser).launch(executable_path=args.executable_path) as browser):
+        check_share_tabs(browser, base)
         for width, height in ((390, 844), (1280, 900), (320, 640)):
             for scheme in ("light", "dark"):
                 with browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme,
@@ -306,6 +507,10 @@ def main():
                                          timezone_id="Asia/Seoul", locale="ko-KR", service_workers="block") as context:
                     check(context, base, args.output, width, scheme)
                 check_feedback_flow(browser, base, args.output, width, height, scheme)
+                with browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme,
+                                         is_mobile=width < 800, has_touch=width < 800, reduced_motion="reduce",
+                                         timezone_id="Asia/Seoul", locale="ko-KR", service_workers="block") as context:
+                    check_friend_share(context, base, args.output, width, scheme)
 
 
 if __name__ == "__main__":
