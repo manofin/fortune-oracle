@@ -33,8 +33,13 @@ def test_one_price_three_printed_pages_and_no_customer_data(app):
     for anchor in ("refund", "terms", "business", "privacy"):
         assert f'href="/terms#{anchor}"' in page
     assert DATE["birth_date"] not in page and "2002년 9월 14일" not in page
-    assert re.findall(r'<img src="/assets/2027/page-(\d+).webp"', page) == ["1", "2", "9"]
-    assert re.findall(r'<section class="sheet\s*" id="([^"]+)"', page) == ["cover", "overview", "months"]
+    assert re.findall(r'/assets/2027/thumb-(\d+)\.webp', page) == ["9", "1", "2"]
+    assert re.findall(r'<img src="/assets/2027/page-(\d+)\.webp"', page) == ["9", "1", "2"]
+    assert re.findall(r'<section class="sheet\s*" id="([^"]+)"', page) == ["months", "cover", "overview"]
+    assert re.findall(r'id="pick-(\d+)" name="preview-page" checked', page) == ["9"]
+    assert re.findall(r'alt="서준 님의 신년 리포트 (\d+)쪽', page) == ["9", "1", "2"]
+    assert "서준 님께" in page and "다온" not in page
+    assert page.index('id="sheet-9"') < page.index('class="month-intro"') < page.index('src="/assets/2027/page-9.webp"')
     assert page.split('class="month-table"', 1)[1].split("</table>", 1)[0].count("<tr>") == 13
     files = {f"{prefix}-{n}.webp" for n in (1, 2, 9) for prefix in ("thumb", "page")}
     assets = Path(__file__).resolve().parents[1] / "web/harujido_web/static/2027"
@@ -55,10 +60,13 @@ def test_free_preview_and_personal_report_reference_the_printed_pages(app):
     comparison = page.split('<dl class="report-comparison"', 1)[1].split("</dl>", 1)[0]
     assert page.index('class="report-comparison"') < page.index('<details class="year-preview"')
     assert re.findall(r"<dt>(.*?)</dt>", comparison) == ["무료 키워드", "무료 예시", "유료 PDF"]
-    assert "한 달" in comparison and "다온 님" in comparison
+    assert "눈여겨볼 한 달과 해 볼 일 한 가지" in comparison
 
     # Compare the claims to the printed order, including the sample shared on the web.
-    bundle = pdf.assemble_new_year_report(pdf.SAMPLES[0][1], allow_partial=True)
+    profile = dict(pdf.SAMPLES)["sample-02-seojun"]
+    assert profile["birth_date"] not in page and "1987년 11월 22일" not in page
+    assert profile["birth_time"] not in page
+    bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
     document = pdf.render_new_year_html(bundle)
     sheets = re.findall(r'<section class="sheet[^"]*" id="([^"]+)"[^>]*>(.*?)</section>', document, re.S)
     assert len(sheets) == 12
@@ -66,9 +74,19 @@ def test_free_preview_and_personal_report_reference_the_printed_pages(app):
     content = dict(sheets)
     assert "<table" in content["dayun"] and "십성" in content["dayun"]
     assert "월별 개인화 점검 / 실천" in content["months"]
+    assert "입춘부터 다음 입춘 전날까지" in content["months"]
+    assert "입춘부터 12개월간 매달 해 볼 일을 담았어요." in page
+    # The core suite uses the fallback ephemeris. Compare the 12 practice
+    # cells, not the provenance note or the precise times on the printed sheet.
+    def practices(html):
+        table = html.split('class="month-table"', 1)[1].split("</table>", 1)[0]
+        return re.findall(r"<td>(.*?)</td>", table, re.S)[3::4]
+
+    assert len(practices(page)) == 12
+    assert practices(page) == practices(content["months"])
     assert content["worksheet"].count("돌아볼 날짜와 기록") == 4
-    preview = "·".join(str(pages[key]) for key in ("cover", "overview", "months"))
-    assert f"{preview}쪽" in comparison
+    preview = "·".join(str(pages[key]) for key in ("months", "cover", "overview"))
+    assert f"가상 인물 서준 님의 {preview}쪽" in comparison
     assert f"내 대운표({pages['dayun']}쪽)" in comparison
     assert f"매달 해 볼 일({pages['months']}쪽)" in comparison
     assert f"분기별 질문과 실천 기록란({pages['worksheet']}쪽)" in comparison

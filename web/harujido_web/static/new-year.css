@@ -72,9 +72,9 @@
 .orbit::before { inset: 5%; width: 90%; }
 .orbit::after { inset: 10%; width: 80%; }
 .leaf { position: absolute; width: 39%; height: auto; box-shadow: 0 7px 22px #081b166b, 1px 2px #ede9de; }
-.leaf-9 { transform: translate(48%, 3%) rotate(13deg); }
+.leaf-9 { z-index: 1; width: 42%; transform: translateY(-1%); }
+.leaf-1 { transform: translate(48%, 3%) rotate(13deg); }
 .leaf-2 { transform: translate(-48%, 3%) rotate(-13deg); }
-.leaf-1 { width: 42%; transform: translateY(-1%); }
 .book-link { padding: .95rem 1rem; display: flex; justify-content: center; gap: .75rem; align-items: center; border-top: 1px solid #ffffff45; line-height: 1.4; font-size: .98rem; font-weight: 650; }
 .book-open[aria-expanded=true] .book-link > :last-child { transform: rotate(180deg); }
 .book-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; align-items: baseline; margin-top: 1rem; }
@@ -107,6 +107,7 @@
 .page-picker input:focus-visible + label { outline: 3px solid var(--accent); outline-offset: 3px; }
 .print-sheet { display: none; min-width: 0; grid-column: 1 / -1; }
 #pick-1:checked ~ #sheet-1, #pick-2:checked ~ #sheet-2, #pick-9:checked ~ #sheet-9 { display: block; }
+.month-intro { margin: .25rem 0 .75rem; font-size: .938rem; font-weight: 650; color: var(--green); }
 .page-zoom { display: block; cursor: zoom-in; color: var(--green); text-align: right; font-size: .875rem; }
 .page-zoom img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
 .page-zoom > span { display: inline-flex; align-items: center; gap: .25rem; min-height: 44px; text-decoration: underline; text-underline-offset: .2em; }
@@ -214,9 +215,9 @@
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   .leaf { transition: translate .22s ease; }
-  .book-open:hover .leaf-1 { translate: 0 -3%; }
+  .book-open:hover .leaf-9 { translate: 0 -3%; }
+  .book-open:hover .leaf-1 { translate: 4% 0; }
   .book-open:hover .leaf-2 { translate: -4% 0; }
-  .book-open:hover .leaf-9 { translate: 4% 0; }
 }
 @media (min-width: 51rem) and (min-height: 41rem) {
   .year-offer { position: sticky; top: 1rem; }
@@ -230,9 +231,9 @@
   .year-offer { padding-top: 0; }
   .book-art { aspect-ratio: 1.72; }
   .leaf { width: 30%; }
-  .leaf-1 { width: 32%; }
+  .leaf-9 { width: 32%; }
+  .leaf-1 { transform: translate(67%, 0) rotate(12deg); }
   .leaf-2 { transform: translate(-67%, 0) rotate(-12deg); }
-  .leaf-9 { transform: translate(67%, 0) rotate(12deg); }
   .book-link { padding-block: .8rem; font-size: .94rem; }
   .book-caption { margin-top: .8rem; }
   .date-controls > * { padding-inline: .8rem; min-height: 3rem; }
@@ -258,7 +259,7 @@
   .book-art { aspect-ratio: 2; }
   .book-caption { margin-top: .375rem; gap: .125rem 1rem; }
   .book-caption h2 { font-size: 1rem; }
-  .leaf, .leaf-1 { width: 27%; }
+  .leaf, .leaf-9 { width: 27%; }
   .book-link { padding-block: .65rem; }
 }
 @media (max-width: 22rem) and (max-height: 42rem) {

@@ -14,7 +14,7 @@ import build_harujido_new_year_pdf as report
 def export(output, ephemeris):
     import pypdfium2
 
-    _, profile = report.SAMPLES[0]
+    profile = dict(report.SAMPLES)["sample-02-seojun"]
     bundle = report.assemble_new_year_report(profile, ephemeris=ephemeris)
     # Use precisely the source sheets for the accessible, reflowable text.
     sheets = {1: report._cover(bundle, False), 2: report._overview(bundle), 9: report._months(bundle)}
