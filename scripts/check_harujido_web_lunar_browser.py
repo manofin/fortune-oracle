@@ -317,7 +317,7 @@ def test_stale_birth_clears_without_cross_tab_signals(tmp_path, view):
         expect(label).to_be_empty()
 
 
-@pytest.mark.parametrize("action", ["share-401", "share-403", "reopen"])
+@pytest.mark.parametrize("action", ["share-401", "share-403", "first-open", "reopen"])
 def test_keyword_forgets_deleted_session_without_cross_tab_signals(tmp_path, action):
     with preview(tmp_path) as url, sync_playwright() as p, p.chromium.launch() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
@@ -328,19 +328,30 @@ def test_keyword_forgets_deleted_session_without_cross_tab_signals(tmp_path, act
         page.locator("#keyword-date").fill("20250601")
         page.locator("#keyword-submit").click()
         expect(page.locator("#keyword-birth")).to_contain_text("양력 2025년 7월 25일")
-        if action != "reopen":
+        events = []
+        page.on("request", lambda r: events.append(r.post_data_json) if r.url == url + "/api/events" else None)
+        if action != "first-open":
             page.locator(".book-open").click()
             expect(page.locator("[data-sample-status]")).to_contain_text("샘플 조회를 기록했어요")
             page.locator("[data-feedback-toggle]").check()
             page.locator("#feedback-text").fill("LOCAL_DRAFT")
+        if action == "reopen":
+            # Reopening the same session preserves its draft without a second view.
+            page.locator(".year-preview > summary").press("Enter")
+            page.locator(".book-open").click()
+            expect(page.locator("#feedback-text")).to_be_visible()
+            expect(page.locator("#feedback-text")).to_have_value("LOCAL_DRAFT")
+            page.locator(".book-open").click()
+            expect(page.locator("#feedback-text")).to_be_hidden()
+            assert events == [{"event": "product_sample_viewed", "view": "new_year_2027_v1"}]
 
         # The other tab removes the cookie and may start a replacement session.
         api = page.request
         headers = {"X-CSRF-Token": api.get(url + "/api/session").json()["csrf"]}
         assert api.delete(url + "/api/profile", headers=headers).ok
-        if action == "share-403":
+        if action in ("share-403", "reopen"):
             assert api.get(url + "/api/session").ok
-        if action == "reopen":
+        if action in ("first-open", "reopen"):
             page.locator(".book-open").click()
         else:
             page.evaluate("""delay => {
@@ -364,7 +375,7 @@ def test_keyword_forgets_deleted_session_without_cross_tab_signals(tmp_path, act
         if action == "share-403":
             expect(page.locator("#year-share")).to_be_disabled()
             page.evaluate("finishCopy()")
-        if action != "reopen":
+        if action.startswith("share-"):
             expect(page.locator("#year-share-link")).to_be_visible()
             expect(page.locator("#year-share-link")).to_have_value("https://harujido.kr/2027?ref=share")
         page.locator(".book-open").click()

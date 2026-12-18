@@ -455,11 +455,34 @@
       });
     }
 
+    function confirmView(p, requestDay) {
+      p.viewed = true;
+      if (interest?.day === requestDay && Array.isArray(interest.product_sample_interest)
+          && interest.product_sample_interest.includes(p.id)) {
+        p.choice = "interest";
+        message(p, "오늘 이미 관심을 남겼어요. 결제나 알림 신청은 진행되지 않아요.");
+      } else if (p.feedback && submitted?.day === requestDay && Array.isArray(submitted.campaigns)
+                 && submitted.campaigns.includes(p.id)) {
+        p.choice = "feedback";
+        message(p, "의견 고마워요");
+      } else {
+        message(p, p.feedback ? "샘플 조회를 기록했어요. 의견은 성인 확인 없이 보낼 수 있어요."
+          : "샘플 조회를 기록했어요. 성인 확인 후 관심을 표시할 수 있어요.");
+      }
+      if (p.choice) clearFeedback(p);
+    }
+
     async function record(p, kind) {
       if (deleting || p.request) return;
       refreshDay();
       if (kind !== "view" && (!p.viewed || !isOpen(p) || p.choice)) return;
       if (kind === "interest" && (!p.adult.checked || p.feedback?.toggle.checked)) return;
+      const reopening = kind === "view" && p.viewed;
+      if (reopening) {
+        if (p.id !== YEAR_REPORT) { render(); return; }
+        // Keep any draft hidden until we know it belongs to this session.
+        p.viewed = false;
+      }
       const sending = kind === "feedback";
       if (sending) {
         if (!p.feedback?.toggle.checked) return;
@@ -480,6 +503,12 @@
         // A sibling tab can submit after the shared landing or keyword calculation.
         const token = await ensureSession(mine, kind === "view" && p.id === YEAR_REPORT);
         if (!current()) return;
+        if (reopening) {
+          // The view was already acknowledged. Refresh choices without a second event.
+          if (requestDay !== dayKey()) refreshDay();
+          else confirmView(p, requestDay);
+          return;
+        }
         const payload = sending ? {campaign: p.id, text: p.feedback.input.value}
           : {event: kind === "view" ? "product_sample_viewed" : "product_sample_interest", view: p.id};
         const {status, data} = await requestJSON(sending ? "/api/feedback" : "/api/events", {
@@ -512,19 +541,8 @@
         } else if (status !== (sending ? 201 : 202) || data?.ok !== true) {
           throw new Error("unconfirmed");
         } else if (kind === "view") {
-          p.viewed = true;
-          if (interest?.day === requestDay && Array.isArray(interest.product_sample_interest)
-              && interest.product_sample_interest.includes(p.id)) {
-            p.choice = "interest";
-            message(p, "오늘 이미 관심을 남겼어요. 결제나 알림 신청은 진행되지 않아요.");
-          } else if (p.feedback && submitted?.day === requestDay && Array.isArray(submitted.campaigns)
-                     && submitted.campaigns.includes(p.id)) {
-            p.choice = "feedback";
-            message(p, "의견 고마워요");
-          } else {
-            message(p, p.feedback ? "샘플 조회를 기록했어요. 의견은 성인 확인 없이 보낼 수 있어요."
-              : "샘플 조회를 기록했어요. 성인 확인 후 관심을 표시할 수 있어요.");
-          }
+          confirmView(p, requestDay);
+          return;
         } else {
           p.choice = kind;
           message(p, sending ? "의견 고마워요" : "관심을 기록했어요. 결제나 알림 신청은 진행되지 않아요.");
@@ -572,7 +590,6 @@
           summary.focus({preventScroll: true});
           summary.scrollIntoView({block: "start", behavior: "auto"});
         }
-        if (p.viewed) { render(); return; }
         void record(p, "view");
       });
       if (p.close) {
@@ -615,10 +632,7 @@
       p.report.addEventListener("toggle", () => {
         const activated = p.nativeToggle;
         p.nativeToggle = false;
-        if (activated && isOpen(p) && !deleting && !p.request) {
-          refreshDay();
-          if (!p.viewed) void record(p, "view");
-        }
+        if (activated && isOpen(p)) void record(p, "view");
         render();
         if (activated && !isOpen(p) && p.id === YEAR_REPORT && !p.open.disabled) {
           // The collapsed reader hides its native summary. Return keyboard focus.
