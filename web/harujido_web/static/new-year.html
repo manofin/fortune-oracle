@@ -62,11 +62,13 @@
         </form>
       </section>
 
+      {% set sample_name = "서준" %}
+      {% set sheets = [(9, "12개월 흐름"), (1, "표지"), (2, "한 해 요약")] %}
       <section class="year-book" aria-labelledby="sp-title-new_year_2027_v1">
         <button type="button" data-sample-open="new_year_2027_v1" class="book-open" hidden>
           <span class="book-art" aria-hidden="true">
             <span class="orbit"></span>
-            {% for n in (9, 2, 1) %}
+            {% for n, label in sheets %}
             <img class="leaf leaf-{{ n }}" src="/assets/2027/thumb-{{ n }}.webp" width="387" height="548" loading="lazy" alt="">
             {% endfor %}
           </span>
@@ -78,7 +80,7 @@
         </div>
         <dl class="report-comparison" aria-label="무료 키워드와 개인 리포트 비교">
           <dt>무료 키워드</dt><dd>눈여겨볼 한 달과 해 볼 일 한 가지</dd>
-          <dt>무료 예시</dt><dd>가상 인물 다온 님의 1·2·9쪽</dd>
+          <dt>무료 예시</dt><dd>가상 인물 {{ sample_name }} 님의 {{ sheets|map(attribute=0)|join('·') }}쪽</dd>
           <dt>유료 PDF</dt><dd>내 대운표(8쪽)와 매달 해 볼 일(9쪽)<br>분기별 질문과 실천 기록란(10쪽)</dd>
         </dl>
       </section>
@@ -88,18 +90,20 @@
       <summary>실제 PDF 3쪽 미리보기<span aria-hidden="true">접기 ↑</span></summary>
       <div class="year-spread">
         <div class="reader">
-          <p class="reader-note">가상 인물 다온 님의 리포트에서 세 쪽을 골랐어요.</p>
+          <p class="reader-note">가상 인물 {{ sample_name }} 님의 리포트에서 세 쪽을 골랐어요.</p>
           <fieldset class="page-picker">
             <legend class="sr-only">미리 볼 쪽 선택</legend>
-            {% set sheets = [(1, "표지"), (2, "한 해 요약"), (9, "12개월 흐름")] %}
             {% for n, label in sheets %}
             <input type="radio" class="sr-only" id="pick-{{ n }}" name="preview-page"{% if loop.first %} checked{% endif %}>
             <label for="pick-{{ n }}">{{ n }}쪽 <span>{{ label }}</span></label>
             {% endfor %}
             {% for n, label in sheets %}
             <div class="print-sheet" id="sheet-{{ n }}">
+              {% if n == 9 %}
+              <p class="month-intro">입춘부터 12개월간 매달 해 볼 일을 담았어요.</p>
+              {% endif %}
               <a class="page-zoom" href="/assets/2027/page-{{ n }}.webp" target="_blank" rel="noopener">
-                <img src="/assets/2027/page-{{ n }}.webp" width="1488" height="2105" loading="lazy" alt="다온 님의 신년 리포트 {{ n }}쪽 {{ label }}">
+                <img src="/assets/2027/page-{{ n }}.webp" width="1488" height="2105" loading="lazy" alt="{{ sample_name }} 님의 신년 리포트 {{ n }}쪽 {{ label }}">
                 <span>원본 크기로 보기 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></span>
               </a>
               <details class="transcript">
