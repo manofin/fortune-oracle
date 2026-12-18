@@ -325,17 +325,30 @@ def _sheet(identifier, title, body, kicker="", *, css=""):
             f'<h2>{escape(title)}</h2>{body}</section>')
 
 
-def _cover(bundle, include_raw_birth):
+def _birth_date_label(profile):
+    def korean(iso, leap=False):
+        year, month, day = map(int, iso.split("-"))
+        return f"{year}년 {'윤' if leap else ''}{month}월 {day}일"
+
+    solar = "양력 " + korean(profile["birth_date"])
+    if profile["birth_calendar"] == "solar":
+        return solar
+    lunar = korean(profile["birth_date_input"], profile["birth_leap_month"])
+    return f"음력 {lunar}({solar})"
+
+
+def _cover(bundle, include_raw_birth, *, include_birth_date=False):
     year, profile = bundle["year"], bundle["profile"]
     annual = bundle["seun"]["seun"]
     title = f"{year} 하루지도 —<br>나의 한 해 사용설명서"
     raw = ""
     if include_raw_birth:
-        calendar = "한국 음력" if profile["birth_calendar"] == "lunar" else "양력"
-        if profile["birth_leap_month"]:
-            calendar += " 윤달"
-        values = (profile["birth_date_input"], profile["birth_time"])
-        raw = _paragraph(f'{calendar} {" ".join(v for v in values if v)}', "출생정보")
+        # Preserve the original solar ISO display for existing raw HTML callers.
+        label = (_birth_date_label(profile) if profile["birth_calendar"] == "lunar"
+                 else f'양력 {profile["birth_date"]}')
+        raw = _paragraph(" ".join(v for v in (label, profile["birth_time"]) if v), "출생정보")
+    elif include_birth_date:
+        raw = _paragraph(_birth_date_label(profile), "입력한 생일")
     methods = bundle["integrated"]["methods"]
     theme_items = "".join(f'<li>{escape(chapter["title"])}</li>'
                           for chapter in bundle["integrated"]["chapters"] if chapter["group"] == "themes")
@@ -604,8 +617,10 @@ def _basis(bundle):
     clock = bundle["profile"]
     clock_label = ("시진의 대표값" if clock.get("birth_time_precision") == "shichen"
                    else "입력한 현지 시각" if clock["birth_time"] else "시각 미상")
-    calendar = ("한국 음력 윤달" if clock["birth_leap_month"] else "한국 음력"
-                if clock["birth_calendar"] == "lunar" else "양력")
+    calendar = "양력"
+    if clock["birth_calendar"] == "lunar":
+        calendar = "한국 음력 윤달" if clock["birth_leap_month"] else "한국 음력"
+        calendar += "을 양력으로 바꿔 계산"
     return _sheet("basis", "계산 근거", "".join(cards) + f"""
       <div class="note">{scope_note}<p><strong>입력 기준</strong> · {calendar} · {escape(clock["timezone"])} · {clock_label}</p>
       <p class="small muted"><strong>계산 규칙 버전</strong> · {escape(versions)}</p></div>""")
@@ -639,17 +654,19 @@ def _limits(integrated):
       <p>구체적인 사건이나 결과를 예측하지 않으며, 투자·의료·법률 전문가의 조언을 대체하지 않습니다.</p></div>""")
 
 
-def render_new_year_html(bundle, *, include_raw_birth=False):
+def render_new_year_html(bundle, *, include_raw_birth=False, include_birth_date=False):
     """Render a standalone local print document and check its contents."""
     integrated = bundle["integrated"]
     chapters = [c for c in integrated["chapters"] if c["group"] == "themes"]
-    sections = (_cover(bundle, include_raw_birth), _overview(bundle), _natal(bundle),
+    sections = (_cover(bundle, include_raw_birth, include_birth_date=include_birth_date),
+                _overview(bundle), _natal(bundle),
                 *map(_chapter, chapters), _dayun(bundle), _months(bundle),
                 _worksheet(bundle), _basis(bundle), _limits(integrated))
     html = (f'<!doctype html><html lang="ko"><head><meta charset="utf-8">'
             f'<title>{bundle["year"]} 하루지도</title><style>{_print_css()}</style></head>'
             f'<body>{"".join(sections)}</body></html>')
-    validate_html_report(html, bundle["profile"], raw_birth_allowed=include_raw_birth)
+    validate_html_report(html, bundle["profile"], raw_birth_allowed=include_raw_birth,
+                         birth_date_allowed=include_birth_date)
     return html
 
 
@@ -662,6 +679,7 @@ class _HTMLText(HTMLParser):
     def __init__(self):
         super().__init__()
         self.parts = []
+        self.sheet_ids = [None]
         self.sheet_blocks = [[]]
         self.sheet_runs = [[]]  # Index zero holds body text outside a sheet.
         self.sections = [0]
@@ -692,6 +710,7 @@ class _HTMLText(HTMLParser):
             sheet = self.sections[-1]
             if "sheet" in (dict(attrs).get("class") or "").split():
                 sheet = len(self.sheet_blocks)
+                self.sheet_ids.append(dict(attrs).get("id"))
                 self.sheet_blocks.append([])
                 self.sheet_runs.append([])
             self.sections.append(sheet)
@@ -751,7 +770,7 @@ def _check_repetition(sheet_blocks, sheet_runs):
             "repeated_short_sentences": repeated_short}
 
 
-def _check_text(text, profile, *, allow_birth):
+def _check_text(text, profile, *, allow_birth, allow_birth_date=False):
     if "\ufffd" in text:
         raise ValueError("출력에 깨진 문자(U+FFFD)가 있습니다.")
     normalized = " ".join(text.split())
@@ -759,6 +778,13 @@ def _check_text(text, profile, *, allow_birth):
         raise ValueError("출력에 금지 표현이 있습니다.")
     if allow_birth:
         return
+    if allow_birth_date:
+        # Only the one localized cover label is allowed. Keep guarding the
+        # time, ISO strings, repeated birth dates and the rest of the report.
+        label = _birth_date_label(profile)
+        text, count = re.subn(r"\s*".join(map(re.escape, label.split())), "", text, count=1)
+        if not count:
+            raise ValueError("개인용 리포트 표지에 생년월일이 없습니다.")
     for key in ("birth_date", "birth_date_input", "birth_time"):
         raw = (profile.get(key) or "").strip()
         if not raw:
@@ -768,13 +794,13 @@ def _check_text(text, profile, *, allow_birth):
             year, month, day = raw.split("-")
             month = f"0?{month[1]}" if month.startswith("0") else month
             day = f"0?{day[1]}" if day.startswith("0") else day
-            patterns.extend((rf"{year}년\s*{month}월\s*{day}(?![0-9])\s*일",
+            patterns.extend((rf"{year}년\s*(?:윤\s*)?{month}월\s*{day}(?![0-9])\s*일",
                              rf"{year}\.{month}\.{day}"))
         if any(re.search(rf"(?<![0-9]){pattern}(?![0-9])", text) for pattern in patterns):
             raise ValueError("출력에 원문 생년월일 또는 출생시각이 있습니다.")
 
 
-def validate_html_report(html, profile, *, raw_birth_allowed=False):
+def validate_html_report(html, profile, *, raw_birth_allowed=False, birth_date_allowed=False):
     """Raise on a privacy, offline-resource or editorial QA failure."""
     if not raw_birth_allowed and profile.get("birth_calendar") == "lunar" and "birth_date_input" not in profile:
         profile = validate_birth(profile, allow_location=True)
@@ -783,8 +809,12 @@ def validate_html_report(html, profile, *, raw_birth_allowed=False):
     parser.feed(html)
     parser.close()
     rendered = "".join(parser.parts)
+    if birth_date_allowed and not raw_birth_allowed:
+        expected = f"입력한 생일 {_birth_date_label(profile)}"
+        if parser.sheet_ids[1:2] != ["cover"] or expected not in parser.sheet_blocks[1]:
+            raise ValueError("개인용 리포트의 첫 표지에 입력한 생일을 표시해야 합니다.")
     for text in (source, rendered):
-        _check_text(text, profile, allow_birth=raw_birth_allowed)
+        _check_text(text, profile, allow_birth=raw_birth_allowed, allow_birth_date=birth_date_allowed)
         if WEB_URL.search(text):
             raise ValueError("HTML에 외부 HTTP URL이 있습니다.")
     if not all(word in rendered for word in REQUIRED):
@@ -977,7 +1007,8 @@ def _content_text(data, fonts):
     return "".join(lines)
 
 
-def validate_pdf_bytes(pdf_bytes, profile, *, min_pages=10, max_pages=18, raw_birth_allowed=False):
+def validate_pdf_bytes(pdf_bytes, profile, *, min_pages=10, max_pages=18, raw_birth_allowed=False,
+                       birth_date_allowed=False):
     """Check the PDF signature, Chromium page tree and decoded page content."""
     if not pdf_bytes.startswith(b"%PDF-") or not pdf_bytes.rstrip().endswith(b"%%EOF"):
         raise ValueError("PDF 헤더 또는 EOF가 올바르지 않습니다.")
@@ -989,7 +1020,7 @@ def validate_pdf_bytes(pdf_bytes, profile, *, min_pages=10, max_pages=18, raw_bi
         if not min_pages <= len(pages) <= max_pages:
             raise ValueError(f"PDF 페이지 수 {len(pages)}쪽이 허용 범위 {min_pages}~{max_pages}쪽을 벗어났습니다.")
         mappings = {}
-        for page, resources in pages:
+        for index, (page, resources) in enumerate(pages):
             fonts = {}
             font_ref = _ref(resources, b"Font")
             inline = re.search(rb"/Font\s*<<(.*?)>>", resources, re.S)
@@ -1008,7 +1039,8 @@ def validate_pdf_bytes(pdf_bytes, profile, *, min_pages=10, max_pages=18, raw_bi
             for data in streams:
                 _check_text(data.decode("utf-8", errors="ignore"), profile, allow_birth=raw_birth_allowed)
             text = _content_text(b"\n".join(streams), fonts)
-            _check_text(text, profile, allow_birth=raw_birth_allowed)
+            _check_text(text, profile, allow_birth=raw_birth_allowed,
+                        allow_birth_date=birth_date_allowed and index == 0)
     except (KeyError, IndexError, RecursionError, zlib.error) as exc:
         raise ValueError("PDF 객체 또는 콘텐츠 스트림을 읽지 못했습니다.") from exc
     return {"pages": len(pages), "bytes": len(pdf_bytes), "replacement_chars": 0, "forbidden_words": 0,
@@ -1113,15 +1145,16 @@ def _write_text(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=None):
-    html = render_new_year_html(bundle)
-    html_qa = validate_html_report(html, bundle["profile"])
+def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=None, include_birth_date=False):
+    html = render_new_year_html(bundle, include_birth_date=include_birth_date)
+    html_qa = validate_html_report(html, bundle["profile"], birth_date_allowed=include_birth_date)
     with TemporaryDirectory(prefix="harujido-pdf-qa-") as tmp:
         candidate = Path(tmp) / Path(output).name
         previews = Path(tmp) / "previews" if preview_dir is not None else None
         browser_qa = render_pdf_from_html(html, candidate, preview_dir=previews)
         pdf = candidate.read_bytes()
-        pdf_qa = validate_pdf_bytes(pdf, bundle["profile"], min_pages=12, max_pages=12)
+        pdf_qa = validate_pdf_bytes(pdf, bundle["profile"], min_pages=12, max_pages=12,
+                                    birth_date_allowed=include_birth_date)
         if previews is not None:
             preview_dir = Path(preview_dir)
             preview_dir.mkdir(parents=True, exist_ok=True)
@@ -1138,7 +1171,7 @@ def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=No
         _write_text(html_out, html)
     methods = [method["method"] for method in bundle["integrated"]["methods"] if method["used_in_reading"]]
     qa = {"pdf": output.name, "systems": methods, "html": html_qa, "browser": browser_qa,
-          **pdf_qa, "passed": True}
+          **pdf_qa, "birth_date_included": include_birth_date, "passed": True}
     if qa_json:
         _write_text(qa_json, json.dumps(qa, ensure_ascii=False, indent=2) + "\n")
     return qa
@@ -1169,6 +1202,8 @@ def main(argv=None):
     parser.add_argument("--display-name", default="")
     parser.add_argument("--birth-calendar", choices=("solar", "lunar"), default="solar")
     parser.add_argument("--birth-leap-month", action="store_true")
+    parser.add_argument("--include-birth-date", action="store_true",
+                        help="개인용 PDF와 HTML·미리보기 표지에 입력 생일과 변환일 표시 (출생시각 제외)")
     parser.add_argument("--year", type=int, default=2027)
     parser.add_argument("--ephemeris", type=Path)
     parser.add_argument("--allow-partial", action="store_true", help="일부 체계로 단일 리포트 생성 허용")
@@ -1181,7 +1216,7 @@ def main(argv=None):
     try:
         if args.samples_dir:
             if any((args.birth_date, args.birth_time, args.unknown_time, args.output,
-                    args.html_out, args.qa_json, args.preview_dir, args.allow_partial)):
+                    args.html_out, args.qa_json, args.preview_dir, args.allow_partial, args.include_birth_date)):
                 parser.error("--samples-dir에는 단일 리포트 입력과 출력 옵션을 함께 지정할 수 없습니다.")
             qa = generate_samples(args.samples_dir, ephemeris=args.ephemeris)
         else:
@@ -1196,7 +1231,7 @@ def main(argv=None):
             bundle = assemble_new_year_report(profile, year=args.year, ephemeris=args.ephemeris,
                                               allow_partial=args.allow_partial)
             qa = _report_files(bundle, args.output, html_out=args.html_out, qa_json=args.qa_json,
-                               preview_dir=args.preview_dir)
+                               preview_dir=args.preview_dir, include_birth_date=args.include_birth_date)
     except ValueError as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(qa, ensure_ascii=False, indent=2))

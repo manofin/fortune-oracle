@@ -1,6 +1,6 @@
 """Issue #12: first screen stays inside the 300KB-ish budget and the fonts stay subset.
 
-These tests pin the static asset budget and the browser's returning-visit warning.
+These tests pin the rendered home page, static assets and the returning-visit warning.
 """
 import gzip
 import json
@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from _harujido_paths import repo_path
+from test_harujido_web import app
 
 SCRIPT = Path(repo_path("scripts/check_harujido_web_first_screen_budget.py"))
 STATIC = Path(repo_path("web/harujido_web/static"))
@@ -26,7 +27,7 @@ def test_first_screen_is_within_the_issue_budget():
     assert not data["missing"]
     assert data["total_bytes"] <= 314_880
     assert {row["path"] for row in data["rows"]} == {
-        "index.html", "fonts.css", "style.css", "app.js", "share-card.js", "integrated-card.js", "reading-flow.js",
+        "index.html", "fonts.css", "style.css", "birth-calendar.js", "app.js", "share-card.js", "integrated-card.js", "reading-flow.js",
         "fonts/pretendard-core.woff2"}
 
 
@@ -47,10 +48,18 @@ def test_browser_budget_and_returning_warning(monkeypatch):
     assert isinstance(warning, str) and warning
 
 
-def test_text_path_is_small_and_gzip_measured():
+def test_text_path_is_small_and_gzip_measured(app):
     data = run_budget()
+    app.config.update(INTEGRATED_ENABLED=True, BIRTH_LOCATION_ENABLED=True)
+    html = app.test_client().get("/", headers={"Accept-Encoding": "gzip"})
+    assert html.status_code == 200 and html.headers["Content-Encoding"] == "gzip"
+    rendered = gzip.decompress(html.data)
+    assert b"data-months='{" in rendered and b'"years":' in rendered
     for row in data["rows"]:
-        if row["kind"] == "text":
+        if row["path"] == "index.html":
+            assert row["raw"] == len(rendered)
+            assert row["transfer"] == len(html.data)
+        elif row["kind"] == "text":
             path = STATIC / row["path"]
             assert row["transfer"] == len(gzip.compress(path.read_bytes(), compresslevel=9, mtime=0))
     assert data["text_bytes"] <= 120 * 1024

@@ -16,6 +16,7 @@
   <link rel="manifest" href="/assets/manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script>
   <script src="/assets/invite.js" defer></script>
 </head>
 <body>
@@ -45,6 +46,7 @@
     </form>
     <article id="invite-result" class="result-card" hidden>
       <h2 id="invite-result-title" tabindex="-1">두 사람의 궁합 풀이</h2>
+      <p id="invite-birth-label" class="field-note"></p>
       <p id="invite-text" class="preserve-lines"></p>
     </article>
     <p id="invite-status" class="status" role="status"></p>

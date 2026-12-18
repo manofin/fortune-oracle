@@ -43,7 +43,7 @@
     const params = new URLSearchParams(location.search);
     const refs = params.getAll("ref");
     let shareEntry = shareButton && refs.length === 1 && refs[0] === "share";
-    let sharing = false;
+    let shareAttempt = null;
     const markers = params.getAll("c");
     let channel = markers.length === 1 && keywordForm?.dataset.channels.split(" ").includes(markers[0])
       ? markers[0] : null;
@@ -129,7 +129,9 @@
         action.textContent = busy && p.request.kind === "view" ? "샘플 확인 중…"
           : p.retry ? "샘플 다시 읽기" : isOpen(p) && p.viewed ? "샘플 닫기" : label;
         p.open.setAttribute("aria-label", `${p.title} · ${action.textContent}`);
-        const locked = deleting || busy || !isOpen(p) || !p.viewed || Boolean(p.choice);
+        // A failed session refresh must hide the draft without losing the acknowledged view.
+        const viewReady = p.viewed && !p.retry && p.request?.kind !== "view";
+        const locked = deleting || busy || !isOpen(p) || !viewReady || Boolean(p.choice);
         const editing = p.feedback?.toggle.checked;
         p.adult.disabled = deleting || busy || editing;
         p.interest.disabled = locked || !p.adult.checked || editing;
@@ -141,15 +143,19 @@
         if (p.feedback) {
           const f = p.feedback;
           f.toggle.disabled = locked;
-          f.form.hidden = !editing || !p.viewed || Boolean(p.choice) || !isOpen(p);
+          f.form.hidden = !editing || !viewReady || Boolean(p.choice) || !isOpen(p);
           f.input.disabled = locked;
           f.submit.setAttribute("aria-busy", String(p.request?.kind === "feedback"));
           f.submit.textContent = p.request?.kind === "feedback" ? "보내는 중…" : "보내기";
           updateFeedback(p);
         }
       });
-      if (keywordForm) keywordForm.querySelector("button").disabled = deleting || Boolean(keywordRequest);
+      if (keywordForm) {
+        document.getElementById("keyword-submit").disabled = deleting || Boolean(keywordRequest)
+          || document.getElementById("keyword-date").validity.customError;
+      }
       if (shareButton) {
+        const sharing = Boolean(shareAttempt);
         shareButton.disabled = deleting || sharing;
         shareButton.setAttribute("aria-busy", String(sharing));
       }
@@ -158,11 +164,11 @@
       if (cancel) cancel.disabled = deleting;
       if (dialog) dialog.setAttribute("aria-busy", String(deleting));
     }
-    function invalidate(text, forgetSession = true) {
+    function invalidate(text, {forgetSession = true, keepShare = false} = {}) {
       ++generation;
       interest = submitted = null;
-      if (shareButton) {
-        sharing = false;
+      if (shareButton && !keepShare) {
+        shareAttempt = null;
         shareStatus.textContent = "";
         shareLink.hidden = true;
       }
@@ -189,7 +195,7 @@
       const next = dayKey();
       if (next === day) return false;
       day = next;
-      invalidate("한국 날짜가 바뀌었어요. 샘플을 다시 읽고 관심을 표시해 주세요.", false);
+      invalidate("한국 날짜가 바뀌었어요. 샘플을 다시 읽고 관심을 표시해 주세요.", {forgetSession: false});
       return true;
     }
 
@@ -249,13 +255,17 @@
         () => { if (sessionFlight === flight) sessionFlight = null; });
       return flight;
     }
+    function sessionChanged() {
+      // The fixed public link and its copy fallback are independent of the old profile.
+      invalidate("세션이 바뀌었어요. 샘플 다시 읽기로 확인해 주세요.", {keepShare: true});
+    }
     function sendMetric(token, event, view) {
+      const mine = generation;
       void requestJSON("/api/events", {
         method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
         body: JSON.stringify({event, view}), keepalive: true
       }).then(({status}) => {
-        // Refresh on the next explicit action, never recreate a revoked session here.
-        if ((status === 401 || status === 403) && csrf === token) csrf = "";
+        if ((status === 401 || status === 403) && mine === generation && csrf === token) sessionChanged();
       }).catch(() => {});
     }
     async function ensureSession(mine, refreshChoices = false) {
@@ -269,6 +279,11 @@
       }
       const token = await flight.promise;
       if (mine !== generation || deleting) throw new Error("stale");
+      // Without BroadcastChannel, reopening the sample may be the first sign of deletion.
+      if (csrf && token !== csrf) {
+        sessionChanged();
+        throw new Error("stale");
+      }
       csrf = token;
       recordShareEntry();
       if (channel) {
@@ -296,9 +311,9 @@
       shareLink.value = YEAR_SHARE.url;
       shareLink.addEventListener("focus", () => shareLink.select());
       shareButton.addEventListener("click", async () => {
-        if (deleting || sharing) return;
-        const mine = generation;
-        sharing = true;
+        if (deleting || shareAttempt) return;
+        const attempt = {};
+        shareAttempt = attempt;
         shareLink.hidden = true;
         shareStatus.textContent = "";
         render();
@@ -309,11 +324,11 @@
             if (typeof navigator.share === "function" &&
                 (typeof navigator.canShare !== "function" || navigator.canShare(YEAR_SHARE))) {
               await navigator.share(YEAR_SHARE);
-              if (mine === generation) shareStatus.textContent = "공유 화면에 링크를 전달했어요.";
+              if (shareAttempt === attempt) shareStatus.textContent = "공유 화면에 링크를 전달했어요.";
               return;
             }
           } catch (error) {
-            if (mine !== generation) return;
+            if (shareAttempt !== attempt) return;
             if (error?.name === "AbortError") {
               shareStatus.textContent = "공유를 취소했어요.";
               return;
@@ -321,15 +336,15 @@
             if (error?.name !== "NotSupportedError") throw error;
           }
           await navigator.clipboard.writeText(YEAR_SHARE.url);
-          if (mine === generation) shareStatus.textContent = "링크를 복사했어요";
+          if (shareAttempt === attempt) shareStatus.textContent = "링크를 복사했어요";
         } catch (_) {
-          if (mine !== generation) return;
+          if (shareAttempt !== attempt) return;
           shareStatus.textContent = "아래 링크를 직접 복사해 주세요.";
           shareLink.hidden = false;
           shareLink.focus();
         } finally {
-          if (mine === generation) {
-            sharing = false;
+          if (shareAttempt === attempt) {
+            shareAttempt = null;
             render();
           }
         }
@@ -342,13 +357,27 @@
       const result = document.getElementById("keyword-result");
       const error = document.getElementById("keyword-error");
       const submit = document.getElementById("keyword-submit");
+      const calendar = document.getElementById("keyword-calendar");
+      const leap = document.getElementById("keyword-leap");
+      const parseDate = value => {
+        const match = /^(\d{4})(-?)(\d{2})\2(\d{2})$/.exec(value);
+        return match && `${match[1]}-${match[3]}-${match[4]}`;
+      };
+      const keywordPreview = HarujidoBirthCalendar.attach({
+        calendar, leap, date: input, anchor: keywordForm.querySelector(".date-controls"), parse: parseDate,
+        noteClass: "birth-preview", errorClass: "birth-preview-error", afterDayChange: render});
       resetKeyword = clearInput => {
         keywordRequest?.abort();
         keywordRequest = null;
-        if (clearInput) input.value = "";
-        input.removeAttribute("aria-invalid");
+        if (clearInput) {
+          input.value = "";
+          calendar.value = "solar";
+          syncCalendar();
+        }
+        if (!input.validity.customError) input.removeAttribute("aria-invalid");
         error.textContent = "";
         result.hidden = true;
+        document.getElementById("keyword-birth").textContent = "";
         document.getElementById("keyword-value").textContent = "";
         document.getElementById("keyword-question").textContent = "";
         document.getElementById("keyword-basis").textContent = "";
@@ -356,18 +385,35 @@
         submit.textContent = "무료 키워드 보기";
         keywordForm.setAttribute("aria-busy", "false");
       };
+      function syncCalendar() {
+        const lunar = calendar.value === "lunar";
+        input.placeholder = lunar ? "예) 19870823" : "예) 19920308";
+        keywordPreview.refresh();
+      }
       input.addEventListener("input", () => { resetKeyword(false); render(); });
+      for (const control of [calendar, leap]) {
+        control.addEventListener("change", () => { if (control === calendar) syncCalendar(); resetKeyword(false); render(); });
+      }
+      syncCalendar();
       keywordForm.addEventListener("submit", async event => {
         event.preventDefault();
         if (deleting || keywordRequest) return;
         resetKeyword(false);
-        const date = /^(\d{4})(-?)(\d{2})\2(\d{2})$/.exec(input.value.trim());
-        const invalid = () => {
-          error.textContent = "양력 생년월일을 확인해 주세요. 예를 들어 1992년 3월 8일은 19920308로 입력해요.";
+        const date = parseDate(input.value.trim());
+        const lunar = calendar.value === "lunar";
+        const invalid = reason => {
+          error.textContent = reason || (lunar
+            ? "음력 생년월일을 확인해 주세요. 예를 들어 음력 1987년 8월 23일은 19870823으로 입력해요."
+            : "양력 생년월일을 확인해 주세요. 예를 들어 1992년 3월 8일은 19920308로 입력해요.");
           input.setAttribute("aria-invalid", "true");
           input.focus();
         };
         if (!date) { invalid(); return; }
+        const preview = keywordPreview.refresh();
+        if (preview?.error) { input.focus(); render(); return; }
+        const payload = lunar ? {birth_date: date, birth_calendar: "lunar", birth_leap_month: leap.checked}
+          : {birth_date: date};
+        const birthLabel = HarujidoBirthCalendar.label(payload);
         const mine = generation, attempt = new AbortController();
         keywordRequest = attempt;
         const current = () => keywordRequest === attempt && generation === mine && !deleting;
@@ -379,12 +425,12 @@
           if (!current()) return;
           const {status, data} = await requestJSON("/api/2027/keyword", {
             method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
-            body: JSON.stringify({birth_date: `${date[1]}-${date[3]}-${date[4]}`})
+            body: JSON.stringify(payload)
           }, attempt.signal);
           if (!current()) return;
-          if (status === 400) { invalid(); return; }
+          if (status === 400) { invalid(lunar && typeof data?.text === "string" ? data.text : ""); return; }
           if (status === 401 || status === 403) {
-            invalidate("세션이 바뀌었어요. 샘플 다시 읽기로 확인해 주세요.");
+            sessionChanged();
             error.textContent = "세션이 바뀌었어요. 생년월일을 다시 입력해 주세요.";
             return;
           }
@@ -392,6 +438,7 @@
               ![data.keyword, data.question, data.basis].every(item => typeof item === "string" && item.trim())) {
             throw new Error("unavailable");
           }
+          document.getElementById("keyword-birth").textContent = `${birthLabel} 기준`;
           document.getElementById("keyword-value").textContent = data.keyword;
           document.getElementById("keyword-question").textContent = data.question;
           document.getElementById("keyword-basis").textContent = data.basis;
@@ -410,11 +457,30 @@
       });
     }
 
+    function confirmView(p, requestDay) {
+      p.viewed = true;
+      if (interest?.day === requestDay && Array.isArray(interest.product_sample_interest)
+          && interest.product_sample_interest.includes(p.id)) {
+        p.choice = "interest";
+        message(p, "오늘 이미 관심을 남겼어요. 결제나 알림 신청은 진행되지 않아요.");
+      } else if (p.feedback && submitted?.day === requestDay && Array.isArray(submitted.campaigns)
+                 && submitted.campaigns.includes(p.id)) {
+        p.choice = "feedback";
+        message(p, "의견 고마워요");
+      } else {
+        message(p, p.feedback ? "샘플 조회를 기록했어요. 의견은 성인 확인 없이 보낼 수 있어요."
+          : "샘플 조회를 기록했어요. 성인 확인 후 관심을 표시할 수 있어요.");
+      }
+      if (p.choice) clearFeedback(p);
+    }
+
     async function record(p, kind) {
       if (deleting || p.request) return;
       refreshDay();
-      if (kind !== "view" && (!p.viewed || !isOpen(p) || p.choice)) return;
+      if (kind !== "view" && (!p.viewed || p.retry || !isOpen(p) || p.choice)) return;
       if (kind === "interest" && (!p.adult.checked || p.feedback?.toggle.checked)) return;
+      const reopening = kind === "view" && p.viewed;
+      if (reopening && p.id !== YEAR_REPORT) { render(); return; }
       const sending = kind === "feedback";
       if (sending) {
         if (!p.feedback?.toggle.checked) return;
@@ -435,6 +501,12 @@
         // A sibling tab can submit after the shared landing or keyword calculation.
         const token = await ensureSession(mine, kind === "view" && p.id === YEAR_REPORT);
         if (!current()) return;
+        if (reopening) {
+          // The view was already acknowledged. Refresh choices without a second event.
+          if (requestDay !== dayKey()) refreshDay();
+          else confirmView(p, requestDay);
+          return;
+        }
         const payload = sending ? {campaign: p.id, text: p.feedback.input.value}
           : {event: kind === "view" ? "product_sample_viewed" : "product_sample_interest", view: p.id};
         const {status, data} = await requestJSON(sending ? "/api/feedback" : "/api/events", {
@@ -467,19 +539,8 @@
         } else if (status !== (sending ? 201 : 202) || data?.ok !== true) {
           throw new Error("unconfirmed");
         } else if (kind === "view") {
-          p.viewed = true;
-          if (interest?.day === requestDay && Array.isArray(interest.product_sample_interest)
-              && interest.product_sample_interest.includes(p.id)) {
-            p.choice = "interest";
-            message(p, "오늘 이미 관심을 남겼어요. 결제나 알림 신청은 진행되지 않아요.");
-          } else if (p.feedback && submitted?.day === requestDay && Array.isArray(submitted.campaigns)
-                     && submitted.campaigns.includes(p.id)) {
-            p.choice = "feedback";
-            message(p, "의견 고마워요");
-          } else {
-            message(p, p.feedback ? "샘플 조회를 기록했어요. 의견은 성인 확인 없이 보낼 수 있어요."
-              : "샘플 조회를 기록했어요. 성인 확인 후 관심을 표시할 수 있어요.");
-          }
+          confirmView(p, requestDay);
+          return;
         } else {
           p.choice = kind;
           message(p, sending ? "의견 고마워요" : "관심을 기록했어요. 결제나 알림 신청은 진행되지 않아요.");
@@ -489,7 +550,7 @@
       } catch (_) {
         if (!current()) return;
         if (kind === "view") {
-          p.viewed = false; p.retry = true;
+          p.retry = true;
           message(p, "조회 기록을 확인하지 못했어요. 본문은 읽을 수 있어요. 샘플 다시 읽기로 재시도해 주세요.");
         } else if (sending) {
           message(p, "");
@@ -527,7 +588,6 @@
           summary.focus({preventScroll: true});
           summary.scrollIntoView({block: "start", behavior: "auto"});
         }
-        if (p.viewed) { render(); return; }
         void record(p, "view");
       });
       if (p.close) {
@@ -570,10 +630,7 @@
       p.report.addEventListener("toggle", () => {
         const activated = p.nativeToggle;
         p.nativeToggle = false;
-        if (activated && isOpen(p) && !deleting && !p.request) {
-          refreshDay();
-          if (!p.viewed) void record(p, "view");
-        }
+        if (activated && isOpen(p)) void record(p, "view");
         render();
         if (activated && !isOpen(p) && p.id === YEAR_REPORT && !p.open.disabled) {
           // The collapsed reader hides its native summary. Return keyboard focus.

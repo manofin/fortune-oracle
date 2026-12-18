@@ -32,8 +32,14 @@ def test_korean_lunar_leap_date_is_normalized_with_original_metadata():
     assert profile["timezone"] == "America/New_York"
 
 
-# KASI 2017 official almanac + 2023/2024 calendar tables, not library-generated expectations.
+# Synthetic pairs from the KASI tables cited in docs/web-lunar-calendar.md.
 REFERENCES = [
+    ("1987-06-01", True, "1987-07-26"),
+    ("1987-08-23", False, "1987-10-15"),
+    ("2020-04-01", False, "2020-04-23"),
+    ("2020-04-01", True, "2020-05-23"),
+    ("2025-06-01", False, "2025-06-25"),
+    ("2025-06-01", True, "2025-07-25"),
     ("2017-05-01", False, "2017-05-26"),
     ("2017-05-01", True, "2017-06-24"),
     ("2017-06-01", False, "2017-07-23"),
@@ -118,11 +124,7 @@ def test_converted_solar_day_drives_dst_validation():
 
 def test_lunar_upper_limit_is_not_silently_extended(monkeypatch):
     from datetime import date
-    class FutureDate(date):
-        @classmethod
-        def today(cls):
-            return cls(2051, 1, 1)
-    monkeypatch.setattr(service, "date", FutureDate)
+    monkeypatch.setattr(service, "_birth_today", lambda: date(2051, 1, 1))
     p = service.validate_birth({"birth_calendar": "lunar", "birth_date": "2050-11-18"})
     assert p["birth_date"] == "2050-12-31"
     with pytest.raises(service.InvalidProfile):

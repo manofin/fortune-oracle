@@ -281,6 +281,57 @@ def test_unknown_clock_on_solar_term_boundary_only_claims_confirmed_pillars():
     assert "3주 기준" not in cover
 
 
+@pytest.mark.parametrize("date,leap,solar,label", [
+    ("1987-08-23", False, "1987-10-15", "음력 1987년 8월 23일(양력 1987년 10월 15일)"),
+    ("1987-06-01", True, "1987-07-26", "음력 1987년 윤6월 1일(양력 1987년 7월 26일)"),
+])
+def test_personal_cover_and_converted_dayun_match_solar(date, leap, solar, label):
+    common = dict(birth_time="14:30", gender="female", timezone="Asia/Seoul")
+    lunar = pdf.assemble_new_year_report(dict(common, birth_date=date, birth_calendar="lunar",
+                                              birth_leap_month=leap), allow_partial=True)
+    regular = pdf.assemble_new_year_report(dict(common, birth_date=solar), allow_partial=True)
+    assert lunar["eight_char"] == regular["eight_char"]
+    assert lunar["dayun"] == regular["dayun"] and lunar["dayun"]["status"] == "ready"
+    redacted = pdf.render_new_year_html(lunar)
+    assert "양력으로 바꿔 계산" in sheet(redacted, "basis")
+    assert label not in redacted and "14:30" not in redacted
+    personal = pdf.render_new_year_html(lunar, include_birth_date=True)
+    assert label in sheet(personal, "cover") and personal.count(label) == 1
+    assert "14:30" not in personal
+    assert label in pdf.render_new_year_html(lunar, include_raw_birth=True)
+    profile = lunar["profile"]
+    with pytest.raises(ValueError, match="원문"):
+        pdf.validate_html_report(personal, profile)
+    for misplaced in (redacted, redacted.replace("</body>", f"<p>{label}</p></body>"),
+                       personal.replace('id="cover"', 'id="other"')):
+        with pytest.raises(ValueError, match="표지"):
+            pdf.validate_html_report(misplaced, profile, birth_date_allowed=True)
+    with pytest.raises(ValueError, match="표지"):
+        pdf.validate_pdf_bytes(_pdf_fixture(), profile, birth_date_allowed=True)
+    for extra in (date, solar, "14:30", label, label.partition("(")[0]):
+        with pytest.raises(ValueError, match="원문"):
+            pdf.validate_html_report(personal + extra, profile, birth_date_allowed=True)
+
+
+def test_only_personal_pdf_allows_explicit_birth_date(tmp_path, monkeypatch, capsys):
+    args = ["--include-birth-date"]
+    with pytest.raises(SystemExit) as error:
+        pdf.main([*args, "--samples-dir", str(tmp_path)])
+    assert error.value.code == 2 and not list(tmp_path.iterdir())
+    capsys.readouterr()
+
+    def check_cover(bundle, output, **kwargs):
+        assert kwargs["include_birth_date"] is True
+        html = pdf.render_new_year_html(bundle, include_birth_date=True)
+        assert "양력 1990년 6월 15일" in sheet(html, "cover")
+        return {"passed": True}
+
+    monkeypatch.setattr(pdf, "_report_files", check_cover)
+    assert pdf.main([*args, "--birth-date", "1990-06-15", "--unknown-time", "--allow-partial",
+                     "--output", str(tmp_path / "personal.pdf")]) == 0
+    assert "1990" not in capsys.readouterr().out
+
+
 def test_korean_lunar_leap_month_with_shichen():
     profile = dict(birth_date="2001-04-02", birth_time="14:00", birth_time_precision="shichen",
                    gender="female", birth_calendar="lunar", birth_leap_month=True, timezone="한국 시간")

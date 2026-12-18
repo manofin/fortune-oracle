@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Estimate the compressed assets for the anonymous first screen of the web app.
 
-Measure the full HTML template (both feature flags), stylesheets and deferred
-scripts with gzip, plus the core WOFF2 at its on-disk size. For actual network
+Measure the gzip response for / with both feature flags, including the inline
+lunar calendar, plus compressed static assets and the core WOFF2. For network
 transfer including response headers and on-demand nickname fonts, run
 ``scripts/check_harujido_web_font_budget_browser.py``.
 
-Usage:
+Usage (with web/requirements.txt installed):
     python3 scripts/check_harujido_web_first_screen_budget.py [--json]
 """
 from __future__ import annotations
@@ -15,10 +15,13 @@ import argparse
 import gzip
 import json
 from pathlib import Path
+import secrets
+import sys
+from tempfile import TemporaryDirectory
 
 REPO = Path(__file__).resolve().parents[1]
 STATIC = REPO / "web/harujido_web/static"
-TEXT_ASSETS = ("index.html", "fonts.css", "style.css", "app.js",
+TEXT_ASSETS = ("index.html", "fonts.css", "style.css", "birth-calendar.js", "app.js",
                "share-card.js", "integrated-card.js", "reading-flow.js")
 FONT_ASSETS = ("fonts/pretendard-core.woff2",)
 # Issue #12 ("첫 화면 예산 300KB 안팎") is the basis for the 300 KiB budget.
@@ -32,11 +35,30 @@ TEXT_BUDGET_BYTES = 120 * 1024  # 122,880 B of compressed text assets
 FONT_BUDGET_BYTES = 140 * 1024  # 143,360 B for pretendard-core.woff2
 
 
-def transferred_bytes(path: Path) -> int:
-    """woff2 is already compressed; text assets are measured as gzip on the wire."""
+def home_sizes() -> tuple[int, int]:
+    """Render the anonymous page in-process, without a network or a real store."""
+    for folder in ("web", "plugins"):
+        sys.path.insert(0, str(REPO / folder))
+    from harujido_web import create_app
+
+    with TemporaryDirectory(prefix="harujido-budget-") as tmp:
+        app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+                          "WEB_STORE": str(Path(tmp) / "budget.sqlite3"), "START_CLEANUP": False,
+                          "PUBLIC_ORIGIN": "", "MAIL_ORDER_NUMBER": "",
+                          "INTEGRATED_ENABLED": True, "BIRTH_LOCATION_ENABLED": True})
+        response = app.test_client().get("/", headers={"Accept-Encoding": "gzip"})
+        if response.status_code != 200 or response.headers.get("Content-Encoding") != "gzip":
+            raise RuntimeError("Expected a gzipped home page")
+        return len(gzip.decompress(response.data)), len(response.data)
+
+
+def asset_sizes(path: Path) -> tuple[int, int]:
+    if path.name == "index.html":
+        return home_sizes()
+    raw = path.stat().st_size
     if path.suffix == ".woff2":
-        return path.stat().st_size
-    return len(gzip.compress(path.read_bytes(), compresslevel=9, mtime=0))
+        return raw, raw
+    return raw, len(gzip.compress(path.read_bytes(), compresslevel=9, mtime=0))
 
 
 def measure() -> dict:
@@ -46,7 +68,8 @@ def measure() -> dict:
         if not path.exists():
             missing.append(name)
             continue
-        rows.append({"path": name, "raw": path.stat().st_size, "transfer": transferred_bytes(path),
+        raw, transfer = asset_sizes(path)
+        rows.append({"path": name, "raw": raw, "transfer": transfer,
                      "kind": "font" if name in FONT_ASSETS else "text"})
     text = sum(row["transfer"] for row in rows if row["kind"] == "text")
     fonts = sum(row["transfer"] for row in rows if row["kind"] == "font")

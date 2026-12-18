@@ -169,12 +169,7 @@ def test_chart_for_saved_shichen_or_direct_time(app, day, clock, precision, mont
     from datetime import date
     from harujido_web import service
 
-    class FixtureDate(date):
-        @classmethod
-        def today(cls):
-            return cls(2026, 12, 7)
-
-    monkeypatch.setattr(service, "date", FixtureDate)
+    monkeypatch.setattr(service, "_birth_today", lambda: date(2026, 12, 7))
     client = app.test_client()
     headers = session(client)
     payload = {**PROFILE, "birth_date": day, "birth_time": clock}
