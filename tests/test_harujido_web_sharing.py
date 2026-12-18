@@ -1,5 +1,6 @@
 """Common previews and fixed-source visit metrics, without personal result URLs."""
 
+from datetime import datetime, timezone
 import re
 import secrets
 from html.parser import HTMLParser
@@ -12,6 +13,11 @@ import pytest
 from _harujido_paths import repo_path
 from test_harujido_web import app, session, PROFILE, PUBLIC_PRIVACY_CONFIG
 from harujido_web import create_app
+from metrics_report import read_counts
+
+
+YEAR_REPORT = "new_year_2027_v1"
+YEAR_EVENTS = ("share_requested", "shared_link_visit")
 
 
 class Metadata(HTMLParser):
@@ -30,7 +36,7 @@ class Metadata(HTMLParser):
 
 
 @pytest.mark.parametrize("page", [
-    "index.html", "samples.html", "privacy.html", "terms.html", "invite.html", "concern-preview.html",
+    "index.html", "samples.html", "new-year.html", "privacy.html", "terms.html", "invite.html", "concern-preview.html",
 ])
 def test_public_header_brand_mark_uses_og_palette(page):
     og_builder = Path(repo_path("scripts/build_harujido_web_og_image.py")).read_text(encoding="utf-8")
@@ -101,6 +107,93 @@ def test_profile_never_changes_public_preview(app):
     assert client.get("/?from=card").data == before
     assert PROFILE["display_name"].encode() not in before
     assert PROFILE["birth_date"].encode() not in before
+
+
+def test_new_year_public_link_and_og_are_static_and_identical_for_every_reader(tmp_path):
+    origin = "https://harujido.kr"
+    app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+                      "WEB_STORE": str(tmp_path / "share.sqlite3"), "PUBLIC_ORIGIN": origin,
+                      **PUBLIC_PRIVACY_CONFIG})
+    client = app.test_client()
+    response = client.get("/2027?ref=share&session_id=PRIVATE_CANARY", headers={"X-Forwarded-Host": "wrong.example"})
+    assert response.status_code == 200 and "Set-Cookie" not in response.headers
+    html = response.text
+    assert "PRIVATE_CANARY" not in html and "wrong.example" not in html
+    assert html.count('id="year-share"') == 1
+    assert html.index('id="feedback-form"') < html.index("친구에게 공유하기") < html.index("data-sample-status")
+    assert 'id="year-share"' not in client.get("/samples").text
+    data = Metadata(html)
+    assert data.canonical == data.meta["og:url"] == origin + "/2027"
+    assert data.meta["og:title"] == "2027년, 무엇에 집중하면 좋을까?"
+    assert "신년 리포트" in data.meta["og:description"]
+    assert data.meta["og:image"] == origin + "/assets/share/new-year-2027.png"
+    assert data.meta["og:image:width"] == "1200" and data.meta["og:image:height"] == "630"
+    image = client.get(data.meta["og:image"].removeprefix(origin))
+    assert image.status_code == 200 and "Set-Cookie" not in image.headers
+    assert image.mimetype == data.meta["og:image:type"] == "image/png"
+    assert struct.unpack(">II", image.data[16:24]) == (1200, 630)
+    assert not read_counts(app.config["WEB_STORE"])
+    assert not client.get_cookie("harujido_session")
+    token = client.get("/api/session", base_url=origin).json["csrf"]
+    headers = {"X-CSRF-Token": token, "Origin": origin}
+    assert client.put("/api/profile", base_url=origin, json=PROFILE, headers=headers).status_code == 200
+    assert client.get("/2027/", base_url=origin).text == html
+
+
+def test_share_bootstrap_only_returns_csrf_even_when_a_profile_is_saved(app):
+    client = app.test_client()
+    headers = {"X-Harujido-Session": "metrics"}
+    first = client.get("/api/session", headers=headers)
+    assert first.status_code == 200 and "Set-Cookie" in first.headers
+    token = first.json["csrf"]
+    assert first.json == {"ok": True, "csrf": token}
+    write = {"X-CSRF-Token": token, "Origin": "http://localhost"}
+    assert client.post("/api/events", json={"event": "shared_link_visit", "view": YEAR_REPORT},
+                       headers=write).status_code == 202
+    assert client.put("/api/profile", json=PROFILE, headers=write).status_code == 200
+    again = client.get("/api/session", headers=headers)
+    assert again.json == first.json and again.headers["Cache-Control"] == "no-store"
+    assert all(header not in again.headers for header in ("Set-Cookie", "X-Harujido-State", "X-Harujido-Reading-Day"))
+    assert client.get("/api/session").json["profile"]["display_name"] == PROFILE["display_name"]
+
+
+def test_year_share_counts_are_kst_daily_distinct_and_do_not_store_request_data(app):
+    client = app.test_client()
+    headers = {**session(client), "Origin": "http://localhost", "User-Agent": "CanaryAgent/2027"}
+    for instant in ((14, 59), (15, 0)):
+        app.config["NOW"] = datetime(2026, 10, 28, *instant, tzinfo=timezone.utc)
+        for event in YEAR_EVENTS:
+            for _ in range(2):
+                result = client.post("/api/events", json={"event": event, "view": YEAR_REPORT},
+                                     headers=headers, environ_overrides={"REMOTE_ADDR": "198.51.100.7"})
+                assert result.status_code == 202
+    assert client.get("/api/session").json["profile"] is None
+    assert client.delete("/api/profile", headers=headers).status_code == 200
+    with app.extensions["harujido_store"].connect() as db:
+        assert db.execute("SELECT count(*) FROM metric_receipts").fetchone()[0] == 0
+    rows = [r for r in read_counts(app.config["WEB_STORE"]) if r["view"] == YEAR_REPORT]
+    assert rows == [{"day": day, "event": event, "view": YEAR_REPORT, "count": 1}
+                    for day in ("2026-10-28", "2026-10-29") for event in YEAR_EVENTS]
+    raw = Path(app.config["WEB_STORE"]).read_bytes()
+    assert all(marker not in raw for marker in (b"CanaryAgent", b"198.51.100.7", b"ref=share"))
+
+
+@pytest.mark.parametrize("event", YEAR_EVENTS)
+def test_year_share_requires_session_csrf_same_origin_and_exact_labels(app, event):
+    client = app.test_client()
+    payload = {"event": event, "view": YEAR_REPORT}
+    assert client.post("/api/events", json=payload).status_code == 401
+    token = session(client)
+    origin = {"Origin": "http://localhost"}
+    headers = {**token, **origin}
+    for missing in (token, origin, {**token, "Origin": "https://other.example"}):
+        assert client.post("/api/events", json=payload, headers=missing).status_code == 403
+    for invalid in ({**payload, "url": "PRIVATE_CANARY"}, {**payload, "view": "precise_topic_v1"},
+                    {**payload, "event": "share_handoff"}, {**payload, "event": "share_link_copied"}):
+        assert client.post("/api/events", json=invalid, headers=headers).status_code == 400
+    assert client.post("/api/events", json={"event": "share_requested", "view": "today"},
+                       headers=headers).status_code == 409
+    assert not [r for r in read_counts(app.config["WEB_STORE"]) if r["view"] == YEAR_REPORT]
 
 
 def test_shared_visit_before_registration_is_deduplicated_and_deleted_with_session(app):

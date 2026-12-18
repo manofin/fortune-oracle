@@ -15,8 +15,11 @@
   <meta property="og:title" content="2027년, 무엇에 집중하면 좋을까?">
   <meta property="og:description" content="무료로 나의 키워드를 찾고, 열두 달의 실천을 담은 신년 리포트를 미리 읽어 보세요.">
   <meta property="og:url" content="{{ public_origin }}/2027">
-  <meta property="og:image" content="{{ public_origin }}/assets/2027/page-1.webp">
-  <meta property="og:image:alt" content="가상 인물 다온 님의 2027 하루지도 리포트 표지">
+  <meta property="og:image" content="{{ public_origin }}/assets/share/new-year-2027.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="하루지도 2027 신년 리포트 · 2027년, 무엇에 집중하면 좋을까?">
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/samples.css">
   <link rel="stylesheet" href="/assets/new-year.css">
@@ -124,6 +127,14 @@
               <button type="submit" disabled>보내기</button>
             </div>
           </form>
+          <button type="button" id="year-share" aria-describedby="year-share-status" hidden>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 15V3m-5 5 5-5 5 5M5 12H4v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7h-1"/>
+            </svg>
+            친구에게 공유하기
+          </button>
+          <p id="year-share-status" role="status" aria-live="polite"></p>
+          <input id="year-share-link" aria-label="직접 복사할 공유 링크" type="text" readonly hidden>
           <p class="sample-status" data-sample-status="new_year_2027_v1" role="status" tabindex="-1" aria-live="polite"></p>
           <p id="offer-note">결제나 예약, 출시 알림 신청은 진행되지 않아요.</p>
           <nav aria-label="판매 관련 정책"><a href="/terms#refund">환불 조건</a><a href="/terms#terms">이용약관</a><a href="/terms#business">사업자 정보</a><a href="/terms#privacy">개인정보 처리</a></nav>

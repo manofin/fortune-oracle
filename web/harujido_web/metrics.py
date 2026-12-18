@@ -20,7 +20,8 @@ TODAY_ACTIONS = (TODAY_EVIDENCE, TODAY_INVITE)
 # 자미두수 12궁 and 서양 점성술 are not separate interest topics (issue #20).
 PREMIUM_THEMES = {"relationships", "resources", "career", "study", "question"}
 # Only the campaign sample presents a price. Keep its daily receipts separate.
-PRODUCT_SAMPLES = {"precise_topic_v1", "single_question_v1", "new_year_2027_v1"}
+NEW_YEAR_REPORT = "new_year_2027_v1"
+PRODUCT_SAMPLES = {"precise_topic_v1", "single_question_v1", NEW_YEAR_REPORT}
 RETIRED_PRODUCT_SAMPLES = {"self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"}
 PRODUCT_SAMPLE_EVENTS = {"product_sample_viewed", "product_sample_interest"}
 # Labels the browser may no longer send but that existing daily totals still hold.
@@ -42,7 +43,7 @@ CLIENT_EVENTS = {
     "form_started": {"entry"},
     "invite_reading_viewed": {"invite"},
     # A fixed link marker, not a sender ID or proof of a social-network share.
-    "shared_link_visit": {"card"},
+    "shared_link_visit": {"card", NEW_YEAR_REPORT},
     "channel_visit": ENTRY_CHANNELS,
     "reading_viewed": READING_VIEWS,
     TODAY_VIEW: TODAY_LAYOUTS,
@@ -50,8 +51,10 @@ CLIENT_EVENTS = {
     # Theme interest only: no contact details or promise of a launch notification.
     "premium_interest": PREMIUM_THEMES,
     **{event: PRODUCT_SAMPLES for event in PRODUCT_SAMPLE_EVENTS},
+    # The public 2027 link has a click event, but no personal card or handoff metrics.
+    "share_requested": SHARE_VIEWS | {NEW_YEAR_REPORT},
     **{event: SHARE_VIEWS for event in (
-        "share_card_opened", "share_requested", "share_handoff", "share_cancelled",
+        "share_card_opened", "share_handoff", "share_cancelled",
         "share_download_requested", "share_link_copied", "share_failed",
     )},
 }

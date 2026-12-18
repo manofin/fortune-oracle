@@ -280,8 +280,12 @@ async function api(path, options = {}) {
   return withRequestTimeout(async requestSignal => {
     let response;
     try {
-      response = await fetch(path, {credentials:"same-origin", ...requestOptions, signal:requestSignal,
+      const send = () => fetch(path, {credentials:"same-origin", ...requestOptions, signal:requestSignal,
         headers:{"Content-Type":"application/json", "X-CSRF-Token":requestCsrf, ...(requestOptions.headers || {})}});
+      // Serialize Set-Cookie responses with other tabs, including /2027 link arrivals.
+      const cookieWrite = bootstrapRequest || (path === "/api/profile" && requestOptions.method === "DELETE");
+      response = cookieWrite && navigator.locks?.request
+        ? await navigator.locks.request("harujido-session", {signal:requestSignal}, send) : await send();
     } catch (err) {
       if (err.name === "AbortError") throw err;
       const network = new Error("서버와 연결이 잠시 끊겼어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.");

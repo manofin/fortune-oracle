@@ -1,6 +1,12 @@
 "use strict";
 (() => {
   const YEAR_REPORT = "new_year_2027_v1";
+  // Never construct a shared link or message from the page URL or personal results.
+  const YEAR_SHARE = Object.freeze({
+    title: "2027년, 무엇에 집중하면 좋을까?",
+    text: "2027년 내 흐름을 미리 보는 하루지도",
+    url: "https://harujido.kr/2027?ref=share"
+  });
   const PRODUCTS = ["precise_topic_v1", "single_question_v1", YEAR_REPORT];
   const TIMEOUT_MS = 8000;
   const dayKey = () => new Intl.DateTimeFormat("en-CA", {
@@ -31,9 +37,14 @@
     })).filter(p => p.open && p.interest && p.adult && p.status && p.report);
     const keywordForm = document.getElementById("keyword-form");
     let resetKeyword, keywordRequest;
-    // Preserve the existing campaign attribution (including friend traffic)
-    // only after deliberate interaction. A public page load creates no session.
-    const markers = new URLSearchParams(location.search).getAll("c");
+    const shareButton = document.getElementById("year-share");
+    const shareStatus = document.getElementById("year-share-status");
+    const shareLink = document.getElementById("year-share-link");
+    const params = new URLSearchParams(location.search);
+    const refs = params.getAll("ref");
+    let shareEntry = shareButton && refs.length === 1 && refs[0] === "share";
+    let sharing = false;
+    const markers = params.getAll("c");
     let channel = markers.length === 1 && keywordForm?.dataset.channels.split(" ").includes(markers[0])
       ? markers[0] : null;
     if (keywordForm && location.search) history.replaceState(history.state, "", location.pathname + location.hash);
@@ -56,13 +67,27 @@
         browserStateChannel.onmessage = event => {
           if (event.data === "profile-invalidated") {
             invalidate("다른 탭에서 정보가 바뀌었어요. 샘플 다시 읽기로 이용 기록을 확인해 주세요.");
+          } else if (event.data === "year-choice-changed") {
+            const p = products.find(item => item.feedback);
+            if (!p || p.choice || deleting || refreshDay()) return;
+            if (p.request) p.request.choiceChanged = true;
+            else if (p.viewed) requireChoiceRefresh(p);
           }
         };
       } catch (_) { /* Restored pages also invalidate below when channels are blocked. */ }
     }
-    function notifyBrowserState() {
+    function notifyBrowserState(signal = "profile-invalidated") {
       // A fixed, transient signal carries no identity, personal data or URL.
-      try { browserStateChannel?.postMessage("profile-invalidated"); } catch (_) { /* optional coordination */ }
+      try { browserStateChannel?.postMessage(signal); } catch (_) { /* optional coordination */ }
+    }
+    function requireChoiceRefresh(p) {
+      // The signal carries neither the choice nor any draft. Confirm via the
+      // normal explicit preview flow without creating a session in the background.
+      p.viewed = false;
+      p.retry = true;
+      p.adult.checked = p.feedback.toggle.checked = false;
+      message(p, "다른 탭에서 오늘의 선택을 마쳤어요. 샘플 다시 읽기로 확인해 주세요.");
+      render();
     }
 
     const isOpen = p => p.report.tagName === "DETAILS" ? p.report.open : !p.report.hidden;
@@ -127,6 +152,10 @@
         document.getElementById("keyword-submit").disabled = deleting || Boolean(keywordRequest)
           || document.getElementById("keyword-date").validity.customError;
       }
+      if (shareButton) {
+        shareButton.disabled = deleting || sharing;
+        shareButton.setAttribute("aria-busy", String(sharing));
+      }
       if (deleteButton) deleteButton.disabled = deleting;
       if (confirm) { confirm.disabled = deleting || deletionComplete; confirm.textContent = deleting ? "삭제 확인 중…" : "삭제하기"; }
       if (cancel) cancel.disabled = deleting;
@@ -135,8 +164,14 @@
     function invalidate(text, forgetSession = true) {
       ++generation;
       interest = submitted = null;
+      if (shareButton) {
+        sharing = false;
+        shareStatus.textContent = "";
+        shareLink.hidden = true;
+      }
       if (forgetSession) {
         csrf = "";
+        shareEntry = false;
         resetKeyword?.(true);
       } else if (keywordRequest) {
         // A day change invalidates the request too. Allow retry with the same input.
@@ -174,8 +209,17 @@
         timer = setTimeout(() => { controller.abort(); reject(new Error("timeout")); }, TIMEOUT_MS);
       });
       const operation = (async () => {
-        const response = await fetch(path, {credentials: "same-origin", cache: "no-store",
-          ...options, signal: controller.signal});
+        // A delayed Set-Cookie must not replace another tab's session or undo deletion.
+        // Keep the timeout active while waiting, and skip requests invalidated in line.
+        const mine = generation;
+        const send = () => {
+          if (mine !== generation) throw new Error("stale");
+          return fetch(path, {credentials: "same-origin", cache: "no-store",
+            ...options, signal: controller.signal});
+        };
+        const cookieWrite = path === "/api/session" || (path === "/api/profile" && options.method === "DELETE");
+        const response = cookieWrite && navigator.locks?.request
+          ? await navigator.locks.request("harujido-session", {signal: controller.signal}, send) : await send();
         // Revocation must invalidate the UI even if the error body is malformed.
         if (response.status === 401 || response.status === 403) return {status: response.status, data: null};
         let data = null;
@@ -188,15 +232,18 @@
         parentSignal?.removeEventListener("abort", onAbort);
       }
     }
-    function startSession() {
-      const flight = {generation, promise: null};
+    function startSession(metricsOnly = false) {
+      const flight = {generation, metricsOnly, promise: null};
       flight.promise = (async () => {
-        const {status, data} = await requestJSON("/api/session");
+        const {status, data} = await requestJSON("/api/session", metricsOnly
+          ? {headers: {"X-Harujido-Session": "metrics"}} : {});
         if (status !== 200 || data?.ok !== true || typeof data.csrf !== "string" || !/^[a-f0-9]{64}$/.test(data.csrf)) {
           throw new Error("session_unconfirmed");
         }
-        interest = data.interest;
-        submitted = data.feedback;
+        if (!metricsOnly && generation === flight.generation) {
+          interest = data.interest;
+          submitted = data.feedback;
+        }
         return data.csrf;
       })();
       sessionFlight = flight;
@@ -205,26 +252,91 @@
         () => { if (sessionFlight === flight) sessionFlight = null; });
       return flight;
     }
-    async function ensureSession(mine) {
-      if (csrf) return csrf;
+    function sendMetric(token, event, view) {
+      void requestJSON("/api/events", {
+        method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
+        body: JSON.stringify({event, view}), keepalive: true
+      }).then(({status}) => {
+        // Refresh on the next explicit action, never recreate a revoked session here.
+        if ((status === 401 || status === 403) && csrf === token) csrf = "";
+      }).catch(() => {});
+    }
+    async function ensureSession(mine, refreshChoices = false) {
+      if (csrf && !refreshChoices) return csrf;
       let flight = sessionFlight || startSession();
-      let token = await flight.promise;
-      if (mine !== generation || deleting) throw new Error("stale");
-      // A pre-invalidation GET must settle before a fresh explicit open can GET.
-      if (flight.generation !== mine) {
+      // Drain a cookie-setting GET first. Its failure must not block an explicit action.
+      if (flight.generation !== mine || flight.metricsOnly) {
+        try { await flight.promise; } catch (_) { /* Retry with the normal bootstrap. */ }
+        if (mine !== generation || deleting) throw new Error("stale");
         flight = sessionFlight || startSession();
-        token = await flight.promise;
       }
+      const token = await flight.promise;
       if (mine !== generation || deleting) throw new Error("stale");
       csrf = token;
+      recordShareEntry();
       if (channel) {
-        void requestJSON("/api/events", {
-          method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
-          body: JSON.stringify({event: "channel_visit", view: channel})
-        }).catch(() => {});
+        sendMetric(token, "channel_visit", channel);
         channel = null;
       }
       return token;
+    }
+    async function measureShare(event) {
+      const mine = generation;
+      try {
+        const token = csrf || await (sessionFlight || startSession(true)).promise;
+        if (mine === generation && !deleting) sendMetric(token, event, YEAR_REPORT);
+      } catch (_) { /* Sharing works even when session bootstrap fails. */ }
+    }
+    function recordShareEntry() {
+      if (!shareEntry || document.hidden || deleting) return;
+      // Without cross-tab coordination, wait for a deliberate session bootstrap.
+      if (!csrf && !navigator.locks?.request) return;
+      shareEntry = false;
+      void measureShare("shared_link_visit");
+    }
+    if (shareButton) {
+      shareButton.hidden = false;
+      shareLink.value = YEAR_SHARE.url;
+      shareLink.addEventListener("focus", () => shareLink.select());
+      shareButton.addEventListener("click", async () => {
+        if (deleting || sharing) return;
+        const mine = generation;
+        sharing = true;
+        shareLink.hidden = true;
+        shareStatus.textContent = "";
+        render();
+        // Keep the user gesture for the native API. Never await analytics first.
+        void measureShare("share_requested");
+        try {
+          try {
+            if (typeof navigator.share === "function" &&
+                (typeof navigator.canShare !== "function" || navigator.canShare(YEAR_SHARE))) {
+              await navigator.share(YEAR_SHARE);
+              if (mine === generation) shareStatus.textContent = "공유 화면에 링크를 전달했어요.";
+              return;
+            }
+          } catch (error) {
+            if (mine !== generation) return;
+            if (error?.name === "AbortError") {
+              shareStatus.textContent = "공유를 취소했어요.";
+              return;
+            }
+            if (error?.name !== "NotSupportedError") throw error;
+          }
+          await navigator.clipboard.writeText(YEAR_SHARE.url);
+          if (mine === generation) shareStatus.textContent = "링크를 복사했어요";
+        } catch (_) {
+          if (mine !== generation) return;
+          shareStatus.textContent = "아래 링크를 직접 복사해 주세요.";
+          shareLink.hidden = false;
+          shareLink.focus();
+        } finally {
+          if (mine === generation) {
+            sharing = false;
+            render();
+          }
+        }
+      });
     }
     if (keywordForm) {
       // The form shares the sample controller's CSRF bootstrap and deletion barrier.
@@ -355,7 +467,8 @@
       render();
       const current = () => generation === mine && !deleting && p.request === request;
       try {
-        const token = await ensureSession(mine);
+        // A sibling tab can submit after the shared landing or keyword calculation.
+        const token = await ensureSession(mine, kind === "view" && p.id === YEAR_REPORT);
         if (!current()) return;
         const payload = sending ? {campaign: p.id, text: p.feedback.input.value}
           : {event: kind === "view" ? "product_sample_viewed" : "product_sample_interest", view: p.id};
@@ -405,6 +518,7 @@
         } else {
           p.choice = kind;
           message(p, sending ? "의견 고마워요" : "관심을 기록했어요. 결제나 알림 신청은 진행되지 않아요.");
+          if (p.feedback) notifyBrowserState("year-choice-changed");
         }
         if (p.choice) clearFeedback(p);
       } catch (_) {
@@ -421,7 +535,8 @@
       } finally {
         if (p.request === request) {
           p.request = null;
-          render();
+          if (request.choiceChanged && p.viewed && !p.choice) requireChoiceRefresh(p);
+          else render();
           if (sending && isOpen(p)) {
             if (p.choice) p.status.focus();
             else if (p.feedback.input.hasAttribute("aria-invalid")) p.feedback.input.focus();
@@ -567,11 +682,17 @@
         invalidate("화면으로 돌아왔어요. 샘플 다시 읽기를 눌러 이용 기록을 다시 확인해 주세요.");
       }
     });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDay(); });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        refreshDay();
+        recordShareEntry();
+      }
+    });
     window.addEventListener("focus", refreshDay);
-    // No API request, cookie access, or storage access on page load.
+    // Only a visible, explicitly marked /2027 landing starts a session on load.
     connectBrowserState();
     render();
+    recordShareEntry();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, {once: true});
   else init();

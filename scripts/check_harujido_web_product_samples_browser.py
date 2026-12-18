@@ -534,6 +534,7 @@ def main():
         pending.on("pageerror", lambda err: errors.append(str(err)))
         bootstrap, pending_receipts, pending_events = [], [], []
         pending.route("**/api/session", lambda route: bootstrap.append(route))
+        pending.expose_function("sessionHeld", lambda: bool(bootstrap))
         pending.route("**/api/events", lambda route: pending_receipts.append(route))
         pending.on("request", lambda request: pending_events.append(request.post_data_json)
                    if urlsplit(request.url).path == "/api/events" else None)
@@ -544,6 +545,8 @@ def main():
         pending_open.focus()
         pending.keyboard.press("Enter")
         expect(pending_open).to_be_disabled()
+        # The UI locks immediately. Fetch starts only after acquiring the cross-tab lock.
+        pending.wait_for_function("() => window.sessionHeld()")
         assert len(bootstrap) == 1
 
         def collapse_while_pending():
@@ -582,6 +585,7 @@ def main():
         race.on("pageerror", lambda err: errors.append(str(err)))
         held_sessions, race_events, race_deletes = [], [], []
         race.route("**/api/session", lambda route: held_sessions.append(route))
+        race.expose_function("sessionHeld", lambda: bool(held_sessions))
 
         def capture_race(request):
             path = urlsplit(request.url).path
@@ -596,6 +600,7 @@ def main():
         expect(race.locator(f'[data-sample-open="{first}"]')).to_be_disabled()
         race.locator(f'[data-sample-open="{QUESTION}"]').click()
         expect(race.locator(f'[data-sample-open="{QUESTION}"]')).to_be_disabled()
+        race.wait_for_function("() => window.sessionHeld()")
         assert len(held_sessions) == 1
         race.locator("#sp-delete-button").click()
         race.locator("#sp-delete-confirm").click()

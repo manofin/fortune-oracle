@@ -125,6 +125,32 @@
 .offer-price strong { font-size: 1.6rem; color: var(--green); letter-spacing: -.04em; }
 .year-offer button { width: 100%; margin: .6rem 0; }
 .year-offer .sample-interest-button:not(:disabled) { color: var(--on-green); background: var(--green); }
+#year-share {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 46px;
+  padding: .6rem 1rem;
+  color: var(--green);
+  background: transparent;
+  border: 1px solid var(--green);
+  border-radius: .4rem;
+  font-size: .94rem;
+  font-weight: 650;
+}
+#year-share:disabled { color: var(--muted); border-color: var(--control); background: var(--soft); }
+#year-share-status { font-size: .875rem; margin: 0 0 .5rem; color: var(--green); }
+#year-share-status:empty { display: none; }
+#year-share-link {
+  width: 100%;
+  min-height: 44px;
+  padding: .5rem;
+  border: 1px solid var(--control);
+  border-radius: .4rem;
+  color: var(--ink);
+  background: var(--white);
+}
 .year-offer .sample-status { font-weight: 650; color: var(--green); margin: .5rem 0; }
 .feedback-toggle { font-size: .94rem; font-weight: 600; color: var(--ink); }
 .feedback-toggle:has(:disabled) { color: var(--muted); cursor: not-allowed; }
@@ -172,7 +198,7 @@
 @media (hover: hover) {
   .book-open:hover .book-link { text-decoration: underline; text-underline-offset: .22em; }
   #keyword-submit:not(:disabled):hover, .year-offer .sample-interest-button:not(:disabled):hover { background: var(--ink); }
-  .feedback-actions button:not(:disabled):hover { background: var(--soft); }
+  #year-share:not(:disabled):hover, .feedback-actions button:not(:disabled):hover { background: var(--soft); }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   .leaf { transition: translate .22s ease; }

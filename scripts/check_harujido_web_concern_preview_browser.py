@@ -334,6 +334,7 @@ def exercise_close_during_mutation(page, context, origin, method):
     held = []
     delivered = []
     page.route(PROFILE, lambda route: held.append(route), times=1)
+    page.expose_function("mutationHeld", lambda: bool(held))
     page.on("response", lambda response: delivered.append(response) if response.url == origin + "/api/profile" else None)
     updated_birth = "1990-05-18"
     with page.expect_request(PROFILE):
@@ -344,6 +345,8 @@ def exercise_close_during_mutation(page, context, origin, method):
             page.locator('#concern-profile-form [name="birth_date"]').fill(updated_birth)
             page.locator("#profile-save").click()
 
+    # The request event can precede the route callback after the session lock.
+    page.wait_for_function("() => window.mutationHeld()")
     assert len(held) == 1 and held[0].request.method == method
     upstream = held[0].fetch()
     assert upstream.status == 200 and upstream.json()["ok"]

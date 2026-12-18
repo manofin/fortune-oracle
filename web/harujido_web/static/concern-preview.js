@@ -153,7 +153,11 @@ async function api(path, {method = "GET", payload, signal = sessionRequest.signa
   if (path === "/api/readings/concern") headers["X-Harujido-State"] = profileTag || "";
   const timeout = AbortSignal.timeout(10000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const response = await fetch(path, {method, headers, signal: requestSignal, body: JSON.stringify(payload)});
+  const send = () => fetch(path, {method, headers, signal: requestSignal, body: JSON.stringify(payload)});
+  // Share the session cookie lock with the home, sample and /2027 tabs.
+  const cookieWrite = path === "/api/session" || (path === "/api/profile" && method === "DELETE");
+  const response = cookieWrite && navigator.locks?.request
+    ? await navigator.locks.request("harujido-session", {signal: requestSignal}, send) : await send();
   if (signal?.aborted) return;
   if (response.status === 401) {
     // Profile writes settle independently of the page lifecycle.

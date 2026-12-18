@@ -1051,24 +1051,33 @@ def create_app(config=None):
     def bootstrap():
         day = current_day()
         token = g.token if g.record is not None else store.create(app.config["SESSION_LIFETIME"], today=day)
-        profile = g.record["profile"] if g.record else None
         expires = store.session_expires(token)
         if expires is None or expires <= time.time():
             return expired_session("session_required")
+        measure(token, *metrics.VISIT)
+        if request.headers.get("X-Harujido-Session") == "metrics":
+            # Public link arrivals only need the CSRF token, never a saved
+            # profile, reading dates or a stale snapshot of today's choices.
+            response = jsonify(ok=True, csrf=csrf(token))
+        else:
+            response = session_details(token, day)
+        response.headers["X-Harujido-Session-Expires"] = str(expires)
+        if g.record is None:
+            response.set_cookie(app.config["COOKIE_NAME"], token, max_age=app.config["SESSION_LIFETIME"],
+                                secure=app.config["COOKIE_SECURE"], httponly=True, samesite="Lax", path="/")
+        return response
+
+    def session_details(token, day):
+        profile = g.record["profile"] if g.record else None
         stored_profile = profile
         if profile:
             # Older stored profiles were solar-only; do not mutate storage on read.
             profile = {"birth_calendar": "solar", "birth_leap_month": False,
                        "birth_date_input": profile["birth_date"], **profile}
-        measure(token, *metrics.VISIT)
         window = service.reading_window(profile, app.config["NOW"])
         interest, submitted = todays_choices(g.token if g.record is not None else None, day)
         response = jsonify(ok=True, profile=profile, csrf=csrf(token), storage="this_browser", retention_days=90,
                            reading_window=window, interest=interest, feedback=submitted)
-        response.headers["X-Harujido-Session-Expires"] = str(expires)
-        if g.record is None:
-            response.set_cookie(app.config["COOKIE_NAME"], token, max_age=app.config["SESSION_LIFETIME"],
-                                secure=app.config["COOKIE_SECURE"], httponly=True, samesite="Lax", path="/")
         return state_response(response, token, stored_profile, day=window["min"])
 
     @app.post("/api/2027/keyword")
@@ -1127,7 +1136,8 @@ def create_app(config=None):
             return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
         if name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE) and not current_today_layout(view):
             return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
-        if name in metrics.PRODUCT_SAMPLE_EVENTS or name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE):
+        year_share = view == metrics.NEW_YEAR_REPORT and name in {"share_requested", "shared_link_visit"}
+        if year_share or name in metrics.PRODUCT_SAMPLE_EVENTS or name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE):
             # These new actions require an explicit same-origin browser request.
             expected_origin = public_origin or request.host_url.rstrip("/")
             if request.headers.get("Origin", "").rstrip("/") != expected_origin:
@@ -1147,7 +1157,8 @@ def create_app(config=None):
             if result not in {"inserted", "duplicate"}:
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
             return jsonify(ok=True), 202
-        if name not in {"form_started", "shared_link_visit", "channel_visit", "invite_reading_viewed"} and not g.record["profile"]:
+        if (not year_share and not g.record["profile"]
+                and name not in {"form_started", "shared_link_visit", "channel_visit", "invite_reading_viewed"}):
             return error("profile_required", "출생정보를 먼저 등록해 주세요.", 409)
         if name == "premium_interest":
             # This explicit user action needs an honest acknowledgement. Other
