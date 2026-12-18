@@ -45,14 +45,13 @@
 | 범위 | 구성 요소 | 라이선스 | 확인 기준 |
 | --- | --- | --- | --- |
 | 기본 Python | Flask 3.1.3 | BSD-3-Clause | [기본 requirements](../web/requirements.txt), [PyPI](https://pypi.org/project/Flask/3.1.3/) |
-| 기본 Python | Gunicorn 25.3.0 | MIT | [PyPI](https://pypi.org/project/gunicorn/25.3.0/) |
+| 기본 Python | Gunicorn 27.0.1 | MIT | [PyPI](https://pypi.org/project/gunicorn/27.0.1/) |
 | 기본 Python | korean-lunar-calendar 0.4.0 | MIT | [PyPI](https://pypi.org/project/korean-lunar-calendar/0.4.0/) |
 | Flask 의존성 | Blinker | MIT | 설치 배포물의 라이선스 |
 | Flask 의존성 | Click, ItsDangerous, Jinja2, MarkupSafe, Werkzeug | BSD-3-Clause | 설치 배포물의 라이선스 |
-| Gunicorn 의존성 | packaging | Apache-2.0 OR BSD-2-Clause | [PyPI](https://pypi.org/project/packaging/) |
 | 서양·베딕 Python | Skyfield 1.55 | MIT | [천문 requirements](../plugins/hermes_ext/harujido/ephemeris-requirements.txt), [PyPI](https://pypi.org/project/skyfield/1.55/) |
 | 서양·베딕 Python | jplephem 2.24, sgp4 2.27 | MIT | [jplephem](https://pypi.org/project/jplephem/2.24/), [sgp4](https://pypi.org/project/sgp4/2.27/) |
-| 서양·베딕 Python | NumPy 2.5.3 | BSD-3-Clause | [NumPy 고지](https://numpy.org/doc/stable/license.html), 플랫폼별 wheel 동봉 라이브러리의 고지도 적용 |
+| 서양·베딕 Python | NumPy 2.5.5 | BSD-3-Clause | [NumPy 고지](https://numpy.org/doc/stable/license.html), 플랫폼별 wheel 동봉 라이브러리의 고지도 적용 |
 | 서양·베딕 Python | certifi 2026.7.22 | MPL-2.0 | [PyPI](https://pypi.org/project/certifi/2026.7.22/) |
 | 서양·베딕 데이터 | NASA/JPL DE440s | Public Domain | [JPL 데이터 정책](https://ssd.jpl.nasa.gov/faq.html), [NAIF 배포본](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp). 별도 설치 |
 | Node 계산 | lunar-javascript, iztro | MIT | [package-lock.json](../plugins/hermes_ext/harujido/scripts/package-lock.json) |

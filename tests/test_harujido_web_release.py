@@ -2,7 +2,9 @@
 import importlib.util
 import json
 from pathlib import Path
+import shlex
 import subprocess
+import sys
 
 import pytest
 
@@ -10,6 +12,32 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/build_harujido_web_relea
 spec = importlib.util.spec_from_file_location("harujido_web_release", SCRIPT)
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
+
+
+def test_gunicorn_accepts_the_service_worker_and_timeout_settings(monkeypatch):
+    from gunicorn.app.wsgiapp import WSGIApplication
+    from gunicorn.workers.gthread import ThreadWorker
+
+    web = release.REPO / "web"
+    service = (web / "deploy/harujido-web.service").read_text()
+    command = shlex.split(next(line for line in service.splitlines() if line.startswith("ExecStart=")))
+    assert command[1:3] == ["-m", "gunicorn"]
+    monkeypatch.chdir(web)
+    monkeypatch.delenv("GUNICORN_CMD_ARGS", raising=False)
+    monkeypatch.setattr(sys, "argv", command[2:])
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    app = WSGIApplication()
+    assert app.app_uri == "wsgi:app" and not app.cfg.preload_app
+    assert app.cfg.worker_class is ThreadWorker
+    assert (app.cfg.workers, app.cfg.threads, app.cfg.timeout) == (1, 6, 45)
+
+
+def test_core_and_ephemeris_share_one_numpy_version():
+    def numpy_pin(path):
+        pin, = (line for line in (release.REPO / path).read_text().splitlines() if line.startswith("numpy=="))
+        return pin
+
+    assert numpy_pin("web/requirements-test.txt") == numpy_pin("plugins/hermes_ext/harujido/ephemeris-requirements.txt")
 
 
 @pytest.fixture
