@@ -1,0 +1,89 @@
+"""The two Node entry points have the same subprocess and public error boundary."""
+import json
+import logging
+import subprocess
+
+import pytest
+
+from hermes_ext.harujido import ziwei_bridge as bridge
+
+
+@pytest.fixture(params=["chart", "daxian"])
+def adapter(request):
+    if request.param == "chart":
+        return bridge.calculate_ziwei_chart, bridge.BRIDGE_SCRIPT
+    return bridge.calculate_ziwei_daxian, bridge.DAXIAN_SCRIPT
+
+
+BIRTH = ("1990-05-17", "12:30", "male")
+
+
+def test_adapter_runs_from_scripts_with_path_only(adapter, monkeypatch):
+    calculate, script = adapter
+    monkeypatch.setenv("PATH", "/synthetic/bin")
+    monkeypatch.setenv("NODE_OPTIONS", "synthetic")
+    monkeypatch.setenv("HARUJIDO_WEB_SECRET", "synthetic")
+
+    def run(command, **kwargs):
+        assert command[-1] == str(script)
+        assert kwargs["cwd"] == str(script.parent)
+        assert kwargs["env"] == {"PATH": "/synthetic/bin"}
+        assert kwargs["shell"] is False and kwargs["timeout"] == bridge.TIMEOUT_SEC
+        assert json.loads(kwargs["input"])["birth_date"] == BIRTH[0]
+        output = {"daxian": []}
+        if script == bridge.BRIDGE_SCRIPT:
+            output.update(ok=True, stars={}, ming_gong={}, sihua={})
+        return subprocess.CompletedProcess(command, 0, json.dumps(output), "")
+
+    monkeypatch.setattr(bridge.subprocess, "run", run)
+    assert calculate(*BIRTH)["ok"] is True
+
+
+def test_adapter_diagnostic_stays_in_server_logs(adapter, monkeypatch, caplog):
+    calculate, _ = adapter
+    caplog.set_level(logging.DEBUG, logger=bridge.__name__)
+    extra = {"longitude": 127.351, "target_date": "2027-01-12"} if calculate is bridge.calculate_ziwei_chart else {}
+
+    def run(*args, **kwargs):
+        diagnostic = "SYNTHETIC_STDERR /private/path " + kwargs["input"]
+        return subprocess.CompletedProcess([], 1, "", diagnostic)
+
+    monkeypatch.setattr(bridge.subprocess, "run", run)
+    result = calculate(*BIRTH, **extra)
+    assert result["ok"] is False and result["error_code"] == "ENGINE_ERROR"
+    assert "SYNTHETIC_STDERR" in caplog.text
+    assert all(str(field) not in caplog.text for field in (*BIRTH, *extra.values()))
+    assert "SYNTHETIC_STDERR" not in str(result) and "/private/path" not in str(result)
+    if calculate is bridge.calculate_ziwei_chart:
+        assert result["stars"] == result["ming_gong"] == result["sihua"] == {}
+        assert result["warnings"]
+    else:
+        assert result["daxian"] == []
+
+
+@pytest.mark.parametrize("output,code", [
+    ('{"ok":false,"error_code":"UNKNOWN","message":"PRIVATE","warnings":["PRIVATE"]}', "ENGINE_ERROR"),
+    ('{"ok":false,"error":"PRIVATE"}', "ENGINE_ERROR"),
+    ('{"ok":false,"error_code":"INVALID_INPUT","message":"PRIVATE"}', "INVALID_INPUT"),
+    ('{"message":"PRIVATE"}', "INVALID_OUTPUT"),
+    ('{"ok":true,"daxian":"PRIVATE","stars":[]}', "INVALID_OUTPUT"),
+    ('{"ok":true,"daxian":[],"stars":{},"ming_gong":{},"sihua":{},"message":"PRIVATE"}', "INVALID_OUTPUT"),
+    ('{"ok":true,"daxian":[],"stars":{},"ming_gong":{},"sihua":{},"warnings":["PRIVATE"]}', "INVALID_OUTPUT"),
+    ('["PRIVATE"]', "INVALID_OUTPUT"),
+    ("PRIVATE", "INVALID_OUTPUT"),
+    (FileNotFoundError("PRIVATE"), "DEPENDENCY_MISSING"),
+    (OSError("PRIVATE"), "ENGINE_ERROR"),
+    (subprocess.TimeoutExpired("PRIVATE", 8), "TIMEOUT"),
+])
+def test_adapter_only_returns_known_errors(adapter, monkeypatch, output, code):
+    calculate, _ = adapter
+
+    def run(*args, **kwargs):
+        if isinstance(output, Exception):
+            raise output
+        return subprocess.CompletedProcess([], 0, output, "")
+
+    monkeypatch.setattr(bridge.subprocess, "run", run)
+    result = calculate(*BIRTH)
+    assert result["ok"] is False and result["error_code"] == code
+    assert result["message"] and "PRIVATE" not in str(result) and "UNKNOWN" not in str(result)

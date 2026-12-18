@@ -43,6 +43,8 @@
 
 제공하는 복구 명령은 **날짜별 합계만 복구**한다. 새 DB에 허용된 이벤트·화면의 합계만 넣고 세션, 프로필, 초대 기록, 세션별 영수증, 신년 리포트 의견은 복사하지 않는다. 기존 브라우저는 출생정보를 다시 등록해야 하며, 예전 궁합 초대 링크는 다시 사용할 수 없다. 백업 이후의 최신 합계는 복구되지 않으며, 계정·구매 권리 복구 기능도 아니다.
 
+[익명 페이지 조회](../web/README.md#익명-페이지-조회와-방문-집계)가 들어 있는 백업은 `anonymous_page_view`를 허용하는 버전의 복구 도구로 복원한다. 앱을 원복해도 기존 합계 행은 유지된다. DB 스키마 버전이 같아도 이전 도구는 새 이벤트를 인식하지 못해 복구를 중단한다.
+
 ```bash
 .venv/bin/python scripts/harujido_web_snapshot.py restore-aggregates \
   --source /path/to/private-snapshots/snapshot-new.cms \

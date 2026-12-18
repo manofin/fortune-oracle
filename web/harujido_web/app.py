@@ -11,7 +11,6 @@ import json
 import math
 import os
 from pathlib import Path
-import posixpath
 import re
 import threading
 import time
@@ -712,6 +711,14 @@ def create_app(config=None):
             # Measurement must not break registration or expose the input in logs.
             app.logger.warning("harujido-web: measurement unavailable")
 
+    def persist_session():
+        # Call only after the action, its origin and its input have been checked.
+        if g.record.get("pending"):
+            if not store.persist(g.token, today=current_day()):
+                return False
+            measure(g.token, *metrics.VISIT)
+        return True
+
     def current_today_layout(view):
         return view in (metrics.EVIDENCE_FIRST, metrics.WIDE)
 
@@ -816,6 +823,12 @@ def create_app(config=None):
             response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
         if public_origin or request.is_secure:
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        page = metrics.PAGE_VIEWS.get(request.endpoint)
+        if page and request.method == "GET" and response.status_code == 200 and response.mimetype == "text/html":
+            try:
+                store.record_page_view(current_day(), page)
+            except Exception:
+                app.logger.warning("harujido-web: page measurement unavailable")
         return response
 
     @app.errorhandler(Exception)
@@ -933,9 +946,16 @@ def create_app(config=None):
             return fn(*args, **kwargs)
         return wrapped
 
-    # Cache only the public stylesheets and scripts. Werkzeug handles range and
-    # conditional requests against the representation selected by the client.
-    text_assets = {file.name for file in static.iterdir() if file.suffix in {".css", ".js"}}
+    # This tree is also Flask's template folder. Publish only direct children
+    # of the designated directories, and only in their public formats.
+    asset_extensions = {
+        ".": {".css", ".js"},
+        "fonts": {".woff2"},
+        "icons": {".png"},
+        "share": {".png"},
+        "2027": {".webp"},
+    }
+    named_assets = {"manifest.webmanifest", "fonts/OFL.txt", "fonts/Pretendard-OFL.txt"}
 
     @lru_cache(maxsize=32)
     def gzip_asset(path, mtime_ns):
@@ -944,14 +964,16 @@ def create_app(config=None):
 
     @app.get("/assets/<path:filename>", endpoint="static")
     def asset(filename):
-        path = posixpath.normpath(filename)
-        if (path in {"concern-preview.html", "new-year.html"} or path.startswith("fragments/")
-                or (path.startswith("2027/") and not path.endswith(".webp"))):
+        relative = Path(filename)
+        path = static / relative
+        if (relative.as_posix() != filename or relative.name.startswith(".")
+                or (filename not in named_assets
+                    and relative.suffix not in asset_extensions.get(relative.parent.as_posix(), ()))
+                or path.parent.is_symlink() or path.is_symlink() or not path.is_file()):
             return error("feature_unavailable", "아직 제공하지 않는 프리뷰입니다.", 404)
-        if filename not in text_assets:
+        if relative.suffix not in {".css", ".js"}:
             return send_from_directory(static, filename)
         if accepts_gzip():
-            path = static / filename
             modified = path.stat()
             data, etag = gzip_asset(path, modified.st_mtime_ns)
             response = send_file(BytesIO(data), download_name=filename, etag=etag,
@@ -1050,11 +1072,12 @@ def create_app(config=None):
     @app.get("/api/session")
     def bootstrap():
         day = current_day()
-        token = g.token if g.record is not None else store.create(app.config["SESSION_LIFETIME"], today=day)
+        token = g.token if g.record is not None else store.reserve(app.config["SESSION_LIFETIME"])
         expires = store.session_expires(token)
         if expires is None or expires <= time.time():
             return expired_session("session_required")
-        measure(token, *metrics.VISIT)
+        if g.record is not None and not g.record.get("pending"):
+            measure(token, *metrics.VISIT)
         if request.headers.get("X-Harujido-Session") == "metrics":
             # Public link arrivals only need the CSRF token, never a saved
             # profile, reading dates or a stale snapshot of today's choices.
@@ -1075,7 +1098,7 @@ def create_app(config=None):
             profile = {"birth_calendar": "solar", "birth_leap_month": False,
                        "birth_date_input": profile["birth_date"], **profile}
         window = service.reading_window(profile, app.config["NOW"])
-        interest, submitted = todays_choices(g.token if g.record is not None else None, day)
+        interest, submitted = todays_choices(token if g.record and not g.record.get("pending") else None, day)
         response = jsonify(ok=True, profile=profile, csrf=csrf(token), storage="this_browser", retention_days=90,
                            reading_window=window, interest=interest, feedback=submitted)
         return state_response(response, token, stored_profile, day=window["min"])
@@ -1110,6 +1133,8 @@ def create_app(config=None):
             # earlier values until the owner explicitly deletes their profile.
             profile.update({key: value for key, value in g.record["profile"].items()
                             if key in service.LOCATION_FIELDS})
+        if not persist_session():
+            return expired_session()
         if from_invite:
             saved = store.save(g.token, profile, only_if_empty=True)
         else:
@@ -1143,7 +1168,11 @@ def create_app(config=None):
             if request.headers.get("Origin", "").rstrip("/") != expected_origin:
                 return error("origin_invalid", "요청한 화면의 주소를 확인해 주세요.", 403)
         if name in metrics.PRODUCT_SAMPLE_EVENTS:
+            if name == "product_sample_interest" and g.record.get("pending"):
+                return error("sample_not_viewed", "샘플을 먼저 읽은 뒤 관심을 표시해 주세요.", 409)
             try:
+                if not persist_session():
+                    return expired_session()
                 result = store.record_sample_event(g.token, current_day, name, view)
             except Exception:
                 app.logger.warning("harujido-web: sample measurement unavailable")
@@ -1171,6 +1200,13 @@ def create_app(config=None):
                 app.logger.warning("harujido-web: interest measurement unavailable")
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
         else:
+            try:
+                if not persist_session():
+                    return expired_session()
+            except Exception:
+                # A first visit has the same best-effort contract as later events.
+                app.logger.warning("harujido-web: measurement unavailable")
+                return jsonify(ok=True), 202
             measure(g.token, name, view)
         return jsonify(ok=True), 202
 
@@ -1189,6 +1225,8 @@ def create_app(config=None):
             if code == "invalid_campaign":
                 return error(code, "의견을 보낼 리포트를 확인해 주세요.", 400, "campaign")
             return error("invalid_feedback", "의견 입력을 확인해 주세요.", 400, "text")
+        if g.record.get("pending"):
+            return error("sample_not_viewed", "미리보기를 먼저 연 뒤 의견을 남길 수 있어요.", 409)
         try:
             result = store.record_sample_event(
                 g.token, current_day, feedback.RECEIPT, feedback.CAMPAIGN,

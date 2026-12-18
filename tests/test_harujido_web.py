@@ -252,7 +252,7 @@ def test_production_cookie_and_no_implicit_storage_on_homepage(tmp_path):
     cookie = client.get("/api/session", base_url="https://harujido.test").headers["Set-Cookie"]
     assert "Secure" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie
     with sqlite3.connect(app.config["WEB_STORE"]) as db:
-        assert db.execute("SELECT profile FROM web_sessions").fetchall() == [(None,)]
+        assert db.execute("SELECT profile FROM web_sessions").fetchall() == []
 
 
 def test_expired_personal_data_is_removed_without_a_new_browser_visit(tmp_path):

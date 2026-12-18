@@ -21,6 +21,9 @@ TODAY_ACTIONS = (TODAY_EVIDENCE, TODAY_INVITE)
 PREMIUM_THEMES = {"relationships", "resources", "career", "study", "question"}
 # Only the campaign sample presents a price. Keep its daily receipts separate.
 NEW_YEAR_REPORT = "new_year_2027_v1"
+# Only these server endpoints can contribute a count. Never store a request URL.
+PAGE_VIEW = "anonymous_page_view"
+PAGE_VIEWS = {"index": "home", "new_year_page": NEW_YEAR_REPORT}
 PRODUCT_SAMPLES = {"precise_topic_v1", "single_question_v1", NEW_YEAR_REPORT}
 RETIRED_PRODUCT_SAMPLES = {"self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"}
 PRODUCT_SAMPLE_EVENTS = {"product_sample_viewed", "product_sample_interest"}
@@ -38,6 +41,7 @@ SERVER_EVENTS = {event: {view} for event, view in (
     VISIT, PROFILE_SAVED, INVITE_CREATED, INVITE_FRIEND_READ, INVITE_READ, INVITE_PROFILE_SAVED,
 )}
 SERVER_EVENTS[TODAY_INVITE] = TODAY_LAYOUTS
+SERVER_EVENTS[PAGE_VIEW] = set(PAGE_VIEWS.values())
 
 CLIENT_EVENTS = {
     "form_started": {"entry"},

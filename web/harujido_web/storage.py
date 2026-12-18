@@ -1,4 +1,5 @@
 """Web-only browser sessions. No Telegram store, reading cache, or raw session tokens."""
+from collections import OrderedDict
 from contextlib import contextmanager
 import hashlib
 import json
@@ -7,14 +8,16 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+import threading
 import time
 
 from . import feedback
-from .metrics import INVITE_FRIEND_READ, INVITE_READ, TODAY_ACTIONS, TODAY_VIEW, metric_day
+from .metrics import INVITE_FRIEND_READ, INVITE_READ, PAGE_VIEW, PAGE_VIEWS, TODAY_ACTIONS, TODAY_VIEW, metric_day
 
 
 INVITE_LIFETIME = 72 * 60 * 60
 INVITE_READ_LIMIT = 5
+MAX_PENDING_SESSIONS = 4096
 SCHEMA_VERSION = 2
 
 
@@ -59,6 +62,12 @@ _MIGRATIONS = ((2, _migrate_v2_campaign_feedback),)
 
 class WebStore:
     def __init__(self, path):
+        # Requires Gunicorn --workers 1. Threads share these 4,096 pending
+        # hashes and expiries in this process. A different worker cannot verify
+        # a reservation before the first SQLite write.
+        self._pending = OrderedDict()
+        self._pending_lock = threading.Lock()
+        self._page_view_lock = threading.Lock()
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
@@ -81,8 +90,8 @@ class WebStore:
                     version = target_version
 
     @contextmanager
-    def connect(self):
-        db = sqlite3.connect(self.path, timeout=5)
+    def connect(self, *, timeout=5):
+        db = sqlite3.connect(self.path, timeout=timeout)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA secure_delete = ON")
         db.execute("PRAGMA foreign_keys = ON")
@@ -112,7 +121,49 @@ class WebStore:
                        (self.key(token), int(time.time()) + lifetime))
         return token
 
+    def reserve(self, lifetime):
+        """Issue a browser cookie without allocating a SQLite session."""
+        token = secrets.token_hex(32)
+        with self._pending_lock:
+            if len(self._pending) >= MAX_PENDING_SESSIONS:
+                self._pending.popitem(last=False)
+            self._pending[self.key(token)] = int(time.time()) + lifetime
+        return token
+
+    def _pending_expiry(self, key):
+        with self._pending_lock:
+            expires = self._pending.get(key)
+            if expires is not None and expires <= time.time():
+                del self._pending[key]
+                return None
+            return expires
+
+    def persist(self, token, *, today):
+        """Consume a server-issued reservation once, even on concurrent first writes."""
+        key = self.key(token)
+        with self.connect() as db:
+            # Wait for SQLite before taking the lock used by readers.
+            db.execute("BEGIN IMMEDIATE")
+            self._purge_expired(db, today)
+            with self._pending_lock:
+                expires = self._pending.get(key)
+                if expires is None:
+                    # Another request may have committed, evicted or deleted it.
+                    return db.execute("SELECT 1 FROM web_sessions WHERE id = ? AND expires > ?",
+                                      (key, int(time.time()))).fetchone() is not None
+                if expires <= time.time():
+                    del self._pending[key]
+                    return False
+                db.execute("INSERT INTO web_sessions(id, expires) VALUES (?, ?)", (key, expires))
+                db.commit()
+                del self._pending[key]
+                return True
+
     def purge_expired(self, *, today=None):
+        with self._pending_lock:
+            now = int(time.time())
+            for key in [key for key, expires in self._pending.items() if expires <= now]:
+                del self._pending[key]
         with self.connect() as db:
             return self._purge_expired(db, today or metric_day())
 
@@ -135,6 +186,9 @@ class WebStore:
     def session_expires(self, token) -> int | None:
         if not token or len(token) != 64:
             return None
+        pending = self._pending_expiry(self.key(token))
+        if pending is not None:
+            return pending
         with self.connect() as db:
             row = db.execute("SELECT expires FROM web_sessions WHERE id = ? AND expires > ?",
                              (self.key(token), int(time.time()))).fetchone()
@@ -144,6 +198,8 @@ class WebStore:
         if not token or len(token) != 64:
             return None
         key = self.key(token)
+        if self._pending_expiry(key) is not None:
+            return {"profile": None, "pending": True}
         with self.connect() as db:
             row = db.execute("SELECT expires, profile FROM web_sessions WHERE id = ?", (key,)).fetchone()
             # An exclusive writer can delay the SELECT across session expiry.
@@ -167,8 +223,12 @@ class WebStore:
         return bool(changed)
 
     def delete(self, token):
+        key = self.key(token)
+        with self._pending_lock:
+            if self._pending.pop(key, None) is not None:
+                return
         with self.connect() as db:
-            db.execute("DELETE FROM web_sessions WHERE id = ?", (self.key(token),))
+            db.execute("DELETE FROM web_sessions WHERE id = ?", (key,))
 
     def create_invite(self, session_token):
         """Rotate the owner's one invitation without copying any profile fields."""
@@ -257,6 +317,15 @@ class WebStore:
     def _increment_count(db, day, event, view):
         db.execute("""INSERT INTO metric_counts VALUES (?, ?, ?, 1)
             ON CONFLICT(day, event, view) DO UPDATE SET count = count + 1""", (day, event, view))
+
+    def record_page_view(self, day, view):
+        """Increment one daily total without a session or deduplication receipt."""
+        if view not in PAGE_VIEWS.values():
+            raise ValueError("Unknown public page")
+        # Queue page increments locally so the six threads do not compete for
+        # SQLite's single writer. Bound the wait for unrelated DB transactions.
+        with self._page_view_lock, self.connect(timeout=0.1) as db:
+            self._increment_count(db, day, PAGE_VIEW, view)
 
     def interests(self, token, day):
         """This live session's choices for one KST day. Never read feedback text."""

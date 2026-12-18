@@ -480,14 +480,15 @@ def test_unsaved_invite_reading_uses_default_service_and_requires_session_csrf_o
         daily.assert_called_once_with(validated, "today", app.config["NOW"])
         integrated.assert_not_called()
     with app.extensions["harujido_store"].connect() as db:
-        assert tuple(db.execute("SELECT profile FROM web_sessions").fetchone()) == (None,)
-        assert [tuple(row) for row in db.execute("SELECT event, view FROM metric_receipts")] == [("visit", "entry")]
+        assert db.execute("SELECT count(*) FROM web_sessions").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM metric_receipts").fetchone()[0] == 0
 
     viewed = {"event": "invite_reading_viewed", "view": "invite"}
     assert client.post("/api/events", json={**viewed, "birth_date": PARTNER["birth_date"]},
                        headers={**auth, **origin}).status_code == 400
     assert client.post("/api/events", json=viewed, headers={**auth, **origin}).status_code == 202
     with app.extensions["harujido_store"].connect() as db:
+        assert tuple(db.execute("SELECT profile FROM web_sessions").fetchone()) == (None,)
         assert [tuple(row) for row in db.execute("SELECT event, view FROM metric_receipts ORDER BY event")] == [
             ("invite_reading_viewed", "invite"), ("visit", "entry"),
         ]
@@ -539,7 +540,7 @@ def post_private_reading(app, caplog, capfd):
         assert response.headers["Cache-Control"] == "no-store"
         stdout, stderr = capfd.readouterr()
         with app.extensions["harujido_store"].connect() as db:
-            assert db.execute("SELECT profile FROM web_sessions").fetchone()[0] is None
+            assert db.execute("SELECT count(*) FROM web_sessions").fetchone()[0] == 0
             database = "\n".join(db.iterdump())
         # Structured handlers may export arguments or extra fields absent from formatted text.
         records = repr([vars(record) for record in caplog.records])
