@@ -1,8 +1,9 @@
-"""Build the common OG banner from static text and the checked-in font, offline.
+"""Build a public OG banner from static text and the checked-in font, offline.
 
 Uses the persistent dev-venv and PLAYWRIGHT_BROWSERS_PATH; no profile or service DB.
 This is a build-time tool, never run in response to a crawler request.
 """
+import argparse
 import base64
 from pathlib import Path
 
@@ -10,19 +11,22 @@ from playwright.sync_api import sync_playwright
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--new-year", action="store_true", help="Build the 2027 report banner")
+    args = parser.parse_args()
     static = Path(__file__).resolve().parents[1] / "web/harujido_web/static"
     font = base64.b64encode((static / "fonts/pretendard-core.woff2").read_bytes()).decode()
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
         page.route("**/*", lambda route: route.abort())
-        png = page.evaluate("""async font => {
+        png = page.evaluate("""async ([font, year]) => {
           const face = new FontFace('Banner', `url(data:font/woff2;base64,${font})`, {weight:'45 930'});
           document.fonts.add(await face.load());
           const canvas = document.createElement('canvas'); canvas.width=1200; canvas.height=630;
           const c = canvas.getContext('2d');
-          c.fillStyle='#fbf7ef'; c.fillRect(0,0,1200,630);
-          c.fillStyle='#151a2e'; c.fillRect(0,0,1200,476);
+          c.fillStyle=year ? '#f6f4ed' : '#fbf7ef'; c.fillRect(0,0,1200,630);
+          if (!year) { c.fillStyle='#151a2e'; c.fillRect(0,0,1200,476); }
           const text=(s,x,y,size,color,weight=500)=>{
             c.font=`${weight} ${size}px Banner`; c.fillStyle=color;
             c.letterSpacing=`${-.03*size}px`; c.fillText(s,x,y);
@@ -31,16 +35,46 @@ def main():
             c.strokeStyle=color; c.lineWidth=8; c.beginPath();
             c.arc(84,76,17,-Math.PI/2+i*2*Math.PI/5,-Math.PI/2+(i+1)*2*Math.PI/5); c.stroke();
           });
-          text('하루지도',120,86,26,'#fbf7ef',700);
-          text('오늘의 나에게,',64,218,76,'#fbf7ef',700);
-          text('작은 힌트 하나.',64,318,76,'#e8bd62',700);
-          text('내 사주로 오늘의 세 단어를 읽어보세요.',68,398,30,'#dedfE8');
-          text('계산 근거와 해석을 구분합니다.',64,544,30,'#1e2233',600);
-          text('오락과 자기성찰을 위한 참고 · 개인 결과가 아닌 서비스 소개',64,588,22,'#5d6170');
+          if (year) {
+            text('하루지도',120,87,30,'#192f29',730);
+            text('2027년, 무엇에',62,268,83,'#192f29',760);
+            text('집중하면 좋을까?',62,373,83,'#174d3d',760);
+            c.fillStyle='#a6422d'; c.fillRect(68,470,56,4);
+            text('무료 키워드 · 신년 리포트 미리보기',68,539,34,'#53675c',560);
+
+            // Sunrise in an arched window, with twelve marks for the months.
+            const fill = (path, color) => { c.fillStyle=color; c.fill(new Path2D(path)); };
+            const arch = new Path2D('M704 566V280a216 216 0 0 1 432 0V566Z');
+            c.clip(arch);
+            c.fillStyle='#163f33'; c.fillRect(704,64,432,502);
+            const circle = (radius) => {
+              c.beginPath(); c.arc(920,314,radius,0,2*Math.PI);
+            };
+            c.lineWidth=1.5;
+            c.strokeStyle='#739584';
+            for (const r of [112,145,178]) { circle(r); c.stroke(); }
+            for (let i=0; i<12; i++) {
+              const a=(i/11-1)*Math.PI;
+              c.beginPath(); c.arc(920+178*Math.cos(a),314+178*Math.sin(a),3.5,0,2*Math.PI);
+              c.fillStyle='#f0dbac'; c.fill();
+            }
+            circle(78); c.fillStyle='#ffb38a'; c.fill();
+            fill('M704 316 Q810 294 913 358 T1136 334V566H704Z','#a3d5b8');
+            fill('M704 430 C862 442 1016 298 1136 304 V566H704Z','#669784');
+            fill('M704 361 C878 362 966 515 1136 452 V566H704Z','#316753');
+            fill('M704 504 C897 554 994 406 1136 396 V566H704Z','#192f29');
+          } else {
+            text('하루지도',120,86,26,'#fbf7ef',700);
+            text('오늘의 나에게,',64,218,76,'#fbf7ef',700);
+            text('작은 힌트 하나.',64,318,76,'#e8bd62',700);
+            text('내 사주로 오늘의 세 단어를 읽어보세요.',68,398,30,'#dedfE8');
+            text('계산 근거와 해석을 구분합니다.',64,544,30,'#1e2233',600);
+            text('오락과 자기성찰을 위한 참고 · 개인 결과가 아닌 서비스 소개',64,588,22,'#5d6170');
+          }
           return canvas.toDataURL('image/png').split(',')[1];
-        }""", font)
+        }""", [font, args.new_year])
         browser.close()
-    target = static / "share/harujido-og.png"
+    target = static / "share" / ("new-year-2027.png" if args.new_year else "harujido-og.png")
     target.parent.mkdir(exist_ok=True)
     target.write_bytes(base64.b64decode(png))
     print(f"Built {target.name}: 1200×630, {target.stat().st_size} bytes; common copy only")
