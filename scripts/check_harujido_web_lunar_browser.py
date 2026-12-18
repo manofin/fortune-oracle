@@ -317,6 +317,61 @@ def test_stale_birth_clears_without_cross_tab_signals(tmp_path, view):
         expect(label).to_be_empty()
 
 
+@pytest.mark.parametrize("action", ["share-401", "share-403", "reopen"])
+def test_keyword_forgets_deleted_session_without_cross_tab_signals(tmp_path, action):
+    with preview(tmp_path) as url, sync_playwright() as p, p.chromium.launch() as browser:
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.add_init_script("window.BroadcastChannel = undefined")
+        page.goto(url + "/2027")
+        page.locator("#keyword-calendar").select_option("lunar")
+        page.locator("#keyword-leap").check()
+        page.locator("#keyword-date").fill("20250601")
+        page.locator("#keyword-submit").click()
+        expect(page.locator("#keyword-birth")).to_contain_text("양력 2025년 7월 25일")
+        if action != "reopen":
+            page.locator(".book-open").click()
+            expect(page.locator("[data-sample-status]")).to_contain_text("샘플 조회를 기록했어요")
+            page.locator("[data-feedback-toggle]").check()
+            page.locator("#feedback-text").fill("LOCAL_DRAFT")
+
+        # The other tab removes the cookie and may start a replacement session.
+        api = page.request
+        headers = {"X-CSRF-Token": api.get(url + "/api/session").json()["csrf"]}
+        assert api.delete(url + "/api/profile", headers=headers).ok
+        if action == "share-403":
+            assert api.get(url + "/api/session").ok
+        if action == "reopen":
+            page.locator(".book-open").click()
+        else:
+            page.evaluate("""delay => {
+              Object.defineProperty(navigator, "share", {value: undefined});
+              Object.defineProperty(navigator, "clipboard", {value: {writeText: async () => {
+                if (delay) await new Promise(resolve => { window.finishCopy = resolve; });
+                throw new Error("clipboard unavailable");
+              }}});
+            }""", action == "share-403")
+            with page.expect_response("**/api/events") as receipt:
+                page.locator("#year-share").click()
+            assert receipt.value.status == (401 if action == "share-401" else 403)
+            assert receipt.value.request.post_data_json == {"event": "share_requested", "view": "new_year_2027_v1"}
+        expect(page.locator("#keyword-date")).to_have_value("")
+        expect(page.locator("#keyword-date-preview")).to_be_empty()
+        expect(page.locator("#keyword-leap")).not_to_be_checked()
+        expect(page.locator("#keyword-birth")).to_be_empty()
+        expect(page.locator("#keyword-value")).to_be_empty()
+        expect(page.locator("#keyword-result")).to_be_hidden()
+        expect(page.locator("#feedback-text")).to_have_value("")
+        if action == "share-403":
+            expect(page.locator("#year-share")).to_be_disabled()
+            page.evaluate("finishCopy()")
+        if action != "reopen":
+            expect(page.locator("#year-share-link")).to_be_visible()
+            expect(page.locator("#year-share-link")).to_have_value("https://harujido.kr/2027?ref=share")
+        page.locator(".book-open").click()
+        expect(page.locator("[data-sample-status]")).to_contain_text("샘플 조회를 기록했어요")
+        expect(page.locator("#keyword-date")).to_have_value("")
+
+
 def test_wizard_forgets_leap_month_and_location_after_submission_and_deletion(tmp_path):
     with preview(tmp_path) as url, sync_playwright() as p, p.chromium.launch() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})

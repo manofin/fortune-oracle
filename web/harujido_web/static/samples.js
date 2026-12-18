@@ -43,7 +43,7 @@
     const params = new URLSearchParams(location.search);
     const refs = params.getAll("ref");
     let shareEntry = shareButton && refs.length === 1 && refs[0] === "share";
-    let sharing = false;
+    let shareAttempt = null;
     const markers = params.getAll("c");
     let channel = markers.length === 1 && keywordForm?.dataset.channels.split(" ").includes(markers[0])
       ? markers[0] : null;
@@ -153,6 +153,7 @@
           || document.getElementById("keyword-date").validity.customError;
       }
       if (shareButton) {
+        const sharing = Boolean(shareAttempt);
         shareButton.disabled = deleting || sharing;
         shareButton.setAttribute("aria-busy", String(sharing));
       }
@@ -161,11 +162,11 @@
       if (cancel) cancel.disabled = deleting;
       if (dialog) dialog.setAttribute("aria-busy", String(deleting));
     }
-    function invalidate(text, forgetSession = true) {
+    function invalidate(text, {forgetSession = true, keepShare = false} = {}) {
       ++generation;
       interest = submitted = null;
-      if (shareButton) {
-        sharing = false;
+      if (shareButton && !keepShare) {
+        shareAttempt = null;
         shareStatus.textContent = "";
         shareLink.hidden = true;
       }
@@ -192,7 +193,7 @@
       const next = dayKey();
       if (next === day) return false;
       day = next;
-      invalidate("한국 날짜가 바뀌었어요. 샘플을 다시 읽고 관심을 표시해 주세요.", false);
+      invalidate("한국 날짜가 바뀌었어요. 샘플을 다시 읽고 관심을 표시해 주세요.", {forgetSession: false});
       return true;
     }
 
@@ -252,13 +253,17 @@
         () => { if (sessionFlight === flight) sessionFlight = null; });
       return flight;
     }
+    function sessionChanged() {
+      // The fixed public link and its copy fallback are independent of the old profile.
+      invalidate("세션이 바뀌었어요. 샘플 다시 읽기로 확인해 주세요.", {keepShare: true});
+    }
     function sendMetric(token, event, view) {
+      const mine = generation;
       void requestJSON("/api/events", {
         method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
         body: JSON.stringify({event, view}), keepalive: true
       }).then(({status}) => {
-        // Refresh on the next explicit action, never recreate a revoked session here.
-        if ((status === 401 || status === 403) && csrf === token) csrf = "";
+        if ((status === 401 || status === 403) && mine === generation && csrf === token) sessionChanged();
       }).catch(() => {});
     }
     async function ensureSession(mine, refreshChoices = false) {
@@ -272,6 +277,11 @@
       }
       const token = await flight.promise;
       if (mine !== generation || deleting) throw new Error("stale");
+      // Without BroadcastChannel, reopening the sample may be the first sign of deletion.
+      if (csrf && token !== csrf) {
+        sessionChanged();
+        throw new Error("stale");
+      }
       csrf = token;
       recordShareEntry();
       if (channel) {
@@ -299,9 +309,9 @@
       shareLink.value = YEAR_SHARE.url;
       shareLink.addEventListener("focus", () => shareLink.select());
       shareButton.addEventListener("click", async () => {
-        if (deleting || sharing) return;
-        const mine = generation;
-        sharing = true;
+        if (deleting || shareAttempt) return;
+        const attempt = {};
+        shareAttempt = attempt;
         shareLink.hidden = true;
         shareStatus.textContent = "";
         render();
@@ -312,11 +322,11 @@
             if (typeof navigator.share === "function" &&
                 (typeof navigator.canShare !== "function" || navigator.canShare(YEAR_SHARE))) {
               await navigator.share(YEAR_SHARE);
-              if (mine === generation) shareStatus.textContent = "공유 화면에 링크를 전달했어요.";
+              if (shareAttempt === attempt) shareStatus.textContent = "공유 화면에 링크를 전달했어요.";
               return;
             }
           } catch (error) {
-            if (mine !== generation) return;
+            if (shareAttempt !== attempt) return;
             if (error?.name === "AbortError") {
               shareStatus.textContent = "공유를 취소했어요.";
               return;
@@ -324,15 +334,15 @@
             if (error?.name !== "NotSupportedError") throw error;
           }
           await navigator.clipboard.writeText(YEAR_SHARE.url);
-          if (mine === generation) shareStatus.textContent = "링크를 복사했어요";
+          if (shareAttempt === attempt) shareStatus.textContent = "링크를 복사했어요";
         } catch (_) {
-          if (mine !== generation) return;
+          if (shareAttempt !== attempt) return;
           shareStatus.textContent = "아래 링크를 직접 복사해 주세요.";
           shareLink.hidden = false;
           shareLink.focus();
         } finally {
-          if (mine === generation) {
-            sharing = false;
+          if (shareAttempt === attempt) {
+            shareAttempt = null;
             render();
           }
         }
@@ -418,7 +428,7 @@
           if (!current()) return;
           if (status === 400) { invalid(lunar && typeof data?.text === "string" ? data.text : ""); return; }
           if (status === 401 || status === 403) {
-            invalidate("세션이 바뀌었어요. 샘플 다시 읽기로 확인해 주세요.");
+            sessionChanged();
             error.textContent = "세션이 바뀌었어요. 생년월일을 다시 입력해 주세요.";
             return;
           }
