@@ -34,18 +34,24 @@ def post(client, headers, event=EVENTS[0], view=SAMPLES[0]):
 
 
 @pytest.mark.parametrize("path", ["/samples", "/samples/", "/2027", "/2027/"])
-def test_public_samples_do_not_touch_session_database_or_calculation(app, monkeypatch, path):
+def test_public_samples_use_only_the_2027_page_counter_without_sessions_or_calculation(app, monkeypatch, path):
     from harujido_web import service
     store = app.extensions["harujido_store"]
 
     def forbidden(*_args, **_kwargs):
-        pytest.fail("Public samples must only read the static document")
+        pytest.fail("Public samples must not access sessions or run calculations")
 
+    # Isolate the only allowed write and keep every other DB access forbidden.
+    page_counts = []
+    monkeypatch.setattr(store, "record_page_view", lambda day, view: page_counts.append((day, view)))
     monkeypatch.setattr(store, "connect", forbidden)
+    monkeypatch.setattr(store, "reserve", forbidden)
     for name in ("new_year_keyword", "daily", "chart", "kline", "dated_reading", "compatibility", "reading_window"):
         monkeypatch.setattr(service, name, forbidden)
     client = app.test_client()
     response = client.get(path)
+    expected = [("2026-10-28", "new_year_2027_v1")] if path.startswith("/2027") else []
+    assert page_counts == expected
     assert response.status_code == 200
     assert response.mimetype == "text/html"
     assert "Set-Cookie" not in response.headers

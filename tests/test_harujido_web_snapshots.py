@@ -1,5 +1,6 @@
 """Synthetic recovery regressions; never use operator stores or credentials."""
 import base64
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -187,6 +188,7 @@ def test_invalid_snapshot_never_leaves_partial_destination(mutation, state, tmp_
 
 
 @pytest.mark.parametrize("row", [("private arbitrary text", "visit", "entry", 1), ("2026-01-02", "arbitrary", "entry", 1),
+                                  ("2026-01-02", "anonymous_page_view", "/2027?query=private", 1),
                                   ("2026-01-02", "visit", "arbitrary", 1), ("2026-01-02", "visit", "entry", -1)])
 def test_restore_accepts_only_fixed_anonymous_aggregate_labels(row, state, tmp_path):
     store, _, _ = state
@@ -325,10 +327,26 @@ def test_cleanup_failure_after_publication_is_reported_as_uncertain(
     assert destination.stat().st_mode & 0o777 == 0o600
 
 
+def test_page_totals_restore_without_session_data(tmp_path):
+    live, restored = tmp_path / "pages.sqlite3", tmp_path / "restored.sqlite3"
+    app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32), "WEB_STORE": str(live),
+                      "START_CLEANUP": False, "NOW": datetime(2026, 10, 28, 15, tzinfo=timezone.utc)})
+    client = app.test_client()
+    for path in ("/", "/2027", "/2027/"):
+        assert client.get(path).status_code == 200
+    assert restore_aggregates(live, restored)["aggregate_rows"] == 2
+    assert read(restored, "SELECT day, event, view, count FROM metric_counts ORDER BY view") == [
+        ("2026-10-29", "anonymous_page_view", "home", 1),
+        ("2026-10-29", "anonymous_page_view", "new_year_2027_v1", 2)]
+    assert not read(restored, "SELECT * FROM web_sessions")
+    assert not read(restored, "SELECT * FROM metric_receipts")
+
+
 def test_restore_allowlist_covers_every_current_metric_label():
     from harujido_web.metrics import CLIENT_EVENTS, SERVER_EVENTS
 
     assert SERVER_EVENTS == {
+        "anonymous_page_view": {"home", "new_year_2027_v1"},
         "visit": {"entry"}, "profile_saved": {"entry"}, "invite_created": {"invite"},
         "invite_friend_read": {"invite"}, "invite_read": {"invite"}, "invite_profile_saved": {"invite"},
         "today_invite_created": {"narrow_evidence_first", "narrow_invite_first", "wide_evidence_first"},

@@ -823,6 +823,12 @@ def create_app(config=None):
             response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
         if public_origin or request.is_secure:
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        page = metrics.PAGE_VIEWS.get(request.endpoint)
+        if page and request.method == "GET" and response.status_code == 200 and response.mimetype == "text/html":
+            try:
+                store.record_page_view(current_day(), page)
+            except Exception:
+                app.logger.warning("harujido-web: page measurement unavailable")
         return response
 
     @app.errorhandler(Exception)

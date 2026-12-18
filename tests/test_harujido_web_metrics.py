@@ -20,6 +20,8 @@ from metrics_report import read_counts, read_experiment
 
 @pytest.mark.parametrize("payload", [
     None, [], "visit", {}, {"event": "visit", "view": "entry"},
+    {"event": "anonymous_page_view", "view": "home"},
+    {"event": "anonymous_page_view", "view": "new_year_2027_v1"},
     {"event": "profile_saved", "view": "entry"},
     {"event": "form_started", "view": "today"},
     {"event": "share_card_opened", "view": "compat"},
@@ -112,6 +114,93 @@ def test_measurement_failure_does_not_block_registration(app, monkeypatch):
     assert client.get("/api/session").json["profile"]["birth_date"] == PROFILE["birth_date"]
 
 
+def test_page_views_keep_only_daily_counts_without_looking_up_a_browser(app, monkeypatch):
+    store = app.extensions["harujido_store"]
+    client = app.test_client()
+    client.set_cookie(app.config["COOKIE_NAME"], "a" * 64)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Page counting must not read or reserve a session")
+
+    for method in ("find", "create", "reserve", "record_event"):
+        monkeypatch.setattr(store, method, unexpected)
+    for path in ("/", "/?search=PRIVATE_QUERY", "/2027", "/2027/?ref=share"):
+        response = client.get(path, headers={"User-Agent": "PRIVATE_AGENT", "Referer": "https://example.test/PRIVATE_REF"},
+                              environ_overrides={"REMOTE_ADDR": "192.0.2.18"})
+        assert response.status_code == 200 and "Set-Cookie" not in response.headers
+    app.config["NOW"] = datetime(2026, 10, 28, 15, 0, tzinfo=timezone.utc)
+    assert client.get("/2027", headers={"Accept-Encoding": "gzip"}).status_code == 200
+    for path in ("/", "/2027", "/2027/"):
+        assert client.head(path).status_code == 200
+        assert client.options(path).status_code == 200
+        assert client.post(path).status_code == 405
+    for path in ("/samples", "/privacy", "/terms", "/invite/", "/assets/app.js", "/healthz", "/missing"):
+        client.get(path)
+    with store.connect() as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("SELECT count(*) FROM web_sessions").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM metric_receipts").fetchone()[0] == 0
+        assert [tuple(row) for row in db.execute("SELECT * FROM metric_counts ORDER BY day, view")] == [
+            ("2026-10-28", "anonymous_page_view", "home", 2),
+            ("2026-10-28", "anonymous_page_view", "new_year_2027_v1", 2),
+            ("2026-10-29", "anonymous_page_view", "new_year_2027_v1", 1),
+        ]
+    raw = store.path.read_bytes()
+    for value in ("192.0.2.18", "PRIVATE_", "a" * 64, store.key("a" * 64), "ref=share"):
+        assert value.encode() not in raw
+
+
+def test_page_counts_are_independent_of_session_visits_and_deletion(app):
+    client = app.test_client()
+    client.get("/")
+    auth = session(client)
+    assert [row["event"] for row in read_counts(app.config["WEB_STORE"])] == ["anonymous_page_view"]
+    assert client.put("/api/profile", headers=auth, json=PROFILE).status_code == 200
+    for _ in range(2):
+        assert client.get("/").status_code == 200
+        assert session(client) == auth
+    assert client.delete("/api/profile", headers=auth).status_code == 200
+    assert {row["event"]: row["count"] for row in read_counts(app.config["WEB_STORE"])} == {
+        "anonymous_page_view": 3, "visit": 1, "profile_saved": 1,
+    }
+
+
+def test_page_counter_increments_atomically_for_concurrent_requests(app):
+    def view(_):
+        return app.test_client().get("/2027").status_code
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        assert list(pool.map(view, range(24))) == [200] * 24
+    assert read_counts(app.config["WEB_STORE"]) == [
+        {"day": "2026-10-28", "event": "anonymous_page_view", "view": "new_year_2027_v1", "count": 24}]
+
+
+def test_page_counter_failure_does_not_block_or_log_the_request(app, monkeypatch, caplog):
+    def unavailable(*args, **kwargs):
+        raise sqlite3.OperationalError("PRIVATE_DIAGNOSTIC")
+
+    store = app.extensions["harujido_store"]
+    monkeypatch.setattr(store, "_increment_count", unavailable)
+    response = app.test_client().get("/2027?private=PRIVATE_QUERY")
+    assert response.status_code == 200 and "Set-Cookie" not in response.headers
+    assert "page measurement unavailable" in caplog.text
+    assert "PRIVATE_" not in caplog.text + response.text
+    assert not read_counts(app.config["WEB_STORE"])
+
+
+def test_busy_database_keeps_home_available_then_accepts_the_next_page_view(app):
+    store = app.extensions["harujido_store"]
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with store.connect() as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            pending = pool.submit(app.test_client().get, "/")
+            assert pending.result(timeout=2).status_code == 200
+    assert not read_counts(store.path)
+    assert app.test_client().get("/").status_code == 200
+    assert read_counts(store.path) == [
+        {"day": "2026-10-28", "event": "anonymous_page_view", "view": "home", "count": 1}]
+
+
 def test_metric_day_rolls_over_in_reporting_zone_not_server_zone():
     assert metric_day(datetime(2026, 10, 28, 14, 59, tzinfo=timezone.utc)) == "2026-10-28"
     assert metric_day(datetime(2026, 10, 28, 15, 0, tzinfo=timezone.utc)) == "2026-10-29"
@@ -188,6 +277,55 @@ def test_experiment_report_aggregates_inclusive_window_without_mutation(experime
     assert any("구매 전환율이 아님" in note for note in report["caveats"])
     assert any("동일 세션 기준 한계" in note for note in report["caveats"])
     assert experiment_db.read_bytes() == before
+
+
+def test_cli_reports_page_totals_and_interest_per_2027_get_separately(experiment_db):
+    with sqlite3.connect(experiment_db) as db:
+        db.executemany("INSERT INTO metric_counts VALUES (?, ?, ?, ?)", [
+            ("2026-10-27", "anonymous_page_view", "new_year_2027_v1", 900),
+            ("2026-10-28", "anonymous_page_view", "home", 400),
+            ("2026-10-28", "anonymous_page_view", "new_year_2027_v1", 90),
+            ("2026-10-29", "anonymous_page_view", "new_year_2027_v1", 30),
+            ("2026-10-28", "product_sample_interest", "new_year_2027_v1", 3),
+            ("2026-10-29", "product_sample_interest", "new_year_2027_v1", 3),
+            ("2026-10-29", "product_sample_viewed", "new_year_2027_v1", 100),
+            ("2026-10-30", "product_sample_interest", "new_year_2027_v1", 7),
+        ])
+    before = experiment_db.read_bytes()
+    command = [sys.executable, "-B", metrics_report.__file__, "--database", str(experiment_db)]
+    daily = json.loads(subprocess.check_output(command))
+    assert daily["counts"] == read_counts(experiment_db)
+    assert "anonymous_page_view" in daily["unit"] and "GET" in daily["unit"]
+    report = json.loads(subprocess.check_output(command + [
+        "--from-day", "2026-10-28", "--to-day", "2026-10-29", "--deployed-commit", "abcdef1"]))
+    assert report["anonymous_page_view"] == {"home": 400, "new_year_2027_v1": 120}
+    assert report["totals"]["visit"] == 200
+    assert report["new_year_interest_per_page_view"] == 0.05
+    assert report["product_click_to_view"]["new_year_2027_v1"]["ratio"] == 0.06
+    assert any("visit" in text and "배포 전" in text for text in report["caveats"])
+    assert any("배포일" in text for text in report["caveats"])
+    no_views = read_experiment(experiment_db, "2026-10-30", "2026-10-30", "abcdef1")
+    assert no_views["anonymous_page_view"] == {"home": 0, "new_year_2027_v1": 0}
+    assert no_views["new_year_interest_per_page_view"] is None
+    assert experiment_db.read_bytes() == before
+
+
+def test_experiment_does_not_divide_predeployment_interest_by_later_page_views(experiment_db):
+    with sqlite3.connect(experiment_db) as db:
+        db.executemany("INSERT INTO metric_counts VALUES (?, ?, ?, ?)", [
+            ("2026-10-28", "product_sample_interest", "new_year_2027_v1", 5),
+            ("2026-10-28", "anonymous_page_view", "home", 300),
+            ("2026-10-29", "product_sample_interest", "new_year_2027_v1", 6),
+            ("2026-10-29", "anonymous_page_view", "new_year_2027_v1", 120),
+            ("2026-10-30", "anonymous_page_view", "new_year_2027_v1", 8),
+        ])
+    mixed = read_experiment(experiment_db, "2026-10-28", "2026-10-29", "abcdef1")
+    assert mixed["product_sample_interest"]["new_year_2027_v1"] == 11
+    assert mixed["anonymous_page_view"]["new_year_2027_v1"] == 120
+    assert mixed["new_year_interest_per_page_view"] is None
+    assert any("관심 기록이 있지만" in note for note in mixed["caveats"])
+    assert read_experiment(experiment_db, "2026-10-29", "2026-10-29", "abcdef1")["new_year_interest_per_page_view"] == 0.05
+    assert read_experiment(experiment_db, "2026-10-30", "2026-10-30", "abcdef1")["new_year_interest_per_page_view"] == 0
 
 
 def test_experiment_sample_uses_largest_reading_bucket_and_handles_empty_window(experiment_db):

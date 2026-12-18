@@ -91,7 +91,9 @@ def test_common_og_html_uses_configured_origin_without_session_or_query(tmp_path
         assert "하루지도" in meta["og:image:alt"]
     with app.extensions["harujido_store"].connect() as db:
         assert db.execute("SELECT count(*) FROM web_sessions").fetchone()[0] == 0
-        assert db.execute("SELECT count(*) FROM metric_counts").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM metric_receipts").fetchone()[0] == 0
+        assert [tuple(r) for r in db.execute("SELECT event, view, count FROM metric_counts")] == [
+            ("anonymous_page_view", "home", 1)]
     image = client.get("/assets/share/harujido-og.png")
     assert image.status_code == 200 and image.mimetype == "image/png"
     assert image.data[:8] == b"\x89PNG\r\n\x1a\n"
@@ -132,7 +134,8 @@ def test_new_year_public_link_and_og_are_static_and_identical_for_every_reader(t
     assert image.status_code == 200 and "Set-Cookie" not in image.headers
     assert image.mimetype == data.meta["og:image:type"] == "image/png"
     assert struct.unpack(">II", image.data[16:24]) == (1200, 630)
-    assert not read_counts(app.config["WEB_STORE"])
+    counts = read_counts(app.config["WEB_STORE"])
+    assert [(r["event"], r["view"], r["count"]) for r in counts] == [("anonymous_page_view", YEAR_REPORT, 1)]
     assert not client.get_cookie("harujido_session")
     token = client.get("/api/session", base_url=origin).json["csrf"]
     headers = {"X-CSRF-Token": token, "Origin": origin}

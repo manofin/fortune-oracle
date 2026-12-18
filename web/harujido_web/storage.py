@@ -12,7 +12,7 @@ import threading
 import time
 
 from . import feedback
-from .metrics import INVITE_FRIEND_READ, INVITE_READ, TODAY_ACTIONS, TODAY_VIEW, metric_day
+from .metrics import INVITE_FRIEND_READ, INVITE_READ, PAGE_VIEW, PAGE_VIEWS, TODAY_ACTIONS, TODAY_VIEW, metric_day
 
 
 INVITE_LIFETIME = 72 * 60 * 60
@@ -62,10 +62,12 @@ _MIGRATIONS = ((2, _migrate_v2_campaign_feedback),)
 
 class WebStore:
     def __init__(self, path):
-        # The single threaded-worker process only needs a hash and expiry
-        # until the browser submits its first valid write.
+        # Requires Gunicorn --workers 1. Threads share these 4,096 pending
+        # hashes and expiries in this process. A different worker cannot verify
+        # a reservation before the first SQLite write.
         self._pending = OrderedDict()
         self._pending_lock = threading.Lock()
+        self._page_view_lock = threading.Lock()
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
@@ -88,8 +90,8 @@ class WebStore:
                     version = target_version
 
     @contextmanager
-    def connect(self):
-        db = sqlite3.connect(self.path, timeout=5)
+    def connect(self, *, timeout=5):
+        db = sqlite3.connect(self.path, timeout=timeout)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA secure_delete = ON")
         db.execute("PRAGMA foreign_keys = ON")
@@ -315,6 +317,15 @@ class WebStore:
     def _increment_count(db, day, event, view):
         db.execute("""INSERT INTO metric_counts VALUES (?, ?, ?, 1)
             ON CONFLICT(day, event, view) DO UPDATE SET count = count + 1""", (day, event, view))
+
+    def record_page_view(self, day, view):
+        """Increment one daily total without a session or deduplication receipt."""
+        if view not in PAGE_VIEWS.values():
+            raise ValueError("Unknown public page")
+        # Queue page increments locally so the six threads do not compete for
+        # SQLite's single writer. Bound the wait for unrelated DB transactions.
+        with self._page_view_lock, self.connect(timeout=0.1) as db:
+            self._increment_count(db, day, PAGE_VIEW, view)
 
     def interests(self, token, day):
         """This live session's choices for one KST day. Never read feedback text."""
