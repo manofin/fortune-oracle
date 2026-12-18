@@ -355,6 +355,16 @@ def check_friend_share(context, base, out, width, scheme):
       });
       history.replaceState(null, "", "/2027?birth_date=19920308&session_id=PRIVATE_CANARY#private");
     }""")
+    # A calendar error only blocks the personal keyword, including when a
+    # public share starts and finishes and both buttons are rendered again.
+    lunar = width == 390 and scheme == "light"
+    if lunar:
+        page.locator("#keyword-calendar").select_option("lunar")
+        page.locator("#keyword-leap").check()
+        page.locator("#keyword-date").fill("20260601")
+        expect(page.locator("#keyword-date-preview")).to_contain_text("윤달이 없어요")
+        expect(page.locator("#keyword-submit")).to_be_disabled()
+        expect(button).to_be_enabled()
     with page.expect_response(lambda r: r.url == base + "/api/events" and r.request.post_data_json == SHARE) as receipt:
         button.click()
     assert receipt.value.status == 202
@@ -366,9 +376,17 @@ def check_friend_share(context, base, out, width, scheme):
 
     if width == 390:
         # Neither the keyword result nor a draft opinion may reach another app.
-        page.locator("#keyword-date").fill("19920308")
+        if lunar:
+            expect(page.locator("#keyword-submit")).to_be_disabled()
+            page.locator("#keyword-date").fill("20250601")
+            expect(page.locator("#keyword-date-preview")).to_have_text("양력 2025년 7월 25일로 계산해요")
+        else:
+            page.locator("#keyword-date").fill("19920308")
         page.locator("#keyword-submit").click()
         expect(page.locator("#keyword-result")).to_be_visible()
+        if lunar:
+            expect(page.locator("#keyword-birth")).to_have_text("음력 2025년 윤6월 1일(양력 2025년 7월 25일) 기준")
+            expect(page.locator("#keyword-value")).not_to_be_empty()
         page.locator("[data-feedback-toggle]").check()
         page.locator("#feedback-text").fill("PRIVATE_DRAFT")
         page.evaluate("""() => {
