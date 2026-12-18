@@ -338,6 +338,11 @@ def test_keyword_forgets_deleted_session_without_cross_tab_signals(tmp_path, act
         if action == "reopen":
             # Reopening the same session preserves its draft without a second view.
             page.locator(".year-preview > summary").press("Enter")
+            page.route("**/api/session", lambda route: route.fulfill(status=503, json={"ok": False}), times=1)
+            page.locator(".book-open").click()
+            expect(page.locator("[data-sample-status]")).to_contain_text("조회 기록을 확인하지 못했어요")
+            expect(page.locator("#feedback-text")).to_be_hidden()
+            expect(page.locator("[data-feedback-toggle]")).to_be_disabled()
             page.locator(".book-open").click()
             expect(page.locator("#feedback-text")).to_be_visible()
             expect(page.locator("#feedback-text")).to_have_value("LOCAL_DRAFT")

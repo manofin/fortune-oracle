@@ -129,7 +129,9 @@
         action.textContent = busy && p.request.kind === "view" ? "샘플 확인 중…"
           : p.retry ? "샘플 다시 읽기" : isOpen(p) && p.viewed ? "샘플 닫기" : label;
         p.open.setAttribute("aria-label", `${p.title} · ${action.textContent}`);
-        const locked = deleting || busy || !isOpen(p) || !p.viewed || Boolean(p.choice);
+        // A failed session refresh must hide the draft without losing the acknowledged view.
+        const viewReady = p.viewed && !p.retry && p.request?.kind !== "view";
+        const locked = deleting || busy || !isOpen(p) || !viewReady || Boolean(p.choice);
         const editing = p.feedback?.toggle.checked;
         p.adult.disabled = deleting || busy || editing;
         p.interest.disabled = locked || !p.adult.checked || editing;
@@ -141,7 +143,7 @@
         if (p.feedback) {
           const f = p.feedback;
           f.toggle.disabled = locked;
-          f.form.hidden = !editing || !p.viewed || Boolean(p.choice) || !isOpen(p);
+          f.form.hidden = !editing || !viewReady || Boolean(p.choice) || !isOpen(p);
           f.input.disabled = locked;
           f.submit.setAttribute("aria-busy", String(p.request?.kind === "feedback"));
           f.submit.textContent = p.request?.kind === "feedback" ? "보내는 중…" : "보내기";
@@ -475,14 +477,10 @@
     async function record(p, kind) {
       if (deleting || p.request) return;
       refreshDay();
-      if (kind !== "view" && (!p.viewed || !isOpen(p) || p.choice)) return;
+      if (kind !== "view" && (!p.viewed || p.retry || !isOpen(p) || p.choice)) return;
       if (kind === "interest" && (!p.adult.checked || p.feedback?.toggle.checked)) return;
       const reopening = kind === "view" && p.viewed;
-      if (reopening) {
-        if (p.id !== YEAR_REPORT) { render(); return; }
-        // Keep any draft hidden until we know it belongs to this session.
-        p.viewed = false;
-      }
+      if (reopening && p.id !== YEAR_REPORT) { render(); return; }
       const sending = kind === "feedback";
       if (sending) {
         if (!p.feedback?.toggle.checked) return;
@@ -552,7 +550,7 @@
       } catch (_) {
         if (!current()) return;
         if (kind === "view") {
-          p.viewed = false; p.retry = true;
+          p.retry = true;
           message(p, "조회 기록을 확인하지 못했어요. 본문은 읽을 수 있어요. 샘플 다시 읽기로 재시도해 주세요.");
         } else if (sending) {
           message(p, "");
