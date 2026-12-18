@@ -63,6 +63,7 @@ window.HarujidoReadingFlow = (() => {
     vedic: ["베딕", "베딕 점성술"], qimen: ["기문", "기문둔갑"]};
   const SYSTEM_ORDER = ["saju", "ziwei", "western", "vedic", "qimen"];  // badges always read in this order
   const EVIDENCE_HEADINGS = {
+    evidence: "계산 근거",
     majority: "큰 줄기에서 본 근거", minority: "다른 시각 · 소수 의견", split: "여러 방향을 짚은 체계 · 집계 제외",
   };
   const SYSTEM_PALETTE = {saju: "bazi", ziwei: "ziwei", western: "western", vedic: "vedic", qimen: "qimen"};  // --sys-<id>-* in style.css
@@ -139,14 +140,17 @@ window.HarujidoReadingFlow = (() => {
     const blocks = paragraphBlocks(chapter);
     let evidence = body;
     const core = blocks?.[0];
-    const structured = core?.role === "summary" && ["solo", "pair", "tie", "split"].includes(core.mode)
+    const structured = core?.role === "summary" && ["solo", "pair", "tie", "split", "divided"].includes(core.mode)
       && typeof core.basis_line === "string"
       && typeof core.practice === "string" && typeof core.reading === "string"
       && Array.isArray(core.tie_options) && core.tie_options.every(option => option
         && [option.label, option.reading, option.practice].every(value => typeof value === "string"));
+    const rest = chapter.paragraphs.slice(1).map((text, i) => ({text, index: i + 1}));
+    const primary = rest.filter(row => !blocks?.[row.index].section_title);
+    const supporting = rest.filter(row => blocks?.[row.index].section_title);
     function appendParagraph(text, i, terms) {
       const block = blocks?.[i];
-      if (Object.hasOwn(EVIDENCE_HEADINGS, block?.role) && block.role !== blocks[i - 1]?.role) {
+      if (!block?.section_title && Object.hasOwn(EVIDENCE_HEADINGS, block?.role) && block.role !== blocks[i - 1]?.role) {
         const title = document.createElement("h4");
         title.className = `chapter-evidence-heading ${block.role}`;
         title.textContent = EVIDENCE_HEADINGS[block.role];
@@ -179,7 +183,7 @@ window.HarujidoReadingFlow = (() => {
           }
         }
       }
-      chapter.paragraphs.slice(1).forEach((text, i) => appendParagraph(text, i + 1, terms));
+      primary.forEach(({text, index}) => appendParagraph(text, index, terms));
       if (chapter.scene) evidence.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", terms));
       if (!structured && chapter.practice) evidence.append(labeled("실천 제안", chapter.practice, "chapter-practice", terms));
       if (chapter.closing) {
@@ -187,6 +191,13 @@ window.HarujidoReadingFlow = (() => {
         closing.className = "chapter-closing";
         closing.append(...decorate(chapter.closing, terms));
         evidence.append(closing);
+      }
+      if (supporting.length) {
+        const title = document.createElement("h4");
+        title.className = "chapter-evidence-heading supporting";
+        title.textContent = blocks[supporting[0].index].section_title;
+        evidence.append(title);
+        supporting.forEach(({text, index}) => appendParagraph(text, index, terms));
       }
       // The reading comes first; the natal basis is a quiet footnote at the bottom.
       if (chapter.basis) {
@@ -241,8 +252,8 @@ window.HarujidoReadingFlow = (() => {
       // Reserve first mentions in reading order, even if chapter 05 opens before 02.
       const available = new Set(glossary);
       const tieTexts = core.tie_options.flatMap(option => [option.reading, option.practice]);
-      for (const text of [core.basis_detail, ...tieTexts, ...chapter.paragraphs.slice(1),
-                          chapter.scene, chapter.closing, chapter.basis]) {
+      for (const text of [core.basis_detail, ...tieTexts, ...primary.map(row => row.text),
+                          chapter.scene, chapter.closing, ...supporting.map(row => row.text), chapter.basis]) {
         if (typeof text === "string" && text) splitTerms(text, glossary);
       }
       deferDisclosure(evidence, () => appendRest(available));
@@ -483,50 +494,63 @@ window.HarujidoReadingFlow = (() => {
     });
     box.setAttribute("aria-label", "한 줄 요약");
     if (result.cross_summary) {
-      const summary = document.createElement("p");
-      summary.className = "cross-summary";
       const block = result.cross_summary_block;
       const isCrossBlock = validBlock(block, result.cross_summary) && block.system === "cross";
-      // The server counts Unicode code points, including characters outside the BMP.
-      const text = Array.from(result.cross_summary);
-      if (isCrossBlock && validHighlights(block.highlights, text, block.systems)) {
-        let offset = 0;
-        for (const {system, start, end} of block.highlights) {
-          summary.append(document.createTextNode(text.slice(offset, start).join("")));
-          const pole = document.createElement("span");
-          pole.className = "cross-pole";
-          pole.dataset.method = SYSTEM_PALETTE[system];
-          pole.textContent = text.slice(start, end).join("");
-          summary.append(pole);
-          offset = end;
-        }
-        summary.append(document.createTextNode(text.slice(offset).join("")));
-      } else {
-        summary.textContent = result.cross_summary;
-      }
-      const anchor = isCrossBlock ? systemBlock(summary, block) : summary;
-      const singleSystem = isCrossBlock && block.systems.length === 1;
-      const onlyLabel = singleSystem ? (SYSTEM_LABELS[block.systems[0]]?.[0] || "한 체계") : "";
-      if (anchor !== summary) {
-        const kicker = document.createElement("div");
-        kicker.className = "cross-kicker";
-        kicker.textContent = singleSystem ? `${onlyLabel} 요약` : "교차 요약";
-        anchor.prepend(kicker);
-      }
-      anchor.classList.add("cross-anchor");
+      const supporting = result.supporting_summary_block;
+      const hasSupport = typeof supporting?.text === "string" && typeof supporting.section_title === "string"
+        && validBlock(supporting, supporting.text) && supporting.system === "cross";
+      const systems = [...(isCrossBlock ? block.systems : []), ...(hasSupport ? supporting.systems : [])];
+      const singleSystem = systems.length === 1;
+      const onlyLabel = singleSystem ? (SYSTEM_LABELS[systems[0]]?.[0] || "한 체계") : "";
+      const anchor = crossAnchor(result.cross_summary, isCrossBlock ? block : null,
+                                 singleSystem ? `${onlyLabel} 요약` : "교차 요약", "cross-summary");
       const fold = document.createElement("details");
       fold.className = "cross-summary-fold";
       const toggle = document.createElement("summary");
       const countWord = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯"};
       toggle.textContent = singleSystem
         ? `${onlyLabel} 요약과 제외 사유 보기`
-        : (isCrossBlock && block.systems.length
-          ? `${countWord[block.systems.length]} 체계 교차 요약 보기` : "교차 요약 보기");
+        : (isCrossBlock && countWord[systems.length]
+          ? `${countWord[systems.length]} 체계 교차 요약 보기` : "교차 요약 보기");
       box.setAttribute("aria-label", singleSystem ? `한 줄 요약과 ${onlyLabel} 요약` : "한 줄 요약과 교차 요약");
       fold.append(toggle, anchor, boundaries);
+      if (hasSupport) {
+        fold.append(crossAnchor(supporting.text, supporting, supporting.section_title, "supporting-summary"));
+      }
       box.append(fold);
     } else box.append(boundaries);
     box.hidden = false;
+  }
+
+  function crossAnchor(value, block, title, className) {
+    const summary = document.createElement("p");
+    summary.className = className;
+    // The server counts Unicode code points, including characters outside the BMP.
+    const text = Array.from(value);
+    if (block && validHighlights(block.highlights, text, block.systems)) {
+      let offset = 0;
+      for (const {system, start, end} of block.highlights) {
+        summary.append(document.createTextNode(text.slice(offset, start).join("")));
+        const pole = document.createElement("span");
+        pole.className = "cross-pole";
+        pole.dataset.method = SYSTEM_PALETTE[system];
+        pole.textContent = text.slice(start, end).join("");
+        summary.append(pole);
+        offset = end;
+      }
+      summary.append(document.createTextNode(text.slice(offset).join("")));
+    } else {
+      summary.textContent = value;
+    }
+    const anchor = block ? systemBlock(summary, block) : summary;
+    if (anchor !== summary) {
+      const kicker = document.createElement("div");
+      kicker.className = "cross-kicker";
+      kicker.textContent = title;
+      anchor.prepend(kicker);
+    }
+    anchor.classList.add("cross-anchor");
+    return anchor;
   }
 
   function glossaryMarkup(glossary) {

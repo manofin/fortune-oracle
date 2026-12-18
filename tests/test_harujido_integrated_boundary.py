@@ -449,7 +449,8 @@ def test_cross_summary_keeps_temperament_when_more_systems_cover_work(monkeypatc
     cards = complete_cards()
     cards[2].facts["planet_positions"] = [{"name": "Mercury", "longitude": 65.0}]
     result = build(monkeypatch, cards)
-    assert result["cross_summary"].startswith("기질 장에서 네 체계")
+    assert result["cross_summary"].startswith("기질 장에서 두 체계")
+    assert result["supporting_summary_block"]["text"].startswith("기질 장에서 두 체계")
     assert "서양 점성술은 기질 외 다른 장의 근거로 써요." in result["cross_summary"]
     assert "서양 수성" in result["chapters"][3]["paragraph_blocks"][0]["basis_detail"]
     assert "서양" not in result["chapters"][1]["paragraph_blocks"][0]["basis_detail"]

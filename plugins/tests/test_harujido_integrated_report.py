@@ -305,6 +305,8 @@ def test_qimen_anchors_keep_both_the_reading_and_its_palace(monkeypatch):
         assert fact["method"] == claim["method"] == "qimen" and claim["time_scope"] == "natal"
         assert claim["text"].startswith("기문둔갑은") and claim["text"].endswith("요.")
     assert result["title"] == "기문둔갑으로 읽는 나의 성향" and result["used_count"] == 1
+    assert result["cross_summary_block"]["systems"] == []
+    assert result["supporting_summary_block"]["systems"] == ["qimen"]
     assert result["methods"][-1]["backend"] == "qimen-chaibu-v1"
     assert any(line.startswith("기문둔갑은") for line in result["limitations"])
     assert {"기문국", "직부·직사"} <= {entry["term"] for entry in result["glossary"]}
@@ -316,7 +318,8 @@ def test_real_de440s_five_perspectives():
     assert result["used_count"] == 5
     assert [(m["method"], m["status"]) for m in result["methods"]] == [
         ("bazi", "ready"), ("ziwei", "ready"), ("western", "ready"), ("vedic", "ready"), ("qimen", "ready")]
-    assert result["cross_summary_block"]["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
+    assert result["cross_summary_block"]["systems"] == ["saju", "ziwei", "western"]
+    assert result["supporting_summary_block"]["systems"] == ["vedic", "qimen"]
     for theme in result["themes"]:
         assert sum(claim["method"] == "qimen" for claim in theme["claims"]) == 1
     # The lead, cross summary and theme readings all stay distinct when 1 vs 5 systems run.

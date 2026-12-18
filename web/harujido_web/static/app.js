@@ -1237,7 +1237,14 @@ function drawIntegrated(result, {recordView = true} = {}) {
       $("reading-lead").hidden = false;
     }
   }
-  if (!attached) placeReadingInvite("integrated");
+  if (!attached) {
+    const supporting = result.supporting_summary_block;
+    if (typeof supporting?.text === "string" && typeof supporting.section_title === "string") {
+      $("integrated-themes").append(reportElement("h4", "", supporting.section_title),
+                                    reportElement("p", "", supporting.text));
+    }
+    placeReadingInvite("integrated");
+  }
   // Keep every disclosure in the list layout and only missing ones in the chapter layout.
   const shown = attached ? result.chapters.find(chapter => chapter.id === "limits")?.paragraphs : [];
   const remaining = result.limitations.filter(text => !shown?.includes(text));

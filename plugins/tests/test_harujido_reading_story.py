@@ -494,9 +494,9 @@ def test_tie_paragraph_distinguishes_a_tie_inside_one_system_from_a_tie_across_s
              {"id": "c", "method": "bazi", "pole": "reflection"}, {"id": "d", "method": "ziwei", "pole": "connection"}]
     summary = _tie_chapter("resources", mixed)["paragraph_blocks"][0]
     split = "사주는 ‘새 시도’ · ‘꾸준함’ · ‘탐구’ 세 방향에 걸쳐 어느 쪽에도 표를 더하지 않았어요."
-    assert summary["mode"] == "solo" and summary["top_pole"] == "connection"
-    assert summary["basis_line"] == "2개 체계 중 1개가 소통 · 사주는 세 방향(집계 제외)"
-    assert summary["basis_detail"] == "자미두수(1개)에서 ‘소통’을 1순위로 꼽았어요. " + split
+    assert summary["mode"] == "divided" and summary["top_pole"] is None
+    assert summary["basis_line"] == "돈과 시간은 체계마다 의견이 갈렸어요 · 사주는 세 방향(집계 제외)"
+    assert summary["basis_detail"] == "자미두수(1개)는 ‘소통’을 짚었어요. " + split
     inside = _tie_chapter("resources", mixed[:3])
     summary = inside["paragraph_blocks"][0]
     assert summary["mode"] == "split" and summary["basis_line"] == "사주는 세 방향(집계 제외)"
@@ -624,14 +624,13 @@ def test_tied_bazi_elements_share_one_card_that_names_both_and_says_why(monkeypa
     assert text.count("팔자에 가장 많이 나온 오행") == 1
     assert chapter["basis"].count("화·토 각 3개") == 1
     if with_others:
-        # 자미두수·베딕 also read structure, so it leads; 사주's card restates that side
-        # once and adds its second element with 에서도.
-        assert chapter["paragraph_blocks"][0]["top_pole"] == "structure"
-        assert chapter["paragraph_blocks"][0]["headline"] == "꾸준함 쪽"
-        assert chapter["paragraph_blocks"][0]["basis_line"] == "4개 체계 중 2개가 꾸준함 · 사주는 두 방향(집계 제외)"
-        assert "자미두수·베딕 점성술(2개)에서 ‘꾸준함’" in chapter["paragraph_blocks"][0]["basis_detail"]
-        assert "사주는 ‘새 시도’와 ‘꾸준함’ 두 방향" in chapter["paragraph_blocks"][0]["basis_detail"]
-        assert "‘꾸준함’과 함께 ‘새 시도’ 쪽에서도 봐요." in text
+        # Two out of four is not a majority. A split card still shows both elements.
+        core = chapter["paragraph_blocks"][0]
+        assert core["top_pole"] is None and core["headline"] == "여러 방향"
+        assert core["basis_line"] == "돈과 시간은 체계마다 의견이 갈렸어요 · 사주는 두 방향(집계 제외)"
+        assert "자미두수·베딕 점성술(2개)은 ‘꾸준함’" in core["basis_detail"]
+        assert "사주는 ‘새 시도’와 ‘꾸준함’ 두 방향" in core["basis_detail"]
+        assert "‘새 시도’와 ‘꾸준함’ 쪽을 함께 봐요." in text
     else:
         assert "그래서 ‘새 시도’와 ‘꾸준함’ 쪽을 함께 봐요." in text
         assert "한쪽 오행이 처음 배우는 악기" in text
@@ -691,7 +690,8 @@ def test_repeated_claims_in_a_split_system_give_it_one_card_and_no_vote():
     chapter = story.build_theme_chapters([{"id": "temperament", "title": "기질", "claims": claims}],
                                          [], report.METHODS)[0]
     summary = chapter["paragraph_blocks"][0]
-    assert summary["mode"] == "solo" and summary["top_pole"] == "structure"
+    assert summary["mode"] == "divided" and summary["top_pole"] is None
+    assert "중심을" not in chapter["paragraphs"][1]
     assert "사주(1개)" in summary["basis_detail"] and "자미두수(1개)" not in summary["basis_detail"]
     assert _single_systems(chapter) == ["saju", "ziwei"]
     assert chapter["paragraphs"][1].startswith("사주에서는 일간이 ")
@@ -699,7 +699,7 @@ def test_repeated_claims_in_a_split_system_give_it_one_card_and_no_vote():
     assert "명궁에 놓인 별이 여럿이라" in ziwei and "‘유연함’" in ziwei and "‘소통’" in ziwei
 
 
-def test_non_leading_systems_each_speak_in_their_own_voice_with_one_caveat():
+def test_divided_systems_keep_their_own_voice_without_minority_caveats():
     claims = [{"id": "a", "method": "bazi", "pole": "structure"}, {"id": "b", "method": "ziwei", "pole": "structure"},
               {"id": "c", "method": "western", "pole": "connection"}, {"id": "d", "method": "vedic", "pole": "connection"},
               {"id": "e", "method": "qimen", "pole": "connection"}, {"id": "f", "method": "qimen", "pole": "structure"},
@@ -709,32 +709,24 @@ def test_non_leading_systems_each_speak_in_their_own_voice_with_one_caveat():
     blocks = chapter["paragraph_blocks"]
     assert blocks[0]["system"] == "cross" and blocks[0]["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
     # The two split systems keep this 2:1 lead below a majority of all five.
-    assert blocks[0]["mode"] == "solo" and blocks[0]["headline"] == "꾸준함 쪽"
-    assert blocks[0]["reading"] == "관계에서는 정한 약속을 지키는 편에 가까워요."
-    assert _single_systems(chapter) == ["saju", "ziwei", "vedic", "western", "qimen"]
-    assert [b["role"] for b in blocks[1:]] == ["majority", "majority", "minority", "split", "split"]
+    assert blocks[0]["mode"] == "divided" and blocks[0]["headline"] == "여러 방향"
+    assert blocks[0]["reading"] == story.CHAPTERS["relationships"]["multiway_reading"]
+    assert _single_systems(chapter) == ["saju", "ziwei", "western", "vedic", "qimen"]
+    assert [b["role"] for b in blocks[1:]] == ["evidence", "evidence", "split", "evidence", "split"]
     cards = {block["system"]: block["text"] for block in blocks[1:]}
-    assert sum(story.CAVEAT in text for text in cards.values()) == 1
-    # 서양 점성술 and 기문둔갑 close with their own multi-pole line, so the caveat
-    # lands on the first single-pole contrasting card instead of stacking on them.
-    assert story.CAVEAT in cards["vedic"]
-    for system in ("western", "qimen"):
-        assert story.CAVEAT not in cards[system]
+    assert all(story.CAVEAT not in text for text in cards.values())
     for method, system in story.SYSTEM_IDS.items():
         pole = "structure" if method in {"bazi", "ziwei"} else "connection"
         reading = story.METHOD_POLE_READING[method]["relationships"][pole]
-        # Both split cards have structure first and connection second.
         if method == "western":
-            reading = reading.replace("금성 별자리", "다른 별자리", 1)
+            reading = reading.replace("금성 별자리", "한쪽 별자리", 1)
         elif method == "qimen":
-            reading = reading.replace("출생국 팔신", "다른 팔신", 1)
+            reading = reading.replace("출생국 팔신", "한쪽 팔신", 1)
         assert reading in cards[system]
-    assert "에서도 봐요." in cards["western"] and "에서도 봐요." in cards["qimen"]
-    # Same pole as an earlier card: 도 for the second, 역시 from the third on.
     assert "자미두수도 그래서 ‘꾸준함’ 쪽으로 봐요." in cards["ziwei"]
-    assert "그런 만큼 ‘소통’ 쪽으로 봐요." in cards["vedic"]
-    assert "서양 점성술도 그래서 ‘꾸준함’과 함께 ‘소통’ 쪽에서도 봐요." in cards["western"]
-    assert "기문둔갑 역시 ‘꾸준함’과 함께 ‘소통’ 쪽에서도 봐요." in cards["qimen"]
+    assert "그런 만큼 ‘소통’과 ‘꾸준함’ 쪽을 함께 봐요." in cards["western"]
+    assert "베딕 점성술도 그래서 ‘소통’ 쪽으로 봐요." in cards["vedic"]
+    assert "기문둔갑 역시 ‘소통’과 ‘꾸준함’ 쪽을 함께 봐요." in cards["qimen"]
     assert "에서도" not in cards["vedic"]
 
 

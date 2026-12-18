@@ -267,11 +267,19 @@ def test_one_different_confirmed_pillar_distinguishes_profiles_with_same_top_pol
         for c in report["chapters"]:
             if c["group"] == "themes":
                 b = c["paragraph_blocks"][0]
-                top_poles.append((b["top_pole"], b["headline"]))
+                # In a two-system fixture one single vote and one split have no majority.
+                raw_pole = b["top_pole"]
+                if b["mode"] == "divided":
+                    assert raw_pole is None and b["headline"] == "여러 방향"
+                    claims = next(t["claims"] for t in report["themes"] if t["id"] == c["id"])
+                    singles = {card["system"] for card in c["paragraph_blocks"] if card["role"] == "evidence"}
+                    method, = ("bazi" if system == "saju" else system for system in singles)
+                    raw_pole, = {claim["pole"] for claim in claims if claim["method"] == method}
+                top_poles.append((raw_pole, b["headline"]))
                 if b["top_pole"] is not None:
-                    qualified = b["top_count"] * 2 <= b["system_count"]
-                    assert b["headline"] != "갈림" and b["headline"].endswith(" 쪽") == qualified
-                    assert b["reading"].endswith("편에 가까워요.") == qualified
+                    assert b["top_count"] * 2 > b["system_count"]
+                    assert b["headline"] != "갈림" and not b["headline"].endswith(" 쪽")
+                    assert not b["reading"].endswith("편에 가까워요.")
                 elif b["mode"] == "tie":
                     assert b["headline"] == "갈림"
                     options = b["tie_options"]
@@ -308,7 +316,7 @@ def test_equal_real_chapter_conclusions_yield_different_facts_and_time_frames(ap
         chart = client.get("/api/chart").json
         assert report["used_count"] == 2
         assert [c["paragraph_blocks"][0]["headline"] for c in report["chapters"]
-                if c["group"] == "themes"] == ["꾸준함 쪽", "꾸준함 쪽", "꾸준함 쪽", "갈림"]
+                if c["group"] == "themes"] == ["여러 방향", "여러 방향", "여러 방향", "갈림"]
         assert report["lead"]["pole"] is None and "평소엔" not in report["lead"]["conclusion"]
         assert chart["pillars"]["day"] == pillar and korean in report["lead"]["personal_fact"]
         assert report["lead"]["personal_fact"] not in report["text"] and "time_frame" not in report

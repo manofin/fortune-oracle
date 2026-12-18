@@ -7,7 +7,7 @@ from .bazi_reference import (
     BRANCH_CLASHES, BRANCH_SIX_HARMONIES, BRANCH_THREE_HARMONIES, STEM_COMBINATIONS,
 )
 from .ephemeris import EphemerisUnavailable
-from .reading_narrative import POLE_LABELS
+from .reading_narrative import POLE_LABELS, _chapter_winner
 from .solar_terms import SOLAR_TERMS, solar_terms_for_year
 
 SEOUL = ZoneInfo("Asia/Seoul")
@@ -156,7 +156,7 @@ def _temperament(chapters, kind):
                  else "resources" if kind in ("보완", "주의") else "temperament")
     themes = [chapter for chapter in chapters if chapter["group"] == "themes"]
     for chapter in sorted(themes, key=lambda chapter: chapter["id"] != preferred):
-        pole = chapter["paragraph_blocks"][0].get("top_pole")
+        pole = _chapter_winner(chapter["paragraph_blocks"][0])
         if pole in POLE_LABELS:
             return f"{chapter['title']} 장에서 앞선 ‘{POLE_LABELS[pole]}’"
     return "기질 장에서 살핀 평소 반응"

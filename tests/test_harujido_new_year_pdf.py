@@ -1,4 +1,5 @@
 """Offline annual report coverage using local chart bridges and Python PDF fixtures."""
+from copy import deepcopy
 import importlib.util
 from html import escape
 from itertools import combinations
@@ -193,6 +194,8 @@ def test_cover_cross_summary_privacy_and_notices(bundle):
     profile = bundle["profile"]
     assert profile["birth_date"] not in html and profile["birth_time"] not in html
     assert all(word in html for word in pdf.REQUIRED)
+    assert html.count("날짜는 사주 기준") == 1
+    assert re.search(r"\(한국 시간\)\s*<br>날짜는 사주 기준</p>", sheet(html, "cover"))
     assert all(word not in html for word in pdf.FORBIDDEN)
     assert "http://" not in html and "https://" not in html
     assert "file://" in html and ".woff2" in html
@@ -217,6 +220,48 @@ def test_cover_cross_summary_privacy_and_notices(bundle):
         pdf.validate_html_report(raw, profile)
 
 
+def test_natal_support_is_below_the_main_reading_and_never_duplicated(bundle, monkeypatch):
+    from test_harujido_integrated_boundary import build, complete_cards
+
+    integrated = build(monkeypatch, complete_cards())
+    html = pdf.render_new_year_html({**bundle, "integrated": integrated})
+    heading = "<h3>출생 차트 기준 보조 시선</h3>"
+    for section, last in (("overview", "년의 읽기"), ("temperament", "실천 제안"), ("basis", "서양 점성술")):
+        content = sheet(html, section)
+        assert content.count(heading) == 1
+        main, support = content.split(heading)
+        assert last in main and 'data-method="western"' in main
+        for method in ("vedic", "qimen"):
+            assert f'data-method="{method}"' not in main
+            assert support.count(f'class="badge" data-method="{method}"') == 1
+    for chapter in integrated["chapters"]:
+        if chapter["group"] != "themes":
+            continue
+        content = sheet(html, chapter["id"])
+        for method in ("vedic", "qimen"):
+            cards = [b for b in chapter["paragraph_blocks"] if b["system"] == method]
+            assert content.count(f'class="method" data-method="{method}"') == len(cards)
+            for card in cards:
+                assert escape(card["text"]) in content.partition(heading)[2]
+
+
+def test_worksheet_rechecks_majority_even_for_older_chapter_blocks(bundle):
+    def with_count(peak):
+        result = deepcopy(bundle["integrated"])
+        for chapter in result["chapters"]:
+            if chapter["group"] == "themes":
+                chapter["paragraph_blocks"][0].update(top_pole="structure", top_count=peak, system_count=5)
+        return pdf.assemble_new_year_report(pdf.SAMPLES[0][1], allow_partial=True, integrated_report_fn=lambda _: result)
+
+    divided, majority = with_count(2), with_count(3)
+    assert "장에서 앞선" not in pdf._worksheet(divided)
+    assert pdf._worksheet(divided).count("기질 장에서 살핀 평소 반응") == 4
+    assert pdf._worksheet(majority).count("장에서 앞선 ‘꾸준함’") == 4
+    assert pdf._months(divided) == pdf._months(majority)
+    for a, b in zip(divided["monthly"]["quarters"], majority["monthly"]["quarters"], strict=True):
+        assert {k: v for k, v in a.items() if k != "theme"} == {k: v for k, v in b.items() if k != "theme"}
+
+
 def test_unknown_clock_keeps_honest_limits():
     profile = {"birth_date": "1990-06-15", "birth_time": "13:37", "unknown_time": True, "gender": "male"}
     bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
@@ -228,6 +273,7 @@ def test_unknown_clock_keeps_honest_limits():
     assert bundle["ziwei"]["reason"] in html
     assert "13:37" not in html
     assert len(bundle["seun"]["months"]) == 12
+    assert "출생 차트 기준 보조 시선" not in html
     cover = sheet(html, "cover")
     assert "해석 포함:" in cover and "해석 제외:" in cover
     assert "자미두수, 서양 점성술, 베딕 점성술, 기문둔갑 (출생시각 미상)" in cover
