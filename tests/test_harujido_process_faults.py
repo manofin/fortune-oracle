@@ -486,10 +486,14 @@ def test_http_process_restart_preserves_revocation_and_metric_deduplication(tmp_
             assert status == 200 and body["profile"] is None
             assert _cookie(headers) not in (None, token)
             assert PROFILE["display_name"] not in json.dumps(body)
-            # A new registration counts one new visit; rejected old-cookie
-            # requests did not duplicate any prior aggregate.
+            # A fresh bootstrap is still anonymous. Record the new visit only
+            # when the replacement browser submits its first valid event.
+            assert _rows(path, "SELECT count(*) FROM web_sessions") == [(0,)]
+            assert _rows(path, "SELECT day, event, view, count FROM metric_counts ORDER BY event, view") == before
+            assert http(port, "/api/events", "POST", _cookie(headers), body["csrf"],
+                        {"event": "form_started", "view": "entry"})[0] == 202
             after = _rows(path, "SELECT event, count FROM metric_counts ORDER BY event")
-            assert after == [("product_sample_interest", 1), ("product_sample_viewed", 1),
+            assert after == [("form_started", 1), ("product_sample_interest", 1), ("product_sample_viewed", 1),
                              ("profile_saved", 1), ("visit", 2)]
             assert PROFILE["display_name"].encode() not in path.read_bytes()
     _healthy(path)

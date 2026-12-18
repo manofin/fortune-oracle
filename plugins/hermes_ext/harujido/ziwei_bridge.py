@@ -11,6 +11,8 @@ Policy:
 from __future__ import annotations
 
 import json
+import logging
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -20,8 +22,83 @@ LEGACY_BRIDGE_SCRIPT = Path(__file__).parent / "scripts" / "ziwei_doushu_bridge.
 
 # ACTIVE: iztro adapter (4단계 전환)
 BRIDGE_SCRIPT = Path(__file__).parent / "scripts" / "ziwei_iztro_adapter.mjs"
+DAXIAN_SCRIPT = Path(__file__).parent / "scripts" / "iztro_extras_adapter.mjs"
 TIMEOUT_SEC = 8
+logger = logging.getLogger(__name__)
 
+_ERROR_MESSAGES = {
+    "DEPENDENCY_MISSING": "자미두수 계산을 사용할 수 없습니다.",
+    "INVALID_INPUT": "입력한 날짜와 시각을 확인해 주세요.",
+    "ENGINE_ERROR": "자미두수 계산 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+    "TIMEOUT": "자미두수 계산 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.",
+    "INVALID_OUTPUT": "자미두수 계산 결과를 확인할 수 없습니다.",
+}
+
+
+def _failure(script: Path, code: str) -> dict[str, Any]:
+    message = _ERROR_MESSAGES[code]
+    result = {"ok": False, "error_code": code, "message": message}
+    if script == DAXIAN_SCRIPT:
+        result["daxian"] = []
+    else:
+        result.update(warnings=[message], stars={}, ming_gong={}, sihua={})
+    return result
+
+
+def _run_adapter(script: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    if not script.is_file():
+        return _failure(script, "DEPENDENCY_MISSING")
+    try:
+        proc = subprocess.run(
+            ["node", str(script)],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT_SEC,
+            shell=False,
+            cwd=str(script.parent),
+            env={"PATH": os.environ.get("PATH", "/usr/bin:/usr/local/bin")},
+        )
+        if proc.stderr and logger.isEnabledFor(logging.DEBUG):
+            # A Node error can echo any field from stdin, even the entire JSON.
+            diagnostic = proc.stderr
+            for value in payload.values():
+                for text in (json.dumps(value), str(value)):
+                    if text:
+                        diagnostic = diagnostic.replace(text, "[redacted]")
+            logger.debug("%s stderr: %r", script.name, diagnostic)
+        if proc.returncode:
+            return _failure(script, "ENGINE_ERROR")
+        result = json.loads(proc.stdout)
+        if not isinstance(result, dict) or type(result.get("ok", True)) is not bool:
+            return _failure(script, "INVALID_OUTPUT")
+        # Both adapters also report errors as JSON with a successful exit status.
+        if result.get("ok") is False or "error" in result or result.get("error_code"):
+            code = result.get("error_code")
+            if not isinstance(code, str) or code not in _ERROR_MESSAGES:
+                code = "ENGINE_ERROR"
+            return _failure(script, code)
+        # The chart explicitly signals success. The extras adapter returns only
+        # its data. Neither emits diagnostics as part of a successful result.
+        if "message" in result or "stderr" in result or result.get("warnings"):
+            return _failure(script, "INVALID_OUTPUT")
+        if not isinstance(result.get("daxian"), list) or not all(isinstance(d, dict) for d in result["daxian"]):
+            return _failure(script, "INVALID_OUTPUT")
+        if script == BRIDGE_SCRIPT and (
+            result.get("ok") is not True
+            or not all(isinstance(result.get(key), dict) for key in ("stars", "ming_gong", "sihua"))
+        ):
+            return _failure(script, "INVALID_OUTPUT")
+        result["ok"] = True
+        return result
+    except subprocess.TimeoutExpired:
+        return _failure(script, "TIMEOUT")
+    except FileNotFoundError:
+        return _failure(script, "DEPENDENCY_MISSING")
+    except OSError:
+        return _failure(script, "ENGINE_ERROR")
+    except (ValueError, TypeError, RecursionError):
+        return _failure(script, "INVALID_OUTPUT")
 
 
 def _enrich_ziwei_facts(facts: dict, birth_date: str = "", birth_time: str = "", gender: str = None) -> dict:
@@ -135,17 +212,6 @@ def calculate_ziwei_chart(
     음력 입력 (calendar='lunar'): bridge.mjs에 is_leap_month 전달.
     윤달 플래그: isLeapMonth가 byLunar 4번째 인자로 전달됨.
     """
-    if not BRIDGE_SCRIPT.exists():
-        return {
-            "ok": False,
-            "error_code": "DEPENDENCY_MISSING",
-            "message": "자미두수 브리지 스크립트를 찾을 수 없습니다.",
-            "warnings": ["ziwei engine unavailable"],
-            "stars": {},
-            "ming_gong": {},
-            "sihua": {},
-        }
-
     input_data = {
         "birth_date": birth_date,
         "birth_time": birth_time,
@@ -157,67 +223,15 @@ def calculate_ziwei_chart(
     if target_date:
         input_data["target_date"] = target_date
 
+    result = _run_adapter(BRIDGE_SCRIPT, input_data)
+    if not result["ok"]:
+        return result
+    result.setdefault("engine", "ziwei-doushu-adapted")
     try:
-        proc = subprocess.run(
-            ["node", str(BRIDGE_SCRIPT)],
-            input=json.dumps(input_data),
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT_SEC,
-            shell=False,
-        )
-        if proc.returncode != 0:
-            stderr = proc.stderr.strip() or "bridge failed"
-            # iztro 내부 에러 사용자에게 노출 방지
-            if "missing birth_time" in stderr.lower():
-                user_msg = "출생 시각을 입력해주세요."
-            elif "invalid hour" in stderr.lower():
-                user_msg = "입력하신 시각을 확인해주세요. 올바른 시간 형식(00:00~23:59)을 사용해주세요."
-            elif "lunar" in stderr.lower() or "month" in stderr.lower() or "day" in stderr.lower():
-                user_msg = "입력하신 음력 날짜를 확인해주세요. 존재하지 않는 날짜일 수 있습니다."
-            elif "undefined" in stderr.lower() or "cannot read" in stderr.lower():
-                user_msg = "계산 중 오류가 발생했습니다. 입력값을 확인해주세요."
-            else:
-                user_msg = stderr
-            return {
-                "ok": False,
-                "error_code": "ENGINE_ERROR",
-                "message": f"iztro adapter error: {user_msg}",
-                "warnings": [f"계산 중 오류: {user_msg}"],
-                "stars": {},
-                "ming_gong": {},
-                "sihua": {},
-            }
-        result = json.loads(proc.stdout)
-        result.setdefault("ok", True)
-        result.setdefault("engine", "ziwei-doushu-adapted")
         return _enrich_ziwei_facts(result, birth_date, birth_time, gender)
-    except subprocess.TimeoutExpired:
-        return {
-            "ok": False,
-            "error_code": "TIMEOUT",
-            "message": f"자미두수 계산 시간 초과 ({TIMEOUT_SEC}초) — 잠시 후 다시 시도해 주세요.",
-            "warnings": [f"계산 시간 초과 ({TIMEOUT_SEC}초)"],
-            "stars": {},
-            "ming_gong": {},
-            "sihua": {},
-        }
-    except (json.JSONDecodeError, Exception) as e:
-        return {
-            "ok": False,
-            "error_code": "INVALID_OUTPUT",
-            "message": str(e),
-            "warnings": ["ziwei output parse failed"],
-            "stars": {},
-            "ming_gong": {},
-            "sihua": {},
-        }
-# --------------------------------------------------------------------------- 
-# DaXian (대한) extras via iztro (길 C - verified only)
-# Calls iztro_extras_adapter.mjs (thin, no change to core ziwei engine)
-# ---------------------------------------------------------------------------
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return _failure(BRIDGE_SCRIPT, "INVALID_OUTPUT")
 
-DAXIAN_SCRIPT = Path(__file__).parent / "scripts" / "iztro_extras_adapter.mjs"
 
 def calculate_ziwei_daxian(
     birth_date: str,
@@ -227,50 +241,8 @@ def calculate_ziwei_daxian(
     """Return daxian list and current_daxian or fail-open structure.
     Uses the verified iztro_extras_adapter (DaXian only).
     """
-    if not DAXIAN_SCRIPT.exists():
-        return {
-            "ok": False,
-            "error_code": "DEPENDENCY_MISSING",
-            "message": "iztro daxian adapter not found",
-            "daxian": [],
-        }
-
-    input_data = {
+    return _run_adapter(DAXIAN_SCRIPT, {
         "birth_date": birth_date,
         "birth_time": birth_time,
         "gender": gender or "unknown",
-    }
-
-    try:
-        proc = subprocess.run(
-            ["node", str(DAXIAN_SCRIPT)],
-            input=json.dumps(input_data),
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT_SEC,
-            shell=False,
-        )
-        if proc.returncode != 0:
-            return {
-                "ok": False,
-                "error_code": "ENGINE_ERROR",
-                "message": proc.stderr.strip() or "daxian bridge failed",
-                "daxian": [],
-            }
-        result = json.loads(proc.stdout)
-        result.setdefault("ok", True)
-        return result
-    except subprocess.TimeoutExpired:
-        return {
-            "ok": False,
-            "error_code": "TIMEOUT",
-            "message": f"DaXian calculation timeout ({TIMEOUT_SEC}s)",
-            "daxian": [],
-        }
-    except (json.JSONDecodeError, Exception) as e:
-        return {
-            "ok": False,
-            "error_code": "INVALID_OUTPUT",
-            "message": str(e),
-            "daxian": [],
-        }
+    })

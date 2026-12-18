@@ -31,7 +31,8 @@ def test_event_rejects_unknown_properties_labels_and_server_events(app, payload)
     client = app.test_client(); headers = session(client)
     assert client.post("/api/events", json=payload, headers=headers).status_code == 400
     with app.extensions["harujido_store"].connect() as db:
-        assert [tuple(r) for r in db.execute("SELECT event, view, count FROM metric_counts")] == [("visit", "entry", 1)]
+        assert db.execute("SELECT count(*) FROM metric_counts").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM web_sessions").fetchone()[0] == 0
 
 
 def test_event_needs_live_session_csrf_origin_and_profile_for_results(app):

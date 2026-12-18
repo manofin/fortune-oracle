@@ -40,9 +40,12 @@ def main():
                 external.append(route.request.url)
                 route.abort()
 
-        def new_context():
+        def new_context(*, use_locks=True):
             context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
             context.route("**/*", local_only)
+            if not use_locks:
+                # Exercise the fallback on browsers without the Web Locks API.
+                context.add_init_script("Object.defineProperty(navigator, 'locks', {value: undefined})")
             context.add_init_script("""
               window.observedBroadcasts = [];
               if (window.BroadcastChannel) {
@@ -114,8 +117,8 @@ def main():
         passed.append("Sibling deletion immediately clears an existing profile, result, open PNG and download action")
         finish(context)
 
-        for surface in ("main", "samples"):
-            context = new_context()
+        for surface, use_locks in (("main", True), ("samples", True), ("main", False), ("samples", False)):
+            context = new_context(use_locks=use_locks)
             owner = page_in(context)
             register(owner)
             sibling = page_in(context)
@@ -136,10 +139,16 @@ def main():
             deleter.locator("#confirm-delete" if surface == "main" else "#sp-delete-confirm").click()
             deleter.wait_for_function("() => window.deleteHeld === true")
             private_state_cleared(sibling)
-            # The server has not committed yet; a reload can still see the old
-            # profile. Completion must notify again, not only deletion start.
             sibling.reload()
-            open_daily_result(sibling)
+            if use_locks:
+                # The GET must wait for DELETE to release the shared cookie.
+                sibling.wait_for_function("""async () => (await navigator.locks.query()).pending
+                    .some(lock => lock.name === 'harujido-session')""", timeout=5000)
+                private_state_cleared(sibling)
+            else:
+                # Without Web Locks the old profile is still readable before
+                # commit. Deletion completion must notify the sibling again.
+                open_daily_result(sibling)
             assert len(held_delete) == 1
             held_delete[0].continue_()
             if surface == "main":
@@ -147,7 +156,11 @@ def main():
             else:
                 expect(deleter.locator("#sp-delete-status")).to_contain_text("삭제했어요")
             private_state_cleared(sibling)
-            passed.append(f"{surface} deletion completion invalidates a sibling that reloaded during a held precommit DELETE")
+            sibling.reload()
+            sibling.wait_for_function("() => sessionReady")
+            expect(sibling.locator("#empty-state")).to_be_visible()
+            private_state_cleared(sibling)
+            passed.append(f"{surface} deletion clears the reloaded sibling with Web Locks enabled={use_locks}")
             finish(context)
 
         context = new_context()
@@ -212,7 +225,8 @@ def main():
         passed.append("A late committed PUT acknowledgement still invalidates siblings without replacing the newer saved profile")
         finish(context)
 
-        context = new_context()
+        # Only the fallback can issue a new session GET during a held DELETE.
+        context = new_context(use_locks=False)
         owner = page_in(context)
         register(owner)
         sibling = page_in(context)
@@ -237,6 +251,7 @@ def main():
         private_state_cleared(sibling)
         expect(owner.locator("#delete-button")).to_be_enabled()
         sibling.reload()
+        sibling.wait_for_function("() => sessionReady")
         expect(sibling.locator("#empty-state")).to_be_visible()
         expect(sibling.locator("#birth-date")).to_have_value("")
         passed.append("An already submitted DELETE drains after a sibling PUT invalidates its UI and still clears the final result")

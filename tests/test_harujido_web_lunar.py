@@ -11,9 +11,10 @@ from test_harujido_web import app, session, PROFILE
 
 def test_legacy_profile_reads_as_solar(app):
     client = app.test_client()
-    session(client)
-    token = client.get_cookie("harujido_session").value
-    assert app.extensions["harujido_store"].save(token, PROFILE)
+    store = app.extensions["harujido_store"]
+    token = store.create(86400)
+    assert store.save(token, PROFILE)
+    client.set_cookie("harujido_session", token)
     saved = client.get("/api/session").json["profile"]
     assert saved["birth_calendar"] == "solar"
     assert saved["birth_leap_month"] is False
