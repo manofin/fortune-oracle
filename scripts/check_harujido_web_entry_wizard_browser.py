@@ -582,8 +582,10 @@ def main():
         expect(warning).not_to_contain_text("선택한 시진 범위")
         expect(edit).to_have_count(0)
         checks.append("boundary-notice-cleared-after-exact-edit")
+        context.close()
 
         # The synthetic exact time crosses a two-hour boundary in Seoul.
+        context, page = new_page(390)
         requests, events = [], []
 
         def record(request):
@@ -594,7 +596,9 @@ def main():
         page.on("request", record)
         open_birth_form(page)
         page.locator("#birth-date").fill("2001-04-15")
+        page.locator("#unknown-time").uncheck()
         page.locator("#birth-time").fill("13:10")
+        page.locator("#gender").select_option("male")
         solar = page.locator("#use-solar-time")
         preset = page.locator("#city-preset")
         manual = page.locator("#solar-custom")
@@ -617,6 +621,16 @@ def main():
         basis = page.locator("#solar-basis")
         open_reading_view(page, "today")
         expect(basis.locator("summary")).to_contain_text("진태양시", timeout=20000)
+        clock = page.locator("#chart-section > .section-top + #solar-clock")
+
+        def check_clock_line(text):
+            expect(clock).to_be_visible()
+            expect(clock).to_have_text(text, use_inner_text=True)
+            page.evaluate("document.fonts.ready")
+            assert clock.evaluate("el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1")
+
+        check_clock_line("입력 13:10 → 시주에 쓴 진태양시 12:37:35(-32.41분)")
+        expect(basis).to_have_js_property("open", False)
         basis.locator("summary").click()
         for item in ("2001-04-15 13:10", "2001-04-15 12:", "126.98° / 135°", "-32.08분",
                      "균시차", "총 보정", "시주 변경", "未", "午"):
@@ -659,6 +673,15 @@ def main():
         expect(solar).to_be_checked()
         expect(preset).to_have_value("서울")
         expect(manual).to_be_hidden()
+        preset.select_option(label="도쿄")
+        page.locator("#birth-time").fill("23:59")
+        saved_profile(page, lambda: page.locator("#save-button").click())
+        open_reading_view(page, "today")
+        check_clock_line("입력 23:59 → 시주에 쓴 진태양시 다음 날 00:17:33(+18.55분)")
+        page.set_viewport_size({"width": 320, "height": 780})
+        check_clock_line("입력 23:59 → 진태양시 다음 날 00:17(+18.55분)")
+        page.set_viewport_size({"width": 390, "height": 780})
+        reload_edit()
         preset.select_option(label="뉴욕")
         zone = page.locator("#birth-zone")
         expect(zone).to_have_value("미국 동부 시간")
@@ -676,6 +699,8 @@ def main():
         if location_enabled:
             page.locator("#birthplace-text").fill("가상 좌표")
             page.locator("#birth-latitude").fill("-12.345")
+        # Seoul time at longitude zero puts the corrected clock on the previous date.
+        page.locator("#birth-time").fill("00:10")
         custom.fill("0")
         check_city_layout(page, "custom", args.output, layouts, shots)
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
@@ -686,6 +711,7 @@ def main():
             assert LOCATION_KEYS.isdisjoint(sent)
         open_reading_view(page, "today")
         expect(basis.locator("summary")).to_contain_text("진태양시", timeout=20000)
+        expect(clock).to_contain_text("입력 00:10 → 시주에 쓴 진태양시 전날")
         reload_edit()
         expect(preset).to_have_value("custom")
         expect(custom).to_have_value("0")
@@ -707,6 +733,8 @@ def main():
         assert (SOLAR_KEYS | LOCATION_KEYS).isdisjoint(sent)
         open_reading_view(page, "today")
         expect(basis.locator("summary")).to_contain_text("현지 시각", timeout=20000)
+        expect(clock).to_be_hidden()
+        expect(clock).to_be_empty()
         reload_edit()
         expect(solar).not_to_be_checked()
         solar.check()
@@ -716,6 +744,8 @@ def main():
         assert (LOCATION_KEYS | {"solar_longitude"}).isdisjoint(sent)
         open_reading_view(page, "today")
         expect(basis).to_contain_text("경도가 없어 진태양시 보정을 적용하지 않았습니다.", timeout=20000)
+        expect(clock).to_be_hidden()
+        expect(clock).to_be_empty()
         reload_edit()
         expect(solar).to_be_checked()
         expect(preset).to_have_value("")
@@ -731,6 +761,8 @@ def main():
             assert LOCATION_KEYS.isdisjoint(sent)
         open_reading_view(page, "today")
         expect(basis.locator("summary")).to_contain_text("시각 모름", timeout=20000)
+        expect(clock).to_be_hidden()
+        expect(clock).to_be_empty()
         basis.locator("summary").click()
         expect(basis).to_contain_text("출생시각을 몰라")
         expect(basis).not_to_contain_text("2001-04-15")

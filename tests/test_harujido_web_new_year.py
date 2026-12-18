@@ -50,6 +50,30 @@ def test_one_price_three_printed_pages_and_no_customer_data(app):
     assert not client.get_cookie("harujido_session")
 
 
+def test_free_preview_and_personal_report_reference_the_printed_pages(app):
+    page = app.test_client().get("/2027").text
+    comparison = page.split('<dl class="report-comparison"', 1)[1].split("</dl>", 1)[0]
+    assert page.index('class="report-comparison"') < page.index('<details class="year-preview"')
+    assert re.findall(r"<dt>(.*?)</dt>", comparison) == ["무료 키워드", "무료 예시", "유료 PDF"]
+    assert "한 달" in comparison and "다온 님" in comparison
+
+    # Compare the claims to the printed order, including the sample shared on the web.
+    bundle = pdf.assemble_new_year_report(pdf.SAMPLES[0][1], allow_partial=True)
+    document = pdf.render_new_year_html(bundle)
+    sheets = re.findall(r'<section class="sheet[^"]*" id="([^"]+)"[^>]*>(.*?)</section>', document, re.S)
+    assert len(sheets) == 12
+    pages = {name: i for i, (name, _) in enumerate(sheets, 1)}
+    content = dict(sheets)
+    assert "<table" in content["dayun"] and "십성" in content["dayun"]
+    assert "월별 개인화 점검 / 실천" in content["months"]
+    assert content["worksheet"].count("돌아볼 날짜와 기록") == 4
+    preview = "·".join(str(pages[key]) for key in ("cover", "overview", "months"))
+    assert f"{preview}쪽" in comparison
+    assert f"내 대운표({pages['dayun']}쪽)" in comparison
+    assert f"매달 해 볼 일({pages['months']}쪽)" in comparison
+    assert f"분기별 질문과 실천 기록란({pages['worksheet']}쪽)" in comparison
+
+
 def test_keyword_uses_pdf_year_without_saving_or_replacing_a_profile(app):
     client = app.test_client()
     headers = {**session(client), "Origin": ORIGIN}

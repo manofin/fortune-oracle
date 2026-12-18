@@ -1744,8 +1744,25 @@ function drawZiwei(data) {
   $("ziwei-limits").textContent = Array.isArray(data.limits) ? data.limits.join(" ") : "";
   return true;
 }
+function drawSolarClock(basis, formatMinutes) {
+  const clock = $("solar-clock");
+  clock.hidden = true;
+  clock.textContent = "";
+  if (!basis?.applied || !basis.civil_time || !basis.total_offset_minutes) return;
+  // Both clocks are local to the birthplace. Keep the server's seconds at hour boundaries.
+  const [civilDay, civilTime] = basis.civil_time.split("T");
+  const [solarDay, solarTime] = basis.true_solar_time.split("T");
+  const day = solarDay < civilDay ? "전날 " : solarDay > civilDay ? "다음 날 " : "";
+  const offset = Math.abs(basis.total_offset_minutes) * 60 < 1
+    ? "1초 미만" : formatMinutes(basis.total_offset_minutes).replace(".00분", "분");
+  clock.append(`입력 ${civilTime.slice(0, 5)} → `, reportElement("span", "clock-purpose", "시주에 쓴 "),
+    `진태양시 ${day}${solarTime.slice(0, 5)}`, reportElement("span", "clock-seconds", solarTime.slice(5)), `(${offset})`);
+  clock.hidden = false;
+}
 function drawSolarBasis(basis) {
   const details = $("solar-basis"), body = $("solar-basis-body");
+  const minutes = value => `${value > 0 ? "+" : ""}${value.toFixed(2)}분`;
+  drawSolarClock(basis, minutes);
   details.hidden = !basis;
   details.open = false;
   body.replaceChildren();
@@ -1763,7 +1780,6 @@ function drawSolarBasis(basis) {
   const rows = [];
   if (basis.civil_time) rows.push(["현지 시계 시각", basis.civil_time.replace("T", " ")]);
   if (basis.applied) {
-    const minutes = value => `${value > 0 ? "+" : ""}${value.toFixed(2)}분`;
     rows.push(
       ["보정한 진태양시", basis.true_solar_time.replace("T", " ")],
       ["출생지 경도 / 표준 자오선", `${basis.longitude}° / ${basis.standard_meridian}°`],
