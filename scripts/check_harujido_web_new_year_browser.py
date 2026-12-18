@@ -57,6 +57,15 @@ def check(context, base, out, width, scheme):
     expect(page.locator(".book-caption strong")).to_have_text("14,900원")
     expect(page.locator(".book-caption strong")).to_be_in_viewport(ratio=1)
     capture("landing")
+    comparison = page.locator(".report-comparison")
+    expect(comparison).to_be_visible()
+    expect(comparison.locator("dt")).to_have_text(["무료 키워드", "무료 예시", "유료 PDF"])
+    lines = comparison.locator("dd").evaluate_all("""rows => rows.map(row =>
+        Math.round(row.getBoundingClientRect().height / parseFloat(getComputedStyle(row).lineHeight)))""")
+    assert lines == [1, 1, 2], (width, scheme, lines)
+    comparison.evaluate("el => el.scrollIntoView({block: 'center'})")
+    capture("comparison")
+    assert not apis and not context.cookies()
 
     field, submit = page.locator("#keyword-date"), page.locator("#keyword-submit")
     if width == 390:

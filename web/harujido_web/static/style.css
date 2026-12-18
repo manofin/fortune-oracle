@@ -228,6 +228,13 @@ summary::marker { color: var(--green); }
 #open-share { margin-top: .35rem; }
 .birth-chart { padding: 1.5rem 0; border-block: 1px solid var(--line); }
 .birth-chart .section-top { margin-bottom: 1rem; }
+#solar-clock { margin: -.5rem 0 1rem; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+@media (max-width: 23rem) {
+  .clock-purpose { display: none; }
+}
+@media (max-width: 21rem) {
+  .clock-seconds { display: none; }
+}
 .natal-markers { border-top: 1px solid var(--line); margin-top: 1rem; }
 .natal-markers > p { font-size: .875rem; color: var(--muted); }
 .natal-marker { padding-block: 1rem; border-bottom: 1px solid var(--line); }

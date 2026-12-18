@@ -82,6 +82,18 @@
 .book-caption p { font-size: .875rem; color: var(--muted); margin: 0; }
 .book-caption strong { color: var(--ink); font-size: 1rem; }
 .book-caption p span { margin-inline: .15rem; }
+.report-comparison {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .45rem .75rem;
+  margin: 1rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.report-comparison dt { font-weight: 680; color: var(--green); }
+.report-comparison dd { margin: 0; }
 
 .year-preview { border-top: 1px solid var(--ink); }
 .year-preview > summary { font-size: clamp(1.3rem, 3vw, 1.7rem); letter-spacing: -.04em; line-height: 1.3; font-weight: 700; padding: 1.4rem 0 .8rem; cursor: pointer; scroll-margin-top: 1rem; }
