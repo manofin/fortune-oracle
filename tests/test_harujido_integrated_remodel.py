@@ -69,9 +69,9 @@ def test_scene_describes_each_supported_choice_without_inventing_another(theme):
 
 
 @pytest.mark.parametrize("poles, mode", [
-    (("initiative", "initiative", "connection", "reflection", "structure"), "solo"),
+    (("initiative", "initiative", "connection", "reflection", "structure"), "divided"),
     (("initiative", "initiative", "initiative", "connection", "structure"), "solo"),
-    (("initiative", "initiative", "connection", "structure"), "solo"),
+    (("initiative", "initiative", "connection", "structure"), "divided"),
     (("initiative", "initiative", "connection"), "solo"),
     (("initiative", "connection"), "tie"),
     (tuple(story.POLE_LABELS), "tie"),
@@ -99,10 +99,12 @@ def test_tied_runners_cannot_change_the_leaders_reading_or_action(theme, leader)
     assert reading.endswith("요.") and reading.count(".") == 1
     for a, b in permutations(others, 2):
         block = summary(leader, a, leader, b, theme=theme)
-        assert block["mode"] == "solo" and block["low_pole"] is None
-        assert block["reading"] == f"{story.CHAPTERS[theme]['context']} {story.POLE_BEHAVIOR[theme][leader]} 편에 가까워요."
-        assert block["practice"] == action
-        assert block["headline"] == f"{story.POLE_LABELS[leader]} 쪽" and not block["tie_options"]
+        assert block["mode"] == "divided" and block["low_pole"] is block["top_pole"] is None
+        assert block["reading"] == story.CHAPTERS[theme]["multiway_reading"]
+        assert block["practice"] == story.REFLECTIONS[theme]
+        assert block["headline"] == "여러 방향" and not block["tie_options"]
+        assert "1순위" not in block["basis_detail"] and "그 밖에" not in block["basis_detail"]
+        assert set(block["split_poles"]) == {leader, a, b}
         check_copy(block["reading"])
         check_narrative(block["reading"])
         majority = summary(leader, a, leader, b, leader, theme=theme)
@@ -221,14 +223,14 @@ def test_declarative_endings_stay_single_sentence_and_varied():
 
 @pytest.mark.parametrize("poles, expected_headline, expected_basis", [
     (("adaptation",), "유연함", "사주 1개 체계가 유연함"),
-    (("adaptation", ("initiative", "structure")), "유연함 쪽", "2개 체계 중 1개가 유연함 · 자미두수는 두 방향(집계 제외)"),
+    (("adaptation", ("initiative", "structure")), "여러 방향", "기질은 체계마다 의견이 갈렸어요 · 자미두수는 두 방향(집계 제외)"),
     (("adaptation", "adaptation"), "유연함", "2개 체계 중 2개가 유연함"),
     (("adaptation", "adaptation", "initiative"), "유연함", "3개 체계 중 2개가 유연함"),
-    (("adaptation", ("initiative", "structure"), ("connection", "reflection")), "유연함 쪽",
-     "3개 체계 중 1개가 유연함 · 자미두수는 두 방향(집계 제외) · 서양 점성술은 두 방향(집계 제외)"),
-    (("adaptation", "adaptation", "initiative", "structure"), "유연함 쪽", "4개 체계 중 2개가 유연함"),
+    (("adaptation", ("initiative", "structure"), ("connection", "reflection")), "여러 방향",
+     "기질은 체계마다 의견이 갈렸어요 · 자미두수는 두 방향(집계 제외) · 서양 점성술은 두 방향(집계 제외)"),
+    (("adaptation", "adaptation", "initiative", "structure"), "여러 방향", "기질은 체계마다 의견이 갈렸어요"),
     (("adaptation", "adaptation", "adaptation", "initiative"), "유연함", "4개 체계 중 3개가 유연함"),
-    (("adaptation", "adaptation", "initiative", "structure", "connection"), "유연함 쪽", "5개 체계 중 2개가 유연함"),
+    (("adaptation", "adaptation", "initiative", "structure", "connection"), "여러 방향", "기질은 체계마다 의견이 갈렸어요"),
     (("adaptation", "adaptation", "adaptation", "initiative", "structure"), "유연함", "5개 체계 중 3개가 유연함"),
 ])
 def test_strict_majority_headline_and_basis_line(poles, expected_headline, expected_basis):
@@ -245,7 +247,11 @@ def test_strict_majority_headline_and_basis_line(poles, expected_headline, expec
     assert chapter["question"] == f"{chapter['title']}: {expected_headline}"
     assert block["basis_line"] == expected_basis
     assert "갈림" not in block["basis_line"]
-    assert block["reading"].endswith("편에 가까워요.") == expected_headline.endswith(" 쪽")
+    assert not block["reading"].endswith("편에 가까워요.")
+    if expected_headline == "여러 방향":
+        assert block["mode"] == "divided" and block["top_pole"] is None
+        assert block["top_count"] == 0 and block["system_count"] == len(poles)
+        assert all(card["role"] in ("evidence", "split") for card in chapter["paragraph_blocks"][1:])
 
 
 def assert_tie(block, theme, poles):
@@ -301,26 +307,23 @@ def test_tie_reading_changes_at_three_directions_by_chapter(theme, pair_reading,
             assert [p for p, action in actions.items() if action in tied["practice"]] == list(poles)
 
 
-@pytest.mark.parametrize("poles", [
-    ("structure", "structure", "initiative"),
-    ("structure", "structure", "initiative", "connection"),
-])
-def test_lead_recovers_legacy_counts_before_deciding_majority(poles):
-    claims = [dict(id=str(i), method=method, pole=pole)
-              for i, (method, pole) in enumerate(zip(story.SYSTEM_IDS, poles))]
-    chapter, = story.build_theme_chapters([dict(id="work", title="일과 공부", claims=claims)],
-                                          [], story.METHOD_LABELS)
-    expected = story.build_lead([chapter])
-    assert ("일과 공부에서는" in expected["conclusion"]) == (len(poles) == 3)
-    block = chapter["paragraph_blocks"][0]
-    del block["top_count"]
-    assert story.build_lead([chapter]) == expected  # Count the individual cards.
+@pytest.mark.parametrize("total", [3, 4, 5])
+def test_lead_recovers_legacy_counts_before_deciding_majority(total):
+    # Older payloads called a plurality "solo" and marked its cards "majority".
+    block = dict(mode="solo", top_pole="structure", systems=list(story.SYSTEM_IDS.values())[:total],
+                 basis_line=f"{total}개 체계 중 2개가 꾸준함", system_count=total)
+    cards = [dict(role="majority" if i < 2 else "minority") for i in range(total)]
+    chapter = dict(id="work", paragraph_blocks=[block, *cards])
+    lead = story.build_lead([chapter])
+    assert ("일과 공부에서는" in lead["conclusion"]) == (total == 3)
+    assert ("꾸준함" in lead["analogy"]) == (total == 3)
+    assert (f"{total}개 중 2개가" in lead["analogy"]) == (total == 3)
     del block["system_count"]
     chapter["paragraph_blocks"] = [block]
-    assert story.build_lead([chapter]) == expected  # Only the basis line remains.
+    assert story.build_lead([chapter]) == lead  # Only the basis line remains.
 
 
-def test_all_divided_lead_explains_pluralities_without_claiming_an_overall_winner():
+def test_all_divided_lead_never_quotes_a_plurality():
     chapters = [
         dict(id=theme, paragraph_blocks=[summary(*poles, theme=theme)])
         for theme, poles in zip(story.CHAPTERS, [
@@ -331,7 +334,7 @@ def test_all_divided_lead_explains_pluralities_without_claiming_an_overall_winne
     lead = story.build_lead(chapters)
     assert lead["pole"] is None and lead["poles"] == []
     assert lead["conclusion"] == "장면마다 체계들의 의견이 갈렸어요."
-    assert lead["analogy"] == "관계, 일과 공부, 돈과 시간은 5개 중 2개가 꾸준함을 짚었어요. 기질은 체계마다 의견이 갈렸어요."
+    assert lead["analogy"] == "기질, 관계, 일과 공부, 돈과 시간은 체계마다 의견이 갈렸어요."
 
 
 def test_tie_practice_inventory():
@@ -375,8 +378,8 @@ def test_plurality_and_tie_do_not_create_a_cross_chapter_outlier():
     lead = story.build_lead(chapters, "Pop")
     assert lead["kicker"] == "Pop님의 한 줄 요약"
     assert lead["conclusion"] == "맡은 일 앞에서는 정한 순서대로 가고, 돈과 시간 앞에서는 상황에 맞춰 바꾸는 사람."
-    assert lead["analogy"] == ("Pop님의 일과 공부는 5개 중 3개가 꾸준함, 돈과 시간은 5개 중 3개가 유연함, "
-                               "기질은 5개 중 2개가 유연함을 짚었어요. 관계는 체계마다 의견이 갈렸어요.")
+    assert lead["analogy"] == ("Pop님의 일과 공부는 5개 중 3개가 꾸준함, 돈과 시간은 5개 중 3개가 유연함을 짚었어요. "
+                               "기질과 관계는 체계마다 의견이 갈렸어요.")
     assert lead["pole"] is None and lead["poles"] == []
     intro, temperament, relationships, work, resources = chapters[:5]
     assert intro["title"] == intro["question"] == "이 리포트 읽는 법"
@@ -384,10 +387,10 @@ def test_plurality_and_tie_do_not_create_a_cross_chapter_outlier():
     assert intro["closing"] == "전통 해석은 참고용이에요. 맞는 장만 가져가도 돼요."
     summaries = [chapter["paragraph_blocks"][0] for chapter in chapters[1:5]]
     assert [chapter["question"] for chapter in (temperament, relationships, work, resources)] == [
-        "기질: 유연함 쪽", "관계: 갈림", "일과 공부: 꾸준함", "돈과 시간: 유연함",
+        "기질: 여러 방향", "관계: 갈림", "일과 공부: 꾸준함", "돈과 시간: 유연함",
     ]
     assert [block["basis_line"] for block in summaries] == [
-        "5개 체계 중 2개가 유연함",
+        "기질은 체계마다 의견이 갈렸어요",
         "5개 체계에서 두 방향에 2표씩 · 꾸준함·유연함으로 해석이 갈려요 · 자미두수는 두 방향(집계 제외)",
         "5개 체계 중 3개가 꾸준함", "5개 체계 중 3개가 유연함",
     ]
@@ -461,17 +464,17 @@ def test_split_systems_stay_visible_without_voting_or_duplicating_evidence():
         themes.append(dict(id=theme, title=theme, claims=claims))
     chapters = story.build_theme_chapters(themes, facts, story.METHOD_LABELS)
     cores = [chapter["paragraph_blocks"][0] for chapter in chapters]
-    assert [b["headline"] for b in cores] == ["꾸준함 쪽", "갈림", "꾸준함", "탐구 쪽"]
-    assert [b["top_pole"] for b in cores] == ["structure", None, "structure", "reflection"]
-    assert [b["top_count"] for b in cores] == [2, 0, 3, 2]
-    assert [b["mode"] for b in cores] == ["solo", "tie", "solo", "solo"]
-    assert cores[0]["basis_line"] == "5개 체계 중 2개가 꾸준함 · 자미두수는 두 방향(집계 제외)"
-    assert cores[-1]["basis_line"] == "5개 체계 중 2개가 탐구 · 사주는 두 방향(집계 제외)"
-    assert cores[0]["reading"] == "선택할 때는 처음 정한 기준을 지키는 편에 가까워요."
+    assert [b["headline"] for b in cores] == ["여러 방향", "갈림", "꾸준함", "여러 방향"]
+    assert [b["top_pole"] for b in cores] == [None, None, "structure", None]
+    assert [b["top_count"] for b in cores] == [0, 0, 3, 0]
+    assert [b["mode"] for b in cores] == ["divided", "tie", "solo", "divided"]
+    assert cores[0]["basis_line"] == "기질은 체계마다 의견이 갈렸어요 · 자미두수는 두 방향(집계 제외)"
+    assert cores[-1]["basis_line"] == "돈과 시간은 체계마다 의견이 갈렸어요 · 사주는 두 방향(집계 제외)"
+    assert cores[0]["reading"] == story.CHAPTERS["temperament"]["multiway_reading"]
     assert cores[1]["reading"] == "약속을 잡을 때는 상대와 상황에 따라 맡는 역할이 달라지는 편이에요."
     assert cores[1]["practice"] == "다음 약속을 잡을 때 새로 가 볼 곳, 늘 만나던 요일, 상대가 편한 시간과 지난번에 나온 제안을 한 메시지에 담아 보세요."
     assert cores[2]["reading"] == "새 방법이 떠올라도 하던 문제는 끝까지 풀고 나서 바꿔요."
-    assert cores[3]["reading"] == "돈과 시간을 나눌 때는 지난 기록부터 살피는 편에 가까워요."
+    assert cores[3]["reading"] == story.CHAPTERS["resources"]["multiway_reading"]
     assert len(cores[1]["tie_options"]) == 4
     assert_tie(cores[1], "relationships", ("initiative", "structure", "connection", "reflection"))
     assert cores[1]["basis_line"] == ("5개 체계에서 네 방향에 1표씩 · 새 시도·꾸준함·소통·탐구로 해석이 갈려요"
@@ -489,5 +492,5 @@ def test_split_systems_stay_visible_without_voting_or_duplicating_evidence():
     assert len(why["positions"]) == 5 and len(why["rules"]) == len(chapters[-1]["claim_ids"]) == 7
     lead = story.build_lead(chapters)
     assert lead["conclusion"] == "일과 공부에서는 정한 순서대로 끝까지 가는 사람."
-    assert lead["analogy"] == ("일과 공부는 5개 중 3개가 꾸준함, 기질은 5개 중 2개가 꾸준함, "
-                               "돈과 시간은 5개 중 2개가 탐구를 짚었어요. 관계는 체계마다 의견이 갈렸어요.")
+    assert lead["analogy"] == ("일과 공부는 5개 중 3개가 꾸준함을 짚었어요. "
+                               "기질, 관계, 돈과 시간은 체계마다 의견이 갈렸어요.")

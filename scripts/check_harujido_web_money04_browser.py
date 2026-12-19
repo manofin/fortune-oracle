@@ -5,6 +5,7 @@ loopback preview fixes the reading date in 2026 and uses a temporary database.
 Write screenshots outside the source tree with --output.
 """
 import argparse
+from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -102,18 +103,26 @@ def check_case(page, base, case, output):
     for copy in (page.locator("#integrated-result").text_content(), page.locator("#premium-interest").text_content()):
         assert not any(word in copy for word in ("조심", "위험", "흉", "액운", "불길", "손해", "경고"))
     theme_blocks = [ch["paragraph_blocks"][0] for ch in report["chapters"] if ch["group"] == "themes"]
-    for block in theme_blocks:
-        if block.get("top_pole") is not None:
-            qualified = block["top_count"] * 2 <= block["system_count"]
-            assert block["headline"] != "갈림" and block["headline"].endswith(" 쪽") == qualified, block
-            assert block["reading"].endswith("편에 가까워요.") == qualified, block
+    poles = []
+    for block, theme in zip(theme_blocks, report["themes"], strict=True):
+        by_method = {}
+        for claim in theme["claims"]:
+            by_method.setdefault(claim["method"], set()).add(claim["pole"])
+        votes = Counter(next(iter(ps)) for ps in by_method.values() if len(ps) == 1)
+        peak = max(votes.values(), default=0)
+        leaders = [p for p in votes if votes[p] == peak]
+        poles.append(leaders[0] if len(leaders) == 1 else None)
+        assert block.get("top_pole") == (poles[-1] if peak * 2 > len(by_method) else None), block
+        assert not block["headline"].endswith(" 쪽") and not block["reading"].endswith("편에 가까워요."), block
+        if len(leaders) == 1 and peak * 2 <= len(by_method):
+            assert block["mode"] == "divided" and block["headline"] == "여러 방향", block
         elif block["mode"] == "tie":
             assert block["headline"] == "갈림", block
             options = block["tie_options"]
             named = block["reading"] if len(options) == 2 else block["basis_line"]
             assert all(opt["label"] in named for opt in options), block
     return {
-        "poles": [block.get("top_pole") for block in theme_blocks],
+        "poles": poles,
         "headlines": [block["headline"] for block in theme_blocks],
         "conclusion": lead["conclusion"], "fact": lead["personal_fact"], "frame": frame.inner_text(),
     }

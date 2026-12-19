@@ -54,18 +54,22 @@ def assert_visible_votes(claims, summary):
 
     peak = max(map(len, singles.values()), default=0)
     leaders = {p for p, methods in singles.items() if len(methods) == peak}
-    assert summary["top_pole"] == (next(iter(leaders)) if len(leaders) == 1 else None)
+    assert summary["top_pole"] == (next(iter(leaders)) if peak * 2 > len(by_method) else None)
     words = {2: "두", 3: "세", 4: "네", 5: "다섯"}
     main, _, extra = summary["basis_line"].partition(" · ")
     if summary["top_pole"]:
         assert main == f"{len(by_method)}개 체계 중 {peak}개가 {POLES[summary['top_pole']]}"
         label = POLES[summary["top_pole"]]
-        majority = 2 * peak > len(by_method)
-        assert summary["headline"] == (label if majority else f"{label} 쪽")
-        assert summary["reading"].endswith("편에 가까워요.") == (not majority)
+        assert summary["headline"] == label
+        assert not summary["reading"].endswith("편에 가까워요.")
         counts_by_rank = sorted(counts, reverse=True)
         if len(counts) > 2 and counts_by_rank[1] == counts_by_rank[2]:
             assert summary["mode"] == "solo" and summary["low_pole"] is None
+    elif len(leaders) == 1:
+        assert summary["mode"] == "divided" and summary["headline"] == "여러 방향"
+        assert summary["top_count"] == 0 and not summary["tie_options"]
+        assert main.endswith("체계마다 의견이 갈렸어요") and "1순위" not in votes and "그 밖에" not in votes
+        assert all(label not in summary["text"] for label in POLES.values())
     elif leaders:
         assert summary["headline"] == "갈림"
         if len(leaders) == 2:
@@ -100,8 +104,12 @@ def assert_live_report(result):
         core = chapter["paragraph_blocks"][0]
         assert_visible_votes(theme["claims"], core)
         assert chapter["question"] == f"{theme['title']}: {core['headline']}"
-        prefix = core["headline"] + " · " if core["headline"].endswith(" 쪽") or core["mode"] == "tie" else ""
+        prefix = core["headline"] + " · " if core["mode"] == "tie" else ""
         assert theme["summary"] == prefix + core["basis_line"]
+        if core["mode"] == "divided":
+            assert "5개 중 2개가" not in result["lead"]["analogy"]
+            assert all(f"{theme['title']}: {theme['title']}" not in line for line in result["summary"])
+            assert not any(c["role"] in {"majority", "minority"} for c in chapter["paragraph_blocks"])
         cards = chapter["paragraph_blocks"][1:]
         rows = chapter["why"]["positions"]
         boundary = len(rows) - chapter["why_split_count"]

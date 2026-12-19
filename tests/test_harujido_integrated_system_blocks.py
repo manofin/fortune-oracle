@@ -37,9 +37,13 @@ def test_every_body_paragraph_has_a_structured_system_tag(monkeypatch):
 def test_cross_summary_is_neutral_and_badges_only_the_systems_it_compares(monkeypatch):
     result = build(monkeypatch, complete_cards())
     block = result["cross_summary_block"]
-    assert block["system"] == "cross" and block["systems"] == list(LABEL)
-    assert all(label in block["text"] for label in LABEL.values())
-    assert highlighted_poles(block) == [
+    supporting = result["supporting_summary_block"]
+    assert block["system"] == supporting["system"] == "cross"
+    assert block["systems"] == ["saju", "ziwei", "western"]
+    assert supporting["systems"] == ["vedic", "qimen"]
+    for section in (block, supporting):
+        assert all((label in section["text"]) == (method in section["systems"]) for method, label in LABEL.items())
+    assert highlighted_poles(block) + highlighted_poles(supporting) == [
         ("saju", "‘유연함’"), ("ziwei", "‘유연함’"), ("western", "‘유연함’"),
         ("vedic", "‘유연함’"), ("qimen", "‘새 시도’"),
     ]
@@ -133,6 +137,12 @@ leadMarkup({cross_summary: text, cross_summary_block: {text, system: "cross", sy
 assert.equal(box.children.at(-1).children[0].textContent, "두 체계 교차 요약 보기");
 assert.equal(box.children.at(-1).children[1].children[0].textContent, "교차 요약");
 assert.equal(box.attrs["aria-label"], "한 줄 요약과 교차 요약");
+leadMarkup({cross_summary: text, cross_summary_block: {text, system: "cross", systems: []},
+            supporting_summary_block: {text: "기문둔갑", section_title: "출생 차트 기준 보조 시선",
+                                       system: "cross", systems: ["qimen"]},
+            lead: {conclusion: "", analogy: "", boundary: []}});
+assert.equal(box.children.at(-1).children[0].textContent, "기문 요약과 제외 사유 보기");
+assert.equal(box.children.at(-1).children.at(-1).children[0].textContent, "출생 차트 기준 보조 시선");
 """], check=True)
 
 

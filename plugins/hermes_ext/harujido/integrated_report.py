@@ -27,9 +27,10 @@ from .oracle_renderer import astrology_sign_positions, is_calculated_card
 from .vedic_schema import SIDEREAL_SIGNS
 from .western_schema import KOREAN_SIGN_MAP, TROPICAL_SIGNS
 from .qimen_chaibu import _TRIGRAMS
-from .reading_narrative import (CHAPTER_HEADING_LABEL, POLE_LABELS, build_cross_summary_parts, build_chapters,
+from .reading_narrative import (CHAPTER_HEADING_LABEL, POLE_LABELS, REFLECTIONS, SUPPORTING_METHODS,
+                                SUPPORTING_TITLE, build_cross_summary_parts, build_chapters,
                                 cross_summary_block, build_lead, glossary_for, render_story, report_title, scopes_for,
-                                method_takeaway, reason_haeyo, _topic_particle, _join_with_and, _chapter_winner)
+                                method_takeaway, reason_haeyo, _topic_particle, _join_with_and)
 
 METHODS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술", "vedic": "베딕 점성술", "qimen": "기문둔갑"}
 THEMES = CHAPTER_HEADING_LABEL
@@ -44,12 +45,6 @@ BASIS = {
     "qimen": "출생 시각의 절기(DE440s)와 현지 민간시로 본명 기문국(拆補·轉盤·寄坤)을 계산해요. 질문 시각 판이 아닌 출생 시각 기준이에요.",
 }
 POLES = POLE_LABELS
-REFLECTIONS = {
-    "temperament": "지난번 결정을 내리기 직전에 한 일을 적어 보세요.",
-    "relationships": "다음 약속을 잡을 때 서로 가능한 날짜를 하나씩 제안해 보세요.",
-    "work": "최근 과제에서 처음 쓴 메모와 제출한 답을 비교해 보세요.",
-    "resources": "이번 주에 쓴 돈과 시간을 항목별로 기록해 보세요.",
-}
 STEMS = dict(zip("甲乙丙丁戊己庚辛壬癸", "목목화화토토금금수수"))
 BRANCHES = dict(zip("子丑寅卯辰巳午未申酉戌亥", "수토목목토화화토금금토수"))
 ELEMENT_POLES = {"목": "adaptation", "화": "initiative", "토": "structure", "금": "structure", "수": "reflection"}
@@ -518,22 +513,29 @@ def build_integrated_report(profile=None, *, include_personal_fact=False):
         elif core["system_count"] == 1:
             theme["summary"] = "현재 한 체계의 근거만 있어 체계 간 공통점은 판단하지 않아요."
         else:
-            show_verdict = core["mode"] == "tie" or (core["top_pole"] and not _chapter_winner(core))
-            prefix = f"{core['headline']} · " if show_verdict else ""
+            prefix = f"{core['headline']} · " if core["mode"] == "tie" else ""
             theme["summary"] = prefix + core["basis_line"]
             if len(summary) < 3:
-                summary.append(f"{theme['title']}: {theme['summary']}")
+                # The divided reading already names the chapter.
+                summary.append(theme["summary"] if core["mode"] == "divided" else f"{theme['title']}: {theme['summary']}")
     if len(summary) == 1:
         summary.append("공통 해석을 억지로 만들지 않고, 확인된 관점과 제한사항을 함께 보여 드릴게요.")
-    cross_summary, cross_highlights = build_cross_summary_parts(themes, methods, findings.evidence)
+    # Change the presentation only. All participating systems still count in each chapter.
+    supporting = [m for m in methods if m["used_in_reading"] and m["method"] in SUPPORTING_METHODS]
+    primary = [m for m in methods if m not in supporting]
+    cross_summary, cross_highlights = build_cross_summary_parts(themes, primary, findings.evidence)
     report = {"ok": used_count > 0, "computed": used_count > 0, "kind": "integrated", "schema_version": 1,
               "rule_version": RULE_VERSION, "scope": "natal", "title": report_title(methods), "used_count": used_count,
               "cross_summary": cross_summary,
-              "cross_summary_block": cross_summary_block(cross_summary, methods, cross_highlights),
+              "cross_summary_block": cross_summary_block(cross_summary, primary, cross_highlights),
               "summary": summary, "lead": lead, "chapters": chapters,
               "glossary": glossary_for(bazi_pillars, time_known=time_known),
               "methods": methods, "themes": themes,
               "evidence": list(findings.evidence.values()), "limitations": limitations}
+    if supporting:
+        text, marks = build_cross_summary_parts(themes, supporting, findings.evidence)
+        report["supporting_summary_block"] = dict(cross_summary_block(text, supporting, marks),
+                                                   section_title=SUPPORTING_TITLE)
     report["text"] = render_story({**report, "lead": plain_lead, "chapters": plain_chapters})
     if personal_fact:
         report["lead"] = {**lead, "personal_fact": personal_fact}

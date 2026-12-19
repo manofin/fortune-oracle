@@ -176,15 +176,21 @@ def test_boundary_lines_are_plain_and_mark_interpretation_as_reference():
 def test_cross_summary_follows_the_lead_and_keeps_its_structured_block(monkeypatch):
     result = build(monkeypatch, complete_cards())
     summary = result["cross_summary"]
-    assert summary.startswith("기질 장에서 다섯 체계가 본 결과예요.")
-    for name in ("사주", "자미두수", "서양 점성술", "베딕 점성술", "기문둔갑은"):
-        assert name in summary
-    assert summary.endswith("‘새 시도’를 짚었어요.")
+    assert summary.startswith("기질 장에서 세 체계가 본 결과예요.")
+    assert all(name in summary for name in ("사주", "자미두수", "서양 점성술"))
+    supporting = result["supporting_summary_block"]
+    assert supporting["section_title"] == "출생 차트 기준 보조 시선"
+    assert supporting["systems"] == ["vedic", "qimen"]
+    assert supporting["text"].startswith("기질 장에서 두 체계가 본 결과예요.")
+    for name in ("베딕 점성술", "기문둔갑"):
+        assert name not in summary and name in supporting["text"]
+    assert supporting["text"].endswith("‘새 시도’를 짚었어요.")
+    assert result["text"].split("\n\n")[3] == "출생 차트 기준 보조 시선\n" + supporting["text"]
     assert "읽습니다" not in summary and "습니다" not in summary
     block = result["cross_summary_block"]
     assert set(block) == {"text", "system", "systems", "highlights"}
     assert block["text"] == summary and block["system"] == "cross"
-    assert block["systems"] == ["saju", "ziwei", "western", "vedic", "qimen"]
+    assert block["systems"] == ["saju", "ziwei", "western"]
     quoted_poles = {f"‘{label}’" for label in story.POLE_LABELS.values()}
     assert block["highlights"]
     assert all(summary[item["start"]:item["end"]] in quoted_poles for item in block["highlights"])
@@ -197,6 +203,7 @@ def test_cross_summary_still_names_the_honest_exclusion_reason(monkeypatch):
     assert "자미두수·서양 점성술·베딕 점성술·기문둔갑은 출생시각을 몰라서 시간에 따라 달라지는 계산은 제외했어요." in result["cross_summary"]
     assert "습니다" not in result["cross_summary"]
     assert result["cross_summary_block"]["systems"] == ["saju"]
+    assert "supporting_summary_block" not in result and "출생 차트 기준 보조 시선" not in result["text"]
 
 
 def test_qimen_particles_follow_its_final_consonant():
@@ -610,11 +617,15 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
         assert summary["headline"] == "여러 방향"
         assert "표씩" not in summary["basis_line"] and "체계 중" not in summary["basis_line"]
         assert all(story.POLE_LABELS[p] in summary["reading"] for p in set.union(*poles.values()))
+    elif len(leaders) == 1 and peak * 2 <= len(computed):
+        assert summary["mode"] == "divided" and summary["top_pole"] is None
+        assert summary["headline"] == "여러 방향" and not summary["tie_options"]
+        assert summary["reading"] == story.CHAPTERS[theme_id]["multiway_reading"]
+        assert summary["practice"] == story.REFLECTIONS[theme_id]
     elif len(leaders) == 1:
         assert summary["label"] == ("큰 줄기" if summary["mode"] == "solo" else "두 방향 비교")
         pole_label = story.POLE_LABELS[leaders[0]]
-        expected_headline = pole_label if peak * 2 > len(computed) else f"{pole_label} 쪽"
-        assert summary["headline"] == expected_headline
+        assert summary["headline"] == pole_label
         if len(computed) == 1:
             assert summary["basis_line"] == f"{story.METHOD_LABELS[next(iter(computed))]} 1개 체계가 {pole_label}"
         else:
@@ -637,9 +648,14 @@ def test_synthetic_chapters_have_one_card_per_system_and_no_copied_sentence(case
         elif len(computed) > 1:
             assert name not in summary["basis_line"]
     groups = (("majority", supporting), ("minority", computed - supporting - split), ("split", split))
+    if summary["mode"] == "divided":
+        groups = (("evidence", computed - split), ("split", split))
     expected = [(system, role) for role, methods in groups
                 for method, system in story.SYSTEM_IDS.items() if method in methods]
+    expected.sort(key=lambda row: row[0] in ("vedic", "qimen"))
     assert [(b["system"], b["role"]) for b in singles] == expected
+    for block in singles:
+        assert (block.get("section_title") == "출생 차트 기준 보조 시선") == (block["system"] in ("vedic", "qimen"))
     sentences = [s for block in singles for s in _body_sentences(block)]
     assert len(sentences) == len(set(sentences)), (case, sentences)
     for text in chapter["paragraphs"]:

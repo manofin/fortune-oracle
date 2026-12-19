@@ -41,6 +41,7 @@ from harujido_web.service import (  # noqa: E402
 from hermes_ext.harujido.bazi_runtime import reuse_runtime  # noqa: E402
 from hermes_ext.harujido.integrated_report import build_integrated_report  # noqa: E402
 from hermes_ext.harujido.new_year_monthly import build_monthly_reflection, localize_seun  # noqa: E402
+from hermes_ext.harujido.reading_narrative import SUPPORTING_METHODS, SUPPORTING_TITLE  # noqa: E402
 from hermes_ext.harujido.seun_report import ELEMENT_LABELS, MONTH_PRACTICE  # noqa: E402
 
 SYSTEMS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술",
@@ -282,9 +283,10 @@ def _badges(systems):
     return "".join(map(_badge, systems))
 
 
-def _cross_summary(integrated):
-    text = integrated.get("cross_summary", "")
-    block = integrated.get("cross_summary_block", {})
+def _cross_summary(block):
+    if not block or not block["text"]:
+        return ""
+    text = block["text"]
     pieces, offset = [], 0
     for item in block.get("highlights", []):
         start, end = item["start"], item["end"]
@@ -295,7 +297,8 @@ def _cross_summary(integrated):
         pieces.append(f'<span class="cross-pole" data-method="{method}">{escape(text[start:end])}</span>')
         offset = end
     pieces.append(escape(text[offset:]))
-    return ('<div class="card cross-card"><h3>교차 요약</h3>'
+    title = escape(block.get("section_title", "교차 요약"))
+    return (f'<div class="card cross-card"><h3>{title}</h3>'
             + _badges(block.get("systems", [])) + f'<p class="cross">{"".join(pieces)}</p></div>')
 
 
@@ -402,7 +405,8 @@ def _cover(bundle, include_raw_birth, *, include_birth_date=False):
       <h1>{title}</h1>
       <p class="recipient">{escape(profile["display_name"] or "독자")} 님께</p>{raw}
       <p class="period">{year} {annual["pillar_korean"]}({annual["pillar"]})년
-      · 입춘부터 다음 입춘 전날까지<br>{annual["start_date"]} ~ {annual["end_date"]} (한국 시간)</p>
+      · 입춘부터 다음 입춘 전날까지<br>{annual["start_date"]} ~ {annual["end_date"]} (한국 시간)
+      <br>날짜는 사주 기준</p>
       <h3>사주 원국</h3>{_pillar_table(bundle)}
       <div>{coverage}</div>
       <div class="note">
@@ -434,12 +438,13 @@ def _overview(bundle):
         "이 리포트에서도 한 생활 장면을 여러 체계의 관점으로 살펴봐요.", "생활 비유"
     ) + _paragraph(lead["analogy"], "생활에서 확인하기")
     return _sheet("overview", f'{bundle["year"]} 한눈에 보기', f"""
-      {_cross_summary(integrated)}
+      {_cross_summary(integrated["cross_summary_block"])}
       <div class="card">{_paragraph(lead["conclusion"], "한 줄 결론")}{analogy}</div>
       <div class="note">{boundary}</div>
       <div class="card"><h3>{annual["pillar_korean"]}({annual["pillar"]})년의 읽기</h3>
         <p class="small muted">입춘 기준 {annual["start_date"]} ~ {annual["end_date"]} (한국 시간)</p>
-        {_paragraphs(seun[key] for key in ("interpretation", "reflection", "caution"))}</div>""")
+        {_paragraphs(seun[key] for key in ("interpretation", "reflection", "caution"))}</div>
+      {_cross_summary(integrated.get("supporting_summary_block"))}""")
 
 
 def _natal(bundle):
@@ -476,17 +481,22 @@ def _natal(bundle):
       <h3>자미두수</h3>{ziwei_html}""")
 
 
+def _supporting(cards):
+    return f'<h3>{SUPPORTING_TITLE}</h3>' + "".join(cards) if cards else ""
+
+
 def _chapter(chapter):
     blocks = chapter["paragraph_blocks"]
     summary = blocks[0]
-    cards = []
+    cards, supporting = [], []
     for block in blocks[1:]:
         system = block["system"]
         method = "bazi" if system == "saju" else system
         if method not in SYSTEMS:
             method = "cross"
-        cards.append(f'<div class="method" data-method="{method}">'
-                     + _badges(block.get("systems", [])) + _paragraph(block["text"]) + "</div>")
+        target = supporting if method in SUPPORTING_METHODS else cards
+        target.append(f'<div class="method" data-method="{method}">'
+                      + _badges(block.get("systems", [])) + _paragraph(block["text"]) + "</div>")
     footnote = _paragraph(chapter["basis"].partition(SCOPE_MARK)[0].strip(), "원국 근거")
     if footnote:
         footnote = f'<div class="footnote small">{footnote}</div>'
@@ -497,7 +507,7 @@ def _chapter(chapter):
     return _sheet(chapter["id"], chapter["title"], f"""
       <div class="card"><h3>{escape(summary.get("headline") or chapter["question"])}</h3>
       {_paragraph(summary["text"])}</div>
-      {"".join(cards)}{practice}{footnote}""", "타고난 성향", css="chapter")
+      {"".join(cards)}{practice}{_supporting(supporting)}{footnote}""", "타고난 성향", css="chapter")
 
 
 def _dayun(bundle):
@@ -592,16 +602,17 @@ def _basis(bundle):
     integrated = bundle["integrated"]
     chapter = next((c for c in integrated["chapters"] if c["id"] == "basis"), {})
     copy = chapter.get("paragraphs", [])
-    cards = []
+    cards, supporting = [], []
     omitted = {}
     for index, method in enumerate(integrated["methods"]):
         if not method["used_in_reading"]:
             omitted.setdefault(method["reason"], []).append(method["method"])
             continue
         detail = copy[index].partition(": ")[2] if index < len(copy) else method["calculation_basis"]
-        cards.append(f'<div class="method" data-method="{escape(method["method"])}">'
-                     + _badge(method["method"]) + ' <strong>해석에 사용</strong>'
-                     + _paragraph(detail) + "</div>")
+        target = supporting if method["method"] in SUPPORTING_METHODS else cards
+        target.append(f'<div class="method" data-method="{escape(method["method"])}">'
+                      + _badge(method["method"]) + ' <strong>해석에 사용</strong>'
+                      + _paragraph(detail) + "</div>")
     for reason, methods in omitted.items():
         cards.append('<div class="method">' + _badges(methods) + ' <strong>해석에서 제외</strong>'
                      + _paragraph(reason) + "</div>")
@@ -621,7 +632,7 @@ def _basis(bundle):
     if clock["birth_calendar"] == "lunar":
         calendar = "한국 음력 윤달" if clock["birth_leap_month"] else "한국 음력"
         calendar += "을 양력으로 바꿔 계산"
-    return _sheet("basis", "계산 근거", "".join(cards) + f"""
+    return _sheet("basis", "계산 근거", "".join(cards) + _supporting(supporting) + f"""
       <div class="note">{scope_note}<p><strong>입력 기준</strong> · {calendar} · {escape(clock["timezone"])} · {clock_label}</p>
       <p class="small muted"><strong>계산 규칙 버전</strong> · {escape(versions)}</p></div>""")
 

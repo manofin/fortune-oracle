@@ -231,6 +231,8 @@ def expected_body_blocks(actual):
     lead = actual.get("cross_summary_block")
     if actual.get("cross_summary") and lead and lead["systems"]:
         rows.append(("lead", lead))
+    if supporting := actual.get("supporting_summary_block"):
+        rows.append(("lead", supporting))
     for chapter in actual["chapters"]:
         # 원국 근거 is a quiet footnote at the chapter's end, checked in check_basis_footnotes.
         rows.extend((chapter["id"], block) for block in chapter["paragraph_blocks"] if block["systems"])
@@ -342,11 +344,15 @@ def check_body_system_colors(page, output, actual, passed):
                         ties.add(scheme)
                 if width == 320:
                     check_evidence_fonts(page, cdp, chapter["id"])
-                roles = [b["role"] for b in blocks[1:]]
-                headings = {"majority": "큰 줄기에서 본 근거", "minority": "다른 시각 · 소수 의견",
+                roles = ["supporting" if b["system"] in ("vedic", "qimen") else b["role"] for b in blocks[1:]]
+                headings = {"evidence": "계산 근거", "supporting": "출생 차트 기준 보조 시선",
+                            "majority": "큰 줄기에서 본 근거", "minority": "다른 시각 · 소수 의견",
                             "split": "여러 방향을 짚은 체계 · 집계 제외"}
                 assert body.locator(".chapter-evidence-heading:not(.tie-compare)").all_text_contents() == [
                     headings[role] for role in dict.fromkeys(roles)]
+                expect(fold.locator(".chapter-closing + .supporting")).to_have_text(headings["supporting"])
+                assert sorted(fold.locator(".supporting ~ .system-block[data-method]").evaluate_all(
+                    "nodes => nodes.map(n => n.dataset.method)")) == ["qimen", "vedic"]
                 layout = body.evaluate(f"""body => {{
                   const card = body.firstElementChild, css = getComputedStyle, contrast = {CONTRAST};
                   const c = css(card), h = css(body.previousElementSibling);
@@ -420,7 +426,7 @@ def check_body_system_colors(page, output, actual, passed):
                 assert [x["method"] for x in b["badges"]] == [SYSTEM_PALETTE[s] for s in order], (label, b)
                 assert all(t >= 4.5 for t in b["terms"]), (label, b)
                 if b["chapter"] == "lead":
-                    assert b["text"] == actual["cross_summary"], (label, b)
+                    assert b["text"] == block["text"], (label, b)
                 else:
                     assert b["text"].strip() == block.get("reading", block["text"]).strip(), (label, b)
                 assert b["method"] == (None if block["system"] == "cross" else SYSTEM_PALETTE[block["system"]]), (label, b)
@@ -603,10 +609,11 @@ def check_cross_anchor(page, output, passed):
     toggle = fold.locator("summary")
     expect(toggle).to_have_text("다섯 체계 교차 요약 보기")
     expect(fold).not_to_have_attribute("open", "")
-    expect(fold.locator(".cross-anchor")).to_be_hidden()
+    expect(fold.locator(".cross-anchor:visible")).to_have_count(0)
     assert toggle.bounding_box()["height"] >= 44
     toggle.press("Enter")
-    expect(fold.locator(".cross-anchor")).to_be_visible()
+    expect(fold.locator(".cross-anchor:visible")).to_have_count(2)
+    expect(fold.locator(".lead-boundary + .cross-anchor .cross-kicker")).to_have_text("출생 차트 기준 보조 시선")
     expect(page.locator("#reading-lead .cross-anchor .system-badge")).to_have_count(5)
     expect(page.locator("#chapter-intro")).to_be_visible()
     page.evaluate("document.fonts.ready.then(() => true)")
@@ -621,7 +628,7 @@ def check_cross_anchor(page, output, passed):
               const lead = document.getElementById('reading-lead');
               const fold = lead.querySelector('.cross-summary-fold');
               const anchor = fold.querySelector('.cross-anchor');
-              const rows = [anchor, ...document.querySelectorAll('#chapter-intro .system-block[data-system=cross]')]
+              const rows = [...fold.querySelectorAll('.cross-anchor'), ...document.querySelectorAll('#chapter-intro .system-block[data-system=cross]')]
                 .map(block => {
                   const row = block.querySelector('.system-badges');
                   const bounds = block.getBoundingClientRect(), box = row.getBoundingClientRect();
@@ -665,11 +672,12 @@ def check_cross_anchor(page, output, passed):
             expect(fold.locator(".lead-boundary dt")).to_have_text(["입력", "계산", "해석"])
             expect(fold.locator(".lead-boundary")).to_be_visible()
             assert facts["kicker"] == "교차 요약" and facts["kickerFirst"], (label, facts)
-            assert len(facts["rows"]) >= 2, (label, facts)
-            for row in facts["rows"]:
+            assert len(facts["rows"]) >= 3, (label, facts)
+            for index, row in enumerate(facts["rows"]):
                 badges = row["badges"]
-                assert [b["text"] for b in badges] == [SYSTEM_LABELS[s] for s in SYSTEM_ORDER], (label, badges)
-                assert [(b["name"], b["title"]) for b in badges] == [(SYSTEM_NAMES[s],) * 2 for s in SYSTEM_ORDER], (label, badges)
+                systems = SYSTEM_ORDER[:3] if index == 0 else SYSTEM_ORDER[3:] if index == 1 else SYSTEM_ORDER
+                assert [b["text"] for b in badges] == [SYSTEM_LABELS[s] for s in systems], (label, badges)
+                assert [(b["name"], b["title"]) for b in badges] == [(SYSTEM_NAMES[s],) * 2 for s in systems], (label, badges)
                 tops = [b["top"] for b in badges]
                 assert max(tops) - min(tops) <= 2, (label, row)
                 assert all(row["left"] <= b["left"] < b["right"] <= row["right"] for b in badges), (label, row)
@@ -685,10 +693,10 @@ def check_cross_anchor(page, output, passed):
                 page.locator("#reading-lead").screenshot(path=str(output / f"{width}-{scheme}-cross-anchor.png"),
                                                          animations="disabled")
     toggle.press("Enter")
-    expect(fold.locator(".cross-anchor")).to_be_hidden()
+    expect(fold.locator(".cross-anchor:visible")).to_have_count(0)
     page.emulate_media(color_scheme="light")
     page.set_viewport_size({"width": 390, "height": 844})
-    passed.append("five live badges 사주→자미→점성술→베딕→기문 fit one line inside the cross summary and chapter "
+    passed.append("three main and two supporting badges fit their own rows in the summary and five in chapter "
                   "paragraphs at 320/390px in light and dark, with full accessible names and zero overflow")
 
 
@@ -709,6 +717,10 @@ def check_cross_pole_styles(page, output, actual):
     summary = fold.locator(".cross-summary")
     expect(summary).to_be_visible()
     expected = check_cross_pole_text(summary, actual)
+    supporting = actual["supporting_summary_block"]
+    expected += check_cross_pole_text(fold.locator(".supporting-summary"), {
+        "cross_summary": supporting["text"], "cross_summary_block": supporting,
+    })
     assert {item["method"] for item in expected} == set(PERSPECTIVES)
     assert [item["text"] for item in expected if item["method"] == "ziwei"] == ["‘꾸준함’", "‘새 시도’"]
     assert summary.locator('[data-method="ziwei"]').first.evaluate(
@@ -722,12 +734,13 @@ def check_cross_pole_styles(page, output, actual):
             facts = summary.evaluate(f"""summary => {{
               const contrast = {CONTRAST}, css = getComputedStyle;
               const card = css(summary.closest('#reading-lead')).backgroundColor;
-              const bounds = summary.getBoundingClientRect();
+              const fold = summary.closest('details');
               return {{
                 card, lineHeight: parseFloat(css(summary).lineHeight) / parseFloat(css(summary).fontSize),
                 overflow: document.documentElement.scrollWidth > innerWidth || summary.scrollWidth > summary.clientWidth,
-                spans: [...summary.querySelectorAll('.cross-pole')].map(span => {{
+                spans: [...fold.querySelectorAll('.cross-pole')].map(span => {{
                   const s = css(span), box = span.getBoundingClientRect();
+                  const bounds = span.parentElement.getBoundingClientRect();
                   return {{
                     method: span.dataset.method,
                     text_bg: contrast(s.color, s.backgroundColor),
@@ -754,7 +767,7 @@ def check_cross_pole_styles(page, output, actual):
                 lead.screenshot(path=str(output / f"390-{scheme}-cross-poles-tie.png"), animations="disabled")
                 page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(color_scheme="light", forced_colors="active")
-    assert summary.locator(".cross-pole").evaluate_all("""nodes => nodes.every(span => {
+    assert fold.locator(".cross-pole").evaluate_all("""nodes => nodes.every(span => {
       const style = getComputedStyle(span);
       return style.borderBottomColor === style.color && style.borderBottomWidth === '2px';
     })""")
@@ -1083,6 +1096,16 @@ def main():
         expect(method.locator(".method-takeaway")).to_have_count(0)
         page.unroute("**/api/readings/integrated")
         passed.append("partial system availability remains explicit and all interpretation text is escaped")
+
+        # When chapters are unavailable the list view must still carry the two natal readings.
+        legacy = {**actual, "chapters": []}
+        page.route("**/api/readings/integrated", lambda route: route.fulfill(response=route.fetch(), json=legacy))
+        page.reload(wait_until="domcontentloaded")
+        expect(page.locator("#integrated-themes > h4")).to_have_text("출생 차트 기준 보조 시선")
+        expect(page.locator("#integrated-themes > p:last-child")).to_have_text(actual["supporting_summary_block"]["text"])
+        expect(page.locator("#integrated-themes")).to_be_visible()
+        page.unroute("**/api/readings/integrated")
+        passed.append("list fallback keeps supporting readings below the themes")
 
         page.route("**/api/readings/integrated", lambda route: route.fulfill(status=503, json={"ok":False, "computed":False, "text":"계산 근거가 없습니다."}))
         page.reload(wait_until="domcontentloaded")
