@@ -1,50 +1,54 @@
-"""Build the home-screen app icons from the OG brand mark, offline.
-
-The five-color ring from build_harujido_web_og_image.py sits on the dark brand paper.
-The deterministic PNGs are checked in and rebuilt when the brand mark changes.
-Requires Pillow (web/requirements-test.txt).
-"""
+"""Render the checked-in compass SVGs offline with Playwright Chromium and Pillow."""
+import base64
+from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
+from playwright.sync_api import sync_playwright
 
-ROOT = Path(__file__).resolve().parents[1]
-STATIC = ROOT / "web/harujido_web/static"
-PAPER = "#17231f"  # colors.dark.paper
-RING_COLORS = ("#3f9a6c", "#d6513c", "#b4841f", "#7d8794", "#2e4b7c")
-SUPERSAMPLE = 4
-
-# (file name, edge px, ring diameter as a share of the edge)
-# The maskable ring fits inside the 80% safe circle that launchers may crop to.
-ICONS = (
-    ("icon-192.png", 192, 0.62),
-    ("icon-512.png", 512, 0.62),
-    ("icon-maskable-512.png", 512, 0.46),
-    ("apple-touch-icon.png", 180, 0.58),
-)
+ICONS = Path(__file__).resolve().parents[1] / "web/harujido_web/static/icons"
 
 
-def draw(edge, share):
-    size = edge * SUPERSAMPLE
-    center = (size - 1) / 2
-    outer = size * share / 2
-    inner = outer * 13 / 21
-    image = Image.new("RGB", (size, size), PAPER)
-    canvas = ImageDraw.Draw(image)
-    outer_box = (center - outer, center - outer, center + outer, center + outer)
-    for index, color in enumerate(RING_COLORS):
-        canvas.pieslice(outer_box, -90 + index * 72, -90 + (index + 1) * 72, fill=color)
-    canvas.ellipse((center - inner, center - inner, center + inner, center + inner), fill=PAPER)
-    return image.resize((edge, edge), Image.Resampling.LANCZOS)
+def render(page, svg, edge, background=None):
+    """Render each size from the vector so small icons keep their own edges."""
+    data = base64.b64encode(svg.read_bytes()).decode("ascii")
+    png = page.evaluate("""async ([data, size, background]) => {
+        const img = new Image();
+        img.src = 'data:image/svg+xml;base64,' + data;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (background) {
+            ctx.fillStyle = background;
+            ctx.fillRect(0, 0, size, size);
+        }
+        ctx.drawImage(img, 0, 0, size, size);
+        return canvas.toDataURL('image/png').split(',')[1];
+    }""", [data, edge * 4, background])
+    with Image.open(BytesIO(base64.b64decode(png))) as image:
+        return image.convert("RGB" if background else "RGBA").resize((edge, edge), Image.Resampling.BOX)
 
 
 def main():
-    target = STATIC / "icons"
-    target.mkdir(exist_ok=True)
-    for name, edge, share in ICONS:
-        path = target / name
-        draw(edge, share).save(path, format="PNG", optimize=True)
-        print(f"Built {name}: {edge}x{edge}, {path.stat().st_size} bytes")
+    small = ICONS / "compass-small-light.svg"
+    full = ICONS / "compass-full-dark.svg"
+    (ICONS / "favicon.svg").write_bytes(small.read_bytes().replace(
+        b'width="40" height="40"', b'width="24" height="24"'))
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.route("**/*", lambda route: route.abort())
+        frames = [render(page, small, side) for side in (48, 32, 16)]
+        frames[0].save(ICONS / "favicon.ico", sizes=[im.size for im in frames], append_images=frames[1:])
+        render(page, small, 180, "#FFFFFF").save(ICONS / "apple-touch-icon.png", optimize=True)
+        for side in (192, 512):
+            icon = render(page, full, side, "#141B1E")
+            icon.save(ICONS / f"icon-{side}.png", optimize=True)
+            if side == 512:
+                # The compass tips already fit inside the maskable 80% circle.
+                icon.save(ICONS / "icon-maskable-512.png", optimize=True)
+        browser.close()
 
 
 if __name__ == "__main__":

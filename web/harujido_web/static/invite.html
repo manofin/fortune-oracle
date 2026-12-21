@@ -13,7 +13,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="두 사람의 궁합 · 하루지도">
   <meta name="twitter:image" content="{{ public_origin }}/assets/share/harujido-og.png">
-  <link rel="manifest" href="/assets/manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/assets/manifest.webmanifest">
+{% include "fragments/site-icons.html" %}
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/style.css">
   <script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script>
@@ -21,7 +22,7 @@
 </head>
 <body>
   <header class="hero">
-    <div class="topbar"><a class="brand" href="/" aria-label="하루지도 홈"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 44 44" width="26" height="26" fill="none" stroke-width="8"><circle cx="22" cy="22" r="17" stroke="#2e4b7c"/><path stroke="#3f9a6c" d="M22 5A17 17 0 0 1 38.2572 17.0297"/><path stroke="#d6513c" d="M38.168 16.7467A17 17 0 0 1 31.7508 35.9256"/><path stroke="#b4841f" d="M31.9923 35.7533A17 17 0 0 1 11.7691 35.5768"/><path stroke="#7d8794" d="M12.0077 35.7533A17 17 0 0 1 5.832 16.7467"/></svg></span> 하루지도</a></div>
+    <div class="topbar"><a class="brand" href="/" aria-label="하루지도 홈"><span class="brand-mark" aria-hidden="true"></span> 하루지도</a></div>
   </header>
   <main class="invite-page">
     <h1 id="invite-title">두 사람의 궁합</h1>

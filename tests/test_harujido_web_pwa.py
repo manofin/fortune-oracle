@@ -3,6 +3,8 @@
 import json
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urlsplit
+from xml.etree import ElementTree
 
 import pytest
 from PIL import Image, ImageColor
@@ -11,7 +13,7 @@ from _harujido_paths import repo_path
 from test_harujido_web import app  # noqa: F401  (pytest fixture)
 
 STATIC = Path(repo_path("web/harujido_web/static"))
-PAGES = ("index.html", "samples.html", "invite.html", "terms.html", "privacy.html")
+PAGES = ("/", "/2027", "/samples", "/invite/", "/terms", "/privacy", "/preview/concern")
 
 
 class Head(HTMLParser):
@@ -24,9 +26,9 @@ class Head(HTMLParser):
             self.links.append(dict(attrs))
 
 
-def links(page):
+def links(html):
     parser = Head()
-    parser.feed((STATIC / page).read_text(encoding="utf-8"))
+    parser.feed(html)
     return parser.links
 
 
@@ -60,21 +62,59 @@ def test_manifest_icons_exist_with_declared_sizes():
             assert image.format == "PNG"
             assert f"{image.width}x{image.height}" == icon["sizes"]
     with Image.open(STATIC / "icons/apple-touch-icon.png") as image:
-        assert image.size == (180, 180)
+        assert image.size == (180, 180) and image.mode == "RGB" and "transparency" not in image.info
 
 
 @pytest.mark.parametrize("name", [
     "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png",
 ])
-def test_icons_render_og_ring_on_dark_brand_paper(name):
-    background = ImageColor.getrgb("#17231f")
-    expected = {ImageColor.getrgb(color) for color in
-                ("#3f9a6c", "#d6513c", "#b4841f", "#7d8794", "#2e4b7c")}
+def test_icons_render_the_compass_on_opaque_paper(name):
+    apple = name == "apple-touch-icon.png"
+    background = ImageColor.getrgb("#FFFFFF" if apple else "#141B1E")
     with Image.open(STATIC / "icons" / name) as image:
-        rgb = image.convert("RGB")
-        assert rgb.getpixel((0, 0)) == background
-        assert rgb.getpixel((rgb.width // 2, rgb.height // 2)) == background
-        assert expected <= {color for _, color in rgb.getcolors(rgb.width * rgb.height)}
+        assert image.mode == "RGB"
+        assert image.getpixel((0, 0)) == background
+        # The needle cuts into the centre of the full compass only.
+        assert image.getpixel((image.width // 2, image.height // 2)) == (
+            ImageColor.getrgb("#D89F24") if apple else background)
+        for x, y, colour in [(128, 64, "#22303A"), (192, 128, "#235F6B"),
+                             (128, 192, "#C13B2A"), (64, 128, "#DFD5BC"), (116, 135, "#D89F24")]:
+            assert image.getpixel((image.width * x // 256, image.height * y // 256)) == ImageColor.getrgb(colour)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("variant", ["full", "small"])
+def test_compass_source_geometry_and_strokes(variant, theme):
+    svg = ElementTree.parse(STATIC / f"icons/compass-{variant}-{theme}.svg").getroot()
+    assert svg.get("viewBox") == "0 0 256 256"
+    assert not svg.findall(".//*[@id]")
+    rect = svg.find("{*}rect")
+    assert (rect.get("width"), rect.get("height"), rect.get("rx")) == ("256", "256", "44")
+    assert rect.get("fill") == ("#141B1E" if theme == "dark" else "#FFFFFF")
+    points = svg.findall("{*}g/{*}path")
+    assert [p.get("fill") for p in points[:4]] == ["#22303A", "#235F6B", "#C13B2A", "#DFD5BC"]
+    assert svg.find(".//{*}polygon").get("fill") == "#D89F24"
+    assert len(svg.findall(".//{*}line")) == (12 if variant == "full" else 0)
+    assert len(points) == (6 if variant == "full" else 4)
+    if theme == "dark":
+        assert [p.get("stroke-width") for p in points[:4]] == (
+            ["7", "2.6", "2.6", "2.6"] if variant == "small" else ["2.1"] * 4)
+    else:
+        assert points[3].get("stroke") == "#B0A48A"
+        assert points[3].get("stroke-width") == ("3.0" if variant == "small" else "2.2")
+
+
+def test_favicon_uses_the_simple_compass_at_all_sizes():
+    icons = STATIC / "icons"
+    source = (icons / "compass-small-light.svg").read_bytes()
+    assert (icons / "favicon.svg").read_bytes() == source.replace(
+        b'width="40" height="40"', b'width="24" height="24"')
+    with Image.open(icons / "favicon.ico") as ico:
+        assert ico.ico.sizes() == {(16, 16), (32, 32), (48, 48)}
+        for size in ico.ico.sizes():
+            edge = size[0]
+            img = ico.ico.getimage(size).convert("RGB")
+            assert img.getpixel((edge // 2, edge // 2)) == ImageColor.getrgb("#D89F24")
 
 
 def test_maskable_icon_keeps_the_mark_inside_the_safe_zone():
@@ -96,11 +136,30 @@ def test_manifest_holds_no_origin_or_personal_fields():
 
 
 @pytest.mark.parametrize("page", PAGES)
-def test_public_pages_link_manifest_and_icons(page):
-    found = {(link.get("rel"), link.get("href")) for link in links(page)}
-    assert ("manifest", "/assets/manifest.webmanifest") in found, page
-    assert ("apple-touch-icon", "/assets/icons/apple-touch-icon.png") in found, page
-    assert ("icon", "/assets/icons/icon-192.png") in found, page
+def test_public_pages_link_manifest_and_icons(app, page):
+    app.config["CONCERN_PREVIEW_ENABLED"] = True
+    response = app.test_client().get(page)
+    assert response.status_code == 200
+    head = links(response.text)
+    if page != "/preview/concern":
+        assert any(item["rel"] == "manifest" and item["href"] == "/assets/manifest.webmanifest" for item in head)
+    icons = [item for item in head if item.get("rel") in {"icon", "apple-touch-icon"}]
+    assert len(icons) == 4
+    assert all(urlsplit(item["href"]).query.startswith("v=") for item in icons)
+    assert {(item["rel"], item.get("media"), urlsplit(item["href"]).path) for item in icons} == {
+        ("icon", "(prefers-color-scheme: light)", "/assets/icons/favicon.svg"),
+        ("icon", "(prefers-color-scheme: dark)", "/assets/icons/compass-small-dark.svg"),
+        ("icon", "not (prefers-color-scheme)", "/assets/icons/favicon.ico"),
+        ("apple-touch-icon", None, "/assets/icons/apple-touch-icon.png"),
+    }
+
+
+@pytest.mark.parametrize("name", ["favicon.svg", "favicon.ico", "apple-touch-icon.png"])
+def test_browser_default_paths_serve_the_same_icon(app, name):
+    client = app.test_client()
+    response = client.get("/" + name)
+    assert response.status_code == 200 and "Set-Cookie" not in response.headers
+    assert response.data == client.get("/assets/icons/" + name).data == (STATIC / "icons" / name).read_bytes()
 
 
 def test_manifest_and_icons_are_served_without_a_session(app):  # noqa: F811

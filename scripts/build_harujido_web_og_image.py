@@ -16,11 +16,13 @@ def main():
     args = parser.parse_args()
     static = Path(__file__).resolve().parents[1] / "web/harujido_web/static"
     font = base64.b64encode((static / "fonts/pretendard-core.woff2").read_bytes()).decode()
+    theme = "light" if args.new_year else "dark"
+    compass = base64.b64encode((static / f"icons/compass-full-{theme}.svg").read_bytes()).decode()
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
         page.route("**/*", lambda route: route.abort())
-        png = page.evaluate("""async ([font, year]) => {
+        png = page.evaluate("""async ([font, year, compass]) => {
           const face = new FontFace('Banner', `url(data:font/woff2;base64,${font})`, {weight:'45 930'});
           document.fonts.add(await face.load());
           const canvas = document.createElement('canvas'); canvas.width=1200; canvas.height=630;
@@ -31,10 +33,10 @@ def main():
             c.font=`${weight} ${size}px Banner`; c.fillStyle=color;
             c.letterSpacing=`${-.03*size}px`; c.fillText(s,x,y);
           };
-          ['#3f9a6c','#d6513c','#b4841f','#7d8794','#2e4b7c'].forEach((color,i)=>{
-            c.strokeStyle=color; c.lineWidth=8; c.beginPath();
-            c.arc(84,76,17,-Math.PI/2+i*2*Math.PI/5,-Math.PI/2+(i+1)*2*Math.PI/5); c.stroke();
-          });
+          const mark = new Image();
+          mark.src = 'data:image/svg+xml;base64,' + compass;
+          await mark.decode();
+          c.drawImage(mark,63,55,42,42);
           if (year) {
             text('하루지도',120,87,30,'#192f29',730);
             text('2027년, 무엇에',62,268,83,'#192f29',760);
@@ -72,7 +74,7 @@ def main():
             text('오락과 자기성찰을 위한 참고 · 개인 결과가 아닌 서비스 소개',64,588,22,'#5d6170');
           }
           return canvas.toDataURL('image/png').split(',')[1];
-        }""", [font, args.new_year])
+        }""", [font, args.new_year, compass])
         browser.close()
     target = static / "share" / ("new-year-2027.png" if args.new_year else "harujido-og.png")
     target.parent.mkdir(exist_ok=True)

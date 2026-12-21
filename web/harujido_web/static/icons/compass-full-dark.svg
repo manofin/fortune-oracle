@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="220" height="220" role="img" aria-label="하루지도 오방색 나침반 엠블렘 (dark, full)">
+  <rect width="256" height="256" rx="44" fill="#141B1E"/>
+  <g>
+    <path d="M 78.14,72.24 A 74.80,74.80 0 0,1 114.37,54.45 L 128.00,28.55 L 141.63,54.45 A 74.80,74.80 0 0,1 177.86,72.24 L 164.26,87.45 A 54.40,54.40 0 0,0 91.74,87.45 Z" fill="#22303A" stroke="#E6DEC8" stroke-width="2.1" stroke-linejoin="miter"/>
+    <path d="M 183.76,78.14 A 74.80,74.80 0 0,1 201.55,114.37 L 227.45,128.00 L 201.55,141.63 A 74.80,74.80 0 0,1 183.76,177.86 L 168.55,164.26 A 54.40,54.40 0 0,0 168.55,91.74 Z" fill="#235F6B" stroke="#E6DEC8" stroke-width="2.1" stroke-linejoin="miter"/>
+    <path d="M 177.86,183.76 A 74.80,74.80 0 0,1 141.63,201.55 L 128.00,227.45 L 114.37,201.55 A 74.80,74.80 0 0,1 78.14,183.76 L 91.74,168.55 A 54.40,54.40 0 0,0 164.26,168.55 Z" fill="#C13B2A" stroke="#E6DEC8" stroke-width="2.1" stroke-linejoin="miter"/>
+    <path d="M 72.24,177.86 A 74.80,74.80 0 0,1 54.45,141.63 L 28.55,128.00 L 54.45,114.37 A 74.80,74.80 0 0,1 72.24,78.14 L 87.45,91.74 A 54.40,54.40 0 0,0 87.45,164.26 Z" fill="#DFD5BC" stroke="#E6DEC8" stroke-width="2.1" stroke-linejoin="miter"/>
+  </g>
+  <g>
+    <line x1="168.80" y1="128.00" x2="176.88" y2="128.00" stroke="#E6DEC8" stroke-width="3.0" stroke-linecap="butt"/>
+    <line x1="165.17" y1="149.46" x2="170.33" y2="152.44" stroke="#E6DEC8" stroke-width="2.1" stroke-linecap="butt"/>
+    <line x1="149.46" y1="165.17" x2="152.44" y2="170.33" stroke="#E6DEC8" stroke-width="2.1" stroke-linecap="butt"/>
+    <line x1="128.00" y1="168.80" x2="128.00" y2="176.88" stroke="#E6DEC8" stroke-width="3.0" stroke-linecap="butt"/>
+    <line x1="106.54" y1="165.17" x2="103.56" y2="170.33" stroke="#E6DEC8" stroke-width="2.1" stroke-linecap="butt"/>
+    <line x1="90.83" y1="149.46" x2="85.67" y2="152.44" stroke="#E6DEC8" stroke-width="2.1" stroke-linecap="butt"/>
+    <line x1="87.20" y1="128.00" x2="79.12" y2="128.00" stroke="#E6DEC8" stroke-width="3.0" stroke-linecap="butt"/>
+    <line x1="90.83" y1="106.54" x2="85.67" y2="103.56" stroke="#E6DEC8" stroke-width="2.1" stroke-linecap="butt"/>
+    <line x1="106.54" y1="90.83" x2="103.56" y2="85.67" stroke="#E6DEC8" stroke-width="2.1" stroke-linecap="butt"/>
+    <line x1="128.00" y1="87.20" x2="128.00" y2="79.12" stroke="#E6DEC8" stroke-width="3.0" stroke-linecap="butt"/>
+    <line x1="149.46" y1="90.83" x2="152.44" y2="85.67" stroke="#E6DEC8" stroke-width="2.1" stroke-linecap="butt"/>
+    <line x1="165.17" y1="106.54" x2="170.33" y2="103.56" stroke="#E6DEC8" stroke-width="2.1" stroke-linecap="butt"/>
+  </g>
+  <g>
+    <polygon points="128.00,96.12 159.88,128.00 128.00,159.88 96.12,128.00" fill="#D89F24"/>
+    <path d="M 123.41,127.49 L 128.51,132.59 L 153.50,107.60 L 159.03,96.97 L 148.40,102.50 Z" fill="#141B1E"/>
+    <path d="M 151.38,104.62 L 162.85,93.15" stroke="#D89F24" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>

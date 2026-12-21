@@ -955,13 +955,22 @@ def create_app(config=None):
         "share": {".png"},
         "2027": {".webp"},
     }
-    named_assets = {"manifest.webmanifest", "fonts/OFL.txt", "fonts/Pretendard-OFL.txt"}
+    named_assets = {
+        "manifest.webmanifest", "fonts/OFL.txt", "fonts/Pretendard-OFL.txt",
+        "icons/favicon.ico", "icons/favicon.svg",
+        "icons/compass-full-light.svg", "icons/compass-full-dark.svg",
+        "icons/compass-small-light.svg", "icons/compass-small-dark.svg",
+    }
 
     @lru_cache(maxsize=32)
     def gzip_asset(path, mtime_ns):
         data = gzip.compress(path.read_bytes(), compresslevel=9, mtime=0)
         return data, hashlib.sha256(data).hexdigest()
 
+    # Some browsers and launchers request these paths without reading <link>.
+    @app.get("/favicon.ico", defaults={"filename": "icons/favicon.ico"})
+    @app.get("/favicon.svg", defaults={"filename": "icons/favicon.svg"})
+    @app.get("/apple-touch-icon.png", defaults={"filename": "icons/apple-touch-icon.png"})
     @app.get("/assets/<path:filename>", endpoint="static")
     def asset(filename):
         relative = Path(filename)
@@ -971,7 +980,7 @@ def create_app(config=None):
                     and relative.suffix not in asset_extensions.get(relative.parent.as_posix(), ()))
                 or path.parent.is_symlink() or path.is_symlink() or not path.is_file()):
             return error("feature_unavailable", "아직 제공하지 않는 프리뷰입니다.", 404)
-        if relative.suffix not in {".css", ".js"}:
+        if relative.suffix not in {".css", ".js", ".svg"}:
             return send_from_directory(static, filename)
         if accepts_gzip():
             modified = path.stat()

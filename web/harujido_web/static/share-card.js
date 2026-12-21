@@ -1,20 +1,15 @@
 "use strict";
 // This renderer accepts a small projection, never a profile, natal chart or reading text.
 window.HarujidoShareCard = Object.freeze({
-  drawBrandMark(ctx, x, y, radius, lineWidth) {
-    const colors = ["#3f9a6c", "#d6513c", "#b4841f", "#7d8794", "#2e4b7c"];
-    const start = -Math.PI / 2;
-    const step = 2 * Math.PI / colors.length;
-    ctx.lineWidth = lineWidth;
-    // Paint the continuous water ring first so antialiasing cannot expose the background at a seam.
-    ctx.strokeStyle = colors[4];
-    ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI); ctx.stroke();
-    colors.slice(0, 4).forEach((color, index) => {
-      const overlap = index < 3 ? Math.PI / 180 : 0;
-      ctx.strokeStyle = color;
-      ctx.beginPath(); ctx.arc(x, y, radius, start + index * step, start + (index + 1) * step + overlap);
-      ctx.stroke();
-    });
+  async loadCompass(theme) {
+    const image = new Image();
+    image.src = theme === "dark" ? "/assets/icons/compass-full-dark.svg" : "/assets/icons/compass-full-light.svg";
+    try {
+      await image.decode();
+    } catch {
+      throw new Error("이미지를 만들지 못했습니다. 다시 시도해 주세요.");
+    }
+    return image;
   },
   async render(canvas, {date, keywords, score, home}) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(score) || score < 0 || score > 100
@@ -26,7 +21,10 @@ window.HarujidoShareCard = Object.freeze({
     const homeLabel = typeof home === "string" && home.length <= 80
       ? home.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
     // Static labels are in core. Load any additional faces before measuring the words.
-    await document.fonts.load("40px Pretendard", "하루지도" + keywords.join("") + homeLabel);
+    const [compass] = await Promise.all([
+      window.HarujidoShareCard.loadCompass("light"),
+      document.fonts.load("40px Pretendard", "하루지도" + keywords.join("") + homeLabel),
+    ]);
     canvas.width = 1080; canvas.height = 1350;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("이 브라우저에서 이미지 카드를 만들 수 없습니다.");
@@ -45,7 +43,7 @@ window.HarujidoShareCard = Object.freeze({
       ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
     };
     // One shared alignment for identity/date, the keyword group and supporting facts.
-    window.HarujidoShareCard.drawBrandMark(ctx, 98, 85, 21, 10);
+    ctx.drawImage(compass, 72, 59, 52, 52);
     text("하루지도", 144, 94, 26, colors.ink, "left", 740, 0.085);
     text(date.replaceAll("-", "."), 1008, 94, 44, colors.ink, "right");
     line(72, 132, 1008, colors.rule);

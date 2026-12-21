@@ -66,8 +66,13 @@ button:not(:disabled):hover { border-color: var(--pine); }
 #profile-managed { flex-basis: 100%; }
 .masthead { padding: 1.1rem 0 .95rem; border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; gap: .55rem; align-items: center; font-weight: 750; text-decoration: none; }
-.brand-mark { width: 1.5rem; height: 1.5rem; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.brand-mark svg { width: 100%; height: 100%; display: block; forced-color-adjust: none; }
+.brand-mark {
+  width: 1.5rem; height: 1.5rem; flex: none; forced-color-adjust: none;
+  background: url("/assets/icons/compass-full-light.svg") center / contain no-repeat;
+}
+@media (prefers-color-scheme: dark) {
+  .brand-mark { background-image: url("/assets/icons/compass-full-dark.svg"); }
+}
 .badge { color: var(--pine); background: var(--soft); border-radius: 2rem; padding: .15rem .65rem; }
 .badge, .note, footer, .profile-actions { font-size: .875rem; }
 .note, footer { color: var(--muted); }

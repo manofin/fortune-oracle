@@ -75,8 +75,13 @@ body:not([data-state=reading]) .skip-reading, body[data-state=reading] .skip-inp
 .hero, footer, .layout { width: min(100%, 78rem); margin-inline: auto; padding-inline: var(--side); }
 .topbar { min-height: 4.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-bottom: 1px solid var(--ink); }
 .brand { display: inline-flex; align-items: center; gap: .65rem; min-height: 44px; color: var(--ink); text-decoration: none; font-weight: 740; font-size: .875rem; letter-spacing: .085em; }
-.brand-mark { width: 1.65rem; height: 1.65rem; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.brand-mark svg { width: 100%; height: 100%; display: block; forced-color-adjust: none; }
+.brand-mark {
+  width: 1.65rem; height: 1.65rem; flex: none; forced-color-adjust: none;
+  background: url("/assets/icons/compass-full-light.svg") center / contain no-repeat;
+}
+@media (prefers-color-scheme: dark) {
+  .brand-mark { background-image: url("/assets/icons/compass-full-dark.svg"); }
+}
 .topnav a { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; font-size: .875rem; font-weight: 600; text-decoration: none; }
 .topnav { display: flex; flex-wrap: wrap; gap: 0 clamp(.75rem, 2.5vw, 1.75rem); justify-content: end; }
 .topnav .year-entry { color: var(--green); font-weight: 700; }
