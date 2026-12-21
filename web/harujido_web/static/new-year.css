@@ -116,7 +116,13 @@
 .sheet { border-top: 1px solid var(--line); padding: 1.25rem 0 .5rem; line-height: 1.75; }
 .sheet h2 { font-size: 1.25rem; line-height: 1.4; }
 .sheet h3, .sheet h4 { font-size: 1rem; color: var(--green); margin: 1rem 0 .5rem; }
-.sheet .ring { width: 2rem; }
+.sheet .cover-emblem {
+  display: inline-block; width: 2rem; height: 2rem;
+  background: url("/assets/icons/compass-small-light.svg") center / contain no-repeat;
+}
+@media (prefers-color-scheme: dark) {
+  .sheet .cover-emblem { background-image: url("/assets/icons/compass-small-dark.svg"); }
+}
 .sheet .badge { margin-right: .5em; font-size: .875rem; color: var(--muted); }
 .sheet table { border-collapse: collapse; width: 100%; margin: 1rem 0; text-align: center; }
 .sheet th, .sheet td { border-bottom: 1px solid var(--line); padding: .5rem 0; }

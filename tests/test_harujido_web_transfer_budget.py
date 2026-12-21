@@ -27,8 +27,8 @@ def test_first_screen_is_within_the_issue_budget():
     assert not data["missing"]
     assert data["total_bytes"] <= 314_880
     assert {row["path"] for row in data["rows"]} == {
-        "index.html", "fonts.css", "style.css", "birth-calendar.js", "app.js", "share-card.js", "integrated-card.js", "reading-flow.js",
-        "fonts/pretendard-core.woff2"}
+        "index.html", "fonts.css", "style.css", "icons/compass-full-dark.svg", "birth-calendar.js", "app.js",
+        "share-card.js", "integrated-card.js", "reading-flow.js", "fonts/pretendard-core.woff2"}
 
 
 def test_browser_budget_and_returning_warning(monkeypatch):

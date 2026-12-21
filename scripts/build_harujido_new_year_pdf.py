@@ -153,11 +153,12 @@ def assemble_new_year_report(profile, *, year=2027, ephemeris=None, integrated_r
 def _print_css():
     fonts = (STATIC / "fonts.css").read_text(encoding="utf-8")
     fonts = fonts.replace("/assets/fonts/", (STATIC / "fonts").as_uri() + "/")
+    print_css = PRINT_CSS.replace("/assets/icons/", (STATIC / "icons").as_uri() + "/")
     web_css = (STATIC / "style.css").read_text(encoding="utf-8")
     tokens = "\n".join(re.findall(r"^  --sys-.*", web_css, re.M)[:len(SYSTEMS)])
     bindings = "\n".join(re.findall(r"^\[data-method=[a-z]+\] \{ --sys-accent:.*", web_css, re.M))
     return fonts + f'\n@font-face {{font-family: "Noto Report"; src: url("{NOTO.as_uri()}");}}\n' + (
-        ":root {\n" + tokens + "\n}\n" + bindings + PRINT_CSS
+        ":root {\n" + tokens + "\n}\n" + bindings + print_css
     )
 
 
@@ -210,7 +211,8 @@ small,.small { font-size:9pt; }
 .cross-card { border-top:1mm solid var(--green); }
 .cover { padding:5mm 0 0; }
 .cover h1 { margin:5mm 0; }
-.ring { width:22mm; height:22mm; display:block; margin-bottom:5mm; }
+.cover-emblem { width:22mm; height:22mm; display:block; margin-bottom:5mm;
+  background:url("/assets/icons/compass-full-light.svg") center / contain no-repeat; }
 .recipient { font-size:17pt; color:var(--green); font-weight:700; }
 .cover .period { margin-bottom:6mm; }
 .cover .note { margin-top:3mm; padding:3mm 4mm; }
@@ -395,13 +397,7 @@ def _cover(bundle, include_raw_birth, *, include_birth_date=False):
     elif dayun["current_index"] is None:
         current = _paragraph("· 기준 연도 구간 밖(전체 대운 표 제공)", "대운 표")
         toc_dayun = "대운 표 (기준 연도 밖)"
-    mark = """<svg class="ring" viewBox="0 0 44 44" fill="none" stroke-width="8" aria-hidden="true">
-      <circle cx="22" cy="22" r="17" stroke="#2e4b7c"/>
-      <path stroke="#3f9a6c" d="M22 5A17 17 0 0 1 38.2572 17.0297"/>
-      <path stroke="#d6513c" d="M38.168 16.7467A17 17 0 0 1 31.7508 35.9256"/>
-      <path stroke="#b4841f" d="M31.9923 35.7533A17 17 0 0 1 11.7691 35.5768"/>
-      <path stroke="#7d8794" d="M12.0077 35.7533A17 17 0 0 1 5.832 16.7467"/></svg>"""
-    return f"""<section class="sheet" id="cover"><div class="cover">{mark}
+    return f"""<section class="sheet" id="cover"><div class="cover"><span class="cover-emblem" aria-hidden="true"></span>
       <h1>{title}</h1>
       <p class="recipient">{escape(profile["display_name"] or "독자")} 님께</p>{raw}
       <p class="period">{year} {annual["pillar_korean"]}({annual["pillar"]})년

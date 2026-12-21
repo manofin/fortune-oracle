@@ -199,10 +199,10 @@ def test_cover_cross_summary_privacy_and_notices(bundle):
     assert all(word not in html for word in pdf.FORBIDDEN)
     assert "http://" not in html and "https://" not in html
     assert "file://" in html and ".woff2" in html
-    mark = re.search(r"<svg\b.*?</svg>", html, re.S)[0]
-    assert re.findall(r'stroke="(#[a-f0-9]{6})"', mark) == [
-        "#2e4b7c", "#3f9a6c", "#d6513c", "#b4841f", "#7d8794",
-    ]
+    assert html.count('class="cover-emblem"') == 1
+    assert '<span class="cover-emblem" aria-hidden="true"></span>' in sheet(html, "cover")
+    emblem = pdf.STATIC / "icons/compass-full-light.svg"
+    assert emblem.is_file() and emblem.as_uri() in html
     assert re.search(r'<span class="cross-pole" data-method="bazi">‘[^’]+’</span>', html)
     toc = re.search(r'<nav class="toc card".*?</nav>', sheet(html, "cover"), re.S)[0]
     assert "이 리포트의 구성" in toc and "1부 성향" in toc and "2부 시기" in toc
