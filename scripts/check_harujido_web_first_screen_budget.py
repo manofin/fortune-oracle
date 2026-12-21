@@ -22,8 +22,9 @@ from tempfile import TemporaryDirectory
 REPO = Path(__file__).resolve().parents[1]
 STATIC = REPO / "web/harujido_web/static"
 # One theme is downloaded. Budget for the larger dark SVG.
-TEXT_ASSETS = ("index.html", "fonts.css", "style.css", "icons/compass-full-dark.svg", "birth-calendar.js", "app.js",
-               "share-card.js", "integrated-card.js", "reading-flow.js")
+TEXT_ASSETS = ("index.html", "fonts.css", "style.css", "theme.css", "theme-dark.css", "theme.js",
+               "icons/compass-full-dark.svg", "birth-calendar.js", "app.js", "share-card.js",
+               "integrated-card.js", "reading-flow.js")
 FONT_ASSETS = ("fonts/pretendard-core.woff2",)
 # Issue #12 ("첫 화면 예산 300KB 안팎") is the basis for the 300 KiB budget.
 # A 2.5% rounding allowance gives 307.5 KiB, or int(300 * 1024 * 1.025) = 314,880 B.

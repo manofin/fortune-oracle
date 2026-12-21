@@ -20,6 +20,7 @@
 {% include "fragments/site-icons.html" %}
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/samples.css">
+{% include "fragments/theme-head.html" %}
 </head>
 <body>
   <a class="skip" href="#legal-main">안내 본문으로 이동</a>
@@ -27,6 +28,7 @@
     <div class="topbar">
       <a class="brand" href="/" aria-label="하루지도 홈"><span class="brand-mark" aria-hidden="true"></span> 하루지도</a>
       <nav class="topnav" aria-label="페이지 이동"><a href="/samples">리포트 예시 <span aria-hidden="true">↗</span></a></nav>
+      {% include "fragments/theme-toggle.html" %}
     </div>
   </header>
 

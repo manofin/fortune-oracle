@@ -1,0 +1,42 @@
+/* The media attribute selects this palette before first paint, including without JavaScript. */
+:root {
+  color-scheme: dark;
+  --paper: #17231f;
+  --white: #202f29;
+  --ink: #f0f1e7;
+  --green: #a3d5b8;
+  --muted: #b4c4b7;
+  --line: #4a5d50;
+  --accent: #ffab8e;
+  --danger: #ffab8e;
+  --backdrop: #07100bd9;
+  --chart-down: #9bcaff;
+  --dock-bg: #0e1714;
+  --sys-bazi-accent: #f2806a; --sys-bazi-bg: #36211d; --sys-bazi-ink: #ffb8a6; --sys-bazi-border: #c0624e;
+  --sys-ziwei-accent: #c4a0f0; --sys-ziwei-bg: #2b2436; --sys-ziwei-ink: #ddc8fa; --sys-ziwei-border: #8e6fb8;
+  --sys-western-accent: #86b0f5; --sys-western-bg: #1d2a3b; --sys-western-ink: #bcd3fb; --sys-western-border: #5f84bf;
+  --sys-vedic-accent: #f0c43a; --sys-vedic-bg: #302b14; --sys-vedic-ink: #f8dc84; --sys-vedic-border: #b0921e;
+  --sys-qimen-accent: #6fd0c3; --sys-qimen-bg: #18302d; --sys-qimen-ink: #a6e6dc; --sys-qimen-border: #4c9a90;
+  --soft: #2c3e34;
+  --control: #819789;
+  --on-green: #142c21;
+}
+
+:root.concern-preview {
+  --paper: #161f1b;
+  --card: #202c25;
+  --soft: #283a30;
+  --ink: #edf2eb;
+  --muted: #bac9be;
+  --pine: #a7d7bf;
+  --primary-text: #152720;
+  --cinnabar: #ffad97;
+  --line: #53665a;
+}
+
+.brand-mark { background-image: url("/assets/icons/compass-full-dark.svg"); }
+.sheet .cover-emblem { background-image: url("/assets/icons/compass-small-dark.svg"); }
+.chapter-body .chapter-summary, .integrated-result .reading-lead { box-shadow: 0 6px 18px rgb(0 0 0 / 38%); }
+@media (max-width: 45rem) {
+  #bottom-menu { box-shadow: 0 -6px 18px rgb(0 0 0 / 38%); }
+}

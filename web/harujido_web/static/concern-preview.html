@@ -1,13 +1,17 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" class="concern-preview">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f4ed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161f1b" media="(prefers-color-scheme: dark)">
   <meta name="robots" content="noindex, nofollow">
   <title>고민 첫 줄 · 하루지도</title>
 {% include "fragments/site-icons.html" %}
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/concern-preview.css">
+{% include "fragments/theme-head.html" %}
   <script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script>
   <script src="/assets/concern-preview.js" defer></script>
 </head>
@@ -15,6 +19,7 @@
   <header class="masthead">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span> 하루지도</a>
     <span class="badge">별도 프리뷰 · 고민 첫 줄</span>
+    {% include "fragments/theme-toggle.html" %}
   </header>
   <main>
     <section class="card" id="concern-profile-section" aria-label="출생정보">

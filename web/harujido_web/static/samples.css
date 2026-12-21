@@ -1,20 +1,13 @@
 @charset "UTF-8";
 /* The public reading shelf uses the same paper, forest, and cinnabar as the home page. */
 :root{
-  color-scheme:light dark;
+  color-scheme:light;
   --paper:#f6f4ed;--white:#fffdf7;--ink:#192f29;--green:#174d3d;
   --muted:#53675c;--line:#c9cfc2;--accent:#a6422d;--danger:#a6422d;
   --soft:#e8ede3;--control:#748374;--on-green:#fffdf5;--backdrop:#10241cca;
   --side:clamp(1rem,4vw,3.5rem);
   font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;
   color:var(--ink);background:var(--paper);font-synthesis:none;
-}
-@media(prefers-color-scheme:dark){
-  :root{
-    --paper:#17231f;--white:#202f29;--ink:#f0f1e7;--green:#a3d5b8;
-    --muted:#b4c4b7;--line:#4a5d50;--accent:#ffab8e;--danger:#ffab8e;
-    --soft:#2c3e34;--control:#819789;--on-green:#142c21;--backdrop:#07100bd9;
-  }
 }
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;word-break:keep-all;overflow-wrap:anywhere;line-height:1.6}
@@ -39,9 +32,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible,.
 .brand-mark {
   width: 1.65rem; height: 1.65rem; flex: none; forced-color-adjust: none;
   background: url("/assets/icons/compass-full-light.svg") center / contain no-repeat;
-}
-@media (prefers-color-scheme: dark) {
-  .brand-mark { background-image: url("/assets/icons/compass-full-dark.svg"); }
 }
 .topnav a{display:inline-flex;align-items:center;gap:.55rem;min-height:44px;font-size:.875rem;font-weight:600;text-decoration:none}
 @media(hover:hover){

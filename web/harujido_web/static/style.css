@@ -1,6 +1,6 @@
 @charset "UTF-8";
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --paper: #f6f4ed;
   --white: #fffdf7;
   --ink: #192f29;
@@ -34,27 +34,6 @@
   color: var(--ink);
   background: var(--paper);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #17231f;
-    --white: #202f29;
-    --ink: #f0f1e7;
-    --green: #a3d5b8;
-    --muted: #b4c4b7;
-    --line: #4a5d50;
-    --accent: #ffab8e;
-    --chart-down: #9bcaff;
-    --dock-bg: #0e1714;
-    --sys-bazi-accent: #f2806a; --sys-bazi-bg: #36211d; --sys-bazi-ink: #ffb8a6; --sys-bazi-border: #c0624e;
-    --sys-ziwei-accent: #c4a0f0; --sys-ziwei-bg: #2b2436; --sys-ziwei-ink: #ddc8fa; --sys-ziwei-border: #8e6fb8;
-    --sys-western-accent: #86b0f5; --sys-western-bg: #1d2a3b; --sys-western-ink: #bcd3fb; --sys-western-border: #5f84bf;
-    --sys-vedic-accent: #f0c43a; --sys-vedic-bg: #302b14; --sys-vedic-ink: #f8dc84; --sys-vedic-border: #b0921e;
-    --sys-qimen-accent: #6fd0c3; --sys-qimen-bg: #18302d; --sys-qimen-ink: #a6e6dc; --sys-qimen-border: #4c9a90;
-    --soft: #2c3e34;
-    --control: #819789;
-    --on-green: #142c21;
-  }
-}
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
@@ -79,15 +58,11 @@ body:not([data-state=reading]) .skip-reading, body[data-state=reading] .skip-inp
   width: 1.65rem; height: 1.65rem; flex: none; forced-color-adjust: none;
   background: url("/assets/icons/compass-full-light.svg") center / contain no-repeat;
 }
-@media (prefers-color-scheme: dark) {
-  .brand-mark { background-image: url("/assets/icons/compass-full-dark.svg"); }
-}
 .topnav a { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; font-size: .875rem; font-weight: 600; text-decoration: none; }
 .topnav { display: flex; flex-wrap: wrap; gap: 0 clamp(.75rem, 2.5vw, 1.75rem); justify-content: end; }
 .topnav .year-entry { color: var(--green); font-weight: 700; }
-@media (max-width: 23rem) {
-  .topbar { gap: .375rem; }
-  .topnav { gap: .625rem; }
+@media (max-width: 24rem) {
+  .topnav { column-gap: .5rem; }
   .topnav a { font-size: .8125rem; gap: .25rem; }
 }
 .topnav a:hover { color: var(--accent); text-decoration: underline; }
@@ -828,9 +803,6 @@ body:has(#profile-card:not([hidden])) #read-cta { display: none; }
 @media (forced-colors: active) {
   .cross-pole { border-bottom-color: CanvasText; }
 }
-@media (prefers-color-scheme: dark) {
-  .chapter-body .chapter-summary, .integrated-result .reading-lead { box-shadow: 0 6px 18px rgb(0 0 0 / 38%); }
-}
 .chapter-scene, .chapter-practice { padding: 12px 14px; border-radius: 8px; font-size: 16px !important; }
 /* 원국 근거 closes each chapter as a quiet footnote: the reading comes first. */
 .chapter-body .chapter-basis-foot { margin: 16px 0 0; padding: 8px 10px; border: 0; border-left: 2px solid var(--line); border-radius: 0; background: transparent; color: var(--muted); }
@@ -1021,9 +993,6 @@ body:has(#profile-card:not([hidden])) #read-cta { display: none; }
     background: var(--dock-bg);
     border-top: 1px solid var(--control);
     box-shadow: 0 -4px 16px rgb(25 47 41 / 10%);
-  }
-  @media (prefers-color-scheme: dark) {
-    #bottom-menu { box-shadow: 0 -6px 18px rgb(0 0 0 / 38%); }
   }
   body[data-state=reading]:has(#reading-panel:not([hidden])):not([data-keyboard="open"]):not(:has(dialog[open], #profile-card:not([hidden]), #invite-reading:not([hidden]), input:focus, select:focus, textarea:focus)) #bottom-menu {
     display: grid;

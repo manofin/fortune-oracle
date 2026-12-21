@@ -43,9 +43,10 @@ def test_public_header_uses_one_decorative_compass_in_both_themes(app, page, css
     assert html.count('<span class="brand-mark" aria-hidden="true"></span> 하루지도</a>') == 1
     path = f"/assets/{css}.css"
     assert f'href="{path}"' in html
-    sheet = client.get(path).text
-    for theme in ("light", "dark"):
-        assert f"/assets/icons/compass-full-{theme}.svg" in sheet
+    assert "/assets/icons/compass-full-light.svg" in client.get(path).text
+    dark = "/assets/theme-dark.css"
+    assert html.index(f'href="{path}"') < html.index(f'href="{dark}" media="(prefers-color-scheme: dark)"')
+    assert "/assets/icons/compass-full-dark.svg" in client.get(dark).text
 
 
 def test_common_og_html_uses_configured_origin_without_session_or_query(tmp_path):

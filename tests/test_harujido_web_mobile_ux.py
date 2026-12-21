@@ -79,7 +79,7 @@ def test_bottom_menu_surface_differs_from_content_and_meets_contrast():
     declarations = {line.strip() for line in dock_rule.splitlines()}
     assert {"background: var(--dock-bg);", "border-top: 1px solid var(--control);"} <= declarations
 
-    dark_css = css.split("@media (prefers-color-scheme: dark) {", 1)[1]
+    dark_css = (STATIC / "theme-dark.css").read_text(encoding="utf-8")
     for scheme, theme_css, expected in (("light", css, "#e7e2d5"), ("dark", dark_css, "#0e1714")):
         design_theme = re.search(rf"^  {scheme}:\n((?:^    .*\n)+)", frontmatter, re.M)[1]
         root_rule = re.search(r":root\s*\{([^}]*)\}", theme_css)[1]

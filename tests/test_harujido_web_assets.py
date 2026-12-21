@@ -22,6 +22,7 @@ def test_asset_route_never_serves_template_source(app, filename):
 
 
 @pytest.mark.parametrize("filename", [
+    "theme.js", "theme.css", "theme-dark.css",
     "app.js", "style.css", "manifest.webmanifest", "icons/icon-192.png", "fonts/pretendard-core.woff2",
     "icons/compass-full-dark.svg", "icons/compass-full-light.svg", "icons/compass-small-dark.svg",
     "icons/compass-small-light.svg", "icons/favicon.svg", "icons/favicon.ico",
