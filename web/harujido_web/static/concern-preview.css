@@ -11,20 +11,6 @@
   --line: #ccd4c8;
   font-family: Pretendard, system-ui, sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --paper: #161f1b;
-    --card: #202c25;
-    --soft: #283a30;
-    --ink: #edf2eb;
-    --muted: #bac9be;
-    --pine: #a7d7bf;
-    --primary-text: #152720;
-    --cinnabar: #ffad97;
-    --line: #53665a;
-  }
-}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
@@ -69,9 +55,6 @@ button:not(:disabled):hover { border-color: var(--pine); }
 .brand-mark {
   width: 1.5rem; height: 1.5rem; flex: none; forced-color-adjust: none;
   background: url("/assets/icons/compass-full-light.svg") center / contain no-repeat;
-}
-@media (prefers-color-scheme: dark) {
-  .brand-mark { background-image: url("/assets/icons/compass-full-dark.svg"); }
 }
 .badge { color: var(--pine); background: var(--soft); border-radius: 2rem; padding: .15rem .65rem; }
 .badge, .note, footer, .profile-actions { font-size: .875rem; }

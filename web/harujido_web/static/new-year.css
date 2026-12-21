@@ -120,9 +120,6 @@
   display: inline-block; width: 2rem; height: 2rem;
   background: url("/assets/icons/compass-small-light.svg") center / contain no-repeat;
 }
-@media (prefers-color-scheme: dark) {
-  .sheet .cover-emblem { background-image: url("/assets/icons/compass-small-dark.svg"); }
-}
 .sheet .badge { margin-right: .5em; font-size: .875rem; color: var(--muted); }
 .sheet table { border-collapse: collapse; width: 100%; margin: 1rem 0; text-align: center; }
 .sheet th, .sheet td { border-bottom: 1px solid var(--line); padding: .5rem 0; }

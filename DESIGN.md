@@ -131,9 +131,9 @@ components:
 
 ## Colors
 
-- `light`와 `dark`의 기본 키는 [style.css](web/harujido_web/static/style.css)의 `--paper`, `--white`, `--ink`, `--green`, `--muted`, `--line`, `--accent`, `--soft`, `--control`, `--on-green`, `--chart-down`, `--dock-bg`에 대응한다. `--white`는 테마별 문서 바탕이다. `--line`은 장식 구분선이고 `--control`은 구분 자체가 중요한 입력·버튼 윤곽에 쓴다. 주홍 `--accent`는 포커스·핵심 강조선처럼 면적이 작은 곳에 쓴다.
+- `light`와 `dark`의 기본 키는 [style.css](web/harujido_web/static/style.css)와 [theme-dark.css](web/harujido_web/static/theme-dark.css)의 `--paper`, `--white`, `--ink`, `--green`, `--muted`, `--line`, `--accent`, `--soft`, `--control`, `--on-green`, `--chart-down`, `--dock-bg`에 대응한다. `--white`는 테마별 문서 바탕이다. `--line`은 장식 구분선이고 `--control`은 구분 자체가 중요한 입력·버튼 윤곽에 쓴다. 주홍 `--accent`는 포커스·핵심 강조선처럼 면적이 작은 곳에 쓴다.
 - `--dock-bg`는 모바일 하단 메뉴 바(`#bottom-menu`) 전용 표면색이다. 라이트 모드에서는 한지를 한 톤 짙게 낮춘 `#e7e2d5`, 다크 모드에서는 먹녹을 가라앉힌 `#0e1714`를 쓴다. 메뉴 바를 `--paper` 배경, `--white` 풀이 카드, `--soft` 패널과 구분해 풀이 카드가 먼저 눈에 들어오게 한다.
-- 다크모드는 `prefers-color-scheme`을 따르고 `color-scheme: light dark`를 유지한다. `--paper` → `--white` → `--soft` 순으로 면의 명도를 높이고, 테마마다 본문·강조색과 대비를 확인한다. 새 화면의 넓은 면과 일반 텍스트에는 브랜드 색조가 있는 토큰을 쓰고, 필터 반전과 네온 발광은 피한다.
+- 처음에는 기기의 `prefers-color-scheme`을 따른다. 헤더 오른쪽의 달 버튼을 누르면 다크 모드로, 해 버튼을 누르면 라이트 모드로 바뀐다. 직접 고른 모드는 같은 브라우저의 다른 페이지와 탭에도 적용한다. 입력 컨트롤의 `color-scheme`, 상단 바 색상, 엠블렘, 파비콘도 함께 바꾼다. `--paper` → `--white` → `--soft` 순으로 면의 명도를 높이고, 테마마다 본문·강조색과 대비를 확인한다. 새 화면의 넓은 면과 일반 텍스트에는 브랜드 색조가 있는 토큰을 쓰고, 필터 반전과 네온 발광은 피한다.
 - 체계별 색은 `--sys-<체계>-accent`, `-bg`, `-ink`, `-border` 네 값으로 한 벌이다. 사주(`bazi`)는 테라코타, 자미(`ziwei`)는 자수정, 점성술(`western`)은 사파이어, 베딕(`vedic`)은 사프란, 기문(`qimen`)은 비취다. 양쪽 테마에서 사주와 베딕의 색조 차이를 유지하고, 색을 구별하기 어려워도 이름으로 식별할 수 있게 한다. 통합 리포트의 출생 시각 기문국 근거에 비취색을 쓴다.
 - `elements`는 두 테마가 공유하는 `--wood`, `--fire`, `--earth`, `--metal`, `--water`다. 명식과 오행 표에는 한글·한자 또는 오행 이름을 함께 표시한다. `hero-sample`, `pillar-divider`, `dialog-backdrop`은 메인 CSS에서 해당 요소에만 쓰는 색이다. 샘플 페이지는 [samples.css](web/harujido_web/static/samples.css)의 자체 면색과 테두리로 같은 브랜드를 이어 간다.
 

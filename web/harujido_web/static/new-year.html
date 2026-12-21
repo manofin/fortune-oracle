@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/samples.css">
   <link rel="stylesheet" href="/assets/new-year.css">
+{% include "fragments/theme-head.html" %}
   <script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script>
   <script src="/assets/samples.js" defer></script>
 </head>
@@ -33,6 +34,7 @@
     <div class="topbar">
       <a class="brand" href="/" aria-label="하루지도 홈"><span class="brand-mark" aria-hidden="true"></span> 하루지도</a>
       <nav class="topnav" aria-label="페이지 이동"><a href="/">무료 풀이 홈 <span aria-hidden="true">↗</span></a></nav>
+      {% include "fragments/theme-toggle.html" %}
     </div>
   </header>
   <main>

@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f4ed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17231f" media="(prefers-color-scheme: dark)">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <title>두 사람의 궁합 · 하루지도</title>
@@ -17,12 +20,16 @@
 {% include "fragments/site-icons.html" %}
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/style.css">
+{% include "fragments/theme-head.html" %}
   <script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script>
   <script src="/assets/invite.js" defer></script>
 </head>
 <body>
   <header class="hero">
-    <div class="topbar"><a class="brand" href="/" aria-label="하루지도 홈"><span class="brand-mark" aria-hidden="true"></span> 하루지도</a></div>
+    <div class="topbar">
+      <a class="brand" href="/" aria-label="하루지도 홈"><span class="brand-mark" aria-hidden="true"></span> 하루지도</a>
+      {% include "fragments/theme-toggle.html" %}
+    </div>
   </header>
   <main class="invite-page">
     <h1 id="invite-title">두 사람의 궁합</h1>

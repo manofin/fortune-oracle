@@ -154,6 +154,20 @@ def test_public_pages_link_manifest_and_icons(app, page):
     }
 
 
+@pytest.mark.parametrize("page", PAGES)
+def test_public_pages_offer_one_theme_toggle_and_keep_the_system_fallback(app, page):
+    app.config["CONCERN_PREVIEW_ENABLED"] = True
+    html = app.test_client().get(page).text
+    head, body = html.split("</head>", 1)
+    assert head.count('<script src="/assets/theme.js"></script>') == 1
+    assert head.index("/assets/theme.css") < head.index("/assets/theme-dark.css") < head.index("/assets/theme.js")
+    dark = next(link for link in links(head) if link.get("href") == "/assets/theme-dark.css")
+    assert dark["media"] == "(prefers-color-scheme: dark)" and dark["blocking"] == "render"
+    header = body.split("</header>", 1)[0]
+    assert body.count('class="theme-toggle"') == 1
+    assert '<button type="button" class="theme-toggle" aria-label="다크 모드" aria-pressed="false" hidden>' in header
+
+
 @pytest.mark.parametrize("name", ["favicon.svg", "favicon.ico", "apple-touch-icon.png"])
 def test_browser_default_paths_serve_the_same_icon(app, name):
     client = app.test_client()

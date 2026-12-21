@@ -99,7 +99,9 @@ def assert_layout(page):
     mark = page.locator("header.masthead .brand-mark[aria-hidden='true']")
     expect(mark).to_be_visible()
     expect(mark).to_have_css("background-image", re.compile(r"compass-full-(light|dark)\.svg"))
-    assert not page.locator("svg, img, canvas, [role='progressbar'], [class*='strength'], [id*='chart']").count()
+    expect(page.locator("header.masthead .theme-toggle svg[aria-hidden=true]")).to_have_count(1)
+    assert page.locator("svg").count() == 1
+    assert not page.locator("img, canvas, [role='progressbar'], [class*='strength'], [id*='chart']").count()
     expect(page.locator("main")).not_to_contain_text(re.compile(r"극신약|극신강|12개월|3년 흐름|유료 목차|두께"))
     assert page.evaluate("localStorage.length === 0 && sessionStorage.length === 0")
 
