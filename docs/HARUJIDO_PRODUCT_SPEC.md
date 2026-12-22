@@ -46,7 +46,7 @@
 - `여기까지 무료` 문구는 홈에 한 번만 표시한다. 다음 대운의 시작 연도는 무료로 알리고 그 해석은 정밀 풀이에서 다룬다.
 - 홈의 풀이 하단에는 다중 카드·주제 칩 대신 `/2027`로 연결되는 한 줄 신년 리포트 안내와 `#read-cta` 바로가기를 둔다. 정밀 풀이 미리보기·목차·유료 경계(`여기까지 무료`, `미리보기`, `잠김`)는 `/samples`에서 제공한다.
 - 홈과 `/samples`에서는 가격(3,900원·9,900원)을 노출하지 않고, `/2027`의 관심 버튼 옆에는 `가설 가격 · 판매 준비 중 · 청구되지 않음`을 표시한다. 결제·권한 확인은 별도 작업이다.
-- `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`, `HARUJIDO_WEB_MAIL_ORDER_NUMBER`, `HARUJIDO_WEB_PRIVACY_CONTACT`가 설정되면 `/`, `/2027`, `/samples`, `/terms` 하단과 `/terms#business`에 환경변수 기반으로 표시한다.
+- `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`, `HARUJIDO_WEB_MAIL_ORDER_NUMBER`, `HARUJIDO_WEB_SUPPORT_PHONE`, `HARUJIDO_WEB_PRIVACY_CONTACT`가 설정되면 `/`, `/2027`, `/samples`, `/terms`, `/privacy`, `/invite/`, `/preview/concern` 하단과 `/terms#business`에 환경변수 기반으로 표시한다. `/`, `/2027`, `/samples`, `/privacy`, `/invite/`, `/preview/concern` 하단에는 `이용약관 · 취소·환불 규정 · 사업자 정보 · 개인정보 처리방침` 링크를 노출하고, `/terms`에서는 제1조~제8조 이용약관, 3영업일 환불 처리 기준, 법정 거래기록 보존기간(5년·3년·6개월)을 안내한다.
 
 결제·정밀 풀이 화면에는 카운트다운 타이머, 검증되지 않은 후기 점수·별점, `반드시`·`100%` 같은 과장된 확신 문구를 넣지 않는다. 가격 설득은 근거·범위·환불 조건의 투명한 고지로만 한다. 이 규격은 `scripts/check_harujido_web_premium_interest_browser.py`, `scripts/check_harujido_web_product_samples_browser.py`, `tests/test_harujido_web_paywall_boundary.py`가 검사한다.
 

@@ -319,7 +319,7 @@ summary::marker { color: var(--green); }
 .error { color: var(--accent); border-inline-start: 3px solid; padding: .75rem; margin-block: .5rem; background: var(--white); white-space: pre-line; }
 footer { display: flex; justify-content: space-between; gap: 1rem; padding-block: 1.4rem 2rem; border-top: 1px solid var(--line); }
 footer > span { flex: none; font-size: .75rem; font-weight: 700; letter-spacing: .08em; }
-.footer-meta { display: grid; gap: .4rem; }
+.footer-meta { display: grid; gap: .4rem; min-width: 0; }
 .footer-business { margin: 0; font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
 footer a { color: var(--green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 footer a:hover { color: var(--accent); }

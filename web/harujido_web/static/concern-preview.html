@@ -134,8 +134,12 @@
     </section>
   </main>
   <footer>
-    <p id="concern-disclaimer"></p>
-    <a href="/privacy">개인정보 처리방침</a>
+    <span>하루지도</span>
+    <div class="footer-meta">
+      <p id="concern-disclaimer"></p>
+      <p><a href="/terms">이용약관</a> · <a href="/terms#refund">취소·환불 규정</a> · <a href="/terms#business">사업자 정보</a> · <a href="/privacy">개인정보 처리방침</a></p>
+      {% if business.line %}<p class="footer-business">{{ business.line }}</p>{% endif %}
+    </div>
   </footer>
 </body>
 </html>
