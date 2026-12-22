@@ -183,8 +183,9 @@ function invalidateBrowserState(message = "", sibling = false) {
   const writing = draft && saveOperation?.writing;
   cancelPending(); ++sessionGeneration; sessionController?.abort(); sessionController = null;
   sessionInitialization = null; sessionReady = false; csrf = ""; profile = null; formStartedDay = "";
-  if (sibling && saveOperation?.choiceActive) {
+  if (saveOperation?.choiceActive) {
     saveOperation.choiceActive = false;
+    if (!sibling) addEventListener("popstate", forgetView, {once:true});
     history.back();
   }
   if (!writing) { saveOperation = null; saving = false; }
@@ -2506,6 +2507,8 @@ async function reconcileProfileSave(isCurrent, originalError, operation) {
       readingNeedsReload = true;
       if (operation.leftForm) {
         operation.writing = false;
+        syncSaveButton();
+        showError("reading-error", originalError.message || "세션 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
         return;
       }
       unconfirmedEdit = submittedProfile;
@@ -2514,9 +2517,6 @@ async function reconcileProfileSave(isCurrent, originalError, operation) {
     return;
   }
   const sameSession = synced.csrf === requestCsrf;
-  if (operation.edit && (!sameSession || !submittedProfileMatches(submittedProfile, synced.profile))) {
-    return invalidateChangedEdit();
-  }
   if (sameSession && synced.profile && !changed && !submittedProfileMatches(submittedProfile, synced.profile)) {
     applySessionHeaders(synced);
     keepPreviousReadingAfterSave(originalError, operation);
@@ -2530,6 +2530,7 @@ async function reconcileProfileSave(isCurrent, originalError, operation) {
   resetRouteState();
   setReadingWindow(synced.reading_window);
   if (!sameSession || !submittedProfileMatches(submittedProfile, profile)) {
+    if (operation.edit) return invalidateChangedEdit();
     resetInviteControls();
     hidePremiumInterest();
     forgetView();
@@ -2692,7 +2693,7 @@ $("birth-form").addEventListener("submit", async event => {
     if (saveOperation === operation) {
       if (mine === null || mine === generation) busy(false);
       saveOperation = null; saving = false; syncSaveButton();
-      if (operation.leftForm && $("profile-card").hidden) {
+      if (operation.leftForm && !readingNeedsReload && $("profile-card").hidden) {
         const destination = viewFromAddress();
         if (destination && destination !== document.body.dataset.route && (destination !== "integrated" || integratedEnabled)) {
           loadView(destination);

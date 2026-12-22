@@ -297,6 +297,27 @@ def recovered_choice(page, detailed=False, city="뉴욕", date="19900517", time=
     expect(page.locator("#profile-choice")).to_be_visible()
 
 
+@pytest.mark.parametrize("detailed", [False, True])
+def test_sibling_delete_consumes_choice_history(page, detailed):
+    seed(page)
+    page.goto("/samples")
+    recovered_choice(page, detailed)
+    # Only the deletion signal arrives, without an earlier profile-invalidated.
+    other = page.context.new_page()
+    other.goto("/samples")
+    token = other.request.get("/api/session").json()["csrf"]
+    assert other.request.delete("/api/profile", headers={"X-CSRF-Token": token}).ok
+    page.evaluate("addEventListener('popstate', () => window.popped = true, {once:true})")
+    other.evaluate("new BroadcastChannel('harujido-browser-state').postMessage('profile-deleted')")
+    page.wait_for_function("window.popped", timeout=5000)
+    expect(page.locator("#profile-choice")).to_be_hidden()
+    expect(page.locator("#wizard-year")).to_have_value("")
+    expect(page.locator("#profile-card")).to_be_hidden()
+    assert page.url.endswith("/")
+    page.go_back()
+    assert page.url.endswith("/" if detailed else "/samples")
+
+
 def test_replacement_without_location(page, preview):
     seed(page, birthplace_text="서울", latitude=37.57, longitude=126.98,
          use_true_solar_time=True, solar_longitude=126.98, gender="male", display_name="가상")
@@ -812,6 +833,24 @@ def test_unconfirmed_edit_return(page, width, back, offline):
     assert page.request.get("/api/session").json()["profile"]["birth_time"] == expected
     expect(page.locator("#birth-time")).to_have_value(expected)
     expect(page.locator("#reading-lead")).to_contain_text("기미시" if back else "무오시")
+
+
+def test_leaving_pending_edit_before_both_requests_fail(page):
+    start_edit(page, 390)
+    held = []
+    page.route("**/api/profile", lambda route: held.append(route), times=1)
+    page.route("**/api/session", lambda route: route.abort(), times=1)
+    with page.expect_request("**/api/profile"):
+        page.locator("#save-button").click()
+    page.go_back()
+    expect(page.locator("#profile-card")).to_be_hidden()
+    held[0].abort()
+    expect(page.locator("#reading-error")).to_contain_text("인터넷 연결")
+    expect(page.locator("#save-button")).to_be_enabled()
+    with page.expect_response("**/api/session"):
+        open_reading_view(page, "integrated")
+    result(page)
+    expect(page.locator("#reading-error")).to_be_hidden()
 
 
 if __name__ == "__main__":

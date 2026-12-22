@@ -1403,33 +1403,18 @@ def submit_uncertain_integrated_edit(page, failure):
     page.route("**/api/profile", lose_reply, times=1)
     with page.expect_response("**/api/session") as session:
         page.locator("#save-button").click()
+    expect(page.locator("#form-error")).to_be_visible()
     return session.value
 
 
 @pytest.mark.parametrize("failure", ["before-send", "http-500"])
-def test_uncertain_edit_without_a_matching_save_clears_the_form(integrated_edit_at_rollover, failure):
-    page, _ = integrated_edit_at_rollover
+def test_unchanged_profile_after_uncertain_save_restores_the_integrated_reading(preview, integrated_edit_at_rollover, failure):
+    page, after = integrated_edit_at_rollover
+    _, app = preview
     session = submit_uncertain_integrated_edit(page, failure)
     assert session.ok and session.json()["profile"]["birth_date"] == "1983-05-17"
     assert not session.json()["profile"]["display_name"]
 
-    expect(page.locator("#entry-error")).to_be_focused()
-    expect(page.locator("#profile-card")).to_be_hidden()
-    expect(page.locator("#birth-date")).to_have_value("")
-    expect(page.locator("#reading-panel")).to_be_hidden()
-
-
-def reject_integrated_edit(page):
-    page.route("**/api/profile", lambda route: route.fulfill(
-        status=400, json={"error": "invalid_profile", "text": "출생정보 확인 오류"}), times=1)
-    page.locator("#save-button").click()
-    expect(page.locator("#form-error")).to_be_visible()
-
-
-def test_rejected_edit_restores_the_integrated_reading(preview, integrated_edit_at_rollover):
-    page, after = integrated_edit_at_rollover
-    _, app = preview
-    reject_integrated_edit(page)
     app.config["NOW"] = after
     page.clock.set_fixed_time(after)
     held, requests = [], []
@@ -1462,7 +1447,8 @@ def test_unchanged_profile_confirmation_does_not_survive_a_session_swap(
         context, browser, preview, integrated_edit_at_rollover, held_check):
     page, _ = integrated_edit_at_rollover
     base, _ = preview
-    reject_integrated_edit(page)
+    session = submit_uncertain_integrated_edit(page, "before-send")
+    assert session.ok and session.json()["profile"]["birth_date"] == "1983-05-17"
 
     if held_check:
         pending = []
@@ -1504,14 +1490,16 @@ def test_uncertain_profile_save_confirmation_failure_allows_a_fresh_reading(
     _, app = preview
     failure = {"status": 503, "json": {"text": "일시적인 세션 확인 오류"}}
     if failure_stage == "session":
-        page.route("**/api/session", lambda route: route.fulfill(**failure), times=2)
-        assert submit_uncertain_integrated_edit(page, "before-send").status == 503
-        expect(page.locator("#form-error")).to_be_visible()
-    else:
-        reject_integrated_edit(page)
+        page.route("**/api/session", lambda route: route.fulfill(**failure), times=1)
+    session = submit_uncertain_integrated_edit(page, "before-send")
+    if failure_stage == "return":
+        assert session.ok
         page.route("**/api/compat/invite", lambda route: route.fulfill(**failure), times=1)
-    page.locator("#cancel-profile").click()
-    expect(page.locator("#reading-error")).to_contain_text("일시적인 세션 확인 오류", timeout=5000)
+        page.locator("#cancel-profile").click()
+        expect(page.locator("#reading-error")).to_contain_text("일시적인 세션 확인 오류", timeout=5000)
+    else:
+        assert session.status == 503
+        page.locator("#cancel-profile").click()
     expect(page.locator("#integrated-result")).to_be_hidden()
     expect(page.locator("#premium-interest")).to_be_hidden()
 
