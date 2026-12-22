@@ -47,6 +47,8 @@ def preview():
         app = create_app({"SECRET_KEY": secrets.token_hex(32), "WEB_STORE": str(Path(temp) / "qa.sqlite3"),
                           "START_CLEANUP": False, "COOKIE_SECURE": False, "INTEGRATED_ENABLED": True,
                           "BIRTH_LOCATION_ENABLED": True, "NOW": datetime(2026, 10, 28, 1, tzinfo=timezone.utc)})
+        # Match the static budget preview. A random port in canonical/share URLs changes gzip size.
+        app.context_processor(lambda: {"public_origin": "http://localhost"})
         with make_server("127.0.0.1", 0, app, threaded=True) as server:
             thread = threading.Thread(target=server.serve_forever)
             thread.start()

@@ -1,4 +1,5 @@
 """Synthetic loopback regressions for entry recovery and optional chart failures."""
+import sys
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -6,7 +7,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from check_harujido_web_entry_wizard_browser import check_keyboard_layout
 from check_harujido_web_reading_flow_browser import start_preview
-from harujido_web_browser_forms import open_birth_form, open_reading_view
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_reading_view
 
 
 @pytest.fixture(scope="module")
@@ -28,8 +29,9 @@ def page(preview, request):
     enabled = getattr(request, "param", True)
     server.app.config.update(INTEGRATED_ENABLED=enabled, BIRTH_LOCATION_ENABLED=enabled)
     origin = f"http://127.0.0.1:{server.server_port}"
-    with browser.new_context(base_url=origin, viewport={"width": 390, "height": 844},
-                             is_mobile=True, has_touch=True) as context:
+    width = request.getfixturevalue("width") if "width" in request.fixturenames else 390
+    with browser.new_context(base_url=origin, viewport={"width": width, "height": 844},
+                             is_mobile=width == 390, has_touch=width == 390) as context:
         errors = []
         context.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin + "/") else r.abort())
         tab = context.new_page()
@@ -576,7 +578,8 @@ def test_sibling_save_while_choice_is_open_keeps_entry(page):
     with other.expect_response("**/api/profile"):
         other.locator("#wizard-submit").click()
     result(other)
-    page.locator("#wizard-submit").click()
+    page.locator("#wizard-full-form").click()
+    page.locator("#save-button").click()
     expect(page.locator("#profile-choice")).to_be_visible()
     page.evaluate("window.received = ''")
     open_birth_form(other)
@@ -585,6 +588,10 @@ def test_sibling_save_while_choice_is_open_keeps_entry(page):
         other.locator("#save-button").click()
     page.wait_for_function("window.received === 'profile-invalidated'")
     expect(page.locator("#profile-choice")).to_be_hidden()
+    expect(page.locator("#profile-card")).to_be_visible()
+    page.go_back()
+    expect(page.locator("#profile-card")).to_be_hidden()
+    assert page.url.endswith("/")
     expect(page.locator("#wizard-year")).to_have_value("1990")
     page.locator("#wizard-submit").click()
     expect(page.locator("#profile-choice")).to_be_visible()
@@ -674,6 +681,8 @@ def test_leaving_unconfirmed_edit_cannot_overwrite_it(page, during_check):
     page.locator("#save-button").click()
     expect(page.locator("#form-error")).to_be_visible()
     expect(page.locator("#save-button")).to_be_enabled()
+    # Keep the return check offline so reopening still uses the old state tag.
+    page.route("**/api/session", lambda route: route.abort(), times=1)
     if during_check:
         held = []
         page.route("**/api/session", lambda route: held.append(route), times=1)
@@ -684,6 +693,7 @@ def test_leaving_unconfirmed_edit_cannot_overwrite_it(page, during_check):
         held[0].abort()
     else:
         page.locator("#cancel-profile").click()
+    expect(page.locator("#reading-error")).to_be_visible()
     expect(page.locator("#save-button")).to_be_enabled()
     page.evaluate("location.hash = '#form-card'")
     expect(page.locator("#profile-card")).to_be_visible()
@@ -720,3 +730,89 @@ def test_retry_after_lost_save_and_lost_check_stays_an_edit(page, name):
     assert retry.value.request.headers["x-harujido-profile-source"] == "edit"
     result(page)
     assert page.request.get("/api/session").json()["profile"]["display_name"] == name
+
+
+def start_edit(page, width):
+    assert page.viewport_size["width"] == width
+    page.add_init_script("window.BroadcastChannel = undefined")
+    seed(page)
+    page.goto("/")
+    result(page)
+    open_birth_form(page)
+    page.locator("#birth-time").fill("13:10")
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize("stage", ["lost", "retry-delete", "retry-change", "cancel-delete"])
+def test_lost_edit_clears_stale_profile(page, width, stage):
+    start_edit(page, width)
+    other = page.context.new_page()
+    other.goto("/")
+    result(other)
+    writes = []
+    page.on("request", lambda req: writes.append(req) if req.method == "PUT" else None)
+    held = []
+    page.route("**/api/profile", lambda route: held.append(route), times=1)
+    with page.expect_request("**/api/profile"):
+        page.locator("#save-button").click()
+    if stage != "lost":
+        page.route("**/api/session", lambda route: route.abort(), times=1)
+        held[0].abort()
+        expect(page.locator("#form-error")).to_be_visible()
+    if stage == "retry-change":
+        seed(other, birth_time="15:00")
+    else:
+        open_delete_dialog(other)
+        with other.expect_response("**/api/profile"):
+            other.locator("#confirm-delete").click()
+    if stage == "lost":
+        held[0].abort()
+    elif stage == "cancel-delete":
+        page.locator("#cancel-profile").click()
+    else:
+        page.locator("#save-button").click()
+    expect(page.locator("#entry-error")).to_be_focused()
+    expect(page.locator("#entry-error")).to_contain_text("새로고침")
+    expect(page.locator("#profile-card")).to_be_hidden()
+    expect(page.locator("#reading-panel")).to_be_hidden()
+    expect(page.locator("#birth-date")).to_have_value("")
+    expect(page.locator("#wizard-year")).to_have_value("")
+    page.locator("#birth-form").evaluate("form => form.requestSubmit()")
+    assert len(writes) == 1
+    if stage != "retry-change":
+        assert page.request.get("/api/session").json()["profile"] is None
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize("back", [False, True])
+@pytest.mark.parametrize("offline", [False, True])
+def test_unconfirmed_edit_return(page, width, back, offline):
+    start_edit(page, width)
+
+    def lose_reply(route):
+        if back:
+            assert route.fetch().ok
+        route.abort()
+
+    page.route("**/api/profile", lose_reply, times=1)
+    page.route("**/api/session", lambda route: route.abort(), times=2 if offline else 1)
+    page.locator("#save-button").click()
+    expect(page.locator("#form-error")).to_be_visible()
+    if back:
+        page.go_back()
+    else:
+        page.locator("#cancel-profile").click()
+    expect(page.locator("#profile-card")).to_be_hidden()
+    if offline:
+        expect(page.locator("#reading-error")).to_be_visible()
+        open_reading_view(page, "integrated")
+    result(page)
+    expect(page.locator("#reading-error")).to_be_hidden()
+    expected = "13:10" if back else "12:00"
+    assert page.request.get("/api/session").json()["profile"]["birth_time"] == expected
+    expect(page.locator("#birth-time")).to_have_value(expected)
+    expect(page.locator("#reading-lead")).to_contain_text("기미시" if back else "무오시")
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, *sys.argv[1:]]))

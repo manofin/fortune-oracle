@@ -54,7 +54,7 @@ if (location.search) history.replaceState(history.state, "", location.pathname +
 let csrf = "", profile = null, generation = 0, pending = new AbortController(), deleting = false;
 let recoveredProfile = null, entryStarted = false;
 // An edit whose outcome is still unknown.
-let unconfirmedEdit = null;
+let unconfirmedEdit = null, readingNeedsReload = false;
 let sessionReady = false, sessionInitialization = null, saving = false, busyState = false;
 let sessionController = null, sessionGeneration = 0, saveOperation = null, browserStateChannel = null;
 let browserStateTag = "", sessionExpiresAtMs = 0, serverReadingDay = "";
@@ -183,6 +183,10 @@ function invalidateBrowserState(message = "", sibling = false) {
   const writing = draft && saveOperation?.writing;
   cancelPending(); ++sessionGeneration; sessionController?.abort(); sessionController = null;
   sessionInitialization = null; sessionReady = false; csrf = ""; profile = null; formStartedDay = "";
+  if (sibling && saveOperation?.choiceActive) {
+    saveOperation.choiceActive = false;
+    history.back();
+  }
   if (!writing) { saveOperation = null; saving = false; }
   if (!draft) unconfirmedEdit = null;
   if (draft) {
@@ -2271,6 +2275,22 @@ function recheckIntegratedTiming(retry = false) {
 
 async function loadView(view) {
   if (checkLocalSessionExpiry() || !profile || !sessionReady || deleting || (view === "integrated" && !integratedEnabled)) return;
+  if (readingNeedsReload && $("profile-card").hidden) {
+    const mine = cancelPending();
+    try {
+      const synced = await api("/api/session", {inspectSession:true});
+      if (mine !== generation || !$("profile-card").hidden) return;
+      if (synced.csrf !== csrf || !synced.profile) return invalidateChangedEdit();
+      profile = synced.profile;
+      applySessionHeaders(synced);
+      resetRouteState();
+      setReadingWindow(synced.reading_window);
+      fillForm(profile);
+      readingNeedsReload = false;
+    } catch (err) {
+      return hideUnverifiedReading(err, mine);
+    }
+  }
   saveRoutePosition(view);
   const previous = document.body.dataset.route;
   const day = readingDayKey(), cachedView = getCachedView(view), chartResult = getCachedChart();
@@ -2461,6 +2481,12 @@ async function showProfileReading(operation, message) {
   if (operation.quick || mobileReading.matches) scrollTo({top:0, behavior:"instant"});
   else if (window.matchMedia("(max-width: 60rem)").matches) $("reading-panel").scrollIntoView({block:"start"});
 }
+function invalidateChangedEdit() {
+  forgetView();
+  invalidateBrowserState(STATE_CHANGED_MESSAGE);
+  showError("entry-error", STATE_CHANGED_MESSAGE);
+  $("entry-error").focus();
+}
 async function reconcileProfileSave(isCurrent, originalError, operation) {
   const {requestCsrf, submittedProfile} = operation;
   clearSavedReadings();
@@ -2476,11 +2502,21 @@ async function reconcileProfileSave(isCurrent, originalError, operation) {
       || (synced.csrf === requestCsrf && browserStateTag && !tag && !changed)) {
     clearResults();
     $("reading-title").textContent = "나의 하루";
-    if (operation.edit && !operation.leftForm) unconfirmedEdit = submittedProfile;
+    if (operation.edit) {
+      readingNeedsReload = true;
+      if (operation.leftForm) {
+        operation.writing = false;
+        return;
+      }
+      unconfirmedEdit = submittedProfile;
+    }
     showProfileError(originalError);
     return;
   }
   const sameSession = synced.csrf === requestCsrf;
+  if (operation.edit && (!sameSession || !submittedProfileMatches(submittedProfile, synced.profile))) {
+    return invalidateChangedEdit();
+  }
   if (sameSession && synced.profile && !changed && !submittedProfileMatches(submittedProfile, synced.profile)) {
     applySessionHeaders(synced);
     keepPreviousReadingAfterSave(originalError, operation);
@@ -2513,14 +2549,17 @@ async function chooseProfile(operation) {
   const dialog = $("profile-choice");
   // A same-URL entry lets Back dismiss the modal without consuming the form.
   history.pushState(null, "");
+  operation.choiceActive = true;
   dialog.returnValue = "cancel";
   const action = await new Promise(resolve => {
     const leave = () => {
       if (saveOperation !== operation) return resolve("cancel");
+      operation.choiceActive = false;
       history.back();
     };
     dialog.addEventListener("close", leave, {once:true});
     addEventListener("popstate", () => {
+      operation.choiceActive = false;
       dialog.removeEventListener("close", leave);
       if (dialog.open) dialog.close("cancel");
       resolve(dialog.returnValue);
@@ -2580,9 +2619,12 @@ $("birth-form").addEventListener("submit", async event => {
         return;
       }
       if (saveOperation !== operation || deleting) return;
-      if (synced.csrf === csrf && submittedProfileMatches(unconfirmedEdit, synced.profile)) {
+      if (synced.csrf !== csrf || !synced.profile) return invalidateChangedEdit();
+      if (submittedProfileMatches(unconfirmedEdit, synced.profile)) {
         profile = synced.profile;
         applySessionHeaders(synced);
+      } else if (responseStateTag(synced) !== browserStateTag || JSON.stringify(synced.profile) !== JSON.stringify(profile)) {
+        return invalidateChangedEdit();
       }
       unconfirmedEdit = null; operation.checking = false;
     }
@@ -3079,6 +3121,7 @@ const entry = $("entry-wizard"), citySelect = $("wizard-city-select");
 let calendar = "solar", selectedHour = "";
 function resetWizard() {
   recoveredProfile = null; entryStarted = false; unconfirmedEdit = null;
+  readingNeedsReload = false;
   entry.reset();
   setHourMode(false);
   wizardCalendar("solar");
@@ -3289,6 +3332,10 @@ function restorePreservedIntegratedReading() {
 
 function finishProfileEditReturn() {
   const destination = viewFromAddress(), route = document.body.dataset.route;
+  if (profile && readingNeedsReload) {
+    loadView(destination || route || defaultView);
+    return true;
+  }
   if (destination && destination !== route) return false;
   const origin = profileFormOrigin;
   const restoreScroll = hasMountedIntegratedReading() && origin?.view === route && origin.hash === location.hash;
