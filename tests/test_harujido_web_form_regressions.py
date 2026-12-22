@@ -35,17 +35,18 @@ def test_form_jump_uses_card_and_preserves_input_focus():
     source = (STATIC / "app.js").read_text()
     start = source.index("document.querySelectorAll('a[href=\"#form-card\"]')")
     handler = source[start:source.index("function clearBirthTimeError", start)]
-    assert "preventDefault" not in handler
+    assert "if (!openProfileForm()) event.preventDefault()" in handler
     result = subprocess.run(["node", "-e", """
 const calls = [], frames = [], listeners = [];
 let viewBeforeForm, profileFormOrigin, scrollY = 0;
+const profile = null, saving = false, copyEntry = () => true;
 const location = {hash:""}, viewFromAddress = () => location.hash.startsWith("#chapter-") ? "integrated" : undefined;
 const card = {hidden:true};
 const $ = id => id === "profile-card" ? card : ({focus: options => calls.push([id, options])});
 const requestAnimationFrame = callback => frames.push(callback);
 const document = {body:{dataset:{}}, querySelectorAll: selector => {
  if (selector !== 'a[href="#form-card"]') throw Error(selector);
- return [0, 1, 2].map(() => ({addEventListener: (type, callback) => {
+ return [0, 1, 2, 3, 4, 5].map(() => ({addEventListener: (type, callback) => {
   if (type !== "click") throw Error(type);
   listeners.push(callback);
  }}));
@@ -75,7 +76,7 @@ for (const [index, click] of listeners.entries()) {
 }
 """], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    assert (STATIC / "index.html").read_text().count('href="#form-card"') == 3
+    assert (STATIC / "index.html").read_text().count('href="#form-card"') == 6
     assert 'id="form-card"' in (STATIC / "index.html").read_text()
     assert "#form-card { scroll-margin-top: 20px; }" in (STATIC / "style.css").read_text()
 
@@ -98,8 +99,10 @@ submit();
 if (!error || !focused) throw Error("Missing field feedback");
 """], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    saved = source[start:source.index('$("profile-card").hidden = true', start)]
-    assert saved.index("profile = result.profile;") < saved.index("fillForm(profile);")
+    saved = source[start:source.index("  } catch (err)", start)]
+    assert saved.index("profile = result.profile;") < saved.index("await showProfileReading(operation,")
+    show = source[source.index("async function showProfileReading"):source.index("async function reconcileProfileSave")]
+    assert show.index("fillForm(profile);") < show.index('$("profile-card").hidden = true')
     assert 'id="birth-time-error"' in (STATIC / "index.html").read_text()
 
 
@@ -112,7 +115,8 @@ def test_timezone_select_and_saved_custom_zone():
     start = source.index("function setBirthZone")
     end = source.index("function fillForm", start)
     result = subprocess.run(["node", "-e", """
-const elements = {};
+const elements = {}, profile = null, saveOperation = null;
+function syncSaveButton() {}
 const $ = id => elements[id] ||= {value:"", hidden:false, disabled:false, required:false, setAttribute(k,v) {this[k]=v;}, focus() {this.focused=true;}};
 const showError = (id, message) => { $(id).message = message; };
 const TZ_LABEL = {"Asia/Seoul":"한국 시간"};

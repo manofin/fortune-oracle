@@ -1699,10 +1699,12 @@ def test_uncertain_profile_save_requires_same_session_and_matching_profile(conte
         page.locator("#birth-date").fill("1994-01-20")
         with page.expect_response("**/api/session"):
             page.locator("#save-button").click()
-        expect(page.locator("#form-error")).to_contain_text("다른 탭이나 세션에서 출생정보가 바뀌었어요")
+        expect(page.locator("#entry-error")).to_contain_text("새로고침")
+        expect(page.locator("#entry-error")).to_be_focused()
+        expect(page.locator("#profile-card")).to_be_hidden()
         expect(page.locator("#status")).not_to_contain_text("출생정보가 저장된 것을 확인했어요")
-        expect(page.locator("#display-name")).to_have_value("내가작성한별명")
-        expect(page.locator("#birth-date")).to_have_value("1994-01-20")
+        expect(page.locator("#display-name")).to_have_value("")
+        expect(page.locator("#birth-date")).to_have_value("")
         expect(page.locator("#reading-panel")).to_be_hidden()
         assert page.evaluate("!shareSource && !viewCache.size && !cachedChart && !routePositions.size")
     finally:

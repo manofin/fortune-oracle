@@ -594,3 +594,51 @@ def test_unsaved_reading_hides_nested_failures_even_on_partial_success(
     broken.assert_called_once()
     assert response.status_code == status
     assert response.json["computed"] is (status == 200)
+
+
+def test_replace_retires_previous_invite_only_after_matching_write(app, monkeypatch):
+    client, auth = owner(app)
+    token = create_invite(client, auth)
+    app.config["BIRTH_LOCATION_ENABLED"] = False
+    headers = {**auth, "X-Harujido-Profile-Source": "replace"}
+    assert client.put("/api/profile", json=PARTNER, headers=headers).status_code == 409
+    headers["X-Harujido-State"] = client.get("/api/session").headers["X-Harujido-State"]
+    store = app.extensions["harujido_store"]
+    save = store.save
+
+    def concurrent_save(key, profile, **kwargs):
+        assert save(key, service.validate_birth(PROFILE))
+        return save(key, profile, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "save", concurrent_save)
+        assert client.put("/api/profile", json=PARTNER, headers=headers).status_code == 409
+    assert preview(client, token).status_code == 200
+    headers["X-Harujido-State"] = client.get("/api/session").headers["X-Harujido-State"]
+    assert client.put("/api/profile", json=PARTNER, headers=headers).status_code == 200
+    assert_inactive(client, token)
+
+
+def test_edit_keeps_invite_and_rejects_a_profile_changed_elsewhere(app, monkeypatch):
+    client, auth = owner(app)
+    token = create_invite(client, auth)
+    headers = {**auth, "X-Harujido-Profile-Source": "edit",
+               "X-Harujido-State": client.get("/api/session").headers["X-Harujido-State"]}
+    edited = {**PROFILE, "display_name": "가상 수정"}
+    store = app.extensions["harujido_store"]
+    save = store.save
+
+    def concurrent_save(key, profile, **kwargs):
+        assert save(key, service.validate_birth(PARTNER))
+        return save(key, profile, **kwargs)
+
+    assert client.put("/api/profile", json=edited, headers=headers).status_code == 200
+    assert preview(client, token).status_code == 200
+    assert client.put("/api/profile", json=PROFILE, headers=headers).json["error"] == "profile_changed"
+    headers["X-Harujido-State"] = client.get("/api/session").headers["X-Harujido-State"]
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "save", concurrent_save)
+        assert client.put("/api/profile", json=PROFILE, headers=headers).status_code == 409
+    assert client.get("/api/session").json["profile"]["birth_date"] == PARTNER["birth_date"]
+    # A page opened before the update sends neither header and can still save.
+    assert client.put("/api/profile", json=PROFILE, headers=auth).status_code == 200

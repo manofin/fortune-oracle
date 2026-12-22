@@ -20,14 +20,20 @@ def test_non_ascii_csrf_and_methods(app):
     client = app.test_client(); headers = session(client)
     assert client.put('/api/profile', headers=headers, json=PROFILE).status_code == 200
     before = client.get('/api/session').json['profile']
-    assert client.put('/api/profile', headers={'X-CSRF-Token': secrets.token_hex(32) + 'é'}, json=PROFILE).status_code == 403
+    non_ascii = {'X-CSRF-Token': secrets.token_hex(32) + 'é'}
+    assert client.put('/api/profile', headers=non_ascii, json=PROFILE).status_code == 403
+    assert client.post('/api/chart', headers=non_ascii, json={'solar_longitude': 0}).status_code == 403
     assert client.get('/api/session').json['profile'] == before
     for path, method in [('/api/profile', 'POST'), ('/api/chart', 'PUT'), ('/api/session', 'DELETE')]:
         for browser in (client, app.test_client()):
             response = browser.open(path, method=method)
             assert response.status_code == 405 and response.is_json
             allowed = {value.strip() for value in response.headers['Allow'].split(',')}
-            expected = {'PUT', 'DELETE', 'OPTIONS'} if path == '/api/profile' else {'GET', 'HEAD', 'OPTIONS'}
+            expected = {
+                '/api/profile': {'PUT', 'DELETE', 'OPTIONS'},
+                '/api/chart': {'GET', 'HEAD', 'POST', 'OPTIONS'},
+                '/api/session': {'GET', 'HEAD', 'OPTIONS'},
+            }[path]
             assert allowed == expected and method not in allowed
             assert response.headers['Cache-Control'] == 'no-store'
             assert 'Set-Cookie' not in response.headers

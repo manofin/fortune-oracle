@@ -239,7 +239,7 @@ def test_wizard_and_concern_show_the_same_pre_submit_feedback(tmp_path, width):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(url)
-        page.locator(".hero .cta").click()
+        expect(page.locator("#wizard-year")).to_be_in_viewport()
         page.locator('[data-calendar="lunar"]').click()
         for part, value in (("year", "1987"), ("month", "8"), ("day", "23")):
             page.locator("#wizard-" + part).fill(value)
@@ -249,21 +249,21 @@ def test_wizard_and_concern_show_the_same_pre_submit_feedback(tmp_path, width):
         page.locator("#wizard-leap").check()
         expect(note).to_be_hidden()
         expect(page.locator("#wizard-date-error")).to_contain_text("윤달이 없어요")
-        page.locator("#wizard-date-next").click()
+        page.locator("#wizard-submit").click()
         expect(page.locator("#wizard-year")).to_be_visible()
         page.locator('[data-calendar="solar"]').click()
         expect(page.locator("#wizard-leap")).not_to_be_checked()
         expect(page.locator("#wizard-date-error")).to_be_hidden()
         page.locator('[data-calendar="lunar"]').click()
-        page.locator("#wizard-date-next").click()
-        page.locator('[data-time=""]').click()
-        page.locator("#wizard-city-skip").click()
-        page.locator('[data-gender="unknown"]').click()
-        page.locator("#wizard-name-next").click()
-        expect(page.locator("#wizard-summary")).to_contain_text("음력 1987년 8월 23일(양력 1987년 10월 15일)")
-        capture(page, "wizard-summary")
-        page.locator("#wizard-close").click()
+        page.locator("#wizard-submit").click()
+        expect(page.locator("#birth-input-label")).to_contain_text("음력 1987년 8월 23일(양력 1987년 10월 15일)")
+        capture(page, "entry-result")
         expect(note).to_be_empty()
+        # The inline flow has now saved a profile. Start the concern form empty.
+        open_delete_dialog(page)
+        page.locator("#confirm-delete").click()
+        expect(page.locator("#wizard-year")).to_be_visible()
+        assert page.request.get(url + "/api/session").json()["profile"] is None
         page.goto(url + "/preview/concern")
         page.locator('[name="birth_calendar"]').select_option("lunar")
         field = page.locator('[name="birth_date"]')
@@ -392,16 +392,14 @@ def test_wizard_forgets_leap_month_and_location_after_submission_and_deletion(tm
     with preview(tmp_path) as url, sync_playwright() as p, p.chromium.launch() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         page.goto(url)
-        page.locator(".hero .cta").click()
+        expect(page.locator("#wizard-year")).to_be_in_viewport()
         page.locator('[data-calendar="lunar"]').click()
         for part, value in (("year", "1987"), ("month", "6"), ("day", "1")):
             page.locator("#wizard-" + part).fill(value)
         page.locator("#wizard-leap").check()
-        page.locator("#wizard-date-next").click()
+        page.locator("#choose-hours").click()
         page.locator("#wizard-hours button", has_text="오시").click()
         page.locator("#wizard-city-select").select_option(label="뉴욕")
-        page.locator('[data-gender="female"]').click()
-        page.locator("#wizard-name-next").click()
         with page.expect_response("**/api/profile") as response:
             page.locator("#wizard-submit").click()
         assert response.value.ok
@@ -411,9 +409,12 @@ def test_wizard_forgets_leap_month_and_location_after_submission_and_deletion(tm
             page.locator("#confirm-delete").click()
         assert response.value.ok
         expect(page.locator("#birth-input-label")).to_be_empty()
-        expect(page.locator("#wizard-summary")).to_be_empty()
+        expect(page.locator("#wizard-year")).to_have_value("")
         expect(page.locator("#wizard-city-select")).to_have_value("")
         expect(page.locator("#wizard-leap")).not_to_be_checked()
-        expect(page.locator('[data-calendar="solar"]')).to_have_attribute("aria-checked", "true")
-        assert page.evaluate("""!wizard.leap && !wizard.city && !wizard.time && !wizard.date && !wizard.name &&
-            wizard.gender === 'unknown' && wizard.precision === 'exact' && wizard.calendar === 'solar'""")
+        expect(page.locator('[data-calendar="solar"]')).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#gender")).to_have_value("unknown")
+        expect(page.locator("#display-name")).to_have_value("")
+        expect(page.locator("#birth-time")).to_have_value("")
+        assert page.evaluate("""!selectedHour && !savedCityChoice && calendar === 'solar' &&
+            birthTimePrecision === 'exact' && !wizardDateInput() && entryTime() === ''""")

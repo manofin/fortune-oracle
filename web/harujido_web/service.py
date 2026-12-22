@@ -341,6 +341,20 @@ def new_year_keyword(payload):
             "basis": f"태어난 날의 첫 글자가 ‘{STEM_KOREAN[day[0]]}’일 때 정미년의 ‘정’은 ‘{name}’에 해당해요. {basis}"}
 
 
+def solar_comparison(profile, payload):
+    """Calculate only the alternate clock on a copy of the saved civil birth."""
+    if (not profile.get("birth_time") or profile.get("birth_time_precision", "exact") != "exact"
+            or not isinstance(payload, dict) or set(payload) != {"solar_longitude"}):
+        raise InvalidProfile("정확한 출생시각과 경도를 확인해 주세요.")
+    alternate = profile.copy()
+    _validate_birth_location({"use_true_solar_time": True, **payload}, alternate)
+    result = calculate_bazi_from_profile(alternate)
+    if result.ok is not True or not result.eight_char:
+        return {"ok": False}
+    return {"ok": True, "pillars": {key: result.eight_char.get(key) for key in ("day", "time")},
+            "solar_time_correction": free_solar_time_correction(result.solar_time_correction)}
+
+
 def chart(profile, now=None):
     today = local_today(profile, now=now)
     result = calculate_bazi_from_profile(profile, reference_date=today.isoformat())

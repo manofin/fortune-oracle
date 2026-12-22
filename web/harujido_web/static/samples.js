@@ -677,14 +677,14 @@
           const {status, data} = await requestJSON("/api/profile", {
             method: "DELETE", headers: {"X-CSRF-Token": token}
           });
-          notifyBrowserState();
+          notifyBrowserState(); notifyBrowserState("profile-deleted");
           if (mine !== generation) throw new Error("stale");
           if (status !== 401 && (status !== 200 || data?.ok !== true)) throw new Error("delete_unconfirmed");
           invalidate("이 브라우저의 정보를 삭제했어요. 샘플은 계속 읽을 수 있어요.");
           deletionComplete = true;
           deleteStatus.textContent = "이 브라우저의 출생정보와 이용 기록을 삭제했어요.";
         } catch (_) {
-          notifyBrowserState();
+          notifyBrowserState(); notifyBrowserState("profile-deleted");
           invalidate("삭제 완료를 확인하지 못했어요. 삭제 창에서 다시 시도해 주세요.");
           deleteStatus.textContent = "삭제 완료를 확인하지 못했어요. 연결을 확인하고 삭제하기를 다시 눌러 주세요.";
         } finally {

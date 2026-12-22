@@ -47,6 +47,8 @@ def preview():
         app = create_app({"SECRET_KEY": secrets.token_hex(32), "WEB_STORE": str(Path(temp) / "qa.sqlite3"),
                           "START_CLEANUP": False, "COOKIE_SECURE": False, "INTEGRATED_ENABLED": True,
                           "BIRTH_LOCATION_ENABLED": True, "NOW": datetime(2026, 10, 28, 1, tzinfo=timezone.utc)})
+        # Match the static budget preview. A random port in canonical/share URLs changes gzip size.
+        app.context_processor(lambda: {"public_origin": "http://localhost"})
         with make_server("127.0.0.1", 0, app, threaded=True) as server:
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
@@ -254,12 +256,21 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="Directory for the JSON measurement")
+    parser.add_argument("--verify-entry-qa", action="store_true", help="Compare this run with the entry QA record")
     args = parser.parse_args()
     with preview() as origin, sync_playwright() as playwright, playwright.chromium.launch() as browser:
         anonymous = measure(browser, origin)
         returning = measure(browser, origin, seed_profile(playwright, origin))
         result = json.dumps({"chromium": browser.version, "budget_bytes": BUDGET_BYTES,
                              "anonymous": anonymous, "returning": returning}, ensure_ascii=False, indent=2)
+        if args.verify_entry_qa:
+            from check_harujido_web_first_screen_budget import measure as static_measure
+            sizes = static_measure()
+            record = (ROOT / "docs/qa/easy-home-entry/README.md").read_text(encoding="utf-8")
+            expected = [sizes["text_bytes"], sizes["font_bytes"], anonymous["bytes"], BUDGET_BYTES, returning["bytes"]]
+            line = next(line for line in record.splitlines() if "첫 화면의 압축 텍스트" in line)
+            actual = [int(n.replace(",", "")) for n in re.findall(r"([0-9,]+)B", line)]
+            assert actual == expected, (actual, expected)
         print(result)
         if args.output:
             args.output.mkdir(parents=True, exist_ok=True)

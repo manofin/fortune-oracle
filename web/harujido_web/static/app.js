@@ -52,6 +52,9 @@ const channelEntry = channelMarkers.length === 1 && ["naver", "kakao", "insta", 
 let entryMeasured = false, channelMeasured = false;
 if (location.search) history.replaceState(history.state, "", location.pathname + location.hash);
 let csrf = "", profile = null, generation = 0, pending = new AbortController(), deleting = false;
+let recoveredProfile = null, entryStarted = false;
+// An edit whose outcome is still unknown.
+let unconfirmedEdit = null, readingNeedsReload = false;
 let sessionReady = false, sessionInitialization = null, saving = false, busyState = false;
 let sessionController = null, sessionGeneration = 0, saveOperation = null, browserStateChannel = null;
 let browserStateTag = "", sessionExpiresAtMs = 0, serverReadingDay = "";
@@ -174,10 +177,26 @@ function cancelPending() {
   refreshIntegratedChart = null; preservedIntegratedEdit = null;
   hidePremiumInterest(); return ++generation;
 }
-function invalidateBrowserState(message = "") {
+function invalidateBrowserState(message = "", sibling = false) {
+  // Any sibling change may be a deletion, so only never-saved input survives it.
+  const draft = sibling && !profile && entryStarted;
+  const writing = draft && saveOperation?.writing;
   cancelPending(); ++sessionGeneration; sessionController?.abort(); sessionController = null;
   sessionInitialization = null; sessionReady = false; csrf = ""; profile = null; formStartedDay = "";
-  saveOperation = null; saving = false; empty(); $("birth-form").reset(); $("birth-time").disabled = true;
+  if (saveOperation?.choiceActive) {
+    saveOperation.choiceActive = false;
+    if (!sibling) addEventListener("popstate", forgetView, {once:true});
+    history.back();
+  }
+  if (!writing) { saveOperation = null; saving = false; }
+  if (!draft) unconfirmedEdit = null;
+  if (draft) {
+    recoveredProfile = null;
+    $("profile-choice").close("cancel");
+    busy(false);
+    return;
+  }
+  empty(); $("birth-form").reset(); $("birth-time").disabled = true;
   $("delete-dialog").close(); showError("form-error", ""); busy(false); $("status").textContent = message;
 }
 const STATE_CHANGED_MESSAGE = "다른 탭에서 출생정보나 세션이 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.";
@@ -188,6 +207,7 @@ function checkLocalSessionExpiry() {
   return true;
 }
 const defaultView = integratedEnabled ? "integrated" : "today";
+if (!integratedEnabled) $("daily-result").after($("gender-help"));
 const readingViews = ["today", "tomorrow", "month", "dday", "compat", "integrated", "chart"];
 function viewFromAddress() {
   // The integrated table of contents uses native chapter anchors.
@@ -209,6 +229,10 @@ function connectBrowserState() {
     browserStateChannel = new BroadcastChannel("harujido-browser-state");
     browserStateChannel.onmessage = event => {
       if (event.data === "profile-invalidated") {
+        if (profile || !entryStarted) forgetView();
+        invalidateBrowserState("다른 탭에서 출생정보가 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.", true);
+      } else if (event.data === "profile-deleted") {
+        // Deletion also clears input this tab has not saved yet.
         forgetView();
         invalidateBrowserState("다른 탭에서 출생정보가 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.");
       } else if (event.data === "compat-invite-changed") {
@@ -218,9 +242,9 @@ function connectBrowserState() {
     };
   } catch (_) { /* Browsers that block channels still revalidate restored pages. */ }
 }
-function notifyBrowserState() {
+function notifyBrowserState(signal = "profile-invalidated") {
   // Transient same-origin signal only: no identity, profile, URL or storage.
-  try { browserStateChannel?.postMessage("profile-invalidated"); } catch (_) { /* optional coordination */ }
+  try { browserStateChannel?.postMessage(signal); } catch (_) { /* optional coordination */ }
 }
 function measure(event, view) {
   if (!csrf) return;
@@ -260,7 +284,12 @@ function koreanDate(iso) {
   return `${m}월 ${d}일 (${"일월화수목금토"[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
 }
 function syncSaveButton() {
+  // Freeze the submitted draft through session recovery and the write.
+  $("entry-wizard").inert = $("birth-form").inert = saving && !!(sessionInitialization || saveOperation?.writing || saveOperation?.checking);
   $("cancel-profile").disabled = saving || deleting;
+  $("wizard-submit").disabled = busyState || saving || deleting || (!sessionReady && !!sessionInitialization);
+  if (saving) $("wizard-submit").textContent = "저장하고 있어요…";
+  else syncEntryLabels();
   $("save-button").disabled = busyState || saving || deleting || (!sessionReady && !!sessionInitialization);
 }
 function busy(value) {
@@ -323,7 +352,7 @@ async function api(path, options = {}) {
       // invite recipient handles its own session refresh and retry.
       if (!inspectSession && (sessionLost || csrfInvalid || profileChanged) && profile !== null && isCurrent()) {
         forgetView();
-        invalidateBrowserState(data.error === "profile_changed" ? STATE_CHANGED_MESSAGE : error.message);
+        invalidateBrowserState(data.error === "profile_changed" ? STATE_CHANGED_MESSAGE : error.message, profileChanged && acceptStateTag);
       }
       throw error;
     }
@@ -508,14 +537,15 @@ function empty() {
   clearInviteReading();
   showError("invite-profile-notice", "");
   savedCityChoice = "";
+  $("profile-choice").close("cancel");
   resetInviteControls();
   $("profile-card").hidden = true;
-  if ($("entry-wizard").open) $("entry-wizard").close();
   resetWizard();
   monthResizeObserver?.disconnect(); monthResizeObserver = null;
   clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
   clearDailyMetadata();
+  clearClockLead();
   drawSolarBasis(null);
   showBirthLabel(null);
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
@@ -547,8 +577,8 @@ function syncSolarFields(event) {
   const isShichen = hasTime && birthTimePrecision === "shichen";
   const wasChecked = toggle.checked;
   toggle.disabled = !hasTime || isShichen;
-  // A saved shichen preference is inactive until the user supplies an exact time.
-  if (!hasTime) toggle.checked = false;
+  // Restoring an inactive preference is different from choosing to clear the time.
+  if (event?.target === $("unknown-time") && event.target.checked) toggle.checked = false;
   if (!toggle.checked) {
     savedSolarLongitude = undefined;
     if ((wasChecked || event?.target === toggle) && birthLocationEnabled && !$("birth-latitude").value) {
@@ -561,7 +591,9 @@ function syncSolarFields(event) {
       ? "저장한 진태양시 보정은 정확한 출생시각을 입력하면 적용해요."
       : "정확한 출생시각을 직접 입력하면 진태양시를 켤 수 있어요.");
   } else {
-    note.textContent = hasTime
+    note.textContent = !hasTime && toggle.checked
+      ? "저장한 진태양시 보정은 정확한 출생시각을 입력하면 적용해요."
+      : hasTime
       ? "기본은 현지 시계 시각이에요. 진태양시는 태어난 곳의 해를 기준으로 경도와 균시차를 반영한 시각이에요."
       : "정확한 출생시각을 입력하면 보정할 수 있어요.";
   }
@@ -617,7 +649,7 @@ function restoreSolarFields(value) {
 }
 function addBirthLocation(data) {
   const preset = cityPreset;
-  const solar = $("use-solar-time").checked && Boolean(data.birth_time);
+  const solar = $("use-solar-time").checked;
   if (solar) data.use_true_solar_time = true;
   if (preset.disabled || !preset.value) return;
   const zone = preset.selectedOptions[0].dataset.zone;
@@ -640,9 +672,16 @@ function addBirthLocation(data) {
   }
 }
 function showProfileError(error) {
+  if (saveOperation) saveOperation.writing = false;
+  syncSaveButton();
+  if (!profile && saveOperation?.quick && $("profile-card").hidden) {
+    showError("entry-error", error.message);
+    $("entry-error").focus();
+    return;
+  }
   $("profile-card").hidden = false;
   const id = {birth_date:"birth-date", birth_time:"birth-time", timezone:"birth-zone"}[error.field];
-  if (!id) { showError("form-error", error.message); return; }
+  if (!id) { showError("form-error", error.message); $("form-error").focus(); return; }
   const control = id === "birth-zone" && $("birth-zone").value === "custom" ? "birth-zone-custom" : id;
   showError(id + "-error", error.message);
   $(control).setAttribute("aria-invalid", "true");
@@ -697,14 +736,12 @@ function clearInviteReading() {
   showError("invite-save-error", "");
 }
 function prefillInviteForm(birth, error) {
-  if ($("entry-wizard").open) $("entry-wizard").close();
   fillForm({...birth, gender:"unknown"});
   showProfileError(error);
   $("profile-card").scrollIntoView({block:"start"});
 }
 function showInviteReading(birth, reading) {
   inviteReadingBirth = birth;
-  if ($("entry-wizard").open) $("entry-wizard").close();
   $("profile-card").hidden = $("empty-state").hidden = true;
   document.body.dataset.state = "invite-reading";
   $("invite-reading-title").textContent = reading.kind === "integrated" ? "여러 관점으로 읽는 나" : "오늘의 풀이";
@@ -807,7 +844,11 @@ async function bootstrap({handoff = null, data = null, existingInviteProfile = f
         if (!data.profile) prefillInviteForm(birth, err);
       }
     }
-    profile = data.profile;
+    // Keep late session data separate from the draft and the active reading.
+    recoveredProfile = !profile && !handoff && !existingInviteProfile && (entryStarted || saveOperation)
+      ? data.profile : null;
+    profile = recoveredProfile ? null : data.profile;
+    if (profile) resetWizard();
     sessionReady = true;
     const startReading = location.hash === "#start-reading" || location.hash === "#birth-form";
     if (startReading) history.replaceState(history.state, "", location.pathname);
@@ -815,7 +856,6 @@ async function bootstrap({handoff = null, data = null, existingInviteProfile = f
     if (channelEntry && !channelMeasured) { channelMeasured = true; measure("channel_visit", channelEntry); }
     setReadingWindow(data.reading_window);
     if (profile) {
-      if ($("entry-wizard").open) $("entry-wizard").close();
       fillForm(profile);
       if (!integratedEnabled && viewFromAddress() === "integrated") forgetView();
       if (handoff || existingInviteProfile) {
@@ -823,11 +863,14 @@ async function bootstrap({handoff = null, data = null, existingInviteProfile = f
       }
       await loadView(viewFromAddress() || defaultView);
     } else {
-      // A slow session response can arrive after the user has opened the form.
-      if (!viewFromAddress() || !integratedEnabled) forgetView();
+      if (recoveredProfile && !saveOperation) {
+        showError($("profile-card").hidden ? "entry-error" : "form-error",
+          "저장된 출생정보가 있어요. 풀이를 보기 전에 어느 정보로 볼지 고를 수 있어요.");
+      }
+      if (location.hash !== "#form-card" && (!viewFromAddress() || !integratedEnabled)) forgetView();
       document.body.dataset.state = "empty";
       syncEntryLabels();
-      if (startReading && !$("entry-wizard").open && $("profile-card").hidden) entryCta.click();
+      if (startReading && $("profile-card").hidden) $("wizard-year").focus();
     }
   })();
   sessionInitialization = initialization;
@@ -958,6 +1001,7 @@ function clearResults() {
   clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
   clearDailyMetadata();
+  clearClockLead();
   drawSolarBasis(null);
   showBirthLabel(null);
   clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei();
@@ -1125,7 +1169,7 @@ function integratedMethodCard(method, themes, evidence) {
   } else box.append(header);
   return box;
 }
-function drawIntegrated(result, {recordView = true} = {}) {
+function drawIntegrated(result, showTiming, {recordView = true} = {}) {
   const methods = PERSPECTIVE_IDS;
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const strings = value => Array.isArray(value) && value.every(item => typeof item === "string");
@@ -1222,7 +1266,8 @@ function drawIntegrated(result, {recordView = true} = {}) {
   // every position as 0, which would restore to the wrong chapter.
   $("integrated-result").hidden = false;
   showPremiumInterest();
-  drawTimeFrame(null);
+  // Reserve the clock and timing rows before restoring a saved chapter.
+  showTiming();
   if (story && window.HarujidoReadingFlow) {
     attached = window.HarujidoReadingFlow.attach(result, {
       failureNotice,
@@ -1768,7 +1813,7 @@ function drawSolarClock(basis, formatMinutes) {
 }
 function validatedPillarChanges(basis, pillars) {
   const changes = basis?.pillar_changes;
-  if (!basis?.applied || !changes || typeof changes !== "object" || Array.isArray(changes)) return null;
+  if (basis?.applied !== true || !pillars || !changes || typeof changes !== "object" || Array.isArray(changes)) return null;
   const keys = Object.keys(changes);
   if (basis.pillars_changed !== (keys.length > 0)) return null;
   for (const key of keys) {
@@ -1780,17 +1825,22 @@ function validatedPillarChanges(basis, pillars) {
   }
   // A single remaining change can still satisfy the flag when the other one was lost.
   const civil = basis.civil_time, solar = basis.true_solar_time;
-  if (!civil || !solar || Boolean(changes.day) !== (civil.slice(0, 10) !== solar.slice(0, 10))) return null;
-  const branch = clock => Math.floor((Number(clock.slice(11, 13)) + 1) / 2) % 12;
-  if (!changes.hour && branch(civil) !== branch(solar)) return null;
+  const matchesClock = (clock, pillar) => {
+    if (typeof clock !== "string" || !validChartDate(clock.slice(0, 10)) ||
+        !/^T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(clock.slice(10))) return false;
+    const branch = Math.floor((Number(clock.slice(11, 13)) + 1) / 2) % 12;
+    return pillarGlyphs(pillar)?.[1].han === BRANCHES[branch][0];
+  };
+  if (!matchesClock(civil, changes.hour?.before ?? pillars?.time) || !matchesClock(solar, pillars?.time) ||
+      Boolean(changes.day) !== (civil.slice(0, 10) !== solar.slice(0, 10))) return null;
   return changes;
 }
-function drawSolarComparison(basis, pillars, changes) {
-  const table = $("solar-compare"), body = table.tBodies[0];
+function drawSolarComparison(basis, pillars, changes, table = $("solar-compare")) {
+  const body = table.tBodies[0];
   table.hidden = true;
   body.replaceChildren();
   table.caption.textContent = "";
-  $("solar-guide").hidden = basis?.reason !== "disabled" && basis?.reason !== "missing_longitude";
+
   if (!changes || !Number.isFinite(basis.longitude)) return;
 
   // The server reports only changed pillars. Unchanged values are shared by both clocks.
@@ -1820,8 +1870,101 @@ function drawSolarComparison(basis, pillars, changes) {
     : summary + (day ? " 날짜가 바뀌어 일주도 달라요." : "");
   table.hidden = false;
 }
+let clockRequest = 0;
+function clearClockLead() {
+  ++clockRequest;
+  $("gender-help").hidden = true;
+  $("clock-lead").hidden = true;
+  $("clock-result").replaceChildren();
+  $("clock-result").removeAttribute("aria-busy");
+  $("clock-label").textContent = "";
+}
+function comparisonLongitude() {
+  if (!profile.birth_time || profile.birth_time_precision === "shichen") return null;
+  if (profile.use_true_solar_time) return profile.solar_longitude;
+  // With location storage off the selected city exists only for this page.
+  if (birthLocationEnabled) {
+    const preset = [...cityPreset.options].find(option => option.value === profile.birthplace_text &&
+      option.dataset.zone === profile.timezone && Number(option.dataset.lat) === profile.latitude &&
+      Number(option.dataset.lon) === profile.longitude);
+    return preset ? profile.longitude : null;
+  }
+  const city = [...cityPreset.options].find(option => option.value === savedCityChoice && option.dataset.zone === profile.timezone);
+  return city ? Number(city.dataset.lon) : null;
+}
+function readingClock(chart) {
+  const correction = chart?.solar_time_correction;
+  if (chart?.ok !== true || chart.computed !== true || !correction) return null;
+  const solar = profile.use_true_solar_time && Number.isFinite(profile.solar_longitude);
+  if (solar) return correction.applied === true && correction.longitude === profile.solar_longitude ? "solar" : null;
+  if (correction.applied === false && ["disabled", "missing_longitude"].includes(correction.reason)) return "civil";
+  return null;
+}
+async function drawClockLead(chart, loading = false) {
+  const request = ++clockRequest, signal = pending.signal;
+  const lead = $("clock-lead"), target = $("clock-result");
+  const stale = () => request !== clockRequest || signal.aborted || lead.hidden || checkLocalSessionExpiry();
+  lead.hidden = !profile.birth_time;
+  $("gender-help").hidden = !profile.birth_time || profile.gender !== "unknown";
+  if (!profile.birth_time) return;
+  const longitude = comparisonLongitude(), clock = readingClock(chart), solar = clock === "solar";
+  $("clock-label").textContent = profile.birth_time_precision === "shichen" ? "선택한 시진 기준"
+    : loading ? "풀이 기준을 확인하고 있어요…" : !clock ? "풀이 기준을 확인하지 못했어요."
+    : solar ? "진태양시 기준 풀이" : "시계 시각 기준 풀이";
+  if (!Number.isFinite(longitude)) return;
+  target.setAttribute("aria-busy", "true");
+  target.textContent = "두 시각을 비교하고 있어요…";
+  if (loading) return;
+  try {
+    if (clock) {
+      // Never replace the reading chart, cache or saved preference with the alternate result.
+      const result = solar ? chart : await api("/api/chart", {
+        method:"POST", body:JSON.stringify({solar_longitude:longitude}), signal, requireStateTag:true,
+        headers:{"X-Harujido-State":browserStateTag}
+      });
+      if (stale()) return;
+      const basis = result.solar_time_correction, pillars = result.pillars;
+      const changes = validatedPillarChanges(basis, pillars);
+      if (result.ok === true && changes && basis.longitude === longitude && basis.civil_time.slice(0,16) === profile.birth_date + "T" + profile.birth_time
+          && (solar || ((changes.hour?.before ?? pillars.time) === chart.pillars.time &&
+            (changes.day?.before ?? pillars.day) === chart.pillars.day))) {
+        const table = $("solar-compare").cloneNode(true);
+        table.id = "clock-comparison";
+        drawSolarComparison(basis, pillars, changes, table);
+        if (!table.hidden) {
+          const headers = table.tHead.rows[0].cells;
+          const day = basis.true_solar_time.slice(0,10);
+          const offset = day === profile.birth_date ? "" : day < profile.birth_date ? "전날 " : "다음 날 ";
+          headers[1].append(reportElement("span", "", profile.birth_time));
+          headers[2].textContent = "해시계(진태양시)";
+          headers[2].append(reportElement("span", "", offset + basis.true_solar_time.slice(11,19)));
+          target.replaceChildren(table);
+          target.removeAttribute("aria-busy");
+          return;
+        }
+      }
+    }
+  } catch (_) { /* The reading remains usable without a comparison. */ }
+  if (stale()) return;
+  target.removeAttribute("aria-busy");
+  const retry = reportElement("button", "text-button", "다시 비교하기");
+  retry.type = "button";
+  retry.id = "clock-retry";
+  retry.addEventListener("click", () => {
+    // The button belongs to the mounted comparison, not the aborted fetch.
+    if (request !== clockRequest || lead.hidden || saving || deleting || checkLocalSessionExpiry()) return;
+    if (clock === "civil") drawClockLead(chart);
+    else {
+      // Missing or invalid primary evidence needs a fresh GET, not an alternate chart.
+      cachedChart = null; cachedChartDay = "";
+      loadView(defaultView);
+    }
+  });
+  target.replaceChildren("두 시각을 비교하지 못했어요. ", retry);
+}
 function drawSolarBasis(basis, pillars) {
   const changes = validatedPillarChanges(basis, pillars);
+  $("solar-guide").hidden = basis?.reason !== "disabled" && basis?.reason !== "missing_longitude";
   drawSolarComparison(basis, pillars, changes);
   const details = $("solar-basis"), body = $("solar-basis-body");
   const minutes = value => `${value > 0 ? "+" : ""}${value.toFixed(2)}분`;
@@ -2034,6 +2177,7 @@ async function loadIntegratedView(mine, signal, day, cachedReport, cachedTiming)
   const expired = () => checkedDay !== readingDayKey() ||
     (chart && responseDay(chart, checkedDay) < serverReadingDay);
   const showTiming = () => {
+    drawClockLead(chart, !!pendingChart);
     if (pendingChart) {
       drawTimeFrame(null);
     } else if (!chart?.ok) {
@@ -2085,7 +2229,7 @@ async function loadIntegratedView(mine, signal, day, cachedReport, cachedTiming)
   // A report verified against bootstrap can render while its optional chart loads.
   if (pendingChart && (!browserStateTag || responseStateTag(result) !== browserStateTag)) await pendingChart;
   if (mine !== generation || (chart && !verifyReadingPair(result, chart))) return false;
-  drawIntegrated(result);
+  drawIntegrated(result, showTiming);
   report = result;
   const refreshTiming = (retry = false) => {
     if (mine !== generation || checkLocalSessionExpiry()) return false;
@@ -2105,9 +2249,8 @@ async function loadIntegratedView(mine, signal, day, cachedReport, cachedTiming)
     cachedRender = {generation:mine};
     refreshIntegratedChart = refreshTiming;
     showPremiumInterest();
-    refreshTiming(true);
+    if (!refreshTiming(true) && $("clock-result").hasAttribute("aria-busy")) drawClockLead(chart);
   };
-  showTiming();
   if (cachedReport || cachedTiming) cachedRender = {generation:mine};
   if (!cachedReport) setCachedView("integrated", result, responseDay(result, day));
   return true;
@@ -2133,6 +2276,22 @@ function recheckIntegratedTiming(retry = false) {
 
 async function loadView(view) {
   if (checkLocalSessionExpiry() || !profile || !sessionReady || deleting || (view === "integrated" && !integratedEnabled)) return;
+  if (readingNeedsReload && $("profile-card").hidden) {
+    const mine = cancelPending();
+    try {
+      const synced = await api("/api/session", {inspectSession:true});
+      if (mine !== generation || !$("profile-card").hidden) return;
+      if (synced.csrf !== csrf || !synced.profile) return invalidateChangedEdit();
+      profile = synced.profile;
+      applySessionHeaders(synced);
+      resetRouteState();
+      setReadingWindow(synced.reading_window);
+      fillForm(profile);
+      readingNeedsReload = false;
+    } catch (err) {
+      return hideUnverifiedReading(err, mine);
+    }
+  }
   saveRoutePosition(view);
   const previous = document.body.dataset.route;
   const day = readingDayKey(), cachedView = getCachedView(view), chartResult = getCachedChart();
@@ -2197,6 +2356,7 @@ async function loadView(view) {
       }
       if (cachedView || chartResult) cachedRender = {generation:mine, day:resultDay};
       renderChart(chart, day);
+      if (view === defaultView) drawClockLead(chart);
       if (result.ok !== true || (view !== "month" && result.computed !== true)) { showError("reading-error", result.text); return; }
       const month = view === "month";
       if (month) {
@@ -2218,7 +2378,11 @@ async function loadView(view) {
   }
 }
 let viewBeforeForm, profileFormOrigin;
-document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventListener("click", () => {
+document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventListener("click", event => {
+  if (!openProfileForm()) event.preventDefault();
+}));
+function openProfileForm() {
+  if (!profile && $("profile-card").hidden && (saving || !copyEntry())) return false;
   if (location.hash !== "#form-card" || !profileFormOrigin) {
     const view = document.body.dataset.route;
     viewBeforeForm = view || viewFromAddress();
@@ -2229,7 +2393,8 @@ document.querySelectorAll('a[href="#form-card"]').forEach(link => link.addEventL
   // Keep native hash navigation and history, including repeated anchor clicks.
   // Focus the one required field; the nickname is optional (#19 folds optional fields).
   requestAnimationFrame(() => $("birth-date").focus({preventScroll:true}));
-}));
+  return true;
+}
 function clearBirthTimeError() {
   showError("birth-time-error", "");
   $("birth-time").removeAttribute("aria-invalid");
@@ -2244,12 +2409,12 @@ for (const event of ["input", "change"]) {
     syncSolarFields();
   });
 }
-$("unknown-time").addEventListener("change", () => {
+$("unknown-time").addEventListener("change", event => {
   birthTimePrecision = "exact";
   clearBirthTimeError();
   $("birth-time").disabled = $("unknown-time").checked;
   if ($("unknown-time").checked) $("birth-time").value = "";
-  syncSolarFields();
+  syncSolarFields(event);
 });
 $("use-solar-time").addEventListener("change", syncSolarFields);
 birthLongitude.addEventListener("input", () => { savedSolarLongitude = undefined; syncSolarFields(); });
@@ -2263,10 +2428,13 @@ function applyCityPreset() {
 cityPreset.addEventListener("change", applyCityPreset);
 $("display-name").addEventListener("input", updateNameLimit);
 $("birth-form").addEventListener("reset", () => queueMicrotask(updateNameLimit));
-$("birth-form").addEventListener("input", () => {
+function measureFormStart() {
+  if (!profile) entryStarted = true;
   const day = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date());
   if (csrf && formStartedDay !== day) { formStartedDay = day; measure("form_started", "entry"); }
-});
+}
+$("birth-form").addEventListener("input", measureFormStart);
+$("entry-wizard").addEventListener("input", measureFormStart);
 function submittedProfileMatches(submitted, saved) {
   if (!isObject(saved)) return false;
   const text = (value, fallback = "") => (typeof value === "string" && value.trim()) || fallback;
@@ -2290,10 +2458,37 @@ function keepPreviousReadingAfterSave(error, operation) {
   if (hasMountedIntegratedReading() && operation.resume === resumeIntegratedChart) {
     preservedIntegratedEdit = {mine:generation, resume:operation.resume, tag:browserStateTag};
     if (operation.leftForm && $("profile-card").hidden) return;
+  } else if (!integratedEnabled && $("clock-result").hasAttribute("aria-busy")) {
+    drawClockLead(getCachedChart());
   }
   showProfileError(error);
 }
-async function reconcileProfileSave(isCurrent, originalError, view, refillForm, operation) {
+async function showProfileReading(operation, message) {
+  const {view, entryView, cityChoice} = operation;
+  operation.writing = false;
+  resetInviteControls();
+  savedCityChoice = birthLocationEnabled ? "" : cityChoice;
+  resetWizard();
+  fillForm(profile);
+  $("profile-card").hidden = true;
+  showError("form-error", "");
+  window.HarujidoReadingFlow?.forget();
+  $("status").textContent = message;
+  forgetView();
+  if (entryView) rememberView(view);
+  await loadView(view);
+  if (saveOperation !== operation || !profile || !$("profile-card").hidden) return;
+  $("reading-title").focus({preventScroll:true});
+  if (operation.quick || mobileReading.matches) scrollTo({top:0, behavior:"instant"});
+  else if (window.matchMedia("(max-width: 60rem)").matches) $("reading-panel").scrollIntoView({block:"start"});
+}
+function invalidateChangedEdit() {
+  forgetView();
+  invalidateBrowserState(STATE_CHANGED_MESSAGE);
+  showError("entry-error", STATE_CHANGED_MESSAGE);
+  $("entry-error").focus();
+}
+async function reconcileProfileSave(isCurrent, originalError, operation) {
   const {requestCsrf, submittedProfile} = operation;
   clearSavedReadings();
   let synced;
@@ -2308,40 +2503,78 @@ async function reconcileProfileSave(isCurrent, originalError, view, refillForm, 
       || (synced.csrf === requestCsrf && browserStateTag && !tag && !changed)) {
     clearResults();
     $("reading-title").textContent = "나의 하루";
+    if (operation.edit) {
+      readingNeedsReload = true;
+      if (operation.leftForm) {
+        operation.writing = false;
+        syncSaveButton();
+        showError("reading-error", originalError.message || "세션 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        return;
+      }
+      unconfirmedEdit = submittedProfile;
+    }
     showProfileError(originalError);
     return;
   }
   const sameSession = synced.csrf === requestCsrf;
-  if (sameSession && synced.profile && !changed) {
+  if (sameSession && synced.profile && !changed && !submittedProfileMatches(submittedProfile, synced.profile)) {
     applySessionHeaders(synced);
     keepPreviousReadingAfterSave(originalError, operation);
     return;
   }
 
   clearResults();
-  resetRouteState();
-  resetInviteControls();
-  hidePremiumInterest();
-  forgetView();
-  window.HarujidoReadingFlow?.forget();
   profile = synced.profile;
   csrf = synced.csrf;
   applySessionHeaders(synced);
+  resetRouteState();
   setReadingWindow(synced.reading_window);
   if (!sameSession || !submittedProfileMatches(submittedProfile, profile)) {
+    if (operation.edit) return invalidateChangedEdit();
+    resetInviteControls();
+    hidePremiumInterest();
+    forgetView();
+    window.HarujidoReadingFlow?.forget();
     $("reading-panel").hidden = true; $("empty-state").hidden = false;
     document.body.dataset.state = "empty";
     $("reading-title").textContent = "나의 하루";
     const conflict = new Error("다른 탭이나 세션에서 출생정보가 바뀌었어요. 입력 내용을 확인한 뒤 다시 저장해 주세요.");
-    showProfileError(!sameSession || profile ? conflict : originalError);
+    recoveredProfile = profile;
+    profile = null;
+    showProfileError(!sameSession || recoveredProfile ? conflict : originalError);
     return;
   }
-  if (refillForm()) fillForm(profile);
-  showError("form-error", "");
-  $("status").textContent = "출생정보가 저장된 것을 확인했어요.";
-  saveOperation.writing = false;
-  rememberView(view);
-  await loadView(view);
+  await showProfileReading(operation, "출생정보가 저장된 것을 확인했어요.");
+}
+async function chooseProfile(operation) {
+  const dialog = $("profile-choice");
+  // A same-URL entry lets Back dismiss the modal without consuming the form.
+  history.pushState(null, "");
+  operation.choiceActive = true;
+  dialog.returnValue = "cancel";
+  const action = await new Promise(resolve => {
+    const leave = () => {
+      if (saveOperation !== operation) return resolve("cancel");
+      operation.choiceActive = false;
+      history.back();
+    };
+    dialog.addEventListener("close", leave, {once:true});
+    addEventListener("popstate", () => {
+      operation.choiceActive = false;
+      dialog.removeEventListener("close", leave);
+      if (dialog.open) dialog.close("cancel");
+      resolve(dialog.returnValue);
+    }, {once:true, signal:pending.signal});
+    dialog.showModal();
+  });
+  if (saveOperation !== operation || !recoveredProfile || checkLocalSessionExpiry()) return false;
+  if (action === "replace") return true;
+  if (action === "keep") {
+    profile = recoveredProfile;
+    operation.cityChoice = "";
+    await showProfileReading(operation, "");
+  }
+  return false;
 }
 $("birth-form").addEventListener("submit", async event => {
   event.preventDefault(); if (deleting || saving) return;
@@ -2352,8 +2585,7 @@ $("birth-form").addEventListener("submit", async event => {
     return;
   }
   clearBirthTimeError();
-  const form = event.currentTarget, submitted = new FormData(form);
-  const formValues = new URLSearchParams(submitted).toString();
+  const submitted = new FormData(event.currentTarget);
   const data = Object.fromEntries(submitted);
   const zone = $("birth-zone").value;
   data.timezone = zone === "custom" ? $("birth-zone-custom").value : Object.keys(TZ_LABEL).find(id => TZ_LABEL[id] === zone) || zone;
@@ -2364,8 +2596,8 @@ $("birth-form").addEventListener("submit", async event => {
   const entryView = requestedEntryView();
   const view = plannedSubmitView();
   const resume = hasMountedIntegratedReading() ? resumeIntegratedChart : null;
-  const operation = {writing:false, resume}; saveOperation = operation;
-  saving = true; syncSaveButton(); showError("form-error", "");
+  const operation = {writing:false, resume, cityChoice, view, entryView, quick:!profile && $("profile-card").hidden}; saveOperation = operation;
+  saving = true; syncSaveButton(); showError("form-error", ""); showError("entry-error", "");
   let mine = null;
   try {
     addBirthLocation(data);
@@ -2377,12 +2609,35 @@ $("birth-form").addEventListener("submit", async event => {
       }
     }
     if (saveOperation !== operation || deleting || !sessionReady) return;
+    if (unconfirmedEdit && profile) {
+      // The previous write may have committed. Adopt it so this edit does not conflict with itself.
+      operation.checking = true; syncSaveButton();
+      let synced;
+      try { synced = await api("/api/session", {inspectSession:true}); }
+      catch (_) {
+        operation.checking = false;
+        if (saveOperation === operation) showProfileError(new Error("서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));
+        return;
+      }
+      if (saveOperation !== operation || deleting) return;
+      if (synced.csrf !== csrf || !synced.profile) return invalidateChangedEdit();
+      if (submittedProfileMatches(unconfirmedEdit, synced.profile)) {
+        profile = synced.profile;
+        applySessionHeaders(synced);
+      } else if (responseStateTag(synced) !== browserStateTag || JSON.stringify(synced.profile) !== JSON.stringify(profile)) {
+        return invalidateChangedEdit();
+      }
+      unconfirmedEdit = null; operation.checking = false;
+    }
+    const source = recoveredProfile ? "replace" : profile ? "edit" : "create";
+    if (source === "replace" && !await chooseProfile(operation)) return;
+    operation.edit = source === "edit";
     operation.requestCsrf = csrf;
     operation.submittedProfile = {...data};
-    if (!birthLocationEnabled) {
-      for (const key of ["birthplace_text", "latitude", "longitude"]) operation.submittedProfile[key] = profile?.[key];
+    if (!birthLocationEnabled && profile) {
+      for (const key of ["birthplace_text", "latitude", "longitude"]) operation.submittedProfile[key] = profile[key];
     }
-    mine = cancelPending(); busy(true); operation.writing = true;
+    mine = cancelPending(); operation.writing = true; busy(true);
     // A GET from the previous view can observe the new profile before this PUT
     // receives its acknowledgement. Keep the rendered result until the PUT settles.
     abortChartRequests();
@@ -2391,6 +2646,7 @@ $("birth-form").addEventListener("submit", async event => {
     // server may commit even after a sibling replaces this document's state.
     const result = await api("/api/profile", {
       method:"PUT", body:JSON.stringify(data), signal:null,
+      headers:{"X-Harujido-Profile-Source":source, "X-Harujido-State":browserStateTag},
       acceptStateTag:true,
     });
     operation.writing = false;
@@ -2399,31 +2655,32 @@ $("birth-form").addEventListener("submit", async event => {
     profile = result.profile;
     applySavedProfileHeaders(result);
     resetRouteState();
-    savedCityChoice = birthLocationEnabled ? "" : cityChoice;
-    fillForm(profile);
-    resetInviteControls();
-    $("profile-card").hidden = true;
-    // A saved profile starts a new report: the previous report's chapter must not be restored.
-    window.HarujidoReadingFlow?.forget();
     setReadingWindow(result.reading_window);
-    $("status").textContent = "출생정보를 저장했습니다.";
-    forgetView();
-    if (entryView) rememberView(view);
-    await loadView(view);
-    if (saveOperation !== operation || !profile) return;
-    $("reading-title").focus({preventScroll:true});
-    if (mobileReading.matches && view !== "integrated") scrollTo({top:0});
-    else if (window.matchMedia("(max-width: 60rem)").matches) $("reading-panel").scrollIntoView({block:"start", behavior:"auto"});
+    await showProfileReading(operation, "출생정보를 저장했습니다.");
   } catch (err) {
     const uncertain = operation.writing && (!Number.isInteger(err.status) || err.status >= 500);
     const isCurrent = () => saveOperation === operation && mine === generation;
     if (uncertain) {
       notifyBrowserState();
       if (isCurrent()) {
-        await reconcileProfileSave(isCurrent, err, view,
-          () => new URLSearchParams(new FormData(form)).toString() === formValues, operation);
+        await reconcileProfileSave(isCurrent, err, operation);
         return;
       }
+    }
+    // A conflicting edit may hold details deleted elsewhere, so it is not handed back.
+    if (operation.edit && err.status === 409 && !profile && !entryStarted && $("profile-card").hidden) {
+      showError("entry-error", STATE_CHANGED_MESSAGE);
+      $("entry-error").focus();
+      return;
+    }
+    // A sibling may have saved while this first save was still in flight.
+    if (saveOperation === operation && err.status === 409 && !isCurrent()) {
+      showProfileError(new Error("다른 탭에서 출생정보가 바뀌었어요. 입력 내용을 확인한 뒤 다시 저장해 주세요."));
+      return;
+    }
+    if (isCurrent() && err.status === 409 && !profile) {
+      recoveredProfile = null;
+      sessionReady = false;
     }
     const rejectedBeforeWrite = (err.status === 400 && err.code === "invalid_profile") || err.status === 429;
     if (operation.writing && isCurrent() && rejectedBeforeWrite) {
@@ -2436,7 +2693,7 @@ $("birth-form").addEventListener("submit", async event => {
     if (saveOperation === operation) {
       if (mine === null || mine === generation) busy(false);
       saveOperation = null; saving = false; syncSaveButton();
-      if (operation.leftForm && $("profile-card").hidden) {
+      if (operation.leftForm && !readingNeedsReload && $("profile-card").hidden) {
         const destination = viewFromAddress();
         if (destination && destination !== document.body.dataset.route && (destination !== "integrated" || integratedEnabled)) {
           loadView(destination);
@@ -2478,6 +2735,7 @@ addEventListener("pageshow", event => {
     // WebKit can restore native date fields into a newly loaded history entry
     // after the previous document's pagehide scrub. Do this once at pageshow;
     // a pending bootstrap must preserve input the user types afterwards.
+    resetWizard();
     $("birth-form").reset(); $("birth-time").disabled = true;
     $("compat-form").reset(); $("partner-time").disabled = true;
     $("date-form").reset();
@@ -2499,13 +2757,17 @@ $("confirm-delete").addEventListener("click", async () => {
   $("cancel-delete").disabled = true; $("delete-button").disabled = true;
   try {
     await api("/api/profile", {method:"DELETE", signal:null});
-    notifyBrowserState();
+    notifyBrowserState(); notifyBrowserState("profile-deleted");
     if (mine !== generation) return;
     profile = null; formStartedDay = ""; empty(); window.HarujidoReadingFlow?.forget();
     $("birth-form").reset(); $("birth-time").disabled = true;
     $("delete-dialog").close(); await bootstrap(); $("status").textContent = "출생정보를 삭제했습니다.";
+    if (!profile) {
+      scrollTo({top:0});
+      $("wizard-year").focus({preventScroll:true});
+    }
   } catch (err) {
-    notifyBrowserState();
+    notifyBrowserState(); notifyBrowserState("profile-deleted");
     if (mine !== generation) return;
     // The server may have committed deletion before delivery failed: hide stale data and resync.
     empty(); profile = null; formStartedDay = ""; $("birth-form").reset(); $("birth-time").disabled = true; $("delete-dialog").close();
@@ -2850,93 +3112,27 @@ for (const [prefix, form] of [["birth", "birth-form"], ["partner", "compat-form"
   $(form).addEventListener("reset", () => queueMicrotask(() => syncBirthCalendar(prefix)));
   syncBirthCalendar(prefix);
 }
-// Entry wizard (one question per screen). It only fills the existing birth form
-// and submits it, so validation, CSRF and error display stay in one place.
-const wizardDialog = $("entry-wizard");
-const wizardSteps = [...document.querySelectorAll("#entry-wizard .wizard-step")];
 // Clock-hour 시진 ranges used by the chart engine; each choice sends a time inside
 // its range. 자시 spans midnight, so it asks which side to keep the day pillar right.
 const WIZARD_HOURS = [["자시","23~1시",null],["축시","1~3시","02:00"],["인시","3~5시","04:00"],["묘시","5~7시","06:00"],
   ["진시","7~9시","08:00"],["사시","9~11시","10:00"],["오시","11~13시","12:00"],["미시","13~15시","14:00"],
   ["신시","15~17시","16:00"],["유시","17~19시","18:00"],["술시","19~21시","20:00"],["해시","21~23시","22:00"]];
-const wizard = {};
-function syncWizardViewport() {
-  const vv = window.visualViewport;
-  // Some keyboards shrink both viewports. Compare short screens with the height before focus.
-  const reduced = vv && (vv.offsetTop > 0 || vv.height < window.innerHeight - 80 ||
-    (vv.height < 480 && vv.height < wizard.openHeight - 1));
-  if (!wizardDialog.open || !reduced) {
-    delete wizardDialog.dataset.keyboard;
-    wizardDialog.style.marginTop = "";
-    wizardDialog.style.marginBottom = "";
-    wizardDialog.style.maxHeight = "";
-    return;
-  }
-  // The top-layer dialog's auto margins center it in the full layout viewport.
-  // Measure after compacting so each step centers in the visible area instead.
-  wizardDialog.dataset.keyboard = "open";
-  wizardDialog.style.maxHeight = `${Math.max(0, Math.floor(vv.height - 16))}px`;
-  const height = wizardDialog.getBoundingClientRect().height;
-  wizardDialog.style.marginTop = `${vv.offsetTop + Math.max(8, (vv.height - height) / 2)}px`;
-  wizardDialog.style.marginBottom = "auto";
-}
-HarujidoBirthCalendar.onDayChange(() => { if (wizardDialog.open) refreshWizardDate(); });
-wizardDialog.addEventListener("focusin", syncWizardViewport);
-wizardDialog.addEventListener("close", () => {
-  if (wizardDialog.open) return;
-  resetWizard();
-  window.visualViewport?.removeEventListener("resize", syncWizardViewport);
-  window.visualViewport?.removeEventListener("scroll", syncWizardViewport);
-  syncWizardViewport();
-});
-function wizardShow(index) {
-  wizard.step = index;
-  wizardSteps.forEach((section, i) => { section.hidden = i !== index; });
-  document.querySelectorAll("#entry-wizard .wizard-dots li").forEach((dot, i) => {
-    dot.classList.toggle("is-done", i < index); dot.classList.toggle("is-current", i === index);
-  });
-  $("wizard-back").hidden = index === 0;
-  const step = wizardSteps[index].dataset.step;
-  const heading = $("wizard-heading-" + step);
-  wizardDialog.setAttribute("aria-labelledby", heading.id);
-  $("wizard-progress").textContent = `${wizardSteps.length}단계 중 ${index + 1}단계`;
-  if (step === "confirm") wizardSummary();
-  if (step === "city") $("wizard-city-select").value = "";
-  syncWizardViewport();
-  requestAnimationFrame(() => {
-    const first = {date:"wizard-year", name:"wizard-name"}[step];
-    (first ? $(first) : heading).focus();
-  });
-}
-function wizardNext() {
-  wizardShow(wizard.step + 1);
-}
+
+const entry = $("entry-wizard"), citySelect = $("wizard-city-select");
+let calendar = "solar", selectedHour = "";
 function resetWizard() {
-  Object.assign(wizard, {step:0, gender:"unknown", date:"", dateLabel:"", leap:false, time:"",
-    precision:"exact", timeLabel:"", city:null, name:""});
-  for (const id of ["wizard-year", "wizard-month", "wizard-day", "wizard-name", "wizard-time", "wizard-city-select"]) {
-    $(id).value = "";
-  }
-  $("wizard-summary").replaceChildren();
-  $("wizard-zi").hidden = true;
-  document.querySelector(".wizard-exact").open = false;
+  recoveredProfile = null; entryStarted = false; unconfirmedEdit = null;
+  readingNeedsReload = false;
+  entry.reset();
+  setHourMode(false);
   wizardCalendar("solar");
-}
-function wizardOpen() {
-  if (profile || !wizardDialog.showModal) return false;
-  resetWizard();
-  wizard.openHeight = window.innerHeight;
-  wizardDialog.showModal();
-  window.visualViewport?.addEventListener("resize", syncWizardViewport);
-  window.visualViewport?.addEventListener("scroll", syncWizardViewport);
-  wizardShow(0);
-  $("birth-form").dispatchEvent(new Event("input"));   // same once-a-day form_started count as the form
-  return true;
+  syncEntryCity();
+  showError("entry-error", "");
 }
 function wizardCalendar(value) {
-  wizard.calendar = value;
-  document.querySelectorAll("#entry-wizard [data-calendar]").forEach(button =>
-    button.setAttribute("aria-checked", String(button.dataset.calendar === value)));
+  calendar = value;
+  entry.querySelectorAll("[data-calendar]").forEach(button =>
+    button.setAttribute("aria-pressed", String(button.dataset.calendar === value)));
   $("wizard-leap-label").hidden = $("wizard-leap").disabled = value !== "lunar";
   if (value !== "lunar") $("wizard-leap").checked = false;
   refreshWizardDate();
@@ -2947,55 +3143,44 @@ function wizardDateInput() {
   return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
 }
 function refreshWizardDate() {
-  const iso = wizardDateInput(), lunar = wizard.calendar === "lunar";
+  const iso = wizardDateInput(), lunar = calendar === "lunar";
   const preview = lunar ? HarujidoBirthCalendar.preview(iso, $("wizard-leap").checked)
     : {error:HarujidoBirthCalendar.solarError(iso)};
   const note = $("wizard-date-preview");
   note.textContent = preview?.note || "";
   note.hidden = !note.textContent;
   showError("wizard-date-error", preview?.error || "");
-  if (wizardDialog.open) syncWizardViewport();
   return preview;
 }
-function wizardDate() {
-  const iso = wizardDateInput();
-  if (!iso) return "연·월·일을 숫자로 입력해 주세요.";
-  const preview = refreshWizardDate();
-  if (preview?.error) return preview.error;
-  wizard.date = iso; wizard.leap = wizard.calendar === "lunar" && $("wizard-leap").checked;
-  wizard.dateLabel = preview?.solar ? HarujidoBirthCalendar.label({
-    birth_date:preview.solar, birth_date_input:iso, birth_calendar:"lunar", birth_leap_month:wizard.leap
-  }) : "";
-  return "";
+
+function setHourMode(shichen) {
+  $("hour-picker").hidden = !shichen;
+  $("exact-time").hidden = shichen;
+  $("choose-hours").setAttribute("aria-expanded", String(shichen));
+  $("choose-hours").textContent = shichen ? "시각 직접 입력" : "시진만 알아요";
+  $("entry-hour").value = $("entry-minute").value = "";
+  chooseHour("");
 }
-function wizardSummary() {
-  const zone = wizard.city?.dataset.zone || "Asia/Seoul";
-  const zoneLabel = [...$("birth-zone").options].find(option => option.value === (TZ_LABEL[zone] || zone))?.label || zone;
-  const rows = [["생일", wizard.dateLabel || `양력 ${wizard.date.split("-").map(Number).join(". ")}`],
-    ["시간", wizard.time ? wizard.timeLabel : "모름 · 시간 없이 계산"],
-    ["태어난 곳", wizard.city?.value || "선택하지 않음"], ["시간대", zoneLabel],
-    ["성별", {female:"여성", male:"남성"}[wizard.gender] || "선택하지 않음"], ["이름", wizard.name || "입력 안 함"]];
-  $("wizard-summary").replaceChildren(...rows.flatMap(([term, value]) =>
-    [reportElement("dt", "", term), reportElement("dd", "", value)]));
+function chooseHour(time) {
+  selectedHour = time;
+  $("wizard-zi").hidden = time !== "zi" && time !== "23:30" && time !== "00:30";
+  for (const b of entry.querySelectorAll("[data-time]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.time === time || (b.dataset.time === "zi" && !$("wizard-zi").hidden)));
+  }
+  $("time-help").textContent = $("hour-picker").hidden ? "24시간 기준이에요. 모르면 비워 두세요."
+    : time === "zi" ? "자정 전과 후를 골라 주세요." : time ? "대표 시각 " + time + "으로 계산해요." : "태어난 시진을 골라 주세요.";
+  showError("entry-time-error", "");
 }
-function wizardFillForm() {
-  $("birth-form").reset();
-  birthTimePrecision = wizard.precision;
-  $("display-name").value = wizard.name;
-  updateNameLimit();
-  $("birth-calendar").value = wizard.calendar; syncBirthCalendar("birth");
-  $("birth-leap-month").checked = wizard.leap;
-  $("birth-date").value = wizard.date;
-  birthPreviews.birth.refresh();
-  $("unknown-time").checked = !wizard.time; $("birth-time").disabled = !wizard.time; $("birth-time").value = wizard.time;
-  setBirthZone("Asia/Seoul");
-  cityPreset.value = wizard.city?.value || "";
-  applyCityPreset();
-  $("gender").value = wizard.gender;
+for (const [name, range, time] of WIZARD_HOURS) {
+  const b = reportElement("button", "wizard-hour", name);
+  b.type = "button";
+  b.dataset.time = time || "zi";
+  b.append(reportElement("span", "", range));
+  $("wizard-hours").append(b);
 }
-function wizardPickCity(option) {
-  wizard.city = option;
-  wizardNext();
+function syncEntryCity() {
+  $("entry-location-note").hidden = !citySelect.value;
+  for (const b of $("wizard-cities").children) b.setAttribute("aria-pressed", String(b.dataset.city === citySelect.value));
 }
 function populateCityPickers() {
   const labels = {major:"국내 주요 도시", domestic:"국내 도시 (가나다순)", overseas:"해외 주요 도시"};
@@ -3007,105 +3192,108 @@ function populateCityPickers() {
       const option = new Option(name, name);
       Object.assign(option.dataset, {lat, lon, zone});
       group.append(option);
-      if (key === "major") {
+      if (key === "major" && group.children.length <= 4) {
         const button = document.createElement("button");
         button.type = "button"; button.className = "wizard-hour"; button.dataset.city = name;
         button.append(reportElement("strong", "", name));
-        button.addEventListener("click", () => wizardPickCity(option));
         $("wizard-cities").append(button);
       }
     }
     cityPreset.insertBefore(group, cityPreset.lastElementChild);
-    if (key !== "major") select.append(group.cloneNode(true));
+    select.append(group.cloneNode(true));
   }
   if (birthLocationEnabled) select.add(new Option("직접 좌표 입력 (상세 입력으로 이동)", "custom"));
 }
 populateCityPickers();
-$("wizard-city-select").addEventListener("change", event => {
-  const option = event.target.selectedOptions[0];
-  if (option.value === "custom") {
-    wizard.city = null;
-    wizardOpenDetails(true);
-  } else if (option.value) wizardPickCity(option);
-});
-$("wizard-city-skip").addEventListener("click", () => wizardPickCity(null));
-WIZARD_HOURS.forEach(([name, range, time]) => {
-  const button = document.createElement("button");
-  button.type = "button"; button.className = "wizard-hour";
-  button.append(reportElement("strong", "", name), reportElement("span", "", range));
-  button.addEventListener("click", () => {
-    if (!time) { $("wizard-zi").hidden = false; $("wizard-zi").querySelector("button").focus(); return; }
-    wizard.precision = "shichen";
-    wizard.time = time; wizard.timeLabel = `${name} (${range}) · ${time}으로 계산`; wizardNext();
-  });
-  $("wizard-hours").append(button);
-});
-$("entry-wizard").addEventListener("click", event => {
-  const target = event.target.closest("button");
-  if (!target) return;
-  if (target.dataset.gender) { wizard.gender = target.dataset.gender; wizardNext(); }
-  else if (target.dataset.calendar) wizardCalendar(target.dataset.calendar);
-  else if ("time" in target.dataset) {
-    wizard.time = target.dataset.time;
-    wizard.precision = wizard.time ? "shichen" : "exact";
-    wizard.timeLabel = wizard.time ? `자시 (23~1시) · ${wizard.time}으로 계산` : "";
-    wizardNext();
+
+entry.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const {city, time, calendar} = button.dataset;
+  if (city || time || calendar || button.id === "choose-hours") entryStarted = true;
+  if (calendar) wizardCalendar(calendar);
+  if (city) {
+    citySelect.value = citySelect.value === city ? "" : city;
+    syncEntryCity();
+  }
+  if (button.id === "choose-hours") setHourMode($("hour-picker").hidden);
+  if (time) {
+    chooseHour(time);
+    if (time === "zi") $("wizard-zi").querySelector("button").focus();
   }
 });
-$("wizard-year").addEventListener("input", () => { if ($("wizard-year").value.length === 4) $("wizard-month").focus(); });
-$("wizard-month").addEventListener("input", () => { if ($("wizard-month").value.length === 2) $("wizard-day").focus(); });
+citySelect.addEventListener("change", () => {
+  if (citySelect.value === "custom") {
+    $("wizard-full-form").click();
+    citySelect.value = "";
+    if (!$("profile-card").hidden) requestAnimationFrame(() => $("birthplace-text").focus());
+  }
+  syncEntryCity();
+});
+HarujidoBirthCalendar.onDayChange(refreshWizardDate);
 for (const id of ["wizard-year", "wizard-month", "wizard-day", "wizard-leap"]) {
   $(id).addEventListener("input", refreshWizardDate);
 }
-$("wizard-date-next").addEventListener("click", () => {
-  const problem = wizardDate();
-  showError("wizard-date-error", problem);
-  if (!problem) wizardNext();
-  else syncWizardViewport();
-});
-$("wizard-time-next").addEventListener("click", () => {
-  if (!$("wizard-time").value) { $("wizard-time").focus(); return; }
-  wizard.precision = "exact";
-  wizard.time = $("wizard-time").value; wizard.timeLabel = `${wizard.time} (직접 입력)`; wizardNext();
-});
-$("wizard-name-next").addEventListener("click", () => { wizard.name = $("wizard-name").value.trim(); wizardNext(); });
-for (const [field, next] of [["wizard-day", "wizard-date-next"], ["wizard-name", "wizard-name-next"]]) {
-  $(field).addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
-      event.preventDefault();
-      $(next).click();
-    }
+for (const [id, next] of [["wizard-year","wizard-month"], ["wizard-month","wizard-day"], ["entry-hour","entry-minute"]]) {
+  $(id).addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    $(next).focus();
+  });
+  $(id).addEventListener("input", event => {
+    if (!event.isComposing && $(id).value.length === $(id).maxLength) $(next).focus();
   });
 }
-$("wizard-back").addEventListener("click", () => wizardShow(Math.max(0, wizard.step - 1)));
-$("wizard-close").addEventListener("click", () => $("entry-wizard").close());
-$("wizard-submit").addEventListener("click", () => {
-  wizardFillForm();
-  $("entry-wizard").close();
+function entryTime() {
+  if (!$("hour-picker").hidden) return selectedHour && selectedHour !== "zi" ? selectedHour : null;
+  const h = $("entry-hour").value, m = $("entry-minute").value;
+  if (!h && !m) return "";
+  if (!/^([01]?[0-9]|2[0-3])$/.test(h) || !/^[0-5]?[0-9]$/.test(m)) return null;
+  return h.padStart(2, "0") + ":" + m.padStart(2, "0");
+}
+// Both entry paths use the full form's validation, session checks and write reconciliation.
+function copyEntry() {
+  const time = entryTime();
+  if (time === null) {
+    const exact = $("hour-picker").hidden;
+    showError("entry-time-error", exact ? "시(0~23)와 분(0~59)을 확인해 주세요." : "시진을 골라 주세요.");
+    (exact ? $("entry-hour") : $("hour-picker").querySelector("button")).focus();
+    return false;
+  }
+  showError("entry-time-error", "");
+  $("birth-form").reset();
+  birthTimePrecision = time && !$("hour-picker").hidden ? "shichen" : "exact";
+  $("birth-calendar").value = calendar;
+  syncBirthCalendar("birth");
+  $("birth-leap-month").checked = $("wizard-leap").checked;
+  $("birth-date").value = wizardDateInput();
+  birthPreviews.birth.refresh();
+  $("unknown-time").checked = $("birth-time").disabled = !time;
+  $("birth-time").value = time;
+  setBirthZone("Asia/Seoul");
+  cityPreset.value = citySelect.value;
+  applyCityPreset();
+  return true;
+}
+for (const form of [entry, $("birth-form")]) {
+  form.addEventListener("keydown", event => {
+    if (event.key === "Enter" && (event.isComposing || event.keyCode === 229)) event.preventDefault();
+  });
+}
+entry.addEventListener("submit", event => {
+  event.preventDefault();
+  if (profile || saving || deleting || !$("profile-card").hidden || $("wizard-submit").disabled) return;
+  const problem = !wizardDateInput() ? "연·월·일을 숫자로 입력해 주세요." : refreshWizardDate()?.error;
+  showError("wizard-date-error", problem || "");
+  if (problem) { $("wizard-year").focus(); return; }
+  if (!copyEntry()) return;
+  showError("entry-error", "");
   if (!$("birth-form").checkValidity()) $("profile-card").hidden = false;
   $("birth-form").requestSubmit();
 });
-function wizardOpenDetails(custom = false) {
-  wizardFillForm(); $("entry-wizard").close();
-  if (custom) {
-    cityPreset.value = "custom";
-    applyCityPreset();
-  }
-  $("profile-card").hidden = false;
-  const field = custom ? $("birthplace-text") : cityPreset.disabled ? $("birth-zone") : cityPreset;
-  field.focus();
-  field.scrollIntoView({block:"center"});
-}
-$("wizard-full-form").addEventListener("click", () => wizardOpenDetails());
-const entryCta = document.querySelector(".hero .cta");
-entryCta.addEventListener("click", event => {
-  event.preventDefault();
-  if (wizardOpen()) $("profile-card").hidden = true;
-  else {
-    $("profile-card").hidden = false;
-    $("birth-date").focus();
-  }
-});
+resetWizard();
+entry.hidden = false;
+
 function restorePreservedIntegratedReading() {
   const edit = preservedIntegratedEdit, destination = viewFromAddress();
   if (!edit || !hasMountedIntegratedReading() || (destination && destination !== "integrated")) return false;
@@ -3145,6 +3333,10 @@ function restorePreservedIntegratedReading() {
 
 function finishProfileEditReturn() {
   const destination = viewFromAddress(), route = document.body.dataset.route;
+  if (profile && readingNeedsReload) {
+    loadView(destination || route || defaultView);
+    return true;
+  }
   if (destination && destination !== route) return false;
   const origin = profileFormOrigin;
   const restoreScroll = hasMountedIntegratedReading() && origin?.view === route && origin.hash === location.hash;
@@ -3165,6 +3357,9 @@ function finishProfileEditReturn() {
 }
 
 function discardProfileEdit() {
+  // The form now shows the older profile; it must not adopt the newer state tag.
+  unconfirmedEdit = null;
+  if (saveOperation?.checking) { saveOperation = null; saving = false; syncSaveButton(); }
   if (profile) fillForm(profile);
   else {
     $("birth-form").reset(); $("birth-time").disabled = true; syncBirthZone();
@@ -3177,9 +3372,15 @@ function discardProfileEdit() {
 }
 addEventListener("hashchange", event => {
   const fromForm = new URL(event.oldURL).hash === "#form-card";
+  if (location.hash === "#form-card" && $("profile-card").hidden && !deleting && !saving) {
+    if (!openProfileForm()) forgetView();
+    else $("form-card").scrollIntoView({block:"start"});
+    return;
+  }
   if (fromForm && location.hash !== "#form-card" && !$("profile-card").hidden) {
     if (saveOperation?.writing) saveOperation.leftForm = true;
     discardProfileEdit();
+    (profile ? $("reading-title") : $("wizard-year")).focus({preventScroll:true});
   }
   syncEntryLabels();
   if (!profile || deleting || saving || location.hash === "#form-card") return;
@@ -3204,16 +3405,16 @@ $("cancel-profile").addEventListener("click", () => {
   }
   syncEntryLabels();
   finishProfileEditReturn();
-  (profile ? (mobileReading.matches ? moreButton : document.querySelector(".profile-actions a")) : entryCta).focus({preventScroll:true});
+  (profile ? (mobileReading.matches ? moreButton : document.querySelector(".profile-actions a")) : $("wizard-year")).focus();
 });
 const ENTRY_LABELS = {
-  integrated: {cta: "내 사주로 성향 보기", save: "저장하고 내 성향 보기", wizard: "내 성향 보기"},
-  today: {cta: "내 사주로 오늘 보기", save: "저장하고 오늘의 풀이 보기", wizard: "내 풀이 보기"},
-  tomorrow: {cta: "내 사주로 내일 보기", save: "저장하고 내일의 풀이 보기", wizard: "내일 풀이 보기"},
-  month: {cta: "내 사주로 이번 달 흐름 보기", save: "저장하고 이번 달 흐름 보기", wizard: "이번 달 흐름 보기"},
-  dday: {cta: "내 사주로 중요한 날 보기", save: "저장하고 중요한 날 보기", wizard: "중요한 날 보기"},
-  compat: {cta: "내 사주로 궁합 보기", save: "저장하고 궁합 보기", wizard: "궁합 보기"},
-  chart: {cta: "내 사주로 팔자 보기", save: "저장하고 나의 팔자 보기", wizard: "나의 팔자 보기"},
+  integrated: {save: "저장하고 내 성향 보기", wizard: "내 성향 보기"},
+  today: {save: "저장하고 오늘의 풀이 보기", wizard: "내 풀이 보기"},
+  tomorrow: {save: "저장하고 내일의 풀이 보기", wizard: "내일 풀이 보기"},
+  month: {save: "저장하고 이번 달 흐름 보기", wizard: "이번 달 흐름 보기"},
+  dday: {save: "저장하고 중요한 날 보기", wizard: "중요한 날 보기"},
+  compat: {save: "저장하고 궁합 보기", wizard: "궁합 보기"},
+  chart: {save: "저장하고 나의 팔자 보기", wizard: "나의 팔자 보기"},
 };
 function requestedEntryView() {
   return viewFromAddress() || (!profile && location.hash === "#form-card" && viewBeforeForm);
@@ -3231,7 +3432,6 @@ function setArrowLabel(node, text, arrow) {
 }
 function syncEntryLabels() {
   const labels = ENTRY_LABELS[plannedSubmitView()] || ENTRY_LABELS[defaultView];
-  setArrowLabel(document.querySelector(".hero .cta"), labels.cta, "→");
   setArrowLabel($("save-button"), labels.save, "↗");
   setArrowLabel($("wizard-submit"), labels.wizard, "→");
 }
@@ -3397,15 +3597,27 @@ function syncReadingKeyboard() {
   }
   if (viewport?.scale === 1 && viewport.height < Math.max(restingHeight, window.innerHeight) - 100) {
     document.body.dataset.keyboard = "open";
+    const field = document.activeElement;
+    if (field?.closest("#entry-wizard, #birth-form")) {
+      const rect = field.getBoundingClientRect();
+      const bottom = field.id === "display-name" ? $("name-limit").getBoundingClientRect().bottom : rect.bottom;
+      const top = viewport.offsetTop;
+      if (rect.top < top + 8 || bottom > top + viewport.height - 8) {
+        scrollBy({top:rect.top - top - Math.min(60, viewport.height / 4), behavior:"instant"});
+      }
+    }
   } else delete document.body.dataset.keyboard;
 }
+document.addEventListener("focusin", () => requestAnimationFrame(syncReadingKeyboard));
 document.addEventListener("focusout", () => requestAnimationFrame(syncReadingKeyboard));
 window.visualViewport?.addEventListener("resize", syncReadingKeyboard);
 window.visualViewport?.addEventListener("scroll", syncReadingKeyboard);
 
 connectBrowserState();
-bootstrap({handoff:takeInviteHandoff()}).catch(err => showError("form-error", err.name === "TimeoutError"
-  ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));
+bootstrap({handoff:takeInviteHandoff()}).catch(err => {
+  const id = $("profile-card").hidden && !profile ? "entry-error" : "form-error";
+  showError(id, err.name === "TimeoutError" ? err.message : "서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+});
 
 $("birth-zone").addEventListener("change", () => {
   // Timezone is editable while the flag-off city picker is hidden.

@@ -48,7 +48,7 @@ def test_gender_notes_disclose_all_calculation_uses(app):
 
     for section_id, closing_tag, note_class in (
         ("form-card", "</section>", "field-note"),
-        ("entry-wizard", "</dialog>", "wizard-note"),
+        ("gender-help", "</div>", "field-note"),
     ):
         section = html.split(f'id="{section_id}"', 1)[1].split(closing_tag, 1)[0]
         note = re.search(rf'<p class="{note_class}">(성별[^<]*)</p>', section)
@@ -323,3 +323,45 @@ def test_invalid_profile_identifies_field(app, field, value):
     response = client.put("/api/profile", headers=session(client), json={**PROFILE, field: value})
     assert response.status_code == 400
     assert response.json["field"] == field
+
+
+def test_clock_comparison_requires_session_profile_and_bounded_json(app):
+    client = app.test_client()
+    payload = {"solar_longitude": 126.98}
+    assert client.post("/api/chart", json=payload).status_code == 401
+    headers = session(client)
+    assert client.post("/api/chart", headers=headers, json=payload).json["error"] == "profile_required"
+    saved = client.put("/api/profile", headers=headers, json=PROFILE)
+    assert saved.status_code == 200
+    for key, value, error in (("X-CSRF-Token", "invalid", "csrf_invalid"),
+                              ("Origin", "https://other.example", "origin_invalid")):
+        response = client.post("/api/chart", headers={**headers, key: value}, json=payload)
+        assert response.status_code == 403 and response.json["error"] == error
+    body = b'{"solar_longitude":126.98}' + b' ' * app.config["MAX_CONTENT_LENGTH"]
+    assert client.post("/api/chart", headers=headers, data=body, content_type="application/json").status_code == 413
+    assert client.get("/api/session").json["profile"] == saved.json["profile"]
+
+
+def test_compare_clocks_preserves_civil_profile_and_chart(app):
+    client = app.test_client()
+    headers = session(client)
+    data = {"birth_date": "2024-06-13", "birth_time": "13:10", "timezone": "Asia/Seoul"}
+    saved = client.put("/api/profile", json=data, headers=headers)
+    assert saved.status_code == 200
+    chart = client.get("/api/chart").json
+    assert chart["pillars"]["time"] == "己未"
+    payload = {"solar_longitude": 126.98}
+    assert client.post("/api/chart", json=payload).status_code == 403
+    assert client.post("/api/chart", json=payload, headers={**headers, "X-Harujido-State": "stale"}).status_code == 409
+    response = client.post("/api/chart", json=payload, headers=headers)
+    assert response.status_code == 200 and "no-store" in response.headers["Cache-Control"]
+    assert response.headers["X-Harujido-State"] == saved.headers["X-Harujido-State"]
+    assert set(response.json) == {"ok", "pillars", "solar_time_correction"}
+    assert response.json["pillars"] == {"day": chart["pillars"]["day"], "time": "戊午"}
+    assert client.get("/api/session").json["profile"] == saved.json["profile"]
+    assert client.get("/api/chart").json == chart
+    for invalid in ({}, {"solar_longitude": True}, {"solar_longitude": -181}, {**payload, **data}):
+        assert client.post("/api/chart", json=invalid, headers=headers).status_code == 400
+    for changes in ({"birth_time": ""}, {"birth_time": "14:00", "birth_time_precision": "shichen"}):
+        assert client.put("/api/profile", json={**data, **changes}, headers=headers).status_code == 200
+        assert client.post("/api/chart", json=payload, headers=headers).status_code == 400
