@@ -89,7 +89,7 @@ def check_mobile_design(page, base, output):
                         return range.getClientRects().length === 1;
                     };
                     const bar = box('.topbar'), brand = box('.brand'), mark = box('.brand-mark');
-                    const nav = box('.topnav a'), edition = box('.edition, .eyebrow');
+                    const nav = box('.topnav a'), edition = box('.hero-copy h1, .edition, .eyebrow');
                     const keys = ['--paper', '--white', '--ink', '--green', '--accent', '--line',
                         '--soft', '--muted', '--control', '--on-green'];
                     return {
@@ -184,7 +184,7 @@ def main():
         passed.append("Samples and legal pages match Home's palette, seal and single-row header in both themes at 320/390px")
         passed.append("Public pages fit without horizontal overflow and visible sample and notice text meets 4.5:1 contrast")
         passed.append("Home and Samples share the core font within budget and load only the required font subsets")
-        passed.append("The sample header opens Home's birth entry wizard")
+        passed.append("The sample header opens Home's inline birth form")
         page.goto(base + "/samples")
         page.wait_for_load_state("networkidle")
         assert not context.cookies()

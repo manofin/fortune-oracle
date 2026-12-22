@@ -213,13 +213,20 @@ class WebStore:
                 return None
         return None if row is None else {"profile": json.loads(row["profile"]) if row["profile"] else None}
 
-    def save(self, token, profile, *, only_if_empty=False):
+    def save(self, token, profile, *, only_if_empty=False, expected_profile=None):
         query = "UPDATE web_sessions SET profile = ? WHERE id = ? AND expires > ?"
+        params = [json.dumps(profile, ensure_ascii=False), self.key(token), int(time.time())]
         if only_if_empty:
             query += " AND profile IS NULL"
+        elif expected_profile is not None:
+            # Check the snapshot in the same statement as the replacement.
+            query += " AND profile = ?"
+            params.append(json.dumps(expected_profile, ensure_ascii=False))
         with self.connect() as db:
-            changed = db.execute(query, (json.dumps(profile, ensure_ascii=False),
-                                         self.key(token), int(time.time()))).rowcount
+            changed = db.execute(query, params).rowcount
+            if changed and expected_profile is not None:
+                # The previous person's invitation must not resolve to the new profile.
+                db.execute("DELETE FROM compat_invites WHERE session_id = ?", (self.key(token),))
         return bool(changed)
 
     def delete(self, token):

@@ -7,12 +7,21 @@ wait that really runs out still reports "busy".
 import threading
 import time
 
+import pytest
+
 from test_harujido_web import PROFILE, app, session
 
 SLOTS = 4
 
 
-def test_chart_waits_for_a_slot_instead_of_reporting_busy(app):
+def chart_request(client, headers, method):
+    if method == "POST":
+        return client.post("/api/chart", headers=headers, json={"solar_longitude": 126.98})
+    return client.get("/api/chart", headers=headers)
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_chart_waits_for_a_slot_instead_of_reporting_busy(app, method):
     calculations = app.extensions["harujido_calculations"]
     client = app.test_client()
     headers = session(client)
@@ -24,7 +33,7 @@ def test_chart_waits_for_a_slot_instead_of_reporting_busy(app):
     try:
         outcome = {}
         thread = threading.Thread(
-            target=lambda: outcome.setdefault("response", client.get("/api/chart", headers=headers)))
+            target=lambda: outcome.setdefault("response", chart_request(client, headers, method)))
         thread.start()
         time.sleep(0.2)
         waited = thread.is_alive()
@@ -38,7 +47,8 @@ def test_chart_waits_for_a_slot_instead_of_reporting_busy(app):
             calculations.release()
 
 
-def test_calculation_wait_stays_bounded(app, monkeypatch):
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_calculation_wait_stays_bounded(app, monkeypatch, method):
     calculations = app.extensions["harujido_calculations"]
     client = app.test_client()
     headers = session(client)
@@ -49,7 +59,7 @@ def test_calculation_wait_stays_bounded(app, monkeypatch):
         assert calculations.acquire(blocking=False)
         held.append(True)
     try:
-        response = client.get("/api/chart", headers=headers)
+        response = chart_request(client, headers, method)
     finally:
         for _ in held:
             calculations.release()

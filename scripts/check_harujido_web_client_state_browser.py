@@ -310,6 +310,9 @@ def main():
         assert len(held) == 1
         held.pop().continue_()
         page.unroute("**/api/session")
+        expect(page.locator("#profile-choice")).to_be_visible()
+        assert len(profile_puts) == 1
+        page.locator("#replace-profile").click()
         expect(page.locator("#profile-card")).to_be_hidden()
         open_daily_result(page)
         expect(page.locator("#reading-title")).to_have_text("기존세션대기님의 하루")
@@ -631,7 +634,7 @@ def main():
         assert synchronized.value.headers["x-harujido-state"] == committed[0] != previous_tag
         assert synchronized.value.json()["profile"]["display_name"] == "새프로필"
         expect(page.locator("#status")).to_have_text("출생정보가 저장된 것을 확인했어요.")
-        expect(page.locator("#profile-card")).to_be_visible()
+        expect(page.locator("#profile-card")).to_be_hidden()
         expect(page.locator("#display-name")).to_have_value("새프로필")
         expect(page.locator("#reading-title")).to_have_text("새프로필님의 하루")
         expect(page.locator("#daily-result")).to_be_visible()
@@ -656,6 +659,7 @@ def main():
 
         page.route("**/api/profile", lambda route: route.abort("failed"))
         page.route("**/api/session", lambda route: route.abort("failed"))
+        open_birth_form(page)
         page.locator("#display-name").fill("오프라인입력")
         page.locator("#save-button").click()
         expect(page.locator("#form-error")).to_contain_text("연결이 잠시 끊겼")

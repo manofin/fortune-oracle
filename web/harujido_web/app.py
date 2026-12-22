@@ -1128,8 +1128,16 @@ def create_app(config=None):
 
     @app.put("/api/profile")
     def save_profile():
-        from_invite = request.headers.get("X-Harujido-Profile-Source") == "invite_recipient"
-        if from_invite and g.record["profile"]:
+        source = request.headers.get("X-Harujido-Profile-Source")
+        from_invite = source == "invite_recipient"
+        creating = from_invite or source == "create"
+        replace = source == "replace"
+        if replace:
+            expected = request.headers.get("X-Harujido-State", "")
+            if not g.record["profile"] or not expected.isascii() or not hmac.compare_digest(
+                    expected, state_tag(g.token, g.record["profile"])):
+                return error("profile_changed", "출생정보가 변경되었습니다. 다시 시도해 주세요.", 409)
+        if creating and g.record["profile"]:
             return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
         try:
             profile = service.validate_birth(
@@ -1137,19 +1145,22 @@ def create_app(config=None):
             )
         except service.InvalidProfile as exc:
             return error("invalid_profile", str(exc), 400, exc.field)
-        if not app.config["BIRTH_LOCATION_ENABLED"] and g.record["profile"]:
-            # Hidden fields cannot be edited while collection is disabled. Keep
-            # earlier values until the owner explicitly deletes their profile.
+        if not replace and not app.config["BIRTH_LOCATION_ENABLED"] and g.record["profile"]:
+            # Only an edit of the same person preserves hidden fields.
             profile.update({key: value for key, value in g.record["profile"].items()
                             if key in service.LOCATION_FIELDS})
         if not persist_session():
             return expired_session()
-        if from_invite:
+        if creating:
             saved = store.save(g.token, profile, only_if_empty=True)
+        elif replace:
+            saved = store.save(g.token, profile, expected_profile=g.record["profile"])
+            if not saved and store.find(g.token):
+                return error("profile_changed", "출생정보가 변경되었습니다. 다시 시도해 주세요.", 409)
         else:
             saved = store.save(g.token, profile)
         if not saved:
-            if from_invite and store.find(g.token):
+            if creating and store.find(g.token):
                 return error("profile_exists", "이미 저장된 출생정보가 있습니다.", 409)
             return expired_session()
         reading_cache.invalidate(store.key(g.token))
@@ -1321,6 +1332,18 @@ def create_app(config=None):
         return cached_reading(
             "chart", lambda now: service.chart(g.record["profile"], now), cacheable=_cacheable_chart,
         )
+
+    @app.post("/api/chart")
+    @require_profile
+    def compare_clocks():
+        profile = g.record["profile"]
+        try:
+            result = service.solar_comparison(profile, request.get_json(silent=True))
+        except service.InvalidProfile as exc:
+            return error("invalid_profile", str(exc), 400)
+        if not result["ok"]:
+            return error("calculation_unavailable", "두 시각을 비교하지 못했어요.", 503)
+        return state_response(jsonify(result), g.token, profile)
 
     @app.get("/api/qimen")
     @calculation_slot

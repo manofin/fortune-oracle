@@ -129,6 +129,9 @@ def check_edit_cycles(page, output):
             # Resize with an input focused to simulate the keyboard's viewport cost.
             for viewport in (height, reduced):
                 page.set_viewport_size({"width": width, "height": viewport})
+                # Let the keyboard resize handler finish bringing the focused name
+                # into view before simulating the reader scrolling to Save.
+                page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
                 # Align the whole button at the lower edge, where a fixed bar could intercept it.
                 save.evaluate("el => el.scrollIntoView({block:'end', behavior:'instant'})")
                 page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")

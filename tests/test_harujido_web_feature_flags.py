@@ -204,6 +204,8 @@ def test_privacy_disclosure_matches_location_collection(make_app, location):
     assert ("도시 이름과 대표 좌표가 입력됩니다" in page) is location
     assert ("출생 도시와 위도·경도 쌍은 현재 수집하지 않습니다" in page) is (not location)
     assert "보정을 끄고 저장하면 보정용 경도를 지웁니다" in page
+    assert "도시의 경도만 별도로 서버에 보냅니다" in page
+    assert "비교 요청의 경도는 따로 저장하지 않으며 저장된 프로필과 풀이 기준을 바꾸지 않습니다" in page
 
 
 @pytest.mark.parametrize("extra", [
@@ -246,7 +248,7 @@ def test_solar_correction_never_infers_location_or_birth_time(make_app, extra, r
 @pytest.mark.parametrize("integrated", [False, True])
 def test_home_entry_ctas_match_landing_destination(make_app, integrated):
     html = make_app(INTEGRATED_ENABLED=integrated).test_client().get("/").text
-    assert (("내 사주로 성향 보기" in html) and ("저장하고 내 성향 보기" in html)
+    assert (("내 사주와 성향" in html) and ("저장하고 내 성향 보기" in html)
             and ("내 성향 보기" in html) and ("나의 성향 요약" in html)) is integrated
-    assert (("내 사주로 오늘 보기" in html) and ("저장하고 오늘의 풀이 보기" in html)
+    assert (("내 사주와 오늘" in html) and ("저장하고 오늘의 풀이 보기" in html)
             and ("내 풀이 보기" in html) and ("오늘의 키워드" in html)) is (not integrated)

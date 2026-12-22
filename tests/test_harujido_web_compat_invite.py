@@ -594,3 +594,26 @@ def test_unsaved_reading_hides_nested_failures_even_on_partial_success(
     broken.assert_called_once()
     assert response.status_code == status
     assert response.json["computed"] is (status == 200)
+
+
+def test_replace_retires_previous_invite_only_after_matching_write(app, monkeypatch):
+    client, auth = owner(app)
+    token = create_invite(client, auth)
+    app.config["BIRTH_LOCATION_ENABLED"] = False
+    headers = {**auth, "X-Harujido-Profile-Source": "replace"}
+    assert client.put("/api/profile", json=PARTNER, headers=headers).status_code == 409
+    headers["X-Harujido-State"] = client.get("/api/session").headers["X-Harujido-State"]
+    store = app.extensions["harujido_store"]
+    save = store.save
+
+    def concurrent_save(key, profile, **kwargs):
+        assert save(key, service.validate_birth(PROFILE))
+        return save(key, profile, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "save", concurrent_save)
+        assert client.put("/api/profile", json=PARTNER, headers=headers).status_code == 409
+    assert preview(client, token).status_code == 200
+    headers["X-Harujido-State"] = client.get("/api/session").headers["X-Harujido-State"]
+    assert client.put("/api/profile", json=PARTNER, headers=headers).status_code == 200
+    assert_inactive(client, token)

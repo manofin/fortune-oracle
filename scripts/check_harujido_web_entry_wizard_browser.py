@@ -1,6 +1,6 @@
-"""Check the one-question-per-screen entry wizard in a temporary loopback preview.
+"""Check the inline birth entry and detailed form in a temporary loopback preview.
 
-Uses synthetic adult profiles only. No production server, external request, or
+Uses synthetic profiles only. No production server, external request, or
 real birth record is allowed. All generated files go inside --output.
 Run with HARUJIDO_WEB_BIRTH_LOCATION_ENABLED=0 and =1 to check both payloads.
 """
@@ -24,9 +24,10 @@ SOLAR_KEYS = {"use_true_solar_time", "solar_longitude"}
 
 def assert_city_catalog(page):
     preset = page.locator("#city-preset")
-    major = page.locator("#wizard-cities button").all_text_contents()
+    major = page.locator("#wizard-city-select optgroup").first.locator("option").all_text_contents()
+    assert page.locator("#wizard-cities button").all_text_contents() == major[:4]
     assert major == "서울 부산 대구 인천 광주 대전 울산 세종 수원 창원 청주 제주".split()
-    domestic, overseas = page.locator("#wizard-city-select optgroup").evaluate_all("""groups =>
+    _, domestic, overseas = page.locator("#wizard-city-select optgroup").evaluate_all("""groups =>
       groups.map(group => [...group.children].map(option => option.label))""")
     assert 55 <= len(domestic) <= 70 and {"강릉", "전주"} <= set(domestic)
     assert domestic == sorted(domestic) and overseas == sorted(overseas)
@@ -108,42 +109,32 @@ def set_visual_viewport(page, height, top=0, event="resize"):
     }""", [height, top, event])
 
 
-def check_keyboard_layout(page, step, height, pan_event, keyboard_boxes):
-    dialog = page.locator("#entry-wizard")
-    fields = ["#wizard-name"] if step == "name" else ["#wizard-year", "#wizard-month", "#wizard-day"]
-    expect(page.locator(fields[0])).to_be_focused()
-    selectors = ["#entry-wizard", ".wizard-top", f"#wizard-heading-{step}", *fields, f"#wizard-{step}-next"]
-    if step == "name":
-        selectors.append("#wizard-name-note")
-    width = page.viewport_size["width"]
-    for top, event in ((0, "resize"), (20, pan_event)):
-        set_visual_viewport(page, height, top, event)
-        label = f"{width}-keyboard-{step}-{height}-top-{top}"
-        boxes = page.evaluate("""selectors => Object.fromEntries(selectors.map(selector => {
-          const {top, bottom, left, right} = document.querySelector(selector).getBoundingClientRect();
-          return [selector, {top, bottom, left, right}];
-        }))""", selectors)
-        frame = boxes["#entry-wizard"]
-        assert top <= frame["top"] < frame["bottom"] <= top + height, (label, boxes)
-        assert abs((frame["top"] + frame["bottom"]) / 2 - (top + height / 2)) <= 1, (label, boxes)
-        for selector, box in boxes.items():
-            assert frame["top"] <= box["top"] < box["bottom"] <= frame["bottom"], (label, selector, boxes)
-            assert 0 <= box["left"] < box["right"] <= width, (label, selector, boxes)
-            if selector in fields or selector.endswith("-next"):
-                assert min(box["right"] - box["left"], box["bottom"] - box["top"]) >= 44, (label, selector, box)
-        expect(dialog).to_have_attribute("data-keyboard", "open")
-        assert dialog.evaluate("""d => d.scrollWidth <= d.clientWidth &&
-            document.documentElement.scrollWidth <= innerWidth"""), label
-        keyboard_boxes[label] = boxes
-    for selector in fields:
-        expect(page.locator(selector)).to_have_attribute("enterkeyhint", "next")
-        assert page.locator(selector).evaluate("el => parseFloat(getComputedStyle(el).fontSize) >= 16")
-    set_visual_viewport(page, page.viewport_size["height"])
-    assert dialog.evaluate("""d => {
-      const r = d.getBoundingClientRect();
-      return !d.hasAttribute('data-keyboard') && !d.style.marginTop && !d.style.marginBottom &&
-        !d.style.maxHeight && Math.abs((r.top + r.bottom - innerHeight) / 2) <= 1;
-    }""")
+def check_keyboard_layout(page, selectors, keyboard_boxes):
+    # The page now scrolls normally. A panned keyboard must leave every field,
+    # its hints and the submit action reachable, with no modal/fixed layer.
+    width, height = page.viewport_size["width"], page.viewport_size["height"]
+    visible = 400 if width == 390 else 360
+    for top, event in ((0, "resize"), (20, "scroll")):
+        set_visual_viewport(page, visible, top, event)
+        expect(page.locator("body")).to_have_attribute("data-keyboard", "open")
+        for selector in selectors:
+            field = page.locator(selector)
+            if selector != "#name-limit":
+                field.focus()
+            page.evaluate("new Promise(requestAnimationFrame)")
+            box = field.evaluate("""el => {
+              const v = visualViewport;
+              const r = el.getBoundingClientRect();
+              return {left:r.left, right:r.right, top:r.top, bottom:r.bottom,
+                      unobstructed:el.contains(document.elementFromPoint(r.left+r.width/2, r.top+r.height/2))};
+            }""")
+            label = f"{width}-{selector}-{event}"
+            assert top <= box["top"] < box["bottom"] <= top + visible, (label, box)
+            assert 0 <= box["left"] < box["right"] <= width and box["unobstructed"], (label, box)
+            keyboard_boxes[label] = box
+    set_visual_viewport(page, height)
+    expect(page.locator('body[data-keyboard="open"]')).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def main():
@@ -162,9 +153,10 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
 
-        def new_page(width, scheme="light", height=780):
+        def new_page(width, scheme="light", height=780, *, javascript=True):
             context = browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme,
-                                          is_mobile=True, has_touch=True)
+                                          is_mobile=width < 600, has_touch=width < 600,
+                                          java_script_enabled=javascript)
 
             def only_local(route):
                 if urlsplit(route.request.url).netloc != origin.netloc:
@@ -183,16 +175,6 @@ def main():
             return context, page
 
         wizard_sel = "#entry-wizard"
-
-        def step(page, name):
-            steps = ["date", "time", "city", "gender", "name", "confirm"]
-            index = steps.index(name)
-            expect(page.locator(f'{wizard_sel} [data-step="{name}"]')).to_be_visible()
-            dots = page.locator(".wizard-dots li")
-            expect(dots).to_have_count(len(steps))
-            expect(dots.nth(index)).to_have_class("is-current")
-            expect(page.locator("#wizard-progress")).to_have_text(f"{len(steps)}단계 중 {index + 1}단계")
-
         def fits(page, label):
             box = page.evaluate("""() => {
               const d = document.getElementById('entry-wizard');
@@ -239,121 +221,266 @@ def main():
             with page.expect_response(lambda r: urlsplit(r.url).path == "/api/profile"
                                       and r.request.method == "PUT") as response:
                 action()
-            assert response.value.status == 200, response.value.text()
+            assert response.value.status == 200, response.value.status
             return json.loads(response.value.request.post_data)
 
-        # A soft keyboard shrinks and may pan the visual viewport while the modal stays in the top layer.
-        for width, height, visible, pan_event in ((390, 844, 400, "resize"), (360, 640, 360, "scroll")):
+        def type_date(page, date="20240613"):
+            page.locator("#wizard-year").click()
+            page.keyboard.type(date[:4])
+            expect(page.locator("#wizard-month")).to_be_focused()
+            page.keyboard.type(date[4:6])
+            expect(page.locator("#wizard-day")).to_be_focused()
+            page.keyboard.type(date[6:])
+            expect(page.locator("#wizard-day")).to_be_focused()
+
+        for width in (320, 390, 1440):
+            context, page = new_page(width, javascript=False)
+            expect(page.locator("#entry-help")).to_be_in_viewport()
+            expect(page.locator("#entry-wizard")).to_be_hidden()
+            for link in ("/2027", "/samples"):
+                expect(page.locator(f'.topnav a[href="{link}"]')).to_be_visible()
+            assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/api/'))")
+            checks.append(f"no-js-{width}")
+            context.close()
+
+        def comparisons(page):
+            payloads = []
+            def capture(request):
+                if urlsplit(request.url).path == "/api/chart" and request.method == "POST":
+                    payloads.append(request.post_data_json)
+            page.on("request", capture)
+            return payloads
+
+        for width, scheme in product((320, 390, 621, 768, 960, 1440), ("light", "dark")):
+            context, page = new_page(width, scheme, 844)
+            posts = comparisons(page)
+            location_enabled = page.locator("body").get_attribute("data-birth-location-enabled") == "true"
+            expect(page.locator("#wizard-year")).to_be_in_viewport(ratio=1)
+            assert page.evaluate("scrollY === 0")
+            if width == 390:
+                expect(page.locator("#wizard-submit")).to_be_in_viewport(ratio=1)
+            fits(page, f"{width}-{scheme}-home")
+            shot(page, f"{width}-{scheme}-home")
+            type_date(page)
+            page.locator("#entry-hour").click()
+            page.keyboard.type("13")
+            expect(page.locator("#entry-minute")).to_be_focused()
+            page.keyboard.type("10")
+            page.locator('[data-city="서울"]').click()
+            expect(page.locator("#entry-location-note")).to_contain_text(
+                "도시와 대표 좌표를 저장" if location_enabled else "비교할 때만 경도를 서버에 보내요")
+            expect(page.locator('#wizard-cities [aria-pressed="true"]')).to_have_text("서울")
+            expect(page.locator("#wizard-city-select")).to_have_value("서울")
+            fits(page, f"{width}-{scheme}-filled")
+            sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
+            if location_enabled:
+                assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("서울", 37.57, 126.98)
+            else:
+                assert LOCATION_KEYS.isdisjoint(sent) and "서울" not in sent.values()
+            assert sent["birth_time"] == "13:10" and sent["gender"] == "unknown" and not sent["display_name"]
+            assert SOLAR_KEYS.isdisjoint(sent)
+            table = page.locator("#clock-comparison")
+            expect(table).to_be_visible(timeout=20000)
+            assert posts == [{"solar_longitude": 126.98}]
+            expect(table.locator("td")).to_have_text(["미시", "오시", "기미", "무오"])
+            expect(table.locator("caption")).to_have_text("시진과 시주가 달라요.")
+            expect(table).to_contain_text("12:38:15")
+            expect(page.locator("#clock-label")).to_contain_text("시계 시각")
+            assert table.evaluate("""t => t.getBoundingClientRect().bottom <=
+                (document.querySelector('#bottom-menu').getBoundingClientRect().top || innerHeight)
+                && document.documentElement.scrollWidth <= innerWidth && !scrollY""")
+            page.screenshot(path=args.output / f"{width}-{scheme}-first.png")
+            assert "use_true_solar_time" not in context.request.get(base + "/api/session").json()["profile"]
+            checks.append(f"civil-comparison-{width}-{scheme}")
+            if width == 390:
+                page.reload()
+                expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
+                expect(page.locator(wizard_sel)).to_be_hidden()
+                if location_enabled:
+                    expect(table).to_be_visible(timeout=15000)
+                else:
+                    expect(table).to_have_count(0)
+                assert len(posts) == (2 if location_enabled else 1)
+                open_birth_form(page)
+                page.go_back()
+                expect(page.locator("#profile-card")).to_be_hidden()
+                expect(page.locator("#bottom-menu")).to_be_visible()
+                open_birth_form(page)
+                page.locator("#gender").select_option("male")
+                page.locator("#display-name").fill("합성검토")
+                page.locator("#birth-time").fill("12:00")
+                page.locator("#use-solar-time").check()
+                page.locator("#city-preset").select_option("서울")
+                edited = saved_profile(page, lambda: page.locator("#save-button").click())
+                assert edited["gender"] == "male" and edited["display_name"] == "합성검토"
+                expect(table.locator("caption")).to_have_text("시진과 시주가 같아요.", timeout=20000)
+                expect(page.locator("#clock-label")).to_contain_text("진태양시")
+                assert len(posts) == (2 if location_enabled else 1)
+                open_birth_form(page)
+                expect(page.locator("#gender")).to_have_value("male")
+                expect(page.locator("#display-name")).to_have_value("합성검토")
+                page.locator("#cancel-profile").click()
+                open_delete_dialog(page)
+                page.locator("#confirm-delete").click()
+                expect(page.locator("#wizard-year")).to_be_visible()
+                expect(table).to_have_count(0)
+                expect(page.locator("#wizard-year")).to_have_value("")
+            context.close()
+
+        # A late comparison can add a day row. Keep the reading still while it arrives.
+        for width, clock, rows in ((390, "1310", 2), (320, "0010", 3)):
+            context, page = new_page(width, height=844)
+            pending = []
+            page.route("**/api/chart", lambda route: pending.append(route)
+                       if route.request.method == "POST" else route.continue_())
+            type_date(page)
+            page.locator("#entry-hour").click()
+            page.keyboard.type(clock)
+            page.locator('[data-city="서울"]').click()
+            with page.expect_request(lambda request: request.method == "POST"
+                                     and urlsplit(request.url).path == "/api/chart", timeout=20000):
+                page.locator("#wizard-submit").click()
+            result = page.locator("#reading-lead" if page.locator('[data-view="integrated"]').count()
+                                  else "#daily-result")
+            expect(result).to_be_visible(timeout=20000)
+            expect(page.locator("#clock-result")).to_have_attribute("aria-busy", "true")
+            page.evaluate("document.fonts.ready")
+            start = result.bounding_box()["y"]
+            assert len(pending) == 1
+            pending.pop().continue_()
+            expect(page.locator("#clock-comparison tbody tr")).to_have_count(rows, timeout=20000)
+            expect(page.locator("#clock-comparison")).to_be_in_viewport(ratio=1)
+            assert abs(result.bounding_box()["y"] - start) <= 1
+            checks.append(f"delayed-comparison-{width}")
+            context.close()
+
+        # Verify the no-change case with the default civil reading, using only keys.
+        context, page = new_page(390)
+        posts = comparisons(page)
+        def tab_to(selector):
+            for _ in range(24):
+                if page.locator(selector).evaluate("el => el === document.activeElement"):
+                    return
+                page.keyboard.press("Tab")
+            raise AssertionError(selector)
+        tab_to("#wizard-year")
+        page.keyboard.type("20240613")
+        page.keyboard.press("Tab")
+        expect(page.locator("#choose-hours")).to_be_focused()
+        page.keyboard.press("Tab")
+        page.keyboard.type("1200")
+        tab_to('[data-city="서울"]')
+        page.keyboard.press("Space")
+        tab_to("#wizard-submit")
+        page.keyboard.press("Enter")
+        expect(page.locator("#clock-comparison caption")).to_have_text("시진과 시주가 같아요.", timeout=20000)
+        expect(page.locator("#clock-comparison td")).to_have_text(["오시", "오시", "무오", "무오"])
+        expect(page.locator("#clock-label")).to_contain_text("시계 시각")
+        assert posts == [{"solar_longitude": 126.98}]
+        checks.append("keyboard-civil-unchanged")
+        context.close()
+
+        for width, height in ((390, 844), (360, 640)):
             context, page = new_page(width, height=height)
-            page.locator(".hero .cta").click()
-            step(page, "date")
-            if width == 360:
-                # A browser that resizes both viewports can leave less space than the date step needs.
-                page.set_viewport_size({"width": width, "height": 240})
-                dialog = page.locator(wizard_sel)
-                expect(dialog).to_have_attribute("data-keyboard", "open")
-                assert dialog.evaluate("""d => {
-                  const r = d.getBoundingClientRect();
-                  return r.top >= 8 && r.bottom <= innerHeight - 8 &&
-                    d.scrollHeight > d.clientHeight && getComputedStyle(d).overflowY === 'auto';
-                }""")
-                page.set_viewport_size({"width": width, "height": height})
-                expect(page.locator("#entry-wizard[data-keyboard]")).to_have_count(0)
-                layouts.append("360-keyboard-both-viewports-240")
-            check_keyboard_layout(page, "date", visible, pan_event, keyboard_boxes)
-            page.locator("#wizard-year").fill("1990")
-            page.locator("#wizard-month").fill("05")
-            day = page.locator("#wizard-day")
-            day.fill("17")
-            day.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
-            step(page, "date")
-            day.press("Enter")
-            step(page, "time")
-            page.get_by_role("button", name="몰라요 · 시간 없이 볼게요").click()
-            page.locator("#wizard-city-skip").click()
-            page.locator(f'{wizard_sel} [data-gender="unknown"]').click()
-            step(page, "name")
-            check_keyboard_layout(page, "name", visible, pan_event, keyboard_boxes)
-            name = page.locator("#wizard-name")
-            name.fill("합성검토")
-            for composing in ({"isComposing": True}, {"keyCode": 229}):
-                name.dispatch_event("keydown", {"key": "Enter", **composing})
-                step(page, "name")
-            set_visual_viewport(page, visible)
-            name.press("Enter")
-            step(page, "confirm")
-            expect(page.locator("#wizard-summary")).to_contain_text("합성검토")
-            expect(page.locator(wizard_sel)).to_have_attribute("data-keyboard", "open")
-            page.locator("#wizard-close").click()
-            expect(page.locator("#entry-wizard[data-keyboard]")).to_have_count(0)
-            assert page.locator(wizard_sel).evaluate("""d => !d.open && !d.style.marginTop &&
-                !d.style.marginBottom && !d.style.maxHeight""")
-            checks.append(f"keyboard-and-ime-{width}")
+            for field in ("#wizard-year", "#wizard-month", "#entry-hour"):
+                expect(page.locator(field)).to_have_attribute("enterkeyhint", "next")
+            check_keyboard_layout(page, ("#wizard-year", "#wizard-month", "#wizard-day", "#entry-hour",
+                                         "#entry-minute", "#wizard-city-select", "#wizard-submit"), keyboard_boxes)
+            page.locator("#wizard-full-form").click()
+            check_keyboard_layout(page, ("#display-name", "#name-limit", "#gender", "#save-button"), keyboard_boxes)
+            page.locator("#cancel-profile").click()
+            expect(page.locator("#wizard-year")).to_be_focused()
             context.close()
         layouts.extend(keyboard_boxes)
 
-        # 1. Solar date + 시진, every step at 390 and 320, light and dark.
+        # In-flow inputs stay reachable even when the keyboard leaves only 240 px.
+        for width in (320, 360, 390):
+            context, page = new_page(width, height=240)
+            posts = comparisons(page)
+            page.keyboard.press("Tab")
+            for _ in range(20):
+                if page.evaluate("document.activeElement.id === 'wizard-year'"):
+                    break
+                page.keyboard.press("Tab")
+            expect(page.locator("#wizard-year")).to_be_focused()
+            for selector in ("#wizard-year", "#wizard-month", "#wizard-day", "#entry-hour", "#entry-minute"):
+                field = page.locator(selector)
+                field.evaluate("e => e.scrollIntoView({block: 'center'})")
+                expect(field).to_be_in_viewport(ratio=1)
+                assert field.evaluate("""e => parseFloat(getComputedStyle(e).fontSize) >= 16 &&
+                    Math.min(e.offsetWidth, e.offsetHeight) >= 44""")
+                keyboard_boxes[f"{width}-{selector}"] = field.bounding_box()
+            page.keyboard.type("19900517")
+            day = page.locator("#wizard-day")
+            for composing in ({"isComposing": True}, {"keyCode": 229}):
+                assert not day.evaluate("""(el, props) => el.dispatchEvent(new KeyboardEvent('keydown',
+                    {key:'Enter', bubbles:true, cancelable:true, ...props}))""", composing)
+                expect(day).to_be_focused()
+            expect(day).to_have_attribute("enterkeyhint", "go")
+            page.keyboard.press("Enter")
+            expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
+            expect(page.locator("#clock-comparison")).to_have_count(0)
+            expect(page.locator("#reading-title")).to_be_focused()
+            expect(page.locator("#clock-lead")).to_be_hidden()
+            assert posts == []
+            checks.append(f"keyboard-and-ime-{width}")
+            context.close()
+
+        context, page = new_page(390)
+        submit = page.locator("#wizard-submit")
+        submit.click()
+        expect(page.locator("#wizard-date-error")).to_be_visible()
+        type_date(page, "18990101")
+        expect(page.locator("#wizard-date-error")).to_contain_text("1900")
+        page.locator("#wizard-year").fill("2024")
+        page.locator("#wizard-month").fill("02")
+        page.locator("#wizard-day").fill("31")
+        expect(page.locator("#wizard-date-error")).to_contain_text("달력에 있는 날짜")
+        page.locator("#wizard-day").fill("21")
+        page.locator("#entry-hour").fill("24")
+        submit.click()
+        expect(page.locator("#entry-time-error")).to_be_visible()
+        page.locator("#entry-hour").fill("13")
+        page.locator("#entry-minute").fill("10")
+        page.locator('[data-city="서울"]').click()
+        page.route("**/api/profile", lambda route: route.fulfill(status=503, json={"text":"저장 실패"}), times=1)
+        submit.click()
+        expect(page.locator("#entry-error")).to_contain_text("저장 실패")
+        expect(page.locator("#entry-hour")).to_have_value("13")
+        page.route("**/api/chart", lambda route: route.continue_() if route.request.method == "GET"
+                   else route.fulfill(status=503, json={"text":"비교 실패"}))
+        submit.click()
+        expect(page.locator("#clock-result")).to_contain_text("비교하지 못했어요", timeout=20000)
+        expect(page.locator("#view-pager")).to_be_visible()
+        expect(page.locator("#clock-comparison")).to_have_count(0)
+        checks.append("errors-preserve-entry-and-reading")
+        context.close()
+
         for width, scheme in product((320, 390), ("light", "dark")):
             context, page = new_page(width, scheme)
-            page.locator(".hero .cta").click()
-            expect(page.locator(wizard_sel)).to_be_visible()
-            location_enabled = page.locator("body").get_attribute("data-birth-location-enabled") == "true"
-            step(page, "date")
-            expect(page.locator("#wizard-year")).to_be_focused()
-            page.locator("#wizard-date-next").click()
-            expect(page.locator("#wizard-date-error")).to_be_visible()
-            page.locator("#wizard-year").type("1990")
-            expect(page.locator("#wizard-month")).to_be_focused()
-            page.locator("#wizard-month").type("02")
-            expect(page.locator("#wizard-day")).to_be_focused()
-            page.locator("#wizard-day").type("30")
-            page.locator("#wizard-date-next").click()
-            expect(page.locator("#wizard-date-error")).to_contain_text("달력에 있는 날짜")
-            page.locator("#wizard-year").fill("1899")
-            page.locator("#wizard-month").fill("12")
-            page.locator("#wizard-day").fill("31")
-            page.locator("#wizard-date-next").click()
-            expect(page.locator("#wizard-date-error")).to_contain_text("1900")
-            page.locator("#wizard-year").fill("1990")
-            # Widest realistic values first, so a clipped field is caught.
-            page.locator("#wizard-day").fill("28")
+            posts = comparisons(page)
+            type_date(page, "19901228")
             fits(page, f"{width}-{scheme}-date-wide")
             page.locator("#wizard-month").fill("5")
             page.locator("#wizard-day").fill("17")
-            fits(page, f"{width}-{scheme}-date"); shot(page, f"{width}-{scheme}-1-date")
-            page.locator("#wizard-date-next").click()
-            step(page, "time"); fits(page, f"{width}-{scheme}-time"); shot(page, f"{width}-{scheme}-2-time")
-            hours = grid_buttons(page.locator("#wizard-hours"))
-            page.locator("#wizard-back").click()
-            step(page, "date")
-            expect(page.locator("#wizard-year")).to_have_value("1990")
-            page.locator("#wizard-date-next").click()
-            page.locator("#wizard-hours button", has_text="오시").click()
-            step(page, "city")
-            expect(page.get_by_role("heading", name="태어난 곳을 아세요?")).to_be_visible()
-            expect(page.get_by_label("버튼에 없는 도시 직접 선택 (가나다순)")).to_be_visible()
-            expect(page.get_by_role("button", name="몰라요 · 건너뛸게요")).to_be_visible()
+            expect(page.get_by_label("태어난 도시", exact=False)).to_be_visible()
             expect(page.locator("#wizard-city-select option[value=custom]")).to_have_count(int(location_enabled))
+            page.locator("#choose-hours").click()
+            fits(page, f"{width}-{scheme}-hours")
+            shot(page, f"{width}-{scheme}-hours")
             assert_city_catalog(page)
-            assert grid_buttons(page.locator("#wizard-cities")) == hours
-            fits(page, f"{width}-{scheme}-city"); shot(page, f"{width}-{scheme}-3-city")
+            hours = grid_buttons(page.locator("#wizard-hours"))
+            assert len(hours) == 12 and min(row[2] for row in hours) >= 44
+            assert [row[:2] for row in grid_buttons(page.locator("#wizard-cities"))] == [row[:2] for row in hours[:4]]
+            page.locator('#wizard-hours button', has_text="오시").click()
+            expect(page.locator("#time-help")).to_contain_text("12:00")
+            expect(page.locator('#wizard-hours [aria-pressed="true"]')).to_contain_text("오시11~13시")
+            expect(page.locator("#wizard-year")).to_have_value("1990")
             page.get_by_role("button", name="대구", exact=True).click()
-            step(page, "gender")
-            fits(page, f"{width}-{scheme}-gender"); shot(page, f"{width}-{scheme}-4-gender")
-            page.locator(f'{wizard_sel} [data-gender="male"]').click()
-            step(page, "name")
-            page.locator("#wizard-name").fill("합성검토")
-            fits(page, f"{width}-{scheme}-name"); shot(page, f"{width}-{scheme}-5-name")
-            page.locator("#wizard-name-next").click()
-            step(page, "confirm")
-            summary = page.locator("#wizard-summary").inner_text()
-            for text in ("남성", "양력 1990. 5. 17", "오시 (11~13시) · 12:00으로 계산", "합성검토", "한국 시간", "대구"):
-                assert text in summary, (text, summary)
-            fits(page, f"{width}-{scheme}-confirm"); shot(page, f"{width}-{scheme}-6-confirm")
             sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
             assert sent["birth_date"] == "1990-05-17" and sent["birth_time"] == "12:00", sent
             assert sent["birth_time_precision"] == "shichen", sent
-            assert sent["gender"] == "male" and sent["display_name"] == "합성검토", sent
+            assert sent["gender"] == "unknown" and sent["display_name"] == "", sent
             assert sent["timezone"] == "Asia/Seoul" and sent["birth_calendar"] == "solar", sent
             assert SOLAR_KEYS.isdisjoint(sent)
             if location_enabled:
@@ -365,8 +492,10 @@ def main():
             if location_enabled:
                 page.reload()
                 expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
+            expect(page.locator("#clock-comparison")).to_have_count(0)
             open_reading_view(page, "today")
             expect_chart_without_comparison(page)
+            assert posts == []
             card = page.locator("#profile-card")
             expect(card).to_be_hidden()
             open_birth_form(page)
@@ -385,9 +514,8 @@ def main():
             page.locator("#display-name").fill("취소할 변경")
             page.locator("#cancel-profile").click()
             expect(card).to_be_hidden()
-            expect(page.locator("#display-name")).to_have_value("합성검토")
-            # With a saved profile the CTA no longer opens the wizard.
-            assert page.evaluate("wizardOpen()") is False
+            expect(page.locator("#display-name")).to_have_value("")
+            expect(page.locator(wizard_sel)).to_be_hidden()
             open_birth_form(page)
             expect(card).to_be_visible()
             expect(solar).not_to_be_checked()
@@ -418,32 +546,27 @@ def main():
             expect(page.locator("#empty-state")).to_be_visible()
             expect(card).to_have_attribute("hidden", "")
             expect(card).to_be_hidden()
-            page.locator(".hero .cta").click()
-            step(page, "date")
+            expect(page.locator("#wizard-year")).to_be_visible()
             checks.append(f"edit-cancel-delete-reenter-{width}-{scheme}")
             checks.append(f"solar-sijin-{width}-{scheme}")
             context.close()
 
         # 2. Lunar leap month + 자시 after midnight.
         context, page = new_page(390)
-        page.locator(".hero .cta").click()
         page.locator(f'{wizard_sel} [data-calendar="lunar"]').click()
         expect(page.locator("#wizard-leap-label")).to_be_visible()
         page.locator("#wizard-year").fill("1987"); page.locator("#wizard-month").fill("6")
         page.locator("#wizard-day").fill("3"); page.locator("#wizard-leap").check()
-        page.locator("#wizard-date-next").click()
+        page.locator("#choose-hours").click()
         page.locator("#wizard-hours button", has_text="자시").click()
         expect(page.locator("#wizard-zi")).to_be_visible()
         page.locator('#wizard-zi [data-time="00:30"]').click()
-        step(page, "city")
         page.locator("#wizard-city-select").select_option(label="전주")
-        page.locator(f'{wizard_sel} [data-gender="female"]').click()
-        page.locator("#wizard-name-next").click()
         sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
         assert sent["birth_time_precision"] == "shichen", sent
         assert sent["birth_calendar"] == "lunar" and sent["birth_leap_month"] is True, sent
         assert sent["birth_date"] == "1987-06-03" and sent["birth_time"] == "00:30", sent
-        assert sent["gender"] == "female" and sent["display_name"] == "", sent
+        assert sent["gender"] == "unknown" and sent["display_name"] == "", sent
         assert sent["timezone"] == "Asia/Seoul" and SOLAR_KEYS.isdisjoint(sent)
         if location_enabled:
             assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("전주", 35.82, 127.15)
@@ -474,36 +597,23 @@ def main():
         # 3. Going back to choose an exact or unknown time drops the bucket.
         for direct in (True, False):
             context, page = new_page(390)
-            page.locator(".hero .cta").click()
-            page.keyboard.press("Escape")
-            expect(page.locator(wizard_sel)).to_be_hidden()
-            page.locator(".hero .cta").click()
-            expect(page.locator("#wizard-year")).to_be_focused()
             page.locator("#wizard-year").fill("2000"); page.locator("#wizard-month").fill("2")
-            page.locator("#wizard-day").fill("4"); page.locator("#wizard-date-next").click()
+            page.locator("#wizard-day").fill("4"); page.locator("#choose-hours").click()
             page.locator("#wizard-hours button", has_text="해시").click()
-            step(page, "city")
-            page.locator("#wizard-back").click()
-            step(page, "time")
+            page.locator("#choose-hours").click()
             if direct:
-                page.locator(".wizard-exact > summary").click()
-                page.locator("#wizard-time").fill("22:00")
-                page.locator("#wizard-time-next").click()
-            else:
-                page.get_by_role("button", name="몰라요 · 시간 없이 볼게요").click()
-            step(page, "city")
+                page.locator("#entry-hour").fill("22")
+                page.locator("#entry-minute").fill("00")
             page.locator("#wizard-city-select").select_option(label="뉴욕")
-            step(page, "gender")
             if not direct:
-                page.locator("#wizard-back").click()
-                step(page, "city")
-                page.locator("#wizard-city-skip").click()
-            page.locator(f'{wizard_sel} [data-gender="unknown"]').click()
-            page.locator("#wizard-name-next").click()
-            expect(page.locator("#wizard-summary")).to_contain_text("직접 입력" if direct else "모름")
+                page.locator("#wizard-city-select").select_option("")
             sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
             assert sent.get("birth_time_precision", "exact") == "exact", sent
             assert sent["birth_time"] == ("22:00" if direct else "") and sent["gender"] == "unknown", sent
+            if direct:
+                expect(page.locator("#clock-comparison")).to_be_visible(timeout=20000)
+            else:
+                expect(page.locator("#clock-comparison")).to_have_count(0)
             open_reading_view(page, "today")
             expect(page.locator("#chart-warning")).to_be_visible(timeout=20000)
             expect(page.locator("#chart-warning button")).to_have_count(0)
@@ -538,26 +648,61 @@ def main():
             checks.append("bucket-to-direct-time-overseas-city" if direct else "bucket-to-unknown-time-skip-city")
             context.close()
 
-        # 4. "더 입력할 게 있어요" hands the answers to the full form without saving.
+        # The full form replaces the old gender, name and confirmation screens.
+        # Return to the inline answers without saving, then submit an optional identity.
+        for width, scheme in product((320, 390), ("light", "dark")):
+            context, page = new_page(width, scheme)
+            type_date(page, "19900517")
+            page.locator('[data-city="대구"]').click()
+            page.locator("#wizard-full-form").click()
+            expect(page.locator("#birth-date")).to_be_focused()
+            page.go_back()
+            expect(page.locator("#wizard-year")).to_be_focused()
+            expect(page.locator("#wizard-city-select")).to_have_value("대구")
+            expect(page.locator("#wizard-day")).to_have_value("17")
+            page.locator("#wizard-full-form").click()
+            expect(page.locator("#birth-date")).to_have_value("1990-05-17")
+            expect(page.locator("#birth-zone")).to_have_value("한국 시간")
+            page.locator("#gender").select_option("female")
+            name = page.locator("#display-name")
+            name.fill("합성검토")
+            for composing in ({"isComposing": True}, {"keyCode": 229}):
+                assert not name.evaluate("""(el, props) => el.dispatchEvent(new KeyboardEvent('keydown',
+                    {key:'Enter', bubbles:true, cancelable:true, ...props}))""", composing)
+                expect(name).to_be_focused()
+            assert context.request.get(base + "/api/session").json()["profile"] is None
+            for selector in ("#display-name", "#name-limit", "#gender", "#save-button"):
+                element = page.locator(selector)
+                element.scroll_into_view_if_needed()
+                expect(element).to_be_in_viewport(ratio=1)
+                assert element.evaluate("""e => e.scrollWidth <= e.clientWidth + 1 &&
+                    document.documentElement.scrollWidth <= innerWidth && (e.id === 'name-limit' ||
+                    (Math.min(e.offsetWidth, e.offsetHeight) >= 44 && parseFloat(getComputedStyle(e).fontSize) >= 16))""")
+            sent = saved_profile(page, lambda: name.press("Enter"))
+            assert sent["gender"] == "female" and sent["display_name"] == "합성검토"
+            expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
+            open_birth_form(page)
+            expect(name).to_have_value("합성검토")
+            expect(page.locator("#gender")).to_have_value("female")
+            checks.append(f"optional-fields-and-back-{width}-{scheme}")
+            context.close()
+
+        # 4. A shichen survives the handoff to the detailed form.
         context, page = new_page(390)
-        page.locator(".hero .cta").click()
-        expect(page.locator("#wizard-year")).to_be_focused()
         page.locator("#wizard-year").fill("2000"); page.locator("#wizard-month").fill("2")
-        page.locator("#wizard-day").fill("4"); page.locator("#wizard-date-next").click()
+        page.locator("#wizard-day").fill("4"); page.locator("#choose-hours").click()
         page.locator("#wizard-hours button", has_text="해시").click()
-        page.locator("#wizard-city-skip").click()
-        page.locator(f'{wizard_sel} [data-gender="male"]').click()
-        page.locator("#wizard-name-next").click()
         page.locator("#wizard-full-form").click()
         expect(page.locator(wizard_sel)).to_be_hidden()
-        expect(page.locator("#city-preset" if location_enabled else "#birth-zone")).to_be_focused()
+        expect(page.locator("#birth-date")).to_be_focused()
+        page.locator("#gender").select_option("male")
         expect(page.locator("#birth-date")).to_have_value("2000-02-04")
         expect(page.locator("#birth-time")).to_have_value("22:00")
         expect(page.locator("#gender")).to_have_value("male")
         expect(page.locator("#use-solar-time")).to_be_disabled()
         checks.append("handoff-to-full-form")
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
-        assert sent["birth_time_precision"] == "shichen", sent
+        assert sent["birth_time_precision"] == "shichen" and sent["gender"] == "male", sent
         assert {"use_true_solar_time", "solar_longitude"}.isdisjoint(sent)
         warning = page.locator("#chart-warning")
         open_reading_view(page, "today")
@@ -890,12 +1035,9 @@ def main():
 
         if location_enabled:
             context, page = new_page(320)
-            page.locator(".hero .cta").click()
             page.locator("#wizard-year").fill("2000")
             page.locator("#wizard-month").fill("2")
             page.locator("#wizard-day").fill("4")
-            page.locator("#wizard-date-next").click()
-            page.get_by_role("button", name="몰라요 · 시간 없이 볼게요").click()
             page.locator("#wizard-city-select").select_option("custom")
             expect(page.locator("#entry-wizard")).to_be_hidden()
             expect(page.locator("#city-preset")).to_have_value("custom")
