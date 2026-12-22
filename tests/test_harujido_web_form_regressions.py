@@ -45,7 +45,7 @@ const $ = id => id === "profile-card" ? card : ({focus: options => calls.push([i
 const requestAnimationFrame = callback => frames.push(callback);
 const document = {body:{dataset:{}}, querySelectorAll: selector => {
  if (selector !== 'a[href="#form-card"]') throw Error(selector);
- return [0, 1].map(() => ({addEventListener: (type, callback) => {
+ return [0, 1, 2].map(() => ({addEventListener: (type, callback) => {
   if (type !== "click") throw Error(type);
   listeners.push(callback);
  }}));
@@ -75,7 +75,7 @@ for (const [index, click] of listeners.entries()) {
 }
 """], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    assert (STATIC / "index.html").read_text().count('href="#form-card"') == 2
+    assert (STATIC / "index.html").read_text().count('href="#form-card"') == 3
     assert 'id="form-card"' in (STATIC / "index.html").read_text()
     assert "#form-card { scroll-margin-top: 20px; }" in (STATIC / "style.css").read_text()
 
