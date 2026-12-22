@@ -607,3 +607,69 @@ def test_late_first_save_keeps_entry(page):
     page.unroute("**/api/profile")
     page.locator("#wizard-submit").click()
     expect(page.locator("#profile-choice")).to_be_visible()
+
+
+@pytest.mark.parametrize("returned", [True, False])
+def test_plain_change_signal_clears_deleted_details(page, returned):
+    """Older tabs, the preview and a tab closed mid-delete never send profile-deleted."""
+    seed(page)
+    page.goto("/")
+    result(page)
+    other = page.context.new_page()
+    other.goto("/terms")
+    signal = """() => { window.channel = new BroadcastChannel('harujido-browser-state');
+        window.channel.postMessage('profile-invalidated'); }"""
+    open_birth_form(page)
+    page.locator("#display-name").fill("검토")
+    held = []
+    page.route("**/api/profile", lambda route: held.append(route))
+    with page.expect_request("**/api/profile"):
+        page.locator("#save-button").click()
+    seed(page, birth_time="13:10")
+    token = page.request.get("/api/session").json()["csrf"]
+
+    def delete():
+        assert page.request.delete("/api/profile", headers={"X-CSRF-Token": token}).ok
+
+    if returned:
+        held[0].continue_()
+        expect(page.locator("#form-error")).to_contain_text("다시 저장")
+        expect(page.locator("#display-name")).to_have_value("검토")
+        delete()
+        other.evaluate(signal)
+    else:
+        other.evaluate(signal)
+        expect(page.locator("#reading-panel")).to_be_hidden()
+        delete()
+        with page.expect_response("**/api/profile") as late:
+            held[0].continue_()
+        assert late.value.status == 401
+        expect(page.locator("#wizard-submit")).to_be_enabled()
+    expect(page.locator("#birth-date")).to_have_value("")
+    expect(page.locator("#display-name")).to_have_value("")
+
+
+@pytest.mark.parametrize("name", ["다음", "검토"])
+def test_retry_after_lost_save_and_lost_check_stays_an_edit(page, name):
+    seed(page)
+    page.goto("/")
+    result(page)
+    open_birth_form(page)
+    page.locator("#display-name").fill("검토")
+
+    def lost(route):
+        assert route.fetch().ok
+        route.abort()
+
+    page.route("**/api/profile", lost, times=1)
+    page.route("**/api/session", lambda route: route.abort(), times=1)
+    page.locator("#save-button").click()
+    expect(page.locator("#form-error")).to_be_visible()
+    expect(page.locator("#save-button")).to_be_enabled()
+    page.locator("#display-name").fill(name)
+    with page.expect_response("**/api/profile") as retry:
+        page.locator("#save-button").click()
+    assert retry.value.status == 200
+    assert retry.value.request.headers["x-harujido-profile-source"] == "edit"
+    result(page)
+    assert page.request.get("/api/session").json()["profile"]["display_name"] == name

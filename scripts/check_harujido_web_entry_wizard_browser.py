@@ -661,6 +661,7 @@ def main():
             expect(page.locator("#wizard-city-select")).to_have_value("대구")
             expect(page.locator("#wizard-day")).to_have_value("17")
             page.locator("#wizard-full-form").click()
+            expect(page.locator("#birth-date")).to_be_focused()
             expect(page.locator("#birth-date")).to_have_value("1990-05-17")
             expect(page.locator("#birth-zone")).to_have_value("한국 시간")
             page.locator("#gender").select_option("female")
