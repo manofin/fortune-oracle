@@ -46,7 +46,7 @@ def home_sizes() -> tuple[int, int]:
     with TemporaryDirectory(prefix="harujido-budget-") as tmp:
         app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                           "WEB_STORE": str(Path(tmp) / "budget.sqlite3"), "START_CLEANUP": False,
-                          "PUBLIC_ORIGIN": "", "MAIL_ORDER_NUMBER": "",
+                          "PUBLIC_ORIGIN": "", "MAIL_ORDER_NUMBER": "", "SUPPORT_PHONE": "",
                           "INTEGRATED_ENABLED": True, "BIRTH_LOCATION_ENABLED": True})
         response = app.test_client().get("/", headers={"Accept-Encoding": "gzip"})
         if response.status_code != 200 or response.headers.get("Content-Encoding") != "gzip":

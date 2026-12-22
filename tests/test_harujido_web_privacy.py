@@ -20,7 +20,7 @@ KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
 def make_app(tmp_path, **config):
     return create_app(dict(TESTING=True, SECRET_KEY=secrets.token_hex(32),
                            WEB_STORE=str(tmp_path / "web.sqlite3"),
-                           **{**dict.fromkeys(KEYS, ""), **config}))
+                           **{**dict.fromkeys((*KEYS, "MAIL_ORDER_NUMBER", "SUPPORT_PHONE"), ""), **config}))
 
 
 @pytest.mark.parametrize("path", ["/privacy", "/privacy/"])

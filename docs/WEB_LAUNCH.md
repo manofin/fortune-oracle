@@ -100,7 +100,7 @@ curl -sS "$ORIGIN/privacy" | grep -c '미기재'                                
 1. Android Chrome: 메뉴의 **홈 화면에 추가** 또는 **앱 설치**가 보이고, 설치 후 어두운 바탕(`#141B1E`)에 오방색 나침반이 있는 아이콘으로 주소창 없이 열린다.
 2. iOS Safari: 공유 → **홈 화면에 추가** 후 흰 바탕의 오방색 나침반 단순판과 같은 앱 이름이 표시된다.
 3. 가상 성인 프로필을 등록하고 오늘·내일 풀이, 공유 카드, 정보 삭제가 동작한다.
-4. `/privacy`, `/terms` 및 전 페이지 하단에 운영자·사업자 정보가 표시된다(`HARUJIDO_WEB_MAIL_ORDER_NUMBER`와 `HARUJIDO_WEB_SUPPORT_PHONE`까지 채우면 `/terms#business` 배지가 `운영 기준`으로 표시된다).
+4. 필수 운영자 정보 6개만 설정한 경우 `/privacy`에 운영자 정보 6개가 표시된다. 여기에 `HARUJIDO_WEB_MAIL_ORDER_NUMBER`를 추가하면 `/terms#business`와 전 페이지 하단에 사업자 정보가 표시되고, `HARUJIDO_WEB_SUPPORT_PHONE`까지 채우면 `/terms#business` 배지가 `운영 기준`으로 전환된다.
 
 ### 신년 미리보기 배포 기록
 

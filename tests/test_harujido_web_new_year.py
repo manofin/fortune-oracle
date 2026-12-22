@@ -30,9 +30,10 @@ def test_one_price_three_printed_pages_and_no_customer_data(app):
     assert re.findall(r"[\d,]+원", page) == ["14,900원", "14,900원"]
     assert "12쪽 PDF" in page and "판매 준비 중" in page and "청구되지 않음" in page
     scope = re.search(r'<p class="offer-scope">(.*?)</p>', page, flags=re.S).group(1)
-    for detail in ("출생시각", "성별", "대운 진행 방향", "단건 디지털 PDF", "정기결제 아님",
+    for detail in ("출생시각", "성별", "대운 진행 방향", "출생지 시간대", "단건 디지털 PDF", "정기결제 아님",
                    "90일간", "열람 개시 전 7일 이내 전액 환불", "계산 오류·시스템 장애"):
         assert detail in scope, detail
+    assert "출생지 정보" not in scope
     assert re.findall(r'data-sample-interest="([^"]+)"', page) == [REPORT]
     for anchor in ("refund", "terms", "business", "privacy"):
         assert f'href="/terms#{anchor}"' in page

@@ -210,7 +210,7 @@ def test_sample_feedback_keeps_notices_without_suggesting_a_price():
         assert "결제 기능이 없어" in article
 
 
-@pytest.mark.parametrize("name", ["index.html", "samples.html", "terms.html", "new-year.html"])
+@pytest.mark.parametrize("name", ["index.html", "samples.html", "terms.html", "new-year.html", "concern-preview.html"])
 def test_no_countdown_stars_certainty_or_worry_wording_sells_the_product(name):
     html = read(name)
     for word in FORBIDDEN:
@@ -298,7 +298,8 @@ def test_business_footer_and_mail_order_number_boundary(tmp_path):
     # Unset business info keeps footer clean and preserves pre-sale /terms list.
     plain_app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                             "WEB_STORE": str(tmp_path / "plain.sqlite3"), "COOKIE_SECURE": False,
-                            "CONCERN_PREVIEW_ENABLED": True})
+                            "CONCERN_PREVIEW_ENABLED": True,
+                            "MAIL_ORDER_NUMBER": "", "SUPPORT_PHONE": ""})
     plain_client = plain_app.test_client()
     for path in all_pages:
         html = plain_client.get(path).get_data(as_text=True)
@@ -322,6 +323,7 @@ def test_business_footer_and_mail_order_number_boundary(tmp_path):
             "WEB_STORE": str(tmp_path / "public-no-mail.sqlite3"), "COOKIE_SECURE": True,
             "PUBLIC_ORIGIN": "https://harujido.example.test",
             "CONCERN_PREVIEW_ENABLED": True,
+            "MAIL_ORDER_NUMBER": "", "SUPPORT_PHONE": "",
             **PUBLIC_PRIVACY_CONFIG,
             **extra,
         })
@@ -353,6 +355,7 @@ def test_business_footer_and_mail_order_number_boundary(tmp_path):
         **PUBLIC_PRIVACY_CONFIG,
         "OPERATOR_BUSINESS_INFO": "가상상점 · 대표 가상인 <script>",
         "MAIL_ORDER_NUMBER": "2099-가상구-0001",
+        "SUPPORT_PHONE": "",
     })
     partial_client = partial.test_client()
     for path in all_pages:
@@ -401,12 +404,14 @@ def test_business_footer_and_mail_order_number_boundary(tmp_path):
 
     # Public origin rejects placeholder/corrupted HARUJIDO_WEB_MAIL_ORDER_NUMBER and HARUJIDO_WEB_SUPPORT_PHONE.
     for key in ("MAIL_ORDER_NUMBER", "SUPPORT_PHONE"):
-        for bad in ("TODO", "미기재", "   ", "02-0000-0000\n", "02-0000-0000HARUJIDO_WEB_SECRET=x"):
+        for bad in ("TODO", "미기재", "판매 전 확정", "일부 항목 보완 예정", "   ",
+                    "02-0000-0000\n", "02-0000-0000HARUJIDO_WEB_SECRET=x"):
             with pytest.raises(RuntimeError, match=f"HARUJIDO_WEB_{key}"):
                 create_app({
                     "TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                     "WEB_STORE": str(tmp_path / "bad.sqlite3"), "COOKIE_SECURE": True,
                     "PUBLIC_ORIGIN": "https://harujido.example.test",
+                    "MAIL_ORDER_NUMBER": "", "SUPPORT_PHONE": "",
                     **PUBLIC_PRIVACY_CONFIG,
                     key: bad,
                 })
@@ -418,6 +423,7 @@ def test_business_footer_and_mail_order_number_boundary(tmp_path):
                 "TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                 "WEB_STORE": str(tmp_path / "bad-local.sqlite3"), "COOKIE_SECURE": False,
                 "PUBLIC_ORIGIN": "",
+                "MAIL_ORDER_NUMBER": "",
                 "SUPPORT_PHONE": bad,
             })
 

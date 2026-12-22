@@ -301,7 +301,7 @@ _CONFIG_CONTROL = r"[\x00-\x1f\x7f-\x9f\u2028\u2029]"
 _CONFIG_ENV_ARTIFACT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_|HERMES_|[A-Z][A-Z0-9_]{{2,}}=")
 _SWALLOWED_ENV_ASSIGNMENT = re.compile(rf"{_CONFIG_CONTROL}|HARUJIDO_WEB_|[A-Z][A-Z0-9]*_[A-Z0-9_]+=")
 _CONFIG_PLACEHOLDER = re.compile(
-    r"미기재|운영\s*전\s*입력|입력\s*예정|\{\{.*?\}\}|\b(?:TODO|TBD|FIXME|PLACEHOLDER|CHANGEME)\b",
+    r"미기재|운영\s*전\s*입력|입력\s*예정|판매\s*전\s*확정|보완\s*예정|\{\{.*?\}\}|\b(?:TODO|TBD|FIXME|PLACEHOLDER|CHANGEME)\b",
     re.IGNORECASE,
 )
 _BUSINESS_LABELS = re.compile(r"(?:상호|대표자|사업자등록번호|주소){2,}")
