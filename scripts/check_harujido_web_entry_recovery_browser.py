@@ -501,10 +501,12 @@ def test_late_edit_before_server(page, broadcast):
     saved = page.request.get("/api/session").json()["profile"]
     assert (late.value.status, saved["birth_time"], saved.get("display_name")) == (409, "13:10", "")
     assert saved == first.value.json()["profile"]
-    expect(page.locator("#display-name")).to_have_value("검토")
-    expect(page.locator("#form-error")).to_contain_text("다시 저장")
-    page.locator("#save-button").click()
-    expect(page.locator("#profile-choice")).to_be_visible()
+    expect(page.locator("#entry-error")).to_contain_text("새로고침")
+    expect(page.locator("#entry-error")).to_be_focused()
+    expect(page.locator("#profile-card")).to_be_hidden()
+    expect(page.locator("#display-name")).to_have_value("")
+    page.reload()
+    result(page)
 
 
 @pytest.mark.parametrize("failed", [False, True])
@@ -531,7 +533,7 @@ def test_sibling_save_preserves_first_entry(page, failed):
         expect(page.locator("#profile-choice")).to_be_visible()
 
 
-def test_delete_clears_input_returned_by_conflict(page):
+def test_new_entry_after_conflict_survives_sibling_save(page):
     seed(page)
     page.goto("/")
     result(page)
@@ -550,13 +552,18 @@ def test_delete_clears_input_returned_by_conflict(page):
         other.locator("#save-button").click()
     result(other)
     held[0].continue_()
-    expect(page.locator("#display-name")).to_have_value("검토")
-    other.evaluate("document.getElementById('delete-dialog').showModal()")
-    with other.expect_response("**/api/profile") as deleted:
-        other.locator("#confirm-delete").click()
-    assert deleted.value.status == 200
-    expect(page.locator("#birth-date")).to_have_value("")
-    expect(page.locator("#display-name")).to_have_value("")
+    expect(page.locator("#entry-error")).to_be_visible()
+    page.locator("#wizard-year").press_sequentially("1990")
+    page.keyboard.type("0517")
+    page.evaluate("""() => new BroadcastChannel('harujido-browser-state').onmessage =
+        e => window.received = e.data""")
+    open_birth_form(other)
+    other.locator("#display-name").fill("둘째")
+    with other.expect_response("**/api/profile"):
+        other.locator("#save-button").click()
+    page.wait_for_function("window.received === 'profile-invalidated'")
+    assert page.evaluate("""['wizard-year','wizard-month','wizard-day'].map(
+        id => document.getElementById(id).value)""") == ["1990", "05", "17"]
 
 
 def test_sibling_save_while_choice_is_open_keeps_entry(page):
@@ -609,8 +616,8 @@ def test_late_first_save_keeps_entry(page):
     expect(page.locator("#profile-choice")).to_be_visible()
 
 
-@pytest.mark.parametrize("returned", [True, False])
-def test_plain_change_signal_clears_deleted_details(page, returned):
+@pytest.mark.parametrize("conflict_first", [True, False])
+def test_late_conflict_never_restores_deleted_details(page, conflict_first):
     """Older tabs, the preview and a tab closed mid-delete never send profile-deleted."""
     seed(page)
     page.goto("/")
@@ -631,22 +638,62 @@ def test_plain_change_signal_clears_deleted_details(page, returned):
     def delete():
         assert page.request.delete("/api/profile", headers={"X-CSRF-Token": token}).ok
 
-    if returned:
-        held[0].continue_()
-        expect(page.locator("#form-error")).to_contain_text("다시 저장")
-        expect(page.locator("#display-name")).to_have_value("검토")
-        delete()
-        other.evaluate(signal)
-    else:
-        other.evaluate(signal)
-        expect(page.locator("#reading-panel")).to_be_hidden()
-        delete()
-        with page.expect_response("**/api/profile") as late:
-            held[0].continue_()
-        assert late.value.status == 401
-        expect(page.locator("#wizard-submit")).to_be_enabled()
+    if conflict_first:
+        # The server answered 409 before the deletion, but the reply arrives after it.
+        reply = held[0].fetch()
+        assert reply.status == 409
+    other.evaluate(signal)
+    expect(page.locator("#reading-panel")).to_be_hidden()
+    delete()
+    with page.expect_response("**/api/profile") as late:
+        held[0].fulfill(response=reply) if conflict_first else held[0].continue_()
+    assert late.value.status == (409 if conflict_first else 401)
+    expect(page.locator("#wizard-submit")).to_be_enabled()
+    if conflict_first:
+        expect(page.locator("#entry-error")).to_be_visible()
+    expect(page.locator("#profile-card")).to_be_hidden()
     expect(page.locator("#birth-date")).to_have_value("")
     expect(page.locator("#display-name")).to_have_value("")
+
+
+@pytest.mark.parametrize("during_check", [True, False])
+def test_leaving_unconfirmed_edit_cannot_overwrite_it(page, during_check):
+    seed(page)
+    page.goto("/")
+    result(page)
+    open_birth_form(page)
+    page.locator("#birth-time").fill("13:10")
+    page.locator("#display-name").fill("재시도")
+
+    def lost(route):
+        assert route.fetch().ok
+        route.abort()
+
+    page.route("**/api/profile", lost, times=1)
+    page.route("**/api/session", lambda route: route.abort(), times=1)
+    page.locator("#save-button").click()
+    expect(page.locator("#form-error")).to_be_visible()
+    expect(page.locator("#save-button")).to_be_enabled()
+    if during_check:
+        held = []
+        page.route("**/api/session", lambda route: held.append(route), times=1)
+        with page.expect_request("**/api/session"):
+            page.locator("#save-button").click()
+        page.go_back()
+        expect(page.locator("#profile-card")).to_be_hidden()
+        held[0].abort()
+    else:
+        page.locator("#cancel-profile").click()
+    expect(page.locator("#save-button")).to_be_enabled()
+    page.evaluate("location.hash = '#form-card'")
+    expect(page.locator("#profile-card")).to_be_visible()
+    page.locator("#display-name").fill("다음")
+    with page.expect_response("**/api/profile") as retry:
+        page.locator("#save-button").click()
+    assert retry.value.status == 409
+    saved = page.request.get("/api/session").json()["profile"]
+    assert (saved["birth_time"], saved["display_name"]) == ("13:10", "재시도")
+    expect(page.locator("#entry-error")).to_contain_text("새로고침")
 
 
 @pytest.mark.parametrize("name", ["다음", "검토"])

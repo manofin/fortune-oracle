@@ -53,8 +53,8 @@ let entryMeasured = false, channelMeasured = false;
 if (location.search) history.replaceState(history.state, "", location.pathname + location.hash);
 let csrf = "", profile = null, generation = 0, pending = new AbortController(), deleting = false;
 let recoveredProfile = null, entryStarted = false;
-// Saved details handed back after a conflict, and an edit whose outcome is still unknown.
-let returnedEdit = false, unconfirmedEdit = null;
+// An edit whose outcome is still unknown.
+let unconfirmedEdit = null;
 let sessionReady = false, sessionInitialization = null, saving = false, busyState = false;
 let sessionController = null, sessionGeneration = 0, saveOperation = null, browserStateChannel = null;
 let browserStateTag = "", sessionExpiresAtMs = 0, serverReadingDay = "";
@@ -179,13 +179,12 @@ function cancelPending() {
 }
 function invalidateBrowserState(message = "", sibling = false) {
   // Any sibling change may be a deletion, so only never-saved input survives it.
-  const draft = sibling && !profile && entryStarted && !returnedEdit;
-  // A submitted write keeps its operation so a conflict can still return the input.
-  const writing = sibling && saveOperation?.writing;
+  const draft = sibling && !profile && entryStarted;
+  const writing = draft && saveOperation?.writing;
   cancelPending(); ++sessionGeneration; sessionController?.abort(); sessionController = null;
   sessionInitialization = null; sessionReady = false; csrf = ""; profile = null; formStartedDay = "";
   if (!writing) { saveOperation = null; saving = false; }
-  if (!draft) { returnedEdit = false; unconfirmedEdit = null; }
+  if (!draft) unconfirmedEdit = null;
   if (draft) {
     recoveredProfile = null;
     $("profile-choice").close("cancel");
@@ -225,10 +224,10 @@ function connectBrowserState() {
     browserStateChannel = new BroadcastChannel("harujido-browser-state");
     browserStateChannel.onmessage = event => {
       if (event.data === "profile-invalidated") {
-        if (profile || returnedEdit || !entryStarted) forgetView();
+        if (profile || !entryStarted) forgetView();
         invalidateBrowserState("다른 탭에서 출생정보가 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.", true);
       } else if (event.data === "profile-deleted") {
-        // Deletion also clears input that a save conflict returned to this tab.
+        // Deletion also clears input this tab has not saved yet.
         forgetView();
         invalidateBrowserState("다른 탭에서 출생정보가 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.");
       } else if (event.data === "compat-invite-changed") {
@@ -2477,7 +2476,7 @@ async function reconcileProfileSave(isCurrent, originalError, operation) {
       || (synced.csrf === requestCsrf && browserStateTag && !tag && !changed)) {
     clearResults();
     $("reading-title").textContent = "나의 하루";
-    if (operation.edit) unconfirmedEdit = submittedProfile;
+    if (operation.edit && !operation.leftForm) unconfirmedEdit = submittedProfile;
     showProfileError(originalError);
     return;
   }
@@ -2576,6 +2575,7 @@ $("birth-form").addEventListener("submit", async event => {
       let synced;
       try { synced = await api("/api/session", {inspectSession:true}); }
       catch (_) {
+        operation.checking = false;
         if (saveOperation === operation) showProfileError(new Error("서비스에 연결하지 못했습니다. 잠시 후 저장을 다시 눌러 주세요."));
         return;
       }
@@ -2624,13 +2624,14 @@ $("birth-form").addEventListener("submit", async event => {
         return;
       }
     }
-    // A sibling may have cleared the reading while this PUT was still in flight.
+    // A conflicting edit may hold details deleted elsewhere, so it is not handed back.
+    if (operation.edit && err.status === 409 && !profile && !entryStarted && $("profile-card").hidden) {
+      showError("entry-error", STATE_CHANGED_MESSAGE);
+      $("entry-error").focus();
+      return;
+    }
+    // A sibling may have saved while this first save was still in flight.
     if (saveOperation === operation && err.status === 409 && !isCurrent()) {
-      if (operation.edit) {
-        entryStarted = returnedEdit = true;
-        savedCityChoice = operation.cityChoice;
-        fillForm(data);
-      }
       showProfileError(new Error("다른 탭에서 출생정보가 바뀌었어요. 입력 내용을 확인한 뒤 다시 저장해 주세요."));
       return;
     }
@@ -3077,7 +3078,7 @@ const WIZARD_HOURS = [["자시","23~1시",null],["축시","1~3시","02:00"],["�
 const entry = $("entry-wizard"), citySelect = $("wizard-city-select");
 let calendar = "solar", selectedHour = "";
 function resetWizard() {
-  recoveredProfile = null; entryStarted = false; returnedEdit = false; unconfirmedEdit = null;
+  recoveredProfile = null; entryStarted = false; unconfirmedEdit = null;
   entry.reset();
   setHourMode(false);
   wizardCalendar("solar");
@@ -3308,6 +3309,9 @@ function finishProfileEditReturn() {
 }
 
 function discardProfileEdit() {
+  // The form now shows the older profile; it must not adopt the newer state tag.
+  unconfirmedEdit = null;
+  if (saveOperation?.checking) { saveOperation = null; saving = false; syncSaveButton(); }
   if (profile) fillForm(profile);
   else {
     $("birth-form").reset(); $("birth-time").disabled = true; syncBirthZone();
