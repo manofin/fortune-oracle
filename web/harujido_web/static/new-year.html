@@ -121,7 +121,7 @@
         <section class="year-offer" aria-labelledby="offer-title">
           <h2 id="offer-title">나의 한 해 사용설명서</h2>
           <p>타고난 성향과 지금의 대운을 짚고, 입춘부터 열두 달 동안 해 볼 일과 분기마다 돌아볼 질문을 담아요.</p>
-          <p class="offer-scope">전체 리포트는 출생시각과 출생지 등 추가 정보가 필요해요.</p>
+          <p class="offer-scope">전체 리포트에는 출생시각과 성별(성별에 따라 대운 진행 방향이 달라져요) 및 출생지 정보가 필요해요. 단건 디지털 PDF(정기결제 아님)로 결제 및 열람 동의 후 즉시 제공되며, 결제 시점부터 90일간 다시 볼 수 있어요. 열람 개시 전 7일 이내 전액 환불이 가능하고 열람 개시 후에는 청약철회가 제한되지만, 계산 오류·시스템 장애 시에는 전액 환불해요.</p>
           <p class="offer-price" id="offer-price">12쪽 PDF <strong>14,900원</strong></p>
           <p class="offer-status" id="offer-status">가설 가격 · 판매 준비 중 · 청구되지 않음</p>
           <label class="check"><input type="checkbox" data-sample-adult="new_year_2027_v1"> 만 19세 이상이며 가상 인물의 예시임을 확인했어요.</label>
@@ -159,6 +159,6 @@
     </div>
   </main>
   {% include "fragments/sample-delete.html" %}
-  <footer><span>하루지도</span><div class="footer-meta"><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a href="/terms">판매·환불·사업자·개인정보 안내</a> · <a href="/privacy">개인정보 처리방침</a></p>{% if business.line %}<p class="footer-business">{{ business.line }}</p>{% endif %}</div></footer>
+  <footer><span>하루지도</span><div class="footer-meta"><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a href="/terms">이용약관</a> · <a href="/terms#refund">취소·환불 규정</a> · <a href="/terms#business">사업자 정보</a> · <a href="/privacy">개인정보 처리방침</a></p>{% if business.line %}<p class="footer-business">{{ business.line }}</p>{% endif %}</div></footer>
 </body>
 </html>

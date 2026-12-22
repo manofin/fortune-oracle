@@ -316,7 +316,7 @@ _DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _ORIGIN_FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs"}
 _PRIVACY_KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
                  "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
-_OPTIONAL_BUSINESS_KEYS = ("MAIL_ORDER_NUMBER",)
+_OPTIONAL_BUSINESS_KEYS = ("MAIL_ORDER_NUMBER", "SUPPORT_PHONE")
 _FEATURE_FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED")
 _SECRET_ENV_NAME = "HARUJIDO_WEB_SECRET"
 _WEB_ENV_KEYS = {
@@ -996,20 +996,32 @@ def create_app(config=None):
     def _business_context():
         mail_order = app.config["MAIL_ORDER_NUMBER"].strip() if isinstance(app.config["MAIL_ORDER_NUMBER"], str) else ""
         if not mail_order:
-            return {"info": "", "mail_order_number": "", "contact": "", "line": ""}
+            return {
+                "info": "",
+                "mail_order_number": "",
+                "contact": "",
+                "phone": "",
+                "line": "",
+                "complete": False,
+            }
         info = app.config["OPERATOR_BUSINESS_INFO"].strip() if isinstance(app.config["OPERATOR_BUSINESS_INFO"], str) else ""
         contact = app.config["PRIVACY_CONTACT"].strip() if isinstance(app.config["PRIVACY_CONTACT"], str) else ""
+        phone = app.config["SUPPORT_PHONE"].strip() if isinstance(app.config["SUPPORT_PHONE"], str) else ""
         parts = []
         if info:
             parts.append(info)
         parts.append(f"통신판매업 신고번호 {mail_order}")
+        if phone:
+            parts.append(f"대표전화 {phone}")
         if contact:
             parts.append(f"문의 {contact}")
         return {
             "info": info,
             "mail_order_number": mail_order,
             "contact": contact,
+            "phone": phone,
             "line": " · ".join(parts),
+            "complete": bool(info and mail_order and contact and phone),
         }
 
     @app.context_processor

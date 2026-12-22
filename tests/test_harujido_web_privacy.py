@@ -42,6 +42,14 @@ def test_public_page(tmp_path, monkeypatch, path):
                     "처리 위탁·국외 이전", "쿠키", "안전성 확보 조치", "정보주체 권리",
                     "자동화된 처리 안내", "이용 연령", "보호책임자·연락처", "권익침해 구제", "방침 변경"):
         assert heading in text
+    for retention in (
+        "전자상거래법 시행령 제6조",
+        "계약 또는 청약철회 기록은 5년",
+        "대금결제 및 재화 등의 공급 기록은 5년",
+        "소비자 불만 또는 분쟁처리 기록은 3년",
+        "표시·광고 기록은 6개월",
+    ):
+        assert retention in text, retention
     assert text.count("미기재 — 운영 전 입력 예정") == 7
     with store.connect() as db:
         for table in ("web_sessions", "metric_receipts", "metric_counts"):
@@ -478,6 +486,24 @@ def test_invalid_date(tmp_path, value):
 
 
 def test_footer_links(tmp_path):
-    client = make_app(tmp_path).test_client()
-    for path in ("/", "/samples"):
-        assert '<a href="/privacy">개인정보 처리방침</a>' in client.get(path).get_data(as_text=True)
+    client = make_app(tmp_path, CONCERN_PREVIEW_ENABLED=True).test_client()
+    for path in ("/", "/2027", "/samples", "/privacy", "/invite/", "/preview/concern"):
+        html = client.get(path).get_data(as_text=True)
+        assert '<a href="/terms">이용약관</a>' in html, path
+        assert '<a href="/terms#refund">취소·환불 규정</a>' in html, path
+        assert '<a href="/terms#business">사업자 정보</a>' in html, path
+        assert '<a href="/privacy">개인정보 처리방침</a>' in html, path
+
+
+def test_privacy_footer_displays_business_line_with_support_phone(tmp_path):
+    app = make_app(
+        tmp_path,
+        PUBLIC_ORIGIN="https://harujido.example.test",
+        **PUBLIC_PRIVACY_CONFIG,
+        MAIL_ORDER_NUMBER="2099-가상구-0001",
+        SUPPORT_PHONE="02-0000-0000",
+    )
+    html = app.test_client().get("/privacy", base_url="https://harujido.example.test").get_data(as_text=True)
+    assert 'class="footer-business"' in html
+    assert "통신판매업 신고번호 2099-가상구-0001" in html
+    assert "대표전화 02-0000-0000" in html

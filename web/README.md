@@ -294,7 +294,8 @@ HARUJIDO_EPHEMERIS_PATH=/path/to/de440s.bsp \
 - `HARUJIDO_WEB_PRIVACY_CONTACT`: 권리 요청·문의 연락처
 - `HARUJIDO_WEB_HOSTING_INFO`: 호스팅·CDN 업체와 서버 국가
 - `HARUJIDO_WEB_PRIVACY_EFFECTIVE_DATE`: 시행일 (실제 날짜인 YYYY-MM-DD만 허용)
-- `HARUJIDO_WEB_MAIL_ORDER_NUMBER` (선택): 통신판매업 신고번호. 설정하면 공개 환경에서 자리표시자·제어문자를 거부하고, `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`·`HARUJIDO_WEB_PRIVACY_CONTACT`와 함께 `/`, `/2027`, `/samples`, `/terms` 하단 및 `/terms#business`에 표시합니다. 비어 있으면 하단 사업자 줄을 숨기고 `/terms#business`에는 판매 전 안내 목록을 유지합니다.
+- `HARUJIDO_WEB_MAIL_ORDER_NUMBER` (선택): 통신판매업 신고번호. 설정하면 공개 환경에서 자리표시자·제어문자를 거부하고, `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`·`HARUJIDO_WEB_SUPPORT_PHONE`·`HARUJIDO_WEB_PRIVACY_CONTACT`와 함께 `/`, `/2027`, `/samples`, `/terms`, `/privacy`, `/invite/`, `/preview/concern` 하단 및 `/terms#business`에 표시합니다. 비어 있으면 하단 사업자 줄을 숨기고 `/terms#business`에는 판매 전 안내 목록을 유지합니다.
+- `HARUJIDO_WEB_SUPPORT_PHONE` (선택): 대표 전화번호. 설정하면 공개 환경에서 자리표시자·제어문자를 거부하고, `HARUJIDO_WEB_MAIL_ORDER_NUMBER`가 함께 설정된 경우 전 페이지 하단(`대표전화 ...`)과 `/terms#business`에 표시합니다. 모든 항목이 채워지면 `/terms#business` 배지가 `운영 기준`으로 표시됩니다.
 
 공개 전 법률 검토와 운영 정보 입력, 구제 기관 연락처 재확인이 필요합니다.
 판매 전 환불 조건과 구매 복구 설계, 런타임 라이선스는 [판매 전 신뢰 정책](../docs/TRUST_AND_REFUND_POLICY.md)에서 확인합니다.

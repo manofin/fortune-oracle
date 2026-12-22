@@ -222,8 +222,24 @@ def test_public_notice_page_states_every_required_item_without_guessing():
     html = read("terms.html")
     for anchor in ("terms", "refund", "business", "privacy"):
         assert f'id="{anchor}"' in html
-    for text in ("이용약관", "환불 조건", "사업자 정보", "개인정보 처리"):
+    for text in ("이용약관", "환불 조건", "취소·환불 규정과 청약철회", "사업자 정보", "개인정보 처리"):
         assert text in html
+    for article_num in range(1, 9):
+        assert f"제{article_num}조(" in html
+    for legal_text in (
+        "3영업일 이내",
+        "영업일 기준 3~5일",
+        "법정 지연이자",
+        "미성년자",
+        "중복 결제",
+        "전자상거래법 시행령 제6조",
+        "계약 또는 청약철회 기록 5년",
+        "대금결제 및 재화 등의 공급 기록 5년",
+        "소비자 불만 또는 분쟁처리 기록 3년",
+        "표시·광고 기록 6개월",
+    ):
+        assert legal_text in html, legal_text
+    assert "판매 개시 전에 이 페이지와 결제 화면에 게시합니다" not in html
     # Nothing is being sold yet, so no amount is charged and no business number is invented.
     assert "결제 기능이 없어 어떤 금액도 청구되지 않습니다" in html
     assert "판매가 시작되면" in html
@@ -271,74 +287,138 @@ def test_business_footer_and_mail_order_number_boundary(tmp_path):
     from harujido_web import create_app
     from test_harujido_web import PUBLIC_PRIVACY_CONFIG
 
+    all_pages = ("/", "/2027", "/samples", "/terms", "/privacy", "/invite/", "/preview/concern")
+    policy_links = (
+        '<a href="/terms">이용약관</a> · '
+        '<a href="/terms#refund">취소·환불 규정</a> · '
+        '<a href="/terms#business">사업자 정보</a> · '
+        '<a href="/privacy">개인정보 처리방침</a>'
+    )
+
     # Unset business info keeps footer clean and preserves pre-sale /terms list.
     plain_app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
-                            "WEB_STORE": str(tmp_path / "plain.sqlite3"), "COOKIE_SECURE": False})
+                            "WEB_STORE": str(tmp_path / "plain.sqlite3"), "COOKIE_SECURE": False,
+                            "CONCERN_PREVIEW_ENABLED": True})
     plain_client = plain_app.test_client()
-    for path in ("/", "/2027", "/samples", "/terms"):
+    for path in all_pages:
         html = plain_client.get(path).get_data(as_text=True)
         assert 'class="footer-business"' not in html
         assert "통신판매업 신고번호" not in html or path == "/terms"
-    assert '<dl class="business-details">' not in plain_client.get("/terms").get_data(as_text=True)
+        footer = html.split("<footer", 1)[1].split("</footer>", 1)[0]
+        if path == "/terms":
+            assert '<a href="/privacy">개인정보 처리방침</a>' in footer
+            assert 'href="/terms' not in footer
+        else:
+            assert policy_links in footer, path
+    plain_terms = plain_client.get("/terms").get_data(as_text=True)
+    assert '<dl class="business-details">' not in plain_terms
+    assert "판매 전 확정" in plain_terms
 
     # Public config with only existing privacy keys (MAIL_ORDER_NUMBER unset or blank)
     # keeps footer business lines hidden and preserves the pre-sale /terms list, while /privacy stays intact.
-    for extra_mail_order in ({}, {"MAIL_ORDER_NUMBER": ""}):
+    for extra in ({}, {"MAIL_ORDER_NUMBER": ""}, {"MAIL_ORDER_NUMBER": "", "SUPPORT_PHONE": "02-0000-0000"}):
         public_without_mail_order = create_app({
             "TESTING": True, "SECRET_KEY": secrets.token_hex(32),
             "WEB_STORE": str(tmp_path / "public-no-mail.sqlite3"), "COOKIE_SECURE": True,
             "PUBLIC_ORIGIN": "https://harujido.example.test",
+            "CONCERN_PREVIEW_ENABLED": True,
             **PUBLIC_PRIVACY_CONFIG,
-            **extra_mail_order,
+            **extra,
         })
         no_mail_client = public_without_mail_order.test_client()
-        for path in ("/", "/2027", "/samples", "/terms"):
-            resp = no_mail_client.get(path)
+        for path in ("/", "/2027", "/samples", "/terms", "/invite/", "/preview/concern"):
+            resp = no_mail_client.get(path, base_url="https://harujido.example.test")
             assert resp.status_code == 200
             assert resp.headers["Cache-Control"] == "no-store"
             assert "Set-Cookie" not in resp.headers
             html = resp.get_data(as_text=True)
             assert 'class="footer-business"' not in html
             assert PUBLIC_PRIVACY_CONFIG["OPERATOR_BUSINESS_INFO"] not in html
-        terms_fallback = no_mail_client.get("/terms").get_data(as_text=True)
+            assert "02-0000-0000" not in html
+        terms_fallback = no_mail_client.get("/terms", base_url="https://harujido.example.test").get_data(as_text=True)
         assert '<dl class="business-details">' not in terms_fallback
         assert "판매 전 확정" in terms_fallback
-        privacy_resp = no_mail_client.get("/privacy")
+        privacy_resp = no_mail_client.get("/privacy", base_url="https://harujido.example.test")
         assert privacy_resp.status_code == 200
-        assert PUBLIC_PRIVACY_CONFIG["OPERATOR_BUSINESS_INFO"] in privacy_resp.get_data(as_text=True)
+        privacy_html = privacy_resp.get_data(as_text=True)
+        assert PUBLIC_PRIVACY_CONFIG["OPERATOR_BUSINESS_INFO"] in privacy_html
+        assert 'class="footer-business"' not in privacy_html
 
-    # Configured env renders business info + mail-order number safely across footers and /terms#business.
-    configured = create_app({
+    # Configured env without SUPPORT_PHONE shows partial badge and missing-item note on /terms#business.
+    partial = create_app({
         "TESTING": True, "SECRET_KEY": secrets.token_hex(32),
-        "WEB_STORE": str(tmp_path / "biz.sqlite3"), "COOKIE_SECURE": True,
+        "WEB_STORE": str(tmp_path / "biz-partial.sqlite3"), "COOKIE_SECURE": True,
         "PUBLIC_ORIGIN": "https://harujido.example.test",
+        "CONCERN_PREVIEW_ENABLED": True,
         **PUBLIC_PRIVACY_CONFIG,
         "OPERATOR_BUSINESS_INFO": "가상상점 · 대표 가상인 <script>",
         "MAIL_ORDER_NUMBER": "2099-가상구-0001",
     })
-    client = configured.test_client()
-    for path in ("/", "/2027", "/samples", "/terms"):
-        resp = client.get(path)
+    partial_client = partial.test_client()
+    for path in all_pages:
+        resp = partial_client.get(path, base_url="https://harujido.example.test")
         assert resp.status_code == 200
         assert "Set-Cookie" not in resp.headers
         html = resp.get_data(as_text=True)
-        assert 'class="footer-business"' in html
-        assert "통신판매업 신고번호 2099-가상구-0001" in html
-        assert "가상상점 · 대표 가상인 &lt;script&gt;" in html
-        assert "<script>" not in html
-    terms_html = client.get("/terms").get_data(as_text=True)
-    assert '<dl class="business-details">' in terms_html
-    assert "2099-가상구-0001" in terms_html
+        assert 'class="footer-business"' in html, path
+        assert "통신판매업 신고번호 2099-가상구-0001" in html, path
+        assert "가상상점 · 대표 가상인 &lt;script&gt;" in html, path
+        assert "대표전화" not in html, path
+        assert "<script>" not in html, path
+    partial_terms = partial_client.get("/terms", base_url="https://harujido.example.test").get_data(as_text=True)
+    assert '<dl class="business-details">' in partial_terms
+    assert "일부 항목 보완 예정" in partial_terms
+    assert "미기재 — PG 심사 전 입력 예정" in partial_terms
+    assert "미기재 항목" in partial_terms
 
-    # Public origin rejects placeholder/corrupted HARUJIDO_WEB_MAIL_ORDER_NUMBER.
-    for bad in ("TODO", "미기재", "   ", "2099-가상구-0001HARUJIDO_WEB_SECRET=x"):
-        with pytest.raises(RuntimeError):
+    # Complete env including SUPPORT_PHONE shows 운영 기준 badge, removes 미기재 항목 note, and escapes phone.
+    complete = create_app({
+        "TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+        "WEB_STORE": str(tmp_path / "biz-complete.sqlite3"), "COOKIE_SECURE": True,
+        "PUBLIC_ORIGIN": "https://harujido.example.test",
+        "CONCERN_PREVIEW_ENABLED": True,
+        **PUBLIC_PRIVACY_CONFIG,
+        "OPERATOR_BUSINESS_INFO": "가상상점 · 대표 가상인",
+        "MAIL_ORDER_NUMBER": "2099-가상구-0001",
+        "SUPPORT_PHONE": "02-0000-0000 <b>",
+    })
+    complete_client = complete.test_client()
+    for path in all_pages:
+        resp = complete_client.get(path, base_url="https://harujido.example.test")
+        assert resp.status_code == 200
+        assert "Set-Cookie" not in resp.headers
+        html = resp.get_data(as_text=True)
+        assert 'class="footer-business"' in html, path
+        assert "대표전화 02-0000-0000 &lt;b&gt;" in html, path
+        assert "02-0000-0000 <b>" not in html, path
+    complete_terms = complete_client.get("/terms", base_url="https://harujido.example.test").get_data(as_text=True)
+    business_section = complete_terms.split('id="business"', 1)[1].split("</section>", 1)[0]
+    assert "운영 기준" in business_section
+    assert "일부 항목 보완 예정" not in business_section
+    assert "미기재 항목" not in business_section
+    assert "위 사업자 정보는 서비스 하단과 결제 화면에서도 동일하게 확인할 수 있습니다." in business_section
+    assert "02-0000-0000 &lt;b&gt;" in business_section
+
+    # Public origin rejects placeholder/corrupted HARUJIDO_WEB_MAIL_ORDER_NUMBER and HARUJIDO_WEB_SUPPORT_PHONE.
+    for key in ("MAIL_ORDER_NUMBER", "SUPPORT_PHONE"):
+        for bad in ("TODO", "미기재", "   ", "02-0000-0000\n", "02-0000-0000HARUJIDO_WEB_SECRET=x"):
+            with pytest.raises(RuntimeError, match=f"HARUJIDO_WEB_{key}"):
+                create_app({
+                    "TESTING": True, "SECRET_KEY": secrets.token_hex(32),
+                    "WEB_STORE": str(tmp_path / "bad.sqlite3"), "COOKIE_SECURE": True,
+                    "PUBLIC_ORIGIN": "https://harujido.example.test",
+                    **PUBLIC_PRIVACY_CONFIG,
+                    key: bad,
+                })
+
+    # Local startup also rejects control characters or env artifacts in SUPPORT_PHONE.
+    for bad in ("02-0000-0000\n", "02-0000-0000HARUJIDO_WEB_SECRET=x", "02-0000-0000HERMES_SETTING"):
+        with pytest.raises(RuntimeError, match="Corrupted Harujido environment settings: HARUJIDO_WEB_SUPPORT_PHONE"):
             create_app({
                 "TESTING": True, "SECRET_KEY": secrets.token_hex(32),
-                "WEB_STORE": str(tmp_path / "bad.sqlite3"), "COOKIE_SECURE": True,
-                "PUBLIC_ORIGIN": "https://harujido.example.test",
-                **PUBLIC_PRIVACY_CONFIG,
-                "MAIL_ORDER_NUMBER": bad,
+                "WEB_STORE": str(tmp_path / "bad-local.sqlite3"), "COOKIE_SECURE": False,
+                "PUBLIC_ORIGIN": "",
+                "SUPPORT_PHONE": bad,
             })
 
 

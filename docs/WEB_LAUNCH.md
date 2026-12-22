@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 서버 | Linux(Ubuntu 24.04 등) 1대. Python/Node subprocess가 필요하므로 Worker 전용·서버리스 호스팅은 쓸 수 없다. 계산 동시 실행은 최대 4개이므로 작은 VPS로 시작할 수 있다. | 서버 국가를 `HARUJIDO_WEB_HOSTING_INFO`에 적는다. |
 | 도메인 | 공개 origin 하나(예: `https://harujido.example.com`). 경로·포트 없이 정확한 origin만 허용한다. | DNS A/AAAA 레코드가 서버를 가리킨다. |
-| 운영자 정보 6개 | `HARUJIDO_WEB_OPERATOR_NAME`, `_OPERATOR_BUSINESS_INFO`, `_PRIVACY_OFFICER`, `_PRIVACY_CONTACT`, `_HOSTING_INFO`, `_PRIVACY_EFFECTIVE_DATE` | 공개 origin을 설정하면 하나라도 비어 있을 때 앱이 시작되지 않는다([설명](../web/README.md#개인정보-처리방침과-운영자-정보)). |
+| 운영자 정보 6개 (+ 선택 2개) | 필수: `HARUJIDO_WEB_OPERATOR_NAME`, `_OPERATOR_BUSINESS_INFO`, `_PRIVACY_OFFICER`, `_PRIVACY_CONTACT`, `_HOSTING_INFO`, `_PRIVACY_EFFECTIVE_DATE` / 선택(PG 심사·판매 대비): `_MAIL_ORDER_NUMBER`, `_SUPPORT_PHONE` | 공개 origin을 설정하면 필수 6개 중 하나라도 비어 있거나 선택 항목에 자리표시자·제어문자가 있을 때 앱이 시작되지 않는다([설명](../web/README.md#개인정보-처리방침과-운영자-정보)). |
 | 법률 검토 | 처리방침·약관 문구, 권익침해 구제 기관 연락처 | 이슈 #21 체크리스트 |
 
 ## 1. 서버 준비
@@ -42,7 +42,7 @@ npm ci --prefix "$RUNTIME/current/plugins/hermes_ext/harujido/scripts" --ignore-
 
 - `HARUJIDO_WEB_PUBLIC_ORIGIN`: 실제 HTTPS origin
 - `HARUJIDO_WEB_VERSION`: 위에서 확인한 커밋
-- 운영자 정보 6개
+- 운영자 정보 6개 (PG 심사·판매 대비 시 `HARUJIDO_WEB_MAIL_ORDER_NUMBER`, `HARUJIDO_WEB_SUPPORT_PHONE` 추가)
 
 Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 때는 서비스 시작 전에 비공개 `runtime.env`에 `HARUJIDO_WEB_TRUSTED_PROXY_HOPS=1`을 설정한다. 기본값(빈 값 또는 `0`)은 직접 연결 주소를 사용한다. 이 설정은 앱의 요청 제한에만 `X-Forwarded-For`를 읽으며 IPv6 주소는 `/64` 단위로 묶는다. 앱의 `PUBLIC_ORIGIN`·`TRUSTED_HOSTS`·`Origin` 검사와 기존 WSGI/Gunicorn의 스킴 처리는 그대로 적용된다. 요청 제한은 앱에서 적용하며 Caddy rate-limit 플러그인은 사용하지 않는다. 설정을 나중에 바꾸면 `systemctl --user restart harujido-web.service`로 재시작한다.
 
@@ -100,7 +100,7 @@ curl -sS "$ORIGIN/privacy" | grep -c '미기재'                                
 1. Android Chrome: 메뉴의 **홈 화면에 추가** 또는 **앱 설치**가 보이고, 설치 후 어두운 바탕(`#141B1E`)에 오방색 나침반이 있는 아이콘으로 주소창 없이 열린다.
 2. iOS Safari: 공유 → **홈 화면에 추가** 후 흰 바탕의 오방색 나침반 단순판과 같은 앱 이름이 표시된다.
 3. 가상 성인 프로필을 등록하고 오늘·내일 풀이, 공유 카드, 정보 삭제가 동작한다.
-4. `/privacy`, `/terms`에 운영자 정보가 표시된다.
+4. `/privacy`, `/terms` 및 전 페이지 하단에 운영자·사업자 정보가 표시된다(`HARUJIDO_WEB_MAIL_ORDER_NUMBER`와 `HARUJIDO_WEB_SUPPORT_PHONE`까지 채우면 `/terms#business` 배지가 `운영 기준`으로 표시된다).
 
 ### 신년 미리보기 배포 기록
 
