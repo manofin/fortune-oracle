@@ -232,6 +232,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible,.
 .legal-subtitle{font-size:15px;font-weight:650;color:var(--green);margin:24px 0 8px}
 .legal-list{margin:0 0 4px;padding-left:20px;display:grid;gap:10px;font-size:15px;line-height:1.75;color:var(--ink)}
 .legal-list li::marker{color:var(--accent)}
+.legal-section a{color:var(--green);font-weight:600}
 .legal-note{font-size:13px;line-height:1.75;color:var(--muted);border-left:2px solid var(--line);padding-left:14px;margin:16px 0 0}
 .business-details{display:grid;grid-template-columns:minmax(11rem,auto) minmax(0,1fr);gap:10px 20px;margin:0 0 8px;padding:16px 18px;border:1px solid var(--line);border-radius:8px;background:var(--white);font-size:14px;line-height:1.65}
 .business-details dt{font-weight:650;color:var(--green)}
@@ -239,7 +240,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible,.
 .legal .report-note{max-width:76ch;margin-top:32px}
 footer{margin-top:40px;padding-block:1.4rem 2rem;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:1rem;font-size:.875rem;color:var(--muted)}
 footer>span{flex:none;font-size:.75rem;letter-spacing:.08em;font-weight:700}
-.footer-meta{display:grid;gap:.4rem}
+.footer-meta{display:grid;gap:.4rem;min-width:0}
 .footer-business{margin:0;font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
 footer p{margin:0}
 footer a{color:var(--green);font-weight:600;text-underline-offset:3px}

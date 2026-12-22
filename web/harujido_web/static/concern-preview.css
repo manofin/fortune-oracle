@@ -103,5 +103,18 @@ input[type="checkbox"] { accent-color: var(--pine); }
 .error { color: var(--cinnabar); white-space: pre-line; }
 .interest { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
 .interest .note { flex: 1 1 14rem; }
-footer { border-top: 1px solid var(--line); padding-top: .75rem; }
+footer {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+}
+footer > span { flex: none; font-size: .75rem; font-weight: 700; letter-spacing: .08em; }
+.footer-meta { display: grid; gap: .4rem; min-width: 0; }
+.footer-business { margin: 0; font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
+footer a { color: var(--pine); font-weight: 600; }
 footer p:empty { display: none; }
+@media (max-width: 38.75rem) {
+  footer { display: grid; }
+}
