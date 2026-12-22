@@ -1132,7 +1132,9 @@ def create_app(config=None):
         from_invite = source == "invite_recipient"
         creating = from_invite or source == "create"
         replace = source == "replace"
-        if replace:
+        # Pages opened before this contract send no source and keep the plain save.
+        checked = replace or source == "edit"
+        if checked:
             expected = request.headers.get("X-Harujido-State", "")
             if not g.record["profile"] or not expected.isascii() or not hmac.compare_digest(
                     expected, state_tag(g.token, g.record["profile"])):
@@ -1153,8 +1155,8 @@ def create_app(config=None):
             return expired_session()
         if creating:
             saved = store.save(g.token, profile, only_if_empty=True)
-        elif replace:
-            saved = store.save(g.token, profile, expected_profile=g.record["profile"])
+        elif checked:
+            saved = store.save(g.token, profile, expected_profile=g.record["profile"], replace=replace)
             if not saved and store.find(g.token):
                 return error("profile_changed", "출생정보가 변경되었습니다. 다시 시도해 주세요.", 409)
         else:

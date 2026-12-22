@@ -213,6 +213,9 @@ def main():
         owner.locator("#save-button").click()
         owner.wait_for_function("() => window.putCommitted === true")
         assert committed_put[0][1].status == 200
+        # Edit the committed version while its acknowledgement is still held.
+        sibling.reload()
+        open_daily_result(sibling)
         register(sibling, "가상최종저장")
         private_state_cleared(owner)
         release(committed_put)
@@ -413,7 +416,7 @@ def main():
         finish(context)
 
         assert not errors and not external, {"errors": errors, "external": external}
-        assert broadcasts and all(value == "profile-invalidated" for value in broadcasts), broadcasts
+        assert broadcasts and set(broadcasts) <= {"profile-invalidated", "profile-deleted"}, broadcasts
         for event in events:
             assert set(event) == {"event", "view"}, event
         for private in ("가상여러탭", "가상수정후", "가상오래된제출", "가상새제출", "가상먼저저장", "가상최종저장", "가상삭제전저장", "1990-05-17"):

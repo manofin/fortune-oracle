@@ -175,10 +175,20 @@ function cancelPending() {
   refreshIntegratedChart = null; preservedIntegratedEdit = null;
   hidePremiumInterest(); return ++generation;
 }
-function invalidateBrowserState(message = "") {
+function invalidateBrowserState(message = "", sibling = false) {
+  const draft = sibling && !profile && entryStarted;
+  // A submitted write keeps its operation so a conflict can still return the input.
+  const writing = sibling && saveOperation?.writing;
   cancelPending(); ++sessionGeneration; sessionController?.abort(); sessionController = null;
   sessionInitialization = null; sessionReady = false; csrf = ""; profile = null; formStartedDay = "";
-  saveOperation = null; saving = false; empty(); $("birth-form").reset(); $("birth-time").disabled = true;
+  if (!writing) { saveOperation = null; saving = false; }
+  if (draft) {
+    recoveredProfile = null;
+    $("profile-choice").close("cancel");
+    busy(false);
+    return;
+  }
+  empty(); $("birth-form").reset(); $("birth-time").disabled = true;
   $("delete-dialog").close(); showError("form-error", ""); busy(false); $("status").textContent = message;
 }
 const STATE_CHANGED_MESSAGE = "다른 탭에서 출생정보나 세션이 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.";
@@ -211,6 +221,10 @@ function connectBrowserState() {
     browserStateChannel = new BroadcastChannel("harujido-browser-state");
     browserStateChannel.onmessage = event => {
       if (event.data === "profile-invalidated") {
+        if (profile || !entryStarted) forgetView();
+        invalidateBrowserState("다른 탭에서 출생정보가 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.", true);
+      } else if (event.data === "profile-deleted") {
+        // Deletion also clears input that a save conflict returned to this tab.
         forgetView();
         invalidateBrowserState("다른 탭에서 출생정보가 바뀌었어요. 새로고침해 현재 정보를 확인해 주세요.");
       } else if (event.data === "compat-invite-changed") {
@@ -220,9 +234,9 @@ function connectBrowserState() {
     };
   } catch (_) { /* Browsers that block channels still revalidate restored pages. */ }
 }
-function notifyBrowserState() {
+function notifyBrowserState(signal = "profile-invalidated") {
   // Transient same-origin signal only: no identity, profile, URL or storage.
-  try { browserStateChannel?.postMessage("profile-invalidated"); } catch (_) { /* optional coordination */ }
+  try { browserStateChannel?.postMessage(signal); } catch (_) { /* optional coordination */ }
 }
 function measure(event, view) {
   if (!csrf) return;
@@ -330,7 +344,7 @@ async function api(path, options = {}) {
       // invite recipient handles its own session refresh and retry.
       if (!inspectSession && (sessionLost || csrfInvalid || profileChanged) && profile !== null && isCurrent()) {
         forgetView();
-        invalidateBrowserState(data.error === "profile_changed" ? STATE_CHANGED_MESSAGE : error.message);
+        invalidateBrowserState(data.error === "profile_changed" ? STATE_CHANGED_MESSAGE : error.message, profileChanged && acceptStateTag);
       }
       throw error;
     }
@@ -2553,6 +2567,7 @@ $("birth-form").addEventListener("submit", async event => {
     if (saveOperation !== operation || deleting || !sessionReady) return;
     const source = recoveredProfile ? "replace" : profile ? "edit" : "create";
     if (source === "replace" && !await chooseProfile(operation)) return;
+    operation.edit = source === "edit";
     operation.requestCsrf = csrf;
     operation.submittedProfile = {...data};
     if (!birthLocationEnabled && profile) {
@@ -2567,7 +2582,7 @@ $("birth-form").addEventListener("submit", async event => {
     // server may commit even after a sibling replaces this document's state.
     const result = await api("/api/profile", {
       method:"PUT", body:JSON.stringify(data), signal:null,
-      headers:source === "edit" ? {} : {"X-Harujido-Profile-Source":source, "X-Harujido-State":browserStateTag},
+      headers:{"X-Harujido-Profile-Source":source, "X-Harujido-State":browserStateTag},
       acceptStateTag:true,
     });
     operation.writing = false;
@@ -2587,6 +2602,16 @@ $("birth-form").addEventListener("submit", async event => {
         await reconcileProfileSave(isCurrent, err, operation);
         return;
       }
+    }
+    // A sibling may have cleared the reading while this PUT was still in flight.
+    if (saveOperation === operation && err.status === 409 && !isCurrent()) {
+      if (operation.edit) {
+        entryStarted = true;
+        savedCityChoice = operation.cityChoice;
+        fillForm(data);
+      }
+      showProfileError(new Error("다른 탭에서 출생정보가 바뀌었어요. 입력 내용을 확인한 뒤 다시 저장해 주세요."));
+      return;
     }
     if (isCurrent() && err.status === 409 && !profile) {
       recoveredProfile = null;
@@ -2667,7 +2692,7 @@ $("confirm-delete").addEventListener("click", async () => {
   $("cancel-delete").disabled = true; $("delete-button").disabled = true;
   try {
     await api("/api/profile", {method:"DELETE", signal:null});
-    notifyBrowserState();
+    notifyBrowserState(); notifyBrowserState("profile-deleted");
     if (mine !== generation) return;
     profile = null; formStartedDay = ""; empty(); window.HarujidoReadingFlow?.forget();
     $("birth-form").reset(); $("birth-time").disabled = true;
@@ -2677,7 +2702,7 @@ $("confirm-delete").addEventListener("click", async () => {
       $("wizard-year").focus({preventScroll:true});
     }
   } catch (err) {
-    notifyBrowserState();
+    notifyBrowserState(); notifyBrowserState("profile-deleted");
     if (mine !== generation) return;
     // The server may have committed deletion before delivery failed: hide stale data and resync.
     empty(); profile = null; formStartedDay = ""; $("birth-form").reset(); $("birth-time").disabled = true; $("delete-dialog").close();

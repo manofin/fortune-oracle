@@ -39,9 +39,11 @@ def page(preview, request):
 
 
 def seed(page, **fields):
-    token = page.request.get("/api/session").json()["csrf"]
+    session = page.request.get("/api/session")
+    token = session.json()["csrf"]
     data = {"birth_date": "2024-06-13", "birth_time": "12:00", "timezone": "Asia/Seoul", **fields}
-    assert page.request.put("/api/profile", data=data, headers={"X-CSRF-Token": token}).ok
+    assert page.request.put("/api/profile", data=data, headers={"X-CSRF-Token": token,
+                                                               "X-Harujido-State": session.headers["x-harujido-state"]}).ok
 
 
 def enter(page, date="20240613", city="서울", time="1310"):
@@ -467,3 +469,141 @@ def test_lost_reply_after_other_tab_changed_profile(page):
     page.locator("#keep-profile").click()
     result(page)
     expect(page.locator("#birth-date")).to_have_value("2000-01-02")
+
+
+@pytest.mark.parametrize("broadcast", [True, False])
+def test_late_edit_before_server(page, broadcast):
+    seed(page)
+    if not broadcast:
+        page.add_init_script("window.BroadcastChannel = undefined")
+    page.goto("/")
+    result(page)
+    other = page.context.new_page()
+    other.goto("/")
+    result(other)
+    open_birth_form(page)
+    page.locator("#display-name").fill("검토")
+    held = []
+    page.route("**/api/profile", lambda route: held.append(route))
+    with page.expect_request("**/api/profile"):
+        page.locator("#save-button").click()
+    open_birth_form(other)
+    other.locator("#birth-time").fill("13:10")
+    other.locator("#city-preset").select_option(value="부산")
+    with other.expect_response("**/api/profile") as first:
+        other.locator("#save-button").click()
+    assert first.value.status == 200
+    result(other)
+    if broadcast:
+        expect(page.locator("#reading-panel")).to_be_hidden()
+    with page.expect_response("**/api/profile") as late:
+        held[0].continue_()
+    saved = page.request.get("/api/session").json()["profile"]
+    assert (late.value.status, saved["birth_time"], saved.get("display_name")) == (409, "13:10", "")
+    assert saved == first.value.json()["profile"]
+    expect(page.locator("#display-name")).to_have_value("검토")
+    expect(page.locator("#form-error")).to_contain_text("다시 저장")
+    page.locator("#save-button").click()
+    expect(page.locator("#profile-choice")).to_be_visible()
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_sibling_save_preserves_first_entry(page, failed):
+    enter(page, "19900517", "뉴욕")
+    expect(page.locator("#wizard-submit")).to_be_enabled()
+    page.evaluate("""() => new BroadcastChannel('harujido-browser-state').onmessage =
+        e => window.received = e.data""")
+    other = page.context.new_page()
+    enter(other)
+    if failed:
+        other.route("**/api/profile", lambda r: r.fulfill(status=503, json={"ok": False}))
+    with other.expect_response("**/api/profile") as response:
+        other.locator("#wizard-submit").click()
+    assert response.value.status == (503 if failed else 200)
+    page.wait_for_function("window.received === 'profile-invalidated'")
+    values = page.evaluate("""['wizard-year','wizard-month','wizard-day','entry-hour','entry-minute',
+        'wizard-city-select'].map(id => document.getElementById(id).value)""")
+    assert values == ["1990", "05", "17", "13", "10", "뉴욕"]
+    page.locator("#wizard-submit").click()
+    if failed:
+        result(page)
+    else:
+        expect(page.locator("#profile-choice")).to_be_visible()
+
+
+def test_delete_clears_input_returned_by_conflict(page):
+    seed(page)
+    page.goto("/")
+    result(page)
+    other = page.context.new_page()
+    other.goto("/")
+    result(other)
+    open_birth_form(page)
+    page.locator("#display-name").fill("검토")
+    held = []
+    page.route("**/api/profile", lambda route: held.append(route))
+    with page.expect_request("**/api/profile"):
+        page.locator("#save-button").click()
+    open_birth_form(other)
+    other.locator("#birth-time").fill("13:10")
+    with other.expect_response("**/api/profile"):
+        other.locator("#save-button").click()
+    result(other)
+    held[0].continue_()
+    expect(page.locator("#display-name")).to_have_value("검토")
+    other.evaluate("document.getElementById('delete-dialog').showModal()")
+    with other.expect_response("**/api/profile") as deleted:
+        other.locator("#confirm-delete").click()
+    assert deleted.value.status == 200
+    expect(page.locator("#birth-date")).to_have_value("")
+    expect(page.locator("#display-name")).to_have_value("")
+
+
+def test_sibling_save_while_choice_is_open_keeps_entry(page):
+    enter(page, "19900517", "뉴욕")
+    expect(page.locator("#wizard-submit")).to_be_enabled()
+    page.evaluate("""() => new BroadcastChannel('harujido-browser-state').onmessage =
+        e => window.received = e.data""")
+    other = page.context.new_page()
+    enter(other)
+    with other.expect_response("**/api/profile"):
+        other.locator("#wizard-submit").click()
+    result(other)
+    page.locator("#wizard-submit").click()
+    expect(page.locator("#profile-choice")).to_be_visible()
+    page.evaluate("window.received = ''")
+    open_birth_form(other)
+    other.locator("#display-name").fill("둘째")
+    with other.expect_response("**/api/profile"):
+        other.locator("#save-button").click()
+    page.wait_for_function("window.received === 'profile-invalidated'")
+    expect(page.locator("#profile-choice")).to_be_hidden()
+    expect(page.locator("#wizard-year")).to_have_value("1990")
+    page.locator("#wizard-submit").click()
+    expect(page.locator("#profile-choice")).to_be_visible()
+    page.locator("#replace-profile").click()
+    result(page)
+    assert page.request.get("/api/session").json()["profile"]["birth_date"] == "1990-05-17"
+
+
+def test_late_first_save_keeps_entry(page):
+    enter(page, "19900517", "뉴욕")
+    expect(page.locator("#wizard-submit")).to_be_enabled()
+    held = []
+    page.route("**/api/profile", lambda route: held.append(route))
+    with page.expect_request("**/api/profile"):
+        page.locator("#wizard-submit").click()
+    other = page.context.new_page()
+    enter(other)
+    with other.expect_response("**/api/profile") as first:
+        other.locator("#wizard-submit").click()
+    assert first.value.status == 200
+    result(other)
+    with page.expect_response("**/api/profile") as late:
+        held[0].continue_()
+    assert late.value.status == 409
+    expect(page.locator("#entry-error")).to_contain_text("다시 저장")
+    expect(page.locator("#wizard-year")).to_have_value("1990")
+    page.unroute("**/api/profile")
+    page.locator("#wizard-submit").click()
+    expect(page.locator("#profile-choice")).to_be_visible()
