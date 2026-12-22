@@ -365,7 +365,8 @@ def main():
             passed.append("the mode toggle shows all seven chapters in one scroll and returns to one chapter at a time")
             expect(page.locator(".lead-kicker")).to_have_text(data["lead"]["kicker"])
             expect(page.locator(".cross-summary-fold > summary")).to_have_text("다섯 체계 교차 요약 보기")
-            expect(page.locator(".cross-summary-fold .cross-anchor")).to_be_hidden()
+            expect(page.locator(".cross-summary-fold .cross-anchor")).to_have_count(2)
+            expect(page.locator(".cross-summary-fold .cross-anchor:visible")).to_have_count(0)
             assert page.locator(".lead-conclusion").text_content() == data["lead"]["conclusion"]
             assert page.locator(".lead-analogy").text_content() == data["lead"]["analogy"]
             assert page.locator(".chapter-question").first.text_content().strip().startswith("01")

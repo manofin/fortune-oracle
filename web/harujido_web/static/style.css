@@ -208,6 +208,14 @@ summary::marker { color: var(--green); }
 #open-share { margin-top: .35rem; }
 .birth-chart { padding: 1.5rem 0; border-block: 1px solid var(--line); }
 .birth-chart .section-top { margin-bottom: 1rem; }
+#solar-guide { margin: -.5rem 0 1rem; }
+#solar-guide a { display: block; padding-block: .65rem; min-height: 44px; }
+#solar-compare { width: 100%; max-width: var(--read-measure); border-collapse: collapse; margin-bottom: 1rem; }
+#solar-compare caption { text-align: left; color: var(--green); font-weight: 700; padding-bottom: .5rem; }
+#solar-compare th, #solar-compare td { padding: .4rem; text-align: center; border-bottom: 1px solid var(--line); }
+#solar-compare thead { background: var(--soft); }
+#solar-compare th { font-size: var(--small); }
+#solar-compare td { width: 38%; }
 #solar-clock { margin: -.5rem 0 1rem; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
 @media (max-width: 23rem) {
   .clock-purpose { display: none; }

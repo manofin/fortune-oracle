@@ -12,7 +12,7 @@ def open_birth_form(page):
             open_more_menu(page)
             page.locator('#more-rows [data-dest="edit-profile"]').click()
         else:
-            page.get_by_role("link", name="정보 수정").click()
+            page.get_by_role("link", name="정보 수정", exact=True).click()
     else:
         # The keyboard skip link opens the same full form as the wizard handoff.
         page.locator(".skip-input").press("Enter")

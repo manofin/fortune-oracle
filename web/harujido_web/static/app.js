@@ -546,8 +546,9 @@ function syncSolarFields(event) {
   const hasTime = !$("unknown-time").checked && Boolean(time);
   const isShichen = hasTime && birthTimePrecision === "shichen";
   const wasChecked = toggle.checked;
-  toggle.disabled = !hasTime;
-  if (toggle.disabled) toggle.checked = false;
+  toggle.disabled = !hasTime || isShichen;
+  // A saved shichen preference is inactive until the user supplies an exact time.
+  if (!hasTime) toggle.checked = false;
   if (!toggle.checked) {
     savedSolarLongitude = undefined;
     if ((wasChecked || event?.target === toggle) && birthLocationEnabled && !$("birth-latitude").value) {
@@ -555,14 +556,13 @@ function syncSolarFields(event) {
     }
   }
   const note = $("solar-time-note");
-  if (isShichen && toggle.checked && event?.target === toggle) {
-    birthTimePrecision = "exact";
-    note.textContent = `${time}을 정확한 시각으로 보고 진태양시를 계산해요. 실제 분 단위 시각이 다르면 위 출생시각을 고쳐 주세요.`;
-  } else if (isShichen) {
-    note.textContent = `지금은 시진 대표 시각(${time})이에요. 진태양시를 켜면 이 시각을 정확한 출생시각으로 계산해요. 실제 시각이 다르면 위 출생시각을 고쳐 주세요.`;
+  if (isShichen) {
+    note.textContent = `지금은 시진 대표 시각(${time})이에요. ` + (toggle.checked
+      ? "저장한 진태양시 보정은 정확한 출생시각을 입력하면 적용해요."
+      : "정확한 출생시각을 직접 입력하면 진태양시를 켤 수 있어요.");
   } else {
     note.textContent = hasTime
-      ? "기본값은 현지 시계 시각입니다. 보정을 켜면 경도와 균시차를 반영합니다."
+      ? "기본은 현지 시계 시각이에요. 진태양시는 태어난 곳의 해를 기준으로 경도와 균시차를 반영한 시각이에요."
       : "정확한 출생시각을 입력하면 보정할 수 있어요.";
   }
   preset.disabled = !birthLocationEnabled && !toggle.checked;
@@ -617,7 +617,7 @@ function restoreSolarFields(value) {
 }
 function addBirthLocation(data) {
   const preset = cityPreset;
-  const solar = $("use-solar-time").checked && !$("use-solar-time").disabled;
+  const solar = $("use-solar-time").checked && Boolean(data.birth_time);
   if (solar) data.use_true_solar_time = true;
   if (preset.disabled || !preset.value) return;
   const zone = preset.selectedOptions[0].dataset.zone;
@@ -1766,7 +1766,63 @@ function drawSolarClock(basis, formatMinutes) {
     `진태양시 ${day}${solarTime.slice(0, 5)}`, reportElement("span", "clock-seconds", solarTime.slice(5)), `(${offset})`);
   clock.hidden = false;
 }
-function drawSolarBasis(basis) {
+function validatedPillarChanges(basis, pillars) {
+  const changes = basis?.pillar_changes;
+  if (!basis?.applied || !changes || typeof changes !== "object" || Array.isArray(changes)) return null;
+  const keys = Object.keys(changes);
+  if (basis.pillars_changed !== (keys.length > 0)) return null;
+  for (const key of keys) {
+    if (key !== "day" && key !== "hour") return null;
+    const change = changes[key];
+    if (typeof change?.before !== "string" || !pillarGlyphs(change.before) ||
+        typeof change.after !== "string" || !pillarGlyphs(change.after) ||
+        change.before === change.after || change.after !== pillars[key === "hour" ? "time" : "day"]) return null;
+  }
+  // A single remaining change can still satisfy the flag when the other one was lost.
+  const civil = basis.civil_time, solar = basis.true_solar_time;
+  if (!civil || !solar || Boolean(changes.day) !== (civil.slice(0, 10) !== solar.slice(0, 10))) return null;
+  const branch = clock => Math.floor((Number(clock.slice(11, 13)) + 1) / 2) % 12;
+  if (!changes.hour && branch(civil) !== branch(solar)) return null;
+  return changes;
+}
+function drawSolarComparison(basis, pillars, changes) {
+  const table = $("solar-compare"), body = table.tBodies[0];
+  table.hidden = true;
+  body.replaceChildren();
+  table.caption.textContent = "";
+  $("solar-guide").hidden = basis?.reason !== "disabled" && basis?.reason !== "missing_longitude";
+  if (!changes || !Number.isFinite(basis.longitude)) return;
+
+  // The server reports only changed pillars. Unchanged values are shared by both clocks.
+  const {hour, day} = changes;
+  const civil = pillarGlyphs(hour?.before ?? pillars.time), solar = pillarGlyphs(pillars.time);
+  if (!civil || !solar) return;
+  const reading = pair => pair.map(part => part.ko).join("");
+  function row(label, before, after) {
+    const tr = body.insertRow();
+    const heading = reportElement("th", "", label);
+    heading.scope = "row";
+    tr.append(heading);
+    tr.insertCell().textContent = before;
+    tr.insertCell().textContent = after;
+  }
+  const sameBranch = civil[1].ko === solar[1].ko;
+  row("시진", civil[1].ko + "시", solar[1].ko + "시");
+  row("시주", reading(civil), reading(solar));
+  if (day) {
+    const before = pillarGlyphs(day.before), after = pillarGlyphs(day.after);
+    if (!before || !after) return;
+    row("일주", reading(before), reading(after));
+  }
+  const summary = !hour ? "시진과 시주가 같아요." : sameBranch
+    ? "시진은 같고 시주는 달라요." : "시진과 시주가 달라요.";
+  table.caption.textContent = day && !hour ? "시진과 시주는 같고 일주만 달라요."
+    : summary + (day ? " 날짜가 바뀌어 일주도 달라요." : "");
+  table.hidden = false;
+}
+function drawSolarBasis(basis, pillars) {
+  const changes = validatedPillarChanges(basis, pillars);
+  drawSolarComparison(basis, pillars, changes);
   const details = $("solar-basis"), body = $("solar-basis-body");
   const minutes = value => `${value > 0 ? "+" : ""}${value.toFixed(2)}분`;
   drawSolarClock(basis, minutes);
@@ -1796,10 +1852,10 @@ function drawSolarBasis(basis) {
     if (basis.daylight_saving_minutes) rows.push(["서머타임 제거", minutes(-basis.daylight_saving_minutes)]);
     rows.push(["총 보정", minutes(basis.total_offset_minutes)]);
     for (const [key, title] of [["day", "일주"], ["hour", "시주"]]) {
-      const change = basis.pillar_changes[key];
+      const change = changes?.[key];
       if (change) rows.push([title + " 변경", `${change.before} → ${change.after}`]);
     }
-    if (!basis.pillars_changed) rows.push(["일주·시주", "보정 전과 같음"]);
+    if (changes && !basis.pillars_changed) rows.push(["일주·시주", "보정 전과 같음"]);
   }
   if (rows.length) {
     const list = reportElement("dl", "solar-values");
@@ -1809,7 +1865,7 @@ function drawSolarBasis(basis) {
 }
 function drawChart(result, {visible = true} = {}) {
   $("pillars").replaceChildren(); $("natal-summary").replaceChildren(); $("element-bars").replaceChildren();
-  drawSolarBasis(result.ok ? result.solar_time_correction : null);
+  drawSolarBasis(result.ok ? result.solar_time_correction : null, result.pillars);
   if (!result.ok) { clearNatalMarkers(); clearDayun(); clearSeun(); clearZiwei(); $("chart-section").hidden = true; return false; }
   const counts = {목:0, 화:0, 토:0, 금:0, 수:0};
   Object.entries(PILLAR_LABELS).forEach(([key, label]) => {

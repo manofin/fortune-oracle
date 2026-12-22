@@ -224,6 +224,17 @@ def main():
                 return [left, width, height];
             })""")
 
+        def expect_empty_comparison(page):
+            table = page.locator("#solar-compare")
+            expect(table).to_have_js_property("hidden", True)
+            expect(table.locator("td")).to_have_count(0)
+            expect(table.locator("caption")).to_have_text("")
+
+        def expect_chart_without_comparison(page):
+            expect(page.locator("#daily-result")).to_be_visible(timeout=20000)
+            expect(page.locator("#chart-section")).to_be_visible(timeout=20000)
+            expect_empty_comparison(page)
+
         def saved_profile(page, action):
             with page.expect_response(lambda r: urlsplit(r.url).path == "/api/profile"
                                       and r.request.method == "PUT") as response:
@@ -354,6 +365,8 @@ def main():
             if location_enabled:
                 page.reload()
                 expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
+            open_reading_view(page, "today")
+            expect_chart_without_comparison(page)
             card = page.locator("#profile-card")
             expect(card).to_be_hidden()
             open_birth_form(page)
@@ -365,13 +378,10 @@ def main():
             solar = page.locator("#use-solar-time")
             solar_note = page.locator("#solar-time-note")
             expect(birth_time).to_have_value("12:00")
-            expect(solar).to_be_enabled()
+            expect(solar).to_be_disabled()
             expect(solar).not_to_be_checked()
             expect(solar_note).to_contain_text("시진 대표 시각(12:00)")
-            solar.click()
-            expect(solar).to_be_checked()
-            expect(solar_note).to_contain_text("12:00을 정확한 시각으로 보고")
-            checks.append(f"one-tap-shichen-solar-{width}-{scheme}")
+            checks.append(f"shichen-requires-exact-time-{width}-{scheme}")
             page.locator("#display-name").fill("취소할 변경")
             page.locator("#cancel-profile").click()
             expect(card).to_be_hidden()
@@ -383,6 +393,8 @@ def main():
             expect(solar).not_to_be_checked()
             expect(solar_note).to_contain_text("시진 대표 시각(12:00)")
             if (width, scheme) == (320, "light"):
+                birth_time.fill("")
+                birth_time.fill("12:00")
                 solar.check()
                 confirmed = saved_profile(page, lambda: page.locator("#save-button").click())
                 assert confirmed["birth_time"] == "12:00" and "birth_time_precision" not in confirmed, confirmed
@@ -542,7 +554,7 @@ def main():
         expect(page.locator("#birth-date")).to_have_value("2000-02-04")
         expect(page.locator("#birth-time")).to_have_value("22:00")
         expect(page.locator("#gender")).to_have_value("male")
-        expect(page.locator("#use-solar-time")).to_be_enabled()
+        expect(page.locator("#use-solar-time")).to_be_disabled()
         checks.append("handoff-to-full-form")
         sent = saved_profile(page, lambda: page.locator("#save-button").click())
         assert sent["birth_time_precision"] == "shichen", sent
@@ -582,6 +594,109 @@ def main():
         expect(warning).not_to_contain_text("선택한 시진 범위")
         expect(edit).to_have_count(0)
         checks.append("boundary-notice-cleared-after-exact-edit")
+        context.close()
+
+        context, page = new_page(390)
+        session = context.request.get(base + "/api/session").json()
+        legacy = {"birth_date": "1990-01-15", "birth_time": "12:00", "birth_time_precision": "shichen",
+                  "timezone": "Asia/Seoul", "use_true_solar_time": True, "solar_longitude": 126.98}
+        response = context.request.put(base + "/api/profile", data=legacy, headers={"X-CSRF-Token": session["csrf"]})
+        assert response.ok, response.text()
+        page.reload()
+        expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
+        open_birth_form(page)
+        expect(page.locator("#use-solar-time")).to_be_disabled()
+        expect(page.locator("#solar-time-note")).to_contain_text("저장한 진태양시 보정은")
+        page.locator("#display-name").fill("합성검토")
+        sent = saved_profile(page, lambda: page.locator("#save-button").click())
+        assert legacy.items() <= sent.items(), sent
+        assert legacy.items() <= context.request.get(base + "/api/session").json()["profile"].items()
+        open_reading_view(page, "today")
+        expect_chart_without_comparison(page)
+        expect(page.locator("#solar-basis-body")).to_contain_text("시진의 대표 시각")
+        checks.append("shichen-preserves-saved-solar-preference")
+        context.close()
+
+        context, page = new_page(390, height=844)
+        for city, date, clock_time, summary, cells in (
+            ("뉴욕", "1990-07-15", "00:01", "시진과 시주가 달라요. 날짜가 바뀌어 일주도 달라요.",
+             ["자시", "해시", "무자", "정해", "신사", "경진"]),
+            ("도쿄", "2001-04-15", "23:59", "시진과 시주는 같고 일주만 달라요.",
+             ["자시", "자시", "갑자", "갑자", "무신", "기유"]),
+            ("서울", "1990-01-15", "00:10", "시진과 시주는 같고 일주만 달라요.",
+             ["자시", "자시", "병자", "병자", "경진", "기묘"]),
+            ("서울", "1990-01-15", "12:00", "시진과 시주가 같아요.", ["오시", "오시", "임오", "임오"]),
+            ("서울", "1990-01-15", "13:10", "시진과 시주가 달라요.", ["미시", "오시", "계미", "임오"]),
+        ):
+            open_birth_form(page)
+            page.locator("#birth-date").fill(date)
+            page.locator("#unknown-time").uncheck()
+            page.locator("#birth-time").fill(clock_time)
+            page.locator("#gender").select_option("male")
+            page.locator("#use-solar-time").check()
+            page.locator("#city-preset").select_option(label=city)
+            saved_profile(page, lambda: page.locator("#save-button").click())
+            open_reading_view(page, "today")
+            table = page.locator("#solar-compare")
+            expect(table).to_be_visible(timeout=20000)
+            expect(table.locator("caption")).to_have_text(summary)
+            expect(table.locator("td")).to_have_text(cells)
+            checks.append(f"solar-comparison-{clock_time}")
+            if city == "뉴욕":
+                expect(page.locator("#solar-basis-body")).to_contain_text("서머타임 제거")
+                expect(page.locator("#solar-clock")).to_contain_text("전날 22:59")
+            if city == "도쿄":
+                expect(page.locator("#solar-clock")).to_contain_text("다음 날 00:17")
+
+        open_birth_form(page)
+        page.locator("#use-solar-time").uncheck()
+        saved_profile(page, lambda: page.locator("#save-button").click())
+        open_reading_view(page, "today")
+        expect_chart_without_comparison(page)
+        open_delete_dialog(page)
+        page.locator("#confirm-delete").click()
+        expect(page.locator("#reading-panel")).to_be_hidden()
+        expect_empty_comparison(page)
+        checks.append("solar-comparison-edit-opt-out-delete")
+        context.close()
+
+        # Exercise the real chart response and the full rendering path with missing evidence.
+        context, page = new_page(390)
+        session = context.request.get(base + "/api/session").json()
+        profile = {"birth_date": "1990-07-15", "birth_time": "00:01", "timezone": "America/New_York",
+                   "use_true_solar_time": True, "solar_longitude": -74.01}
+        response = context.request.put(base + "/api/profile", data=profile, headers={"X-CSRF-Token": session["csrf"]})
+        assert response.ok, response.text()
+
+        def incomplete_chart(route):
+            response = route.fetch()
+            chart = response.json()
+            target = chart["solar_time_correction"]
+            for key in path[:-1]:
+                target = target[key]
+            if replacement is None:
+                del target[path[-1]]
+            else:
+                target[path[-1]] = replacement
+            route.fulfill(response=response, json=chart)
+
+        page.route("**/api/chart", incomplete_chart)
+        for path, replacement in (
+            (("pillar_changes",), None), (("pillar_changes",), {}),
+            (("pillar_changes", "hour"), None), (("pillar_changes", "day"), None),
+            (("pillar_changes", "hour", "before"), None), (("pillar_changes", "day", "after"), None),
+            (("pillar_changes", "hour", "after"), "甲子"),
+            (("pillars_changed",), None), (("pillars_changed",), False),
+        ):
+            page.reload()
+            expect(page.locator("#view-pager")).to_be_visible(timeout=20000)
+            open_reading_view(page, "today")
+            expect_chart_without_comparison(page)
+            details = page.locator("#solar-basis-body")
+            expect(details).to_contain_text("총 보정")
+            for text in ("일주 변경", "시주 변경", "보정 전과 같음", "undefined"):
+                expect(details).not_to_contain_text(text)
+        checks.append("incomplete-solar-evidence-keeps-chart-and-daily")
         context.close()
 
         # The synthetic exact time crosses a two-hour boundary in Seoul.
@@ -733,6 +848,8 @@ def main():
         assert (SOLAR_KEYS | LOCATION_KEYS).isdisjoint(sent)
         open_reading_view(page, "today")
         expect(basis.locator("summary")).to_contain_text("현지 시각", timeout=20000)
+        expect(page.locator("#solar-guide a")).to_be_visible()
+        expect(page.locator("#solar-compare")).to_be_hidden()
         expect(clock).to_be_hidden()
         expect(clock).to_be_empty()
         reload_edit()
@@ -744,6 +861,7 @@ def main():
         assert (LOCATION_KEYS | {"solar_longitude"}).isdisjoint(sent)
         open_reading_view(page, "today")
         expect(basis).to_contain_text("경도가 없어 진태양시 보정을 적용하지 않았습니다.", timeout=20000)
+        expect(page.locator("#solar-compare")).to_be_hidden()
         expect(clock).to_be_hidden()
         expect(clock).to_be_empty()
         reload_edit()
@@ -761,6 +879,7 @@ def main():
             assert LOCATION_KEYS.isdisjoint(sent)
         open_reading_view(page, "today")
         expect(basis.locator("summary")).to_contain_text("시각 모름", timeout=20000)
+        expect(page.locator("#solar-compare")).to_be_hidden()
         expect(clock).to_be_hidden()
         expect(clock).to_be_empty()
         basis.locator("summary").click()
