@@ -104,6 +104,7 @@ function gloss(ids, priority) {
   for (const id of ids) readingGlossaryScope.decorateElement($(id), priority);
 }
 function clearTerms(el) {
+  el?.querySelectorAll(".term-note").forEach(n => n.remove());
   el?.querySelectorAll(".term-wrap").forEach(w => w.replaceWith(w.querySelector(".term")?.dataset.term || ""));
 }
 const integratedUrls = new Set();

@@ -263,7 +263,8 @@ def main():
                 return !copy.textContent.includes(button.dataset.term)
                   && button.textContent === button.dataset.term
                   && button.querySelector('.term-mark').getAttribute('aria-hidden') === 'true'
-                  && document.getElementById(button.getAttribute('aria-controls')) === button.nextElementSibling;
+                  && button.getAttribute('aria-expanded') === 'false'
+                  && !button.nextElementSibling;
               });
             }""")
             for scheme in ("light", "dark"):
@@ -455,6 +456,12 @@ def main():
             note = page.locator("#" + term.get_attribute("aria-controls"))
             expect(note).to_be_visible()
             assert note.text_content().strip()
+            assert term.evaluate("""(btn, id) => {
+              const note = document.getElementById(id);
+              const host = btn.closest('p, li, dd, td, h1, h2, h3, h4, h5, h6, .time-frame-heading, .entry-line');
+              return !!host && (host.matches('li, dd, td') ? host.contains(note) && host.lastElementChild === note
+                : !host.contains(note) && (host.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+            }""", term.get_attribute("aria-controls"))
             page.screenshot(path=str(args.output / "390-term-expanded.png"), full_page=False)
             term.click()
             expect(note).to_be_hidden()

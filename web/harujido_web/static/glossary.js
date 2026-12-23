@@ -14,7 +14,9 @@ window.HarujidoGlossary = (() => {
   }));
 
   const LEFT_BOUNDARY = /[가-힣0-9]/;
+  const BLOCK_HOST = "p, li, dd, td, h1, h2, h3, h4, h5, h6, .time-frame-heading, .entry-line";
   const SKIP_SELECTOR = "button, a, summary, input, select, textarea, label, code, pre, script, style, svg, canvas, h1, h2, h3, h4, h5, h6, th, dt, .term-wrap, .term-note, .label-tag, .system-badges, .cross-pole, .reading-glossary, .chapter-why, .pillars, .sr-only, [aria-hidden='true']";
+  const closeNotes = new WeakMap();
 
   function slug(term) {
     return Array.from(term).map(ch => ch.codePointAt(0).toString(16)).join("-");
@@ -68,9 +70,22 @@ window.HarujidoGlossary = (() => {
     return parts;
   }
 
+  function mountNote(button, note) {
+    const host = button.closest(BLOCK_HOST) || button.closest("div, section, article") || button.parentElement;
+    if (!host) return;
+    if (host.matches("li, dd, td") || !host.matches(BLOCK_HOST) || !host.parentNode) {
+      host.append(note);
+      return;
+    }
+    let anchor = host;
+    while (anchor.nextElementSibling?.classList.contains("term-note")) {
+      anchor = anchor.nextElementSibling;
+    }
+    anchor.after(note);
+  }
+
   function setExpanded(button, note, entry, open) {
     button.setAttribute("aria-expanded", String(open));
-    note.hidden = !open;
     if (open) {
       const sys = document.createElement("span");
       sys.className = "term-system";
@@ -79,8 +94,14 @@ window.HarujidoGlossary = (() => {
       body.className = "term-body";
       body.textContent = entry.description;
       note.replaceChildren(sys, body);
+      note.hidden = false;
+      mountNote(button, note);
+      button.setAttribute("aria-controls", note.id);
     } else {
+      button.removeAttribute("aria-controls");
+      note.hidden = true;
       note.replaceChildren();
+      note.remove();
     }
   }
 
@@ -96,28 +117,31 @@ window.HarujidoGlossary = (() => {
     mark.className = "term-mark";
     mark.setAttribute("aria-hidden", "true");
     button.append(document.createTextNode(entry.term), mark);
-    const note = document.createElement("span");
+    const note = document.createElement("div");
     note.className = "term-note";
     note.id = `term-note-${slug(entry.term)}`;
     note.dataset.termSystem = entry.system;
     note.hidden = true;
-    button.setAttribute("aria-controls", note.id);
+    const close = () => setExpanded(button, note, entry, false);
+    closeNotes.set(wrap, close);
     button.addEventListener("click", () => {
       const open = button.getAttribute("aria-expanded") !== "true";
       setExpanded(button, note, entry, open);
     });
     button.addEventListener("keydown", event => {
       if (event.key === "Escape" && button.getAttribute("aria-expanded") === "true") {
-        setExpanded(button, note, entry, false);
+        close();
         button.focus();
       }
     });
-    wrap.append(button, note);
+    wrap.append(button);
     return wrap;
   }
 
   function unwrap(wrap, term) {
-    if (wrap && wrap.parentNode) {
+    if (!wrap) return;
+    closeNotes.get(wrap)?.();
+    if (wrap.parentNode) {
       wrap.replaceWith(document.createTextNode(term));
     }
   }
@@ -235,6 +259,7 @@ window.HarujidoGlossary = (() => {
     function releaseContainer(container) {
       for (const [term, record] of claimed.entries()) {
         if (record.container === container) {
+          closeNotes.get(record.wrap)?.();
           claimed.delete(term);
           if (reserved.get(term) === record.priority) reserved.delete(term);
         }
