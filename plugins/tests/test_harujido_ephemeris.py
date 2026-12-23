@@ -3,6 +3,7 @@ from datetime import datetime,timezone
 import json
 import math
 from pathlib import Path
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -191,9 +192,10 @@ def test_sample_comparison_uses_both_computed_mercury_positions(provisioned, mon
 def test_boolean_coordinates_and_impossible_dates_are_rejected():
     assert not inp(lat=True, lon=False).has_location
     assert inp(lat=0, lon=0).has_location
-    for lat, lon in ((True, 0), (0, False), ("0", 0), (0, 181), (0, float("nan")), (90, 0)):
-        with pytest.raises(ValueError):
-            ephemeris.horizon_angles(None, lat, lon)
+    with patch.dict(sys.modules, {"skyfield": None, "skyfield.framelib": None, "numpy": None}):
+        for lat, lon in ((True, 0), (0, False), ("0", 0), (0, 181), (0, float("nan")), (90, 0)):
+            with pytest.raises(ValueError):
+                ephemeris.horizon_angles(None, lat, lon)
     for when in ("2025-02-30T12:00", "2025-01-01T25:00", "2025-01-01T12:60"):
         assert isinstance(inp(when).validate(), str)
     assert inp("2024-02-29T23:59").validate() is None
