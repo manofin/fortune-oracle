@@ -38,11 +38,13 @@ from harujido_web.service import (  # noqa: E402
     calculate_bazi_from_profile, calculate_yongshen, calculate_ziwei_chart,
     evaluate_natal_markers, validate_birth,
 )
+from hermes_ext.harujido.ziwei_board_html import render_ziwei_board_css, render_ziwei_board_html  # noqa: E402
 from hermes_ext.harujido.bazi_runtime import reuse_runtime  # noqa: E402
 from hermes_ext.harujido.integrated_report import build_integrated_report  # noqa: E402
 from hermes_ext.harujido.new_year_monthly import build_monthly_reflection, localize_seun  # noqa: E402
 from hermes_ext.harujido.reading_narrative import SUPPORTING_METHODS, SUPPORTING_TITLE  # noqa: E402
 from hermes_ext.harujido.seun_report import ELEMENT_LABELS, MONTH_PRACTICE  # noqa: E402
+from hermes_ext.harujido.ziwei_extras import build_ziwei_period_overlay, build_ziwei_palace_extras
 
 SYSTEMS = {"bazi": "사주", "ziwei": "자미두수", "western": "서양 점성술",
            "vedic": "베딕 점성술", "qimen": "기문둔갑"}
@@ -127,12 +129,17 @@ def assemble_new_year_report(profile, *, year=2027, ephemeris=None, integrated_r
         dayun = build_dayun_report(eight_char, bazi.dayun, birth_date, gender, current_year=year)
         if not allow_partial and dayun["status"] != "ready":
             raise ValueError(PARTIAL_REPORT_ERROR)
-        raw_ziwei = (calculate_ziwei_chart(birth_date, clock, gender, target_date=ref_date)
+        # March follows lunar New Year even when the solar term comes first.
+        ziwei_date = f"{year}-03-01"
+        raw_ziwei = (calculate_ziwei_chart(birth_date, clock, gender, target_date=ziwei_date)
                      if clock and gender in ("male", "female") else None)
         ziwei = build_ziwei_report(raw_ziwei, birth_date=birth_date, birth_time=clock,
-                                   gender=gender, reference_date=ref_date)
+                                   gender=gender, reference_date=ziwei_date)
         if not allow_partial and ziwei["status"] != "ready":
             raise ValueError(PARTIAL_REPORT_ERROR)
+        if ziwei["status"] == "ready":
+            ziwei["period"] = build_ziwei_period_overlay(raw_ziwei, ziwei["palaces"], ziwei_date)
+            ziwei["extras"] = build_ziwei_palace_extras(raw_ziwei)
         integrated = (integrated_report_fn or build_integrated_report)(profile)
     if not allow_partial:
         used = {m.get("method") for m in integrated.get("methods", []) if m.get("used_in_reading")}
@@ -415,7 +422,7 @@ def _cover(bundle, include_raw_birth, *, include_birth_date=False):
         <h3 id="toc-title">이 리포트의 구성</h3>
         <div class="grid">
           <div><h4>1부 성향</h4><ul>
-            <li>한눈에 보기</li><li>원국 요약</li>{theme_items}
+            <li>한눈에 보기</li><li>원국 요약</li>{"<li>자미두수 12궁 명반</li><li>자미두수 유년과 격국</li>" if bundle["ziwei"].get("period") else ""}{theme_items}
           </ul></div>
           <div><h4>2부 시기</h4><ul>
             <li>{toc_dayun}</li><li>{year}년 12개월 흐름</li>
@@ -475,6 +482,58 @@ def _natal(bundle):
       <div class="card"><h3>{escape(summary["headline"])}</h3>{report_text}</div>
       {_paragraph(marker, "신살")}
       <h3>자미두수</h3>{ziwei_html}""")
+
+
+def _ziwei_board(bundle):
+    ziwei = bundle["ziwei"]
+    if not ziwei.get("period"):
+        return ""
+    board = render_ziwei_board_html(ziwei, period_overlay=ziwei.get("period"), interactive=False)
+    return _sheet("ziwei-board", "자미두수 12궁 명반",
+                  _paragraph("명궁에서 점선을 따라가면 함께 읽는 세 궁을 볼 수 있어요. "
+                             "각 궁의 나이는 대한의 허세 범위이며, 별 옆의 록·권·과·기는 생년 사화예요.") + board)
+
+
+def _ziwei_year(bundle):
+    report = bundle["ziwei"]
+    period = report.get("period")
+    if not period:
+        return ""
+    annual, month = period["yearly"], period["monthly"]
+    lead = (f'{period["reference_date"]} 기준 · 유년궁 {annual["ganzhi"]}은 본명 {annual["palace"]}, '
+            f'유월궁 {month["ganzhi"]}은 본명 {month["palace"]}에 놓입니다.')
+    rows = []
+    for item in annual["sihua"]:
+        same = [f'{m["decadal_label"]} {m["decadal_star"]}' for m in period["overlay"]
+                if m["label"] == item["label"]]
+        rows.append(tuple(map(escape, (item["label"], item["star"], item["palace"] or "미상",
+                                       " · ".join(same) or "—"))))
+    decade = period["decadal_ganzhi"] or "미산출"
+    table = _table(("유년 사화", "별", "본명 궁", f"같은 궁의 대한 사화 ({decade})"), rows, css="compact")
+    cards = []
+    detected = [r for r in report["formations"]["rules"] if r["status"] == "detected"]
+    seen_scopes = set()
+    for rule in sorted(detected, key=lambda r: r["scope"] == "ming_only")[:3]:
+        c = rule["conditions"]
+        title = escape(f'{rule["label"]}({rule["hanja"]})')
+        modifiers = ""
+        if rule["scope"] not in seen_scopes:
+            seen_scopes.add(rule["scope"])
+            scope = "명궁" if rule["scope"] == "ming_only" else "삼방사정 공통"
+            modifiers = (_paragraph(" · ".join(c["bonus"]) or "별도 표식 없음", scope + " 강화 조건")
+                         + _paragraph(" · ".join(c["tensions"]) or "별도 표식 없음", scope + " 긴장 변수"))
+        cards.append(f'<div class="card"><h3>{title}</h3>'
+                     + _paragraph(" · ".join(c["required"]), "필수 배치")
+                     + modifiers
+                     + _paragraph(rule["reflection"]) + "</div>")
+    markers = [f'{s["korean"]}({s["hanja"]}) · {p["name"]}' for p in report["palaces"]
+               for s in report["extras"][str(p["branch_index"])]["adjective_stars"]
+               if s["korean"] in ("홍란", "천희")]
+    note = " / ".join(markers) + " — 가까운 사람과 기쁨을 나눈 순간을 떠올려 보세요."
+    return _sheet("ziwei-year", f'{bundle["year"]}년 자미두수',
+                  '<div class="card">' + _paragraph(lead) + table + '</div>'
+                  + "".join(cards) + '<div class="note">' + _paragraph(note, "참고 표식") + '</div>',
+                  "유년과 대한 · 본명 격국")
 
 
 def _supporting(cards):
@@ -666,11 +725,11 @@ def render_new_year_html(bundle, *, include_raw_birth=False, include_birth_date=
     integrated = bundle["integrated"]
     chapters = [c for c in integrated["chapters"] if c["group"] == "themes"]
     sections = (_cover(bundle, include_raw_birth, include_birth_date=include_birth_date),
-                _overview(bundle), _natal(bundle),
+                _overview(bundle), _natal(bundle), _ziwei_board(bundle), _ziwei_year(bundle),
                 *map(_chapter, chapters), _dayun(bundle), _months(bundle),
                 _worksheet(bundle), _basis(bundle), _limits(integrated))
     html = (f'<!doctype html><html lang="ko"><head><meta charset="utf-8">'
-            f'<title>{bundle["year"]} 하루지도</title><style>{_print_css()}</style></head>'
+            f'<title>{bundle["year"]} 하루지도</title><style>{_print_css()}{render_ziwei_board_css()}</style></head>'
             f'<body>{"".join(sections)}</body></html>')
     validate_html_report(html, bundle["profile"], raw_birth_allowed=include_raw_birth,
                          birth_date_allowed=include_birth_date)
@@ -1123,7 +1182,7 @@ def render_pdf_from_html(html, pdf_path, *, preview_dir=None):
               const pretendard = await document.fonts.load('10pt Pretendard', '하루지도 A4');
               const noto = await document.fonts.load('10pt "Noto Report"', '丁未');
               const width = document.documentElement.clientWidth;
-              const overflow = [...document.querySelectorAll('body, .sheet, table, .card, .method, td')]
+              const overflow = [...document.querySelectorAll('body, .sheet, table, .card, .method, td, .zw-grid, .zw-grid > div')]
                 .filter(element => element.scrollWidth > element.clientWidth).length;
               return {
                 replacement_chars: document.body.innerText.split('\uFFFD').length - 1,
@@ -1160,7 +1219,8 @@ def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=No
         previews = Path(tmp) / "previews" if preview_dir is not None else None
         browser_qa = render_pdf_from_html(html, candidate, preview_dir=previews)
         pdf = candidate.read_bytes()
-        pdf_qa = validate_pdf_bytes(pdf, bundle["profile"], min_pages=12, max_pages=12,
+        expected_pages = 14 if bundle["ziwei"].get("period") else 12
+        pdf_qa = validate_pdf_bytes(pdf, bundle["profile"], min_pages=expected_pages, max_pages=expected_pages,
                                     birth_date_allowed=include_birth_date)
         if previews is not None:
             preview_dir = Path(preview_dir)

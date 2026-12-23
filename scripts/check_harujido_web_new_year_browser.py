@@ -60,11 +60,11 @@ def check(context, base, out, width, scheme):
     comparison = page.locator(".report-comparison")
     expect(comparison).to_be_visible()
     expect(comparison.locator("dt")).to_have_text(["무료 키워드", "무료 예시", "유료 PDF"])
-    expect(comparison).to_contain_text("가상 인물 서준 님의 9·1·2쪽")
+    expect(comparison).to_contain_text("가상 인물 서준 님의 11·1·2쪽")
     assert page.locator(".book-art").evaluate("""art => {
         const box = art.getBoundingClientRect();
         const front = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-        return front === art.querySelector(".leaf-9");
+        return front === art.querySelector(".leaf-11");
     }""")
     lines = comparison.locator("dd").evaluate_all("""rows => rows.map(row =>
         Math.round(row.getBoundingClientRect().height / parseFloat(getComputedStyle(row).lineHeight)))""")
@@ -115,10 +115,10 @@ def check(context, base, out, width, scheme):
     opener.press("Enter")
     expect(page.locator(".year-preview > summary")).to_be_focused()
     expect(page.locator("[data-sample-status]")).to_contain_text("조회를 기록했어요")
-    expect(page.locator(".page-picker label")).to_have_text(["9쪽 12개월 흐름", "1쪽 표지", "2쪽 한 해 요약"])
-    expect(page.locator("#pick-9")).to_be_checked()
-    expect(page.locator(".print-sheet:visible")).to_have_id("sheet-9")
-    intro = page.locator("#sheet-9 .month-intro")
+    expect(page.locator(".page-picker label")).to_have_text(["11쪽 12개월 흐름", "1쪽 표지", "2쪽 한 해 요약"])
+    expect(page.locator("#pick-11")).to_be_checked()
+    expect(page.locator(".print-sheet:visible")).to_have_id("sheet-11")
+    intro = page.locator("#sheet-11 .month-intro")
     expect(intro).to_be_visible()
     assert intro.evaluate("""el => {
         const box = el.getBoundingClientRect();
@@ -132,21 +132,21 @@ def check(context, base, out, width, scheme):
     opener.press("Enter")
     expect(page.locator(".year-preview > summary")).to_be_focused()
     assert events.count(OPEN) == 1
-    for n in (1, 2, 9):
+    for n in (1, 2, 11):
         page.locator(f'label[for="pick-{n}"]').click()
         visible = page.locator(".print-sheet:visible")
         expect(visible).to_have_id(f"sheet-{n}")
-        assert intro.is_visible() == (n == 9)
+        assert intro.is_visible() == (n == 11)
         # WebKit may replace a lazy placeholder while img.decode() is pending.
         expect(visible.locator("img")).to_have_js_property("naturalWidth", 1488)
         expect(visible.locator("img")).to_have_js_property("naturalHeight", 2105)
         page.locator(".year-preview").evaluate("el => el.scrollIntoView()")
         capture(f"page-{n}")
-    page.locator("#sheet-9 summary").click()
+    page.locator("#sheet-11 summary").click()
     expect(page.locator(".month-table tbody tr")).to_have_count(12)
-    page.locator("#sheet-9 .transcript").evaluate("el => el.scrollIntoView()")
+    page.locator("#sheet-11 .transcript").evaluate("el => el.scrollIntoView()")
     capture("text")
-    page.locator("#sheet-9 summary").click()
+    page.locator("#sheet-11 summary").click()
     assert events.count(OPEN) == 1
     adult.check()
     expect(interest).to_be_enabled()

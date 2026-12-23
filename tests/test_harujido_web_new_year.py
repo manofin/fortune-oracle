@@ -28,7 +28,7 @@ def test_one_price_three_printed_pages_and_no_customer_data(app):
             assert 'href="/2027"' in page
     page = client.get("/2027").text
     assert re.findall(r"[\d,]+원", page) == ["14,900원", "14,900원"]
-    assert "12쪽 PDF" in page and "판매 준비 중" in page and "청구되지 않음" in page
+    assert "14쪽 PDF" in page and "판매 준비 중" in page and "청구되지 않음" in page
     scope = re.search(r'<p class="offer-scope">(.*?)</p>', page, flags=re.S).group(1)
     for detail in ("출생시각", "성별", "대운 진행 방향", "출생지 시간대", "단건 디지털 PDF", "정기결제 아님",
                    "90일간", "열람 개시 전 7일 이내 전액 환불", "계산 오류·시스템 장애"):
@@ -38,17 +38,17 @@ def test_one_price_three_printed_pages_and_no_customer_data(app):
     for anchor in ("refund", "terms", "business", "privacy"):
         assert f'href="/terms#{anchor}"' in page
     assert DATE["birth_date"] not in page and "2002년 9월 14일" not in page
-    assert re.findall(r'/assets/2027/thumb-(\d+)\.webp', page) == ["9", "1", "2"]
-    assert re.findall(r'<img src="/assets/2027/page-(\d+)\.webp"', page) == ["9", "1", "2"]
+    assert re.findall(r'/assets/2027/thumb-(\d+)\.webp', page) == ["11", "1", "2"]
+    assert re.findall(r'<img src="/assets/2027/page-(\d+)\.webp"', page) == ["11", "1", "2"]
     assert re.findall(r'<section class="sheet\s*" id="([^"]+)"', page) == ["months", "cover", "overview"]
-    assert re.findall(r'id="pick-(\d+)" name="preview-page" checked', page) == ["9"]
-    assert re.findall(r'alt="서준 님의 신년 리포트 (\d+)쪽', page) == ["9", "1", "2"]
+    assert re.findall(r'id="pick-(\d+)" name="preview-page" checked', page) == ["11"]
+    assert re.findall(r'alt="서준 님의 신년 리포트 (\d+)쪽', page) == ["11", "1", "2"]
     assert "서준 님께" in page and "다온" not in page
-    assert page.index('id="sheet-9"') < page.index('class="month-intro"') < page.index('src="/assets/2027/page-9.webp"')
+    assert page.index('id="sheet-11"') < page.index('class="month-intro"') < page.index('src="/assets/2027/page-11.webp"')
     assert page.split('class="month-table"', 1)[1].split("</table>", 1)[0].count("<tr>") == 13
-    files = {f"{prefix}-{n}.webp" for n in (1, 2, 9) for prefix in ("thumb", "page")}
+    files = {f"{prefix}-{n}.webp" for n in (1, 2, 11) for prefix in ("thumb", "page")}
     assets = Path(__file__).resolve().parents[1] / "web/harujido_web/static/2027"
-    assert {p.name for p in assets.iterdir()} == files | {f"text-{n}.html" for n in (1, 2, 9)}
+    assert {p.name for p in assets.iterdir()} == files | {f"text-{n}.html" for n in (1, 2, 11)}
     for name in files:
         response = client.get(f"/assets/2027/{name}")
         assert response.mimetype == "image/webp"
@@ -74,7 +74,7 @@ def test_free_preview_and_personal_report_reference_the_printed_pages(app):
     bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
     document = pdf.render_new_year_html(bundle)
     sheets = re.findall(r'<section class="sheet[^"]*" id="([^"]+)"[^>]*>(.*?)</section>', document, re.S)
-    assert len(sheets) == 12
+    assert len(sheets) == 14
     pages = {name: i for i, (name, _) in enumerate(sheets, 1)}
     content = dict(sheets)
     assert "<table" in content["dayun"] and "십성" in content["dayun"]

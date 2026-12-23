@@ -48,6 +48,10 @@ function getDaXianExtras(params) {
     chart = astro.bySolar(solar, timeIdx, gender || '男', true, 'zh-CN');
   }
 
+  return projectDaXian(chart);
+}
+
+function projectDaXian(chart) {
   const daxian = [];
   chart.palaces.forEach(p => {
     if (p.decadal && p.decadal.range) {
@@ -118,8 +122,17 @@ function getTimeIdx(birth_time) {
   if (!birth_time) return 0;
   const [hStr] = birth_time.split(':');
   const h = parseInt(hStr, 10) || 0;
-  // Both 23:00–23:59 (야자시) and 00:00–00:59 (조자시) map to index 0 on the entered date.
+  // Both 23:00–23:59 (야자시) and 00:00–00:59 (조자시) map to index 0; the caller rolls 23시 to the next day.
   return Math.floor(((h + 1) % 24) / 2);
+}
+
+// Real solar date as UTC midnight, or null. Same accepted forms as ziwei_iztro_adapter.mjs.
+function solarDay(date) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(date)) return null;
+  const [y, m, d] = date.split('-').map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d
+    ? day : null;
 }
 
 if (!process.stdin.isTTY) {
@@ -128,12 +141,23 @@ if (!process.stdin.isTTY) {
   process.stdin.on('end', () => {
     try {
       const raw = JSON.parse(input.trim());
-      const { birth_date, birth_time, gender } = raw;
-      const timeIdx = getTimeIdx(birth_time);
-      const extras = getDaXianExtras({ solar: birth_date, timeIdx, gender: gender || '男' });
+      const { birth_date, birth_time, gender } = raw ?? {};
+      const day = solarDay(birth_date);
+      if (!day || typeof birth_time !== 'string' || !/^([01]?\d|2[0-3]):[0-5]\d$/.test(birth_time)) {
+        process.stdout.write(JSON.stringify({ ok: false, error_code: 'INVALID_INPUT' }) + '\n');
+        process.exit(0);
+      }
+      const g = gender === 'female' || gender === '女' ? '女' : '男';
+      // Same late-Zi rollover as the chart adapter: 23시 belongs to the next day's 子.
+      const isLateZi = Number(birth_time.split(':')[0]) === 23;
+      if (isLateZi) day.setUTCDate(day.getUTCDate() + 1);
+      const effectiveSolar = day.toISOString().slice(0, 10);
+      const timeIdx = isLateZi ? 0 : getTimeIdx(birth_time);
+      const chart = astro.bySolar(effectiveSolar, timeIdx, g, true, 'zh-CN');
+      const extras = projectDaXian(chart);
       const currentYear = new Date().getFullYear();
-      const birthYear = parseInt((birth_date || '2000').split('-')[0], 10);
-      const age = currentYear - birthYear;
+      // Match the bridge's nominal age for calls without a target date.
+      const age = currentYear - chart.rawDates.lunarDate.lunarYear + 1;
       let current = null;
       for (const d of extras.daxian) {
         const [start, end] = d.ages.split('-').map(Number);

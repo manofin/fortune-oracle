@@ -17,16 +17,16 @@ def export(output, ephemeris):
     profile = dict(report.SAMPLES)["sample-02-seojun"]
     bundle = report.assemble_new_year_report(profile, ephemeris=ephemeris)
     # Use precisely the source sheets for the accessible, reflowable text.
-    sheets = {1: report._cover(bundle, False), 2: report._overview(bundle), 9: report._months(bundle)}
+    sheets = {1: report._cover(bundle, False), 2: report._overview(bundle), 11: report._months(bundle)}
     html = report.render_new_year_html(bundle)
     pages = html.split('<section class="sheet')[1:]
-    if (bundle["seun"]["source"] != "skyfield-de440s" or len(pages) != 12
+    if (bundle["seun"]["source"] != "skyfield-de440s" or len(pages) != 14
             or any(not ('<section class="sheet' + pages[n - 1]).startswith(sheet) for n, sheet in sheets.items())):
         raise ValueError("Check the ephemeris and sample sheets")
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "synthetic.pdf"
         report.render_pdf_from_html(html, path)
-        report.validate_pdf_bytes(path.read_bytes(), bundle["profile"], min_pages=12, max_pages=12)
+        report.validate_pdf_bytes(path.read_bytes(), bundle["profile"], min_pages=14, max_pages=14)
         output.mkdir(parents=True, exist_ok=True)
         with pypdfium2.PdfDocument(path) as pdf:
             for number, sheet in sheets.items():

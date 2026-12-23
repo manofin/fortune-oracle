@@ -26,14 +26,14 @@ STAR_CN_TO_KR: dict[str, str] = {
     "七殺": "칠살", "破軍": "파군",
     # 보조성 (문곡 등 — 사화에서 등장 가능)
     "文昌": "문창", "文曲": "문곡", "左輔": "좌보", "右弼": "우필",
-    "地空": "지공", "地劫": "지겁", "綠存": "녹존", "擎羊": "경양",
+    "地空": "지공", "地劫": "지겁", "祿存": "녹존", "擎羊": "경양",
     "陀羅": "타라", "天魁": "천괴", "天鉞": "천월", "火星": "화성", "鈴星": "영성",
 }
 
 # Also include aux stars for completeness in future
 AUX_CN_TO_KR: dict[str, str] = {
     "左輔": "좌보", "右弼": "우필", "文昌": "문창", "文曲": "문곡",
-    "地空": "지공", "地劫": "지겁", "綠存": "녹존", "擎羊": "경양",
+    "地空": "지공", "地劫": "지겁", "祿存": "녹존", "擎羊": "경양",
     "陀羅": "타라", "天魁": "천괴", "天鉞": "천월", "火星": "화성", "鈴星": "영성",
 }
 
@@ -342,7 +342,7 @@ def _classify_star_role(chart_facts: dict, star: str) -> str:
 # 예: "7_天相": "得" → "득"
 
 BRIGHT_CN_TO_KR: dict[str, str] = {
-    "庙": "묘", "旺": "왕", "得": "득", "利": "리",
+    "廟": "묘", "庙": "묘", "旺": "왕", "得": "득", "利": "리",
     "平": "평", "不": "불", "陷": "함",
 }
 
@@ -461,6 +461,7 @@ def build_ziwei_skeleton(facts: dict) -> str:
                 if isinstance(e, dict):
                     star = e["star"]
                     br = e.get("brightness", "")
+                    br = BRIGHT_CN_TO_KR.get(br, br)
                     if not br and e.get("branch"):
                         br = _get_star_brightness_from_fixture(star, facts)
                     parts.append(f"{star}({br})" if br else star)
@@ -474,6 +475,7 @@ def build_ziwei_skeleton(facts: dict) -> str:
                 if isinstance(e, dict):
                     star = e["star"]
                     br = e.get("brightness", "")
+                    br = BRIGHT_CN_TO_KR.get(br, br)
                     if not br and e.get("branch"):
                         br = _get_star_brightness_from_fixture(star, facts)
                     parts.append(f"{star}({br})" if br else star)
@@ -583,17 +585,12 @@ def build_user_prompt(chart_facts: dict, name: str = "사용자") -> str:
     is_empty = ming.get("is_empty", False)
 
     # 밝기 매핑 (중국어 -> 한국어)
-    brightness_map = {
-        "庙": "묘", "旺": "왕", "利": "리", "平": "평", "陷": "함",
-        "得": "득", "不": "불",
-    }
-
     def _format_stars_with_brightness(stars_with_brightness: list[dict]) -> str:
         parts = []
         for entry in stars_with_brightness:
             star = entry.get("star", "")
             br = entry.get("brightness", "")
-            kr_br = brightness_map.get(br, br) if br else ""
+            kr_br = BRIGHT_CN_TO_KR.get(br, br) if br else ""
             if star:
                 parts.append(f"{star}({kr_br})" if kr_br else star)
         return "·".join(parts) if parts else "없음"
@@ -613,7 +610,7 @@ def build_user_prompt(chart_facts: dict, name: str = "사용자") -> str:
         hua_data = sihua.get(hua_key, {})
         star = hua_data.get("star", "")
         br = hua_data.get("brightness", "")
-        kr_br = brightness_map.get(br, br) if br else ""
+        kr_br = BRIGHT_CN_TO_KR.get(br, br) if br else ""
         if star:
             sihua_desc += f"  {label} = {star} ({kr_br})\\n" if kr_br else f"  {label} = {star}\\n"
 

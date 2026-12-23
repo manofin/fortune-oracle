@@ -458,3 +458,125 @@ def test_real_iztro_bridge_produces_valid_twelve_palaces_for_synthetic_profiles(
     assert male["current_daxian"]["palace_id"] != female["current_daxian"]["palace_id"]
     _assert_safe_report_text(male)
     _assert_safe_report_text(female)
+
+
+@pytest.mark.parametrize("date,calendar,next_day", [
+    ("2000-01-31", "solar", "2000-02-01"),
+    ("2025-01-28", "solar", "2025-01-29"),
+    ("2024-12-29", "lunar", "2025-01-29"),
+])
+def test_late_zi_uses_next_solar_day(date, calendar, next_day):
+    late = calculate_ziwei_chart(date, "23:30", "男", calendar=calendar)
+    early = calculate_ziwei_chart(next_day, "00:30", "male")
+    assert late["late_zi_rolled_over"] is True
+    assert early["late_zi_rolled_over"] is False
+    assert late["effective_solar_date"] == next_day
+    for key in ("solar", "lunar", "stars", "aux_stars", "sihua", "brightness", "daxian", "ming_gong"):
+        assert late[key] == early[key]
+
+
+@pytest.mark.parametrize("day,index,grade", [(3, 3, "陷"), (5, 4, "陷"), (1, 5, "陷"), (14, 9, "旺")])
+def test_qs_moon_brightness(day, index, grade):
+    chart = calculate_ziwei_chart(f"1990-01-{day:02}", "09:30", "male")
+    assert chart["brightness"][f"{index}_太陰"] == grade
+
+
+@pytest.mark.parametrize("year,key,hanja,ko,label", [
+    (1991, "ji", "文昌", "문창", "화기"),
+    (1989, "ji", "文曲", "문곡", "화기"),
+    (1992, "ke", "左輔", "좌보", "화과"),
+    (1988, "ke", "右弼", "우필", "화과"),
+])
+def test_natal_aux_transformations(year, key, hanja, ko, label):
+    date = f"{year}-10-08"
+    chart = calculate_ziwei_chart(date, "14:00", "male", target_date="2026-12-07")
+    report = _report(ziwei_chart=chart, birth_date=date, birth_time="14:00")
+    natal = report["natal_sihua"]
+    assert set(natal) == {"lu", "quan", "ke", "ji"}
+    palace = next(p for p in report["palaces"] if ko in p["aux_stars"])
+    assert natal[key] == {
+        "label": label, "star_hanja": hanja, "star_korean": ko, "star_kind": "aux",
+        "palace_id": palace["id"], "branch": palace["branch"], "branch_korean": palace["branch_korean"],
+    }
+    details = {s["hanja"]: s for p in report["palaces"] for s in p["aux_star_details"]}
+    assert len(details) == 14 and details["祿存"]["korean"] == "녹존"
+    assert details[hanja]["sihua"] == label
+    if year == 1988:
+        assert natal["ji"]["branch"] == natal["quan"]["branch"] == "寅"
+        assert natal["lu"]["branch"] == natal["ke"]["branch"] == "卯"
+        assert natal["lu"]["star_kind"] == "major" and palace["natal_lu_star"] == "탐랑"
+
+
+def test_quanshu_brightness_all_cells_without_global_override():
+    with open(repo_path("tests/fixtures/ziwei_quanshu_vol2_brightness.json"), encoding="utf8") as source:
+        fixture = json.load(source)
+    script = """
+        import {QS_BRIGHTNESS_BY_IZTRO_IDX as table, calculateZiwei} from './ziwei_iztro_adapter.mjs';
+        import iztro from 'iztro';
+        calculateZiwei({birth_date:'1990-01-14', birth_time:'09:30', gender:'male'});
+        console.log(JSON.stringify([table, iztro.astro.getConfig().brightness]));
+        process.exit(0);
+    """
+    table, config = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", script], cwd=BRIDGE_SCRIPT.parent, text=True))
+    assert config == {}
+    assert fixture["branches"] == "子丑寅卯辰巳午未申酉戌亥"
+    assert len(table) == 20 and table.keys() == fixture["stars"].keys()
+    for star, row in table.items():
+        assert len(row) == 12
+        assert list(row[-2:] + row[:-2]) == fixture["stars"][star], star
+
+
+@pytest.mark.parametrize("day,star,grade", [(1, "太陽", "平"), (14, "太陰", "旺"), (5, "七殺", "旺")])
+def test_you_brightness(day, star, grade):
+    chart = calculate_ziwei_chart(f"1990-01-{day:02}", "09:30", "male")
+    assert chart["brightness"][f"9_{star}"] == grade
+
+
+@pytest.mark.parametrize("day,index,expected", [(3, 3, "not_detected"), (5, 4, "not_detected"),
+                                                  (1, 5, "not_detected"), (14, 9, "detected")])
+def test_riyue_bingming_requires_both_bright(day, index, expected):
+    from hermes_ext.harujido.ziwei_formations import evaluate_ziwei_formations
+
+    # Isolate the brightness rule with both carriers inside the Ming triad.
+    chart = calculate_ziwei_chart(f"1990-01-{day:02}", "09:30", "male")
+    moon = chart["brightness"][f"{index}_太陰"]
+    palaces = _report()["palaces"]
+    for palace in palaces:
+        palace["main_stars"] = []
+        if palace["id"] == "ming":
+            palace["main_stars"] = [{"korean": "태양", "brightness": "廟"}]
+        if palace["id"] == "career":
+            palace["main_stars"] = [{"korean": "태음", "brightness": moon}]
+    rules = evaluate_ziwei_formations(palaces)["rules"]
+    assert next(r for r in rules if r["id"] == "form_riyue_bingming")["status"] == expected
+
+
+@pytest.mark.parametrize("day,time,expected", [
+    ("1990-01-04", "10:30", "not_detected"), ("1990-01-09", "16:30", "detected"),
+])
+def test_riyue_bingming_real_chart(day, time, expected):
+    chart = calculate_ziwei_chart(day, time, "male")
+    report = build_ziwei_report(chart, birth_date=day, birth_time=time, gender="male")
+    rules = report["formations"]["rules"]
+    assert next(r for r in rules if r["id"] == "form_riyue_bingming")["status"] == expected
+
+
+def test_prompt_translates_temple_brightness():
+    from hermes_ext.harujido.ziwei_deep_prompt import build_user_prompt, build_ziwei_skeleton
+
+    chart = calculate_ziwei_chart("1990-01-04", "09:30", "male")
+    for text in (build_ziwei_skeleton(chart), build_user_prompt(chart)):
+        assert "묘" in text and "廟" not in text and "庙" not in text
+
+
+@pytest.mark.parametrize("key", ["main_stars", "borrowed_stars"])
+@pytest.mark.parametrize("grade", ["廟", "庙"])
+def test_prompt_translates_direct_brightness(key, grade):
+    from hermes_ext.harujido.ziwei_deep_prompt import build_user_prompt, build_ziwei_skeleton
+
+    chart = {"ming_gong": {"branch": "子", "is_empty": key == "borrowed_stars",
+                           key: [{"star": "紫微", "brightness": grade}]}}
+    for text in (build_ziwei_skeleton(chart), build_user_prompt(chart)):
+        assert "자미(묘)" in text
+        assert "廟" not in text and "庙" not in text

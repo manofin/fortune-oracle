@@ -72,7 +72,7 @@
 .orbit::before { inset: 5%; width: 90%; }
 .orbit::after { inset: 10%; width: 80%; }
 .leaf { position: absolute; width: 39%; height: auto; box-shadow: 0 7px 22px #081b166b, 1px 2px #ede9de; }
-.leaf-9 { z-index: 1; width: 42%; transform: translateY(-1%); }
+.leaf-11 { z-index: 1; width: 42%; transform: translateY(-1%); }
 .leaf-1 { transform: translate(48%, 3%) rotate(13deg); }
 .leaf-2 { transform: translate(-48%, 3%) rotate(-13deg); }
 .book-link { padding: .95rem 1rem; display: flex; justify-content: center; gap: .75rem; align-items: center; border-top: 1px solid #ffffff45; line-height: 1.4; font-size: .98rem; font-weight: 650; }
@@ -106,7 +106,7 @@
 .page-picker input:checked + label { background: var(--green); color: var(--on-green); border-color: var(--green); }
 .page-picker input:focus-visible + label { outline: 3px solid var(--accent); outline-offset: 3px; }
 .print-sheet { display: none; min-width: 0; grid-column: 1 / -1; }
-#pick-1:checked ~ #sheet-1, #pick-2:checked ~ #sheet-2, #pick-9:checked ~ #sheet-9 { display: block; }
+#pick-1:checked ~ #sheet-1, #pick-2:checked ~ #sheet-2, #pick-11:checked ~ #sheet-11 { display: block; }
 .month-intro { margin: .25rem 0 .75rem; font-size: .938rem; font-weight: 650; color: var(--green); }
 .page-zoom { display: block; cursor: zoom-in; color: var(--green); text-align: right; font-size: .875rem; }
 .page-zoom img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
@@ -218,7 +218,7 @@
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   .leaf { transition: translate .22s ease; }
-  .book-open:hover .leaf-9 { translate: 0 -3%; }
+  .book-open:hover .leaf-11 { translate: 0 -3%; }
   .book-open:hover .leaf-1 { translate: 4% 0; }
   .book-open:hover .leaf-2 { translate: -4% 0; }
 }
@@ -234,7 +234,7 @@
   .year-offer { padding-top: 0; }
   .book-art { aspect-ratio: 1.72; }
   .leaf { width: 30%; }
-  .leaf-9 { width: 32%; }
+  .leaf-11 { width: 32%; }
   .leaf-1 { transform: translate(67%, 0) rotate(12deg); }
   .leaf-2 { transform: translate(-67%, 0) rotate(-12deg); }
   .book-link { padding-block: .8rem; font-size: .94rem; }
@@ -262,7 +262,7 @@
   .book-art { aspect-ratio: 2; }
   .book-caption { margin-top: .375rem; gap: .125rem 1rem; }
   .book-caption h2 { font-size: 1rem; }
-  .leaf, .leaf-9 { width: 27%; }
+  .leaf, .leaf-11 { width: 27%; }
   .book-link { padding-block: .65rem; }
 }
 @media (max-width: 22rem) and (max-height: 42rem) {

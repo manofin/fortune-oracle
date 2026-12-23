@@ -18,6 +18,11 @@ from hermes_ext.harujido.ziwei_report import PALACE_SPECS, STAR_KOREAN, build_zi
 
 # Each listed star is necessary for its example. Alternatives use separate examples.
 PAID_CASES = (
+    ("form_zuogui_xianggui", (("ming", "천괴"), ("travel", "천월")), None),
+    ("form_zuogui_xianggui", (("travel", "천괴"), ("ming", "천월")), None),
+    ("form_luma_jiaochi", (("wealth", "천마"), ("career", "녹존")), None),
+    ("form_luma_jiaochi", (("wealth", "천마"), ("career", "태양")), "태양"),
+    ("form_quanlu_xunfeng", (("ming", "천기"), ("travel", "태양")), "태양"),
     ("form_zifu", (("ming", "자미"), ("ming", "천부")), None),
     ("form_zifu", (("career", "자미"), ("travel", "천부")), None),
     ("form_jiyuetongliang", (("wealth", "천기"), ("travel", "태음"),
@@ -53,7 +58,7 @@ def palaces_with(placements=(), natal_lu=None):
             brightness = {"태음": "廟", "태양": "旺"}.get(star, "平")
             palace["main_stars"].append({
                 "hanja": hanja[star], "korean": star, "brightness": brightness,
-                "sihua": "화록" if star == natal_lu else "",
+                "sihua": "화록" if star == natal_lu else "화권" if star == "천기" else "",
             })
         else:
             palace["aux_stars"].append(star)
@@ -173,8 +178,8 @@ def test_versioned_contract_has_all_twelve_rules_and_safe_korean_copy():
     assert palaces == original
     assert json.loads(json.dumps(result)) == result
     assert evaluate_ziwei_formations(list(reversed(palaces))) == result
-    assert result["schema_version"] == 1 and result["rule_version"] == "ziwei-formations-v1"
-    assert len(result["rules"]) == 12
+    assert result["schema_version"] == 1 and result["rule_version"] == "ziwei-formations-v2"
+    assert len(result["rules"]) == 15
     assert {r["id"] for r in result["rules"]} == MING_LABELS.keys() | PAID_IDS
     forbidden = (
         "단수격", "변사", "횡액", "파국", "송사", "재앙", "요절", "단명", "사망", "질병", "병명",
@@ -197,11 +202,11 @@ def test_versioned_contract_has_all_twelve_rules_and_safe_korean_copy():
 # read from iztro 2.5.8 palace placements, brightness and birth-year mutagens.
 @pytest.mark.parametrize("day, clock, soul, expected", [
     ("2000-06-03", "08:00", "녹존", {"ming_empty", "form_jiyuetongliang", "form_juri",
-                                    "form_yangliang_changlu", "form_shuanglu"}),
+                                    "form_yangliang_changlu", "form_shuanglu", "form_luma_jiaochi"}),
     ("2000-06-02", "10:00", "거문", {"form_zifu", "form_shapalang", "form_junchen_qinghui",
-                                    "form_huatan_lingtan"}),
+                                    "form_huatan_lingtan", "form_zuogui_xianggui"}),
     ("2000-06-01", "12:00", "거문", {"ming_body_same", "form_riyue_bingming"}),
-    ("2000-06-01", "06:00", "녹존", {"form_zifu", "form_fuxiang_chaoyuan"}),
+    ("2000-06-01", "06:00", "녹존", {"form_zifu", "form_fuxiang_chaoyuan", "form_luma_jiaochi"}),
 ])
 def test_full_report_from_real_iztro_matches_known_synthetic_placements(day, clock, soul, expected):
     raw = calculate_ziwei_chart(day, clock, gender="male")
@@ -213,3 +218,31 @@ def test_full_report_from_real_iztro_matches_known_synthetic_placements(day, clo
     assert (result["soul_star"], result["body_star"]) == (soul, "문창")
     assert {r["id"] for r in result["rules"] if r["status"] == "detected"} == expected
     assert {r["status"] for r in result["rules"]} == {"detected", "not_detected"}
+
+
+def test_conditions_and_scope():
+    from test_harujido_ziwei_report import FORBIDDEN_TERMS
+
+    cards = palaces_with((("ming", "자미"), ("career", "천부")))
+    before = rules(cards, body_palace_id="ming")
+    assert before["form_zifu"]["grade_hint"] == "clear"
+    career = next(p for p in cards if p["id"] == "career")
+    career["aux_stars"].append("문창")
+    assert rules(cards)["form_zifu"]["grade_hint"] == "reinforced"
+    career["aux_stars"].append("경양")
+    after = rules(cards, body_palace_id="ming")
+    assert after["ming_body_same"] == before["ming_body_same"]
+    assert after["form_zifu"]["grade_hint"] == "tempered"
+    for row in after.values():
+        assert row["source"] and set(row["conditions"]) == {"required", "bonus", "tensions"}
+        assert bool(row["conditions"]["required"]) == (row["status"] == "detected")
+        assert (row["grade_hint"] is None) == (row["status"] != "detected")
+        assert not any(term in json.dumps(row, ensure_ascii=False) for term in FORBIDDEN_TERMS)
+
+
+def test_tension_distinguishes_one_palace_from_several():
+    placements = (("ming", "자미"), ("career", "천부"), ("career", "경양"), ("career", "화성"))
+    one = rules(palaces_with(placements))["form_zifu"]["conditions"]
+    assert one["tensions"] == ["경양·화성 동궁"]
+    two = rules(palaces_with(placements + (("travel", "지겁"),)))["form_zifu"]["conditions"]
+    assert "경양·화성·지겁 회조" in two["tensions"]
