@@ -246,7 +246,7 @@ window.HarujidoGlossaryData = Object.freeze([
     "term": "육합",
     "system": "bazi",
     "system_label": "사주 용어",
-    "description": "사주에서 열두 지지 가운데 서로 짝을 이룬다고 보는 여섯 가지 조합이에요. 두 기둥이나 일지와 달의 흐름이 맞물려 이어지는 접점을 살필 때 쓰는 말이에요."
+    "description": "사주에서 열두 지지 가운데 서로 짝을 이룬다고 보는 여섯 가지 조합이에요. 두 기둥이나 일지와 그달의 흐름이 맞물리는 지점을 볼 때 쓰는 말이에요."
   },
   {
     "term": "육충",

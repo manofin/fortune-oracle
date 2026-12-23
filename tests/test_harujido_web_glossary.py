@@ -62,6 +62,9 @@ def test_glossary_descriptions_length_tone_and_zero_forbidden_expressions():
         assert desc.endswith("요."), (entry["term"], desc)
         for pattern in FORBIDDEN_PATTERNS:
             assert not re.search(pattern, desc), (entry["term"], pattern, desc)
+        assert "달의 흐름" not in desc and "달의 지지" not in desc or "그달의" in desc, (entry["term"], desc)
+    yukhap = next(entry for entry in entries if entry["term"] == "육합")
+    assert "그달의 흐름" in yukhap["description"]
 
 
 def test_glossary_files_have_no_network_metrics_cookies_or_storage():
@@ -125,6 +128,190 @@ for (const [sample, wanted] of expected) {
 // Ensure later offset still enforces exclude_before ("에 대한").
 assert.deepEqual(matches("사주와 가격에 대한 안내"), []);
 assert.deepEqual(matches("기질에 대한 설명과 대한 戊寅"), ["대한"]);
+"""
+    subprocess.run(["node", "-e", script, str(DATA_PATH), str(ENGINE_PATH)], check=True)
+
+
+def test_block_end_note_mounting_and_release_in_node():
+    script = """
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+class FakeClassList {
+  constructor(el) { this.el = el; this.set = new Set(); }
+  contains(cls) { return this.set.has(cls); }
+  add(cls) { this.set.add(cls); this.el._syncClass(); }
+}
+class FakeNode {
+  constructor(type) { this.nodeType = type; this.parentNode = null; this.childNodes = []; }
+  get parentElement() { return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null; }
+  remove() {
+    if (!this.parentNode) return;
+    const i = this.parentNode.childNodes.indexOf(this);
+    if (i >= 0) this.parentNode.childNodes.splice(i, 1);
+    this.parentNode = null;
+  }
+  replaceWith(...nodes) {
+    const p = this.parentNode;
+    if (!p) return;
+    const i = p.childNodes.indexOf(this);
+    if (i < 0) return;
+    for (const n of nodes) n.remove();
+    p.childNodes.splice(i, 1, ...nodes);
+    nodes.forEach(n => { n.parentNode = p; });
+    this.parentNode = null;
+  }
+  after(...nodes) {
+    const p = this.parentNode;
+    if (!p) return;
+    const i = p.childNodes.indexOf(this);
+    if (i < 0) return;
+    for (const n of nodes) n.remove();
+    p.childNodes.splice(i + 1, 0, ...nodes);
+    nodes.forEach(n => { n.parentNode = p; });
+  }
+}
+class FakeText extends FakeNode {
+  constructor(v) { super(3); this.nodeValue = String(v); }
+}
+class FakeEl extends FakeNode {
+  constructor(tag) {
+    super(1);
+    this.tagName = tag.toUpperCase();
+    this.attrs = new Map();
+    this.dataset = {};
+    this.listeners = new Map();
+    this.hidden = false;
+    this.classList = new FakeClassList(this);
+    this._className = "";
+  }
+  get className() { return this._className; }
+  set className(v) {
+    this._className = String(v || "");
+    this.classList.set = new Set(this._className.split(/\\s+/).filter(Boolean));
+  }
+  _syncClass() { this._className = [...this.classList.set].join(" "); }
+  set textContent(v) { this.childNodes = v === "" ? [] : [new FakeText(v)]; this.childNodes.forEach(n => { n.parentNode = this; }); }
+  get textContent() { return this.childNodes.map(n => n.nodeType === 3 ? n.nodeValue : n.textContent).join(""); }
+  set id(v) { this.attrs.set("id", v); }
+  get id() { return this.attrs.get("id") || ""; }
+  setAttribute(k, v) { this.attrs.set(k, String(v)); }
+  getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+  removeAttribute(k) { this.attrs.delete(k); }
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+  click() { (this.listeners.get("click") || []).forEach(fn => fn({})); }
+  append(...nodes) {
+    for (const raw of nodes) {
+      const n = typeof raw === "string" ? new FakeText(raw) : raw;
+      n.remove();
+      n.parentNode = this;
+      this.childNodes.push(n);
+    }
+  }
+  replaceChildren(...nodes) {
+    this.childNodes.forEach(n => { n.parentNode = null; });
+    this.childNodes = [];
+    this.append(...nodes);
+  }
+  get nextElementSibling() {
+    if (!this.parentNode) return null;
+    const i = this.parentNode.childNodes.indexOf(this);
+    for (let j = i + 1; j < this.parentNode.childNodes.length; j++) {
+      if (this.parentNode.childNodes[j].nodeType === 1) return this.parentNode.childNodes[j];
+    }
+    return null;
+  }
+  matches(sel) {
+    return sel.split(",").map(s => s.trim()).some(part =>
+      part.startsWith(".") ? this.classList.contains(part.slice(1)) : this.tagName === part.toUpperCase());
+  }
+  closest(sel) {
+    for (let cur = this; cur; cur = cur.parentElement) {
+      if (cur.matches(sel)) return cur;
+    }
+    return null;
+  }
+}
+const document = {
+  createElement: tag => new FakeEl(tag),
+  createTextNode: text => new FakeText(text),
+};
+const ctx = {window: {}, document};
+vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
+vm.runInNewContext(fs.readFileSync(process.argv[2], "utf8"), ctx);
+const scope = ctx.window.HarujidoGlossary.createScope();
+
+// 1) Two terms inside <p> mount after <p>, stacked in click order, and clean up aria-controls.
+const box = new FakeEl("div");
+const p = new FakeEl("p");
+box.append(p);
+p.append(...scope.decorateText("일간과 육합이 되는 달", 10, {container: p}));
+const wraps = p.childNodes.filter(n => n.nodeType === 1 && n.classList.contains("term-wrap"));
+assert.equal(wraps.length, 2);
+const [b1, b2] = wraps.map(w => w.childNodes[0]);
+assert.equal(b1.getAttribute("aria-controls"), null);
+assert.equal(b1.getAttribute("aria-expanded"), "false");
+assert.equal(wraps[0].childNodes.length, 1);
+
+b1.click();
+assert.equal(b1.getAttribute("aria-expanded"), "true");
+assert.ok(b1.getAttribute("aria-controls"));
+assert.equal(box.childNodes.length, 2);
+const n1 = box.childNodes[1];
+assert.equal(n1.tagName, "DIV");
+assert.equal(n1.id, b1.getAttribute("aria-controls"));
+assert.equal(p.nextElementSibling, n1);
+
+b2.click();
+assert.equal(box.childNodes.length, 3);
+const n2 = box.childNodes[2];
+assert.equal(n1.nextElementSibling, n2);
+assert.equal(n2.id, b2.getAttribute("aria-controls"));
+
+// Closing b1 removes n1 and clears aria-controls while keeping n2 intact.
+b1.click();
+assert.equal(b1.getAttribute("aria-expanded"), "false");
+assert.equal(b1.getAttribute("aria-controls"), null);
+assert.equal(box.childNodes.length, 2);
+assert.equal(box.childNodes[1], n2);
+
+// releaseContainer closes still-open n2 even though n2 sits outside container p.
+scope.releaseContainer(p);
+assert.equal(box.childNodes.length, 1);
+assert.equal(b2.getAttribute("aria-expanded"), "false");
+
+// 2) .entry-line and .time-frame-heading place notes after the wrapper row; li/dd/td append inside.
+for (const cls of ["time-frame-heading", "entry-line"]) {
+  const outer = new FakeEl("section");
+  const row = new FakeEl("div");
+  row.className = cls;
+  const label = new FakeEl("span");
+  outer.append(row);
+  row.append(label);
+  label.append(...scope.decorateText("절기는 한국 시간 기준", 20, {container: label}));
+  const btn = label.childNodes.find(n => n.nodeType === 1).childNodes[0];
+  btn.click();
+  assert.equal(outer.childNodes.length, 2, cls);
+  assert.equal(row.nextElementSibling.id, btn.getAttribute("aria-controls"), cls);
+  scope.releaseContainer(label);
+  assert.equal(outer.childNodes.length, 1, cls);
+}
+for (const tag of ["li", "dd", "td"]) {
+  const parent = new FakeEl(tag === "li" ? "ul" : tag === "dd" ? "dl" : "tr");
+  const host = new FakeEl(tag);
+  parent.append(host);
+  host.append(...scope.decorateText("대운 흐름 안내", 30, {container: host}));
+  const btn = host.childNodes.find(n => n.nodeType === 1).childNodes[0];
+  btn.click();
+  assert.equal(parent.childNodes.length, 1, tag);
+  assert.equal(host.childNodes[host.childNodes.length - 1].id, btn.getAttribute("aria-controls"), tag);
+  scope.releaseContainer(host);
+  assert.ok(!host.childNodes.some(n => n.nodeType === 1 && n.classList.contains("term-note")), tag);
+}
 """
     subprocess.run(["node", "-e", script, str(DATA_PATH), str(ENGINE_PATH)], check=True)
 
