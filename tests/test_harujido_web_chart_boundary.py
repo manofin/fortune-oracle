@@ -288,7 +288,7 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     assert [obj for obj in objects(chart) if "start_date" in obj and "label" in obj] == [month]
 
     private_text = ["private-engine-text", "유료격국본문", "opposite_palace_name", "borrowed_stars", "borrowing_note"]
-    assert all("formations" not in obj for obj in objects(chart))
+    assert all({"formations", "aux_star_details", "natal_sihua"}.isdisjoint(obj) for obj in objects(chart))
     formations = full["ziwei"]["formations"]
     paid_rules = [rule for rule in formations["rules"] if rule["scope"] == "multi_palace"]
     assert len(paid_rules) == 10
@@ -410,4 +410,4 @@ def test_missing_calculations_do_not_expose_fallback_readings(app, monkeypatch, 
         assert seun["seun"] is None and seun["months"] == [] and seun["summary"] == []
     for obj in objects([dayun, seun, ziwei]):
         assert {"interpretation", "action", "caution", "practice", "month_practice", "reflection",
-                "formations", "aux_stars", "natal_lu_star"}.isdisjoint(obj)
+                "formations", "aux_stars", "aux_star_details", "natal_sihua", "natal_lu_star"}.isdisjoint(obj)

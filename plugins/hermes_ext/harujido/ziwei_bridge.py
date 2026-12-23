@@ -10,6 +10,7 @@ Policy:
 """
 from __future__ import annotations
 
+import datetime
 import json
 import logging
 import os
@@ -139,50 +140,44 @@ def _enrich_ziwei_facts(facts: dict, birth_date: str = "", birth_time: str = "",
         if converted:
             facts["sihua"] = converted
 
-    # daxian enrichment (어댑터 단일 경로, 5단계-1 legacy fallback 제거)
-    try:
-        adapter_daxian = facts.get("daxian")
-        adapter_decadal_sihua = facts.get("decadal_sihua", {})
+    facts.pop("current_daxian", None)
+    facts.pop("daxian_sihua", None)
+    horoscope = facts.get("horoscope")
+    if horoscope is not None:
+        if not isinstance(horoscope, dict):
+            return facts
+        index = horoscope.get("decadal_index")
+        age = horoscope.get("nominal_age")
+        if type(index) is not int or not 0 <= index < 12 or type(age) is not int:
+            return facts  # 동한 등 대한 범위 밖에서는 추정하지 않는다.
+    else:
+        # 기준일 없는 레거시 호출은 설 전후에 한 살 차이가 날 수 있다.
+        year = (facts.get("lunar") or {}).get("year")
+        if type(year) is not int:
+            date = birth_date or facts.get("input", {}).get("birth_date", "")
+            if not date or not date.split("-")[0].isdecimal():
+                return facts
+            year = int(date.split("-")[0])
+        age = datetime.date.today().year - year + 1
 
-        if adapter_daxian and len(adapter_daxian) > 0:
-            facts["daxian"] = adapter_daxian
-
-            # 현재 대한 계산 (나이 기준)
-            birth_date_str = birth_date or facts.get("input", {}).get("birth_date", "")
-            age = None
-            if birth_date_str:
-                parts = birth_date_str.split("-")
-                if len(parts) >= 1:
-                    birth_year = int(parts[0])
-                    import datetime
-                    current_year = datetime.datetime.now().year
-                    age = current_year - birth_year
-
-            if age is not None:
-                for d in adapter_daxian:
-                    range_vals = d.get("range")
-                    if range_vals and isinstance(range_vals, list) and len(range_vals) >= 2:
-                        start, end = range_vals[0], range_vals[1]
-                        if age >= start and age <= end:
-                            cd = {
-                                "ages": f"{start}-{end}",
-                                "ganzhi": d.get("ganzhi", ""),
-                            }
-                            facts["current_daxian"] = {
-                                "ages": cd["ages"],
-                                "ganzhi": cd["ganzhi"],
-                                "range": cd["ages"],
-                                "stem_branch": cd["ganzhi"],
-                            }
-                            # decadal_sihua에서 현재 대한의 사화 추출
-                            idx_key = str(d.get("index", ""))
-                            if idx_key in adapter_decadal_sihua:
-                                cd["sihua"] = adapter_decadal_sihua[idx_key].get("sihua", {})
-                                if cd["sihua"]:
-                                    facts["daxian_sihua"] = cd["sihua"]
-                            break
-    except Exception:
-        pass  # non-fatal
+    for d in facts.get("daxian") or []:
+        if horoscope is not None and d.get("index") != index:
+            continue
+        ages = d.get("range")
+        if not isinstance(ages, list) or len(ages) != 2 or not all(type(n) is int for n in ages):
+            continue
+        start, end = ages
+        if start <= age <= end:
+            span = f"{start}-{end}"
+            ganzhi = d.get("ganzhi", "")
+            facts["current_daxian"] = {
+                "ages": span, "ganzhi": ganzhi, "range": span, "stem_branch": ganzhi,
+            }
+            decadal = facts.get("decadal_sihua") or {}
+            sihua = decadal.get(str(d.get("index")), {}).get("sihua")
+            if sihua:
+                facts["daxian_sihua"] = sihua
+            break
 
     return facts
 
@@ -212,10 +207,12 @@ def calculate_ziwei_chart(
     음력 입력 (calendar='lunar'): bridge.mjs에 is_leap_month 전달.
     윤달 플래그: isLeapMonth가 byLunar 4번째 인자로 전달됨.
     """
+    if gender not in ("male", "female", "男", "女"):
+        return _failure(BRIDGE_SCRIPT, "INVALID_INPUT")
     input_data = {
         "birth_date": birth_date,
         "birth_time": birth_time,
-        "gender": gender or "unknown",
+        "gender": gender,
         "longitude": longitude,
         "calendar": calendar,
         "isLeapMonth": is_leap_month,

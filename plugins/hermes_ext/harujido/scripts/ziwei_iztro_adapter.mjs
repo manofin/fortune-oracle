@@ -5,13 +5,12 @@
  * the SAME facts format that ziwei_doushu_bridge.mjs + _enrich_ziwei_facts() produce.
  *
  * Key differences from bridge.mjs:
- * - Uses iztro's built-in brightness, sihua, decadal sihua, body palace, etc.
+ * - Uses QS brightness and iztro's sihua, decadal sihua, body palace, etc.
  * - No separate iztro_extras_adapter call needed
- * - Brightness in majorStars/mutagen directly from iztro
  * - Output normalized to traditional Chinese (번체) to match bridge.mjs format
  *
  * CRITICAL: timeIdx uses hardcoded lookup table — NEVER compute via formula.
- * See: 00:00-00:59=子=0, 01:00-02:59=丑=1, ..., 23:00-23:59=子=0
+ * See: 00:00-00:59=子=0, 01:00-02:59=丑=1, ..., 23:00-23:59=子=0 (next day)
  *
  * Input JSON (stdin):
  *   {birth_date, birth_time, gender, calendar?, isLeapMonth?, longitude?}
@@ -20,12 +19,12 @@
  *
  * Policy:
  * - bridge.mjs NOT modified
- * - NOT connected to calculate_ziwei_chart yet (1단계)
  * - stdout JSON only, timeout by Python caller
  */
 
 import { createRequire } from 'module';
 const requireCjs = createRequire(import.meta.url);
+const { Lunar, LunarMonth } = requireCjs('lunar-javascript');
 const { astro, util } = requireCjs('iztro');
 
 // ============================================================
@@ -57,19 +56,50 @@ const HOUR_TO_TIME_IDX = [
   10, // 20
   11, // 21
   11, // 22
-  0,  // 23:00–23:59 (야자시) uses the same 子時 index as 00:00–00:59 (조자시), keeping the entered date.
+  0,  // 23:00–23:59 (야자시) uses the same 子時 index as 00:00–00:59 (조자시), after advancing one solar day.
 ];
 
-function getTimeIdx(birth_time) {
-  if (!birth_time || birth_time.trim() === '') {
-    throw new Error('missing birth_time');
+function getTimeIdx(hour) {
+  return HOUR_TO_TIME_IDX[hour];
+}
+
+// 《자미두수전서》 — 寅卯辰巳午未申酉戌亥子丑. No global astro.config changes.
+const QS_BRIGHTNESS_BY_IZTRO_IDX = {
+  紫微: '廟旺得旺廟廟旺旺得旺平廟',
+  天機: '得旺廟平廟陷得旺廟平廟陷',
+  太陽: '旺廟旺旺廟得得陷不陷陷不',
+  武曲: '得利廟平旺廟得利廟平旺廟',
+  天同: '旺平平廟不不旺平平廟旺不',
+  廉貞: '廟平利陷平利廟平利陷平利',
+  天府: '廟得旺得旺廟得旺旺得廟廟',
+  太陰: '陷陷陷陷陷不利旺旺廟廟廟',
+  貪狼: '不平得平平廟不平得利平廟',
+  巨門: '廟廟陷旺旺不廟廟陷旺旺不',
+  天相: '廟平得得廟得廟平得得廟廟',
+  天梁: '廟得廟陷廟旺陷得得陷廟旺',
+  七殺: '廟旺廟平旺廟廟旺廟平旺廟',
+  破軍: '得陷旺平廟旺得陷旺平廟旺',
+  文昌: '陷利得廟陷利得廟陷利得廟',
+  文曲: '平旺廟廟陷旺得廟陷旺廟廟',
+  火星: '廟利陷得廟利陷得廟利陷得',
+  鈴星: '廟利得得廟得得得廟陷陷陷',
+  擎羊: ['', '陷', '廟', '', '陷', '廟', '', '旺', '廟', '', '旺', '廟'],
+  陀羅: ['陷', '', '廟', '陷', '', '廟', '陷', '', '廟', '陷', '', '廟'],
+};
+
+function solarDay(date, lunar, leap) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(date)) return null;
+  const [y, m, d] = date.split('-').map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  if (lunar) {
+    const month = leap ? -m : m;
+    const info = LunarMonth.fromYm(y, month);
+    if (!info || d > info.getDayCount()) return null;
+    return solarDay(Lunar.fromYmd(y, month, d).getSolar().toYmd(), false);
   }
-  const [hStr] = birth_time.split(':');
-  const h = parseInt(hStr, 10);
-  if (isNaN(h) || h < 0 || h > 23) {
-    throw new Error(`invalid hour: ${h}`);
-  }
-  return HOUR_TO_TIME_IDX[h];
+  const day = new Date(Date.UTC(y, m - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d
+    ? day : null;
 }
 
 // ============================================================
@@ -84,7 +114,7 @@ const SIMP_TO_TRAD = {
   '文昌': '文昌', '文曲': '文曲',
   '火星': '火星', '铃星': '鈴星',
   '擎羊': '擎羊', '陀罗': '陀羅',
-  '禄存': '綠存', '天马': '天馬',
+  '禄存': '祿存', '天马': '天馬',
   '天魁': '天魁', '天钺': '天鉞',
   '左辅': '左輔', '右弼': '右弼',
   '地空': '地空', '地劫': '地劫',
@@ -102,7 +132,7 @@ const STAR_KO = {
   '文昌': '문창', '文曲': '문곡',
   '火星': '화성', '鈴星': '영성',
   '擎羊': '경양', '陀羅': '타라',
-  '綠存': '녹존', '天馬': '천마',
+  '祿存': '녹존', '天馬': '천마',
   '天魁': '천괴', '天鉞': '천월',
   '左輔': '좌보', '右弼': '우필',
   '地空': '지공', '地劫': '지겁',
@@ -183,16 +213,23 @@ function parseWuxingJu(fiveElementsClass) {
 // ============================================================
 
 function calculateZiwei(params) {
-  const { birth_date, birth_time, gender, calendar, isLeapMonth } = params;
-  const timeIdx = getTimeIdx(birth_time);
-  const g = gender || '男';
+  const invalid = { ok: false, error_code: 'INVALID_INPUT' };
+  const { birth_date, birth_time, gender, calendar = 'solar', isLeapMonth = false } = params ?? {};
+  if (!['男', '女', 'male', 'female'].includes(gender) ||
+      !['solar', 'lunar'].includes(calendar) || typeof isLeapMonth !== 'boolean' ||
+      typeof birth_time !== 'string' || !/^([01]?\d|2[0-3]):[0-5]\d$/.test(birth_time)) return invalid;
+  const day = solarDay(birth_date, calendar === 'lunar', isLeapMonth);
+  if (!day) return invalid;
+  const hour = Number(birth_time.split(':')[0]);
+  const timeIdx = getTimeIdx(hour);
+  const g = gender === 'male' ? '男' : gender === 'female' ? '女' : gender;
 
-  let chart;
-  if (calendar === 'lunar') {
-    chart = astro.byLunar(birth_date, timeIdx, g, !!isLeapMonth, true, 'zh-CN');
-  } else {
-    chart = astro.bySolar(birth_date, timeIdx, g, true, 'zh-CN');
-  }
+  // iztro index 12 can retain the old lunar year on New Year's Eve.
+  if (hour === 23) day.setUTCDate(day.getUTCDate() + 1);
+  const effectiveSolar = day.toISOString().slice(0, 10);
+  const chart = calendar === 'lunar' && hour !== 23
+    ? astro.byLunar(birth_date, timeIdx, g, isLeapMonth, true, 'zh-CN')
+    : astro.bySolar(effectiveSolar, timeIdx, g, true, 'zh-CN');
 
   // Find ming_gong palace
   const mingBranch = chart.earthlyBranchOfSoulPalace;
@@ -215,30 +252,16 @@ function calculateZiwei(params) {
    });
 
    // ============================================================
-   // 1b. brightness — iztro brightness per star (5-3B)
-   //     format: { "idx_star": brightness_cn } (e.g. "0_天機": "旺")
-   //     iztro brightness: 庙/旺/得/失/陷 etc. (한자)
-   // ============================================================
-   const brightness = {};
-   chart.palaces.forEach(p => {
-     const bridgeIdx = iztroIdxToBridge(p.index);
-     p.majorStars.forEach(s => {
-       if (s.type === 'major') {
-         const trad = SIMP_TO_TRAD[s.name] || s.name;
-         // iztro brightness is already in Chinese characters
-         if (s.brightness) {
-           brightness[`${bridgeIdx}_${trad}`] = s.brightness;
-         }
-       }
-     });
-     // Also include minorStars brightness
-     p.minorStars.forEach(s => {
-       const trad = SIMP_TO_TRAD[s.name] || s.name;
-       if (s.brightness) {
-         brightness[`${bridgeIdx}_${trad}`] = s.brightness;
-       }
-     });
-   });
+  // 1b. Look up by iztro index, emit by bridge index (子 = 0).
+  const brightness = {};
+  chart.palaces.forEach(p => {
+    const bridgeIdx = iztroIdxToBridge(p.index);
+    for (const s of [...p.majorStars, ...p.minorStars]) {
+      const trad = SIMP_TO_TRAD[s.name] || s.name;
+      const val = QS_BRIGHTNESS_BY_IZTRO_IDX[trad]?.[p.index];
+      if (val) brightness[`${bridgeIdx}_${trad}`] = val;
+    }
+  });
 
    // ============================================================
    // 2. aux_stars — Korean name → 번체 지지
@@ -461,7 +484,9 @@ function calculateZiwei(params) {
   return {
     ok: true,
     engine: 'ziwei-iztro-adapter',
-    calendar: calendar || 'solar',
+    calendar,
+    late_zi_rolled_over: hour === 23,
+    effective_solar_date: effectiveSolar,
     input: { birth_date, birth_time, gender: g },
     solar,
     lunar,
@@ -502,12 +527,14 @@ function runTimeIdxTests() {
     { time: '12:00', expected: 6 },
     { time: '14:00', expected: 7 },
     { time: '22:00', expected: 11 },
+    // Next solar day, 子時 index 0.
+    { time: '23:59', expected: 0 },
     { time: '23:00', expected: 0 },
     { time: '23:30', expected: 0 },
   ];
   let pass = 0, fail = 0;
   tests.forEach(t => {
-    const actual = getTimeIdx(t.time);
+    const actual = getTimeIdx(Number(t.time.split(':')[0]));
     if (actual === t.expected) {
       pass++;
     } else {
@@ -577,8 +604,7 @@ if (process.argv[1] && process.argv[1].endsWith('ziwei_iztro_adapter.mjs') && pr
       process.stdout.write(JSON.stringify({
         ok: false,
         error_code: 'ENGINE_ERROR',
-        message: 'iztro adapter error: ' + e.message,
-        warnings: [e.message],
+        message: 'iztro adapter error',
         stars: {},
         ming_gong: {},
         sihua: {},

@@ -87,3 +87,77 @@ def test_adapter_only_returns_known_errors(adapter, monkeypatch, output, code):
     result = calculate(*BIRTH)
     assert result["ok"] is False and result["error_code"] == code
     assert result["message"] and "PRIVATE" not in str(result) and "UNKNOWN" not in str(result)
+
+
+@pytest.mark.parametrize("changes", [
+    {"birth_time": value} for value in ("24:00", "25:00", "09:60", "", "9:0", "09:00x")
+] + [
+    {"birth_date": value} for value in ("2025-02-30", "2025-02-29", "2025-04-31")
+] + [
+    {"calendar": "other"},
+    {"calendar": "lunar", "birth_date": "2025-1-1", "is_leap_month": True},
+    {"calendar": "lunar", "birth_date": "2024-12-30"},
+])
+def test_invalid_chart_inputs(changes):
+    params = dict(zip(("birth_date", "birth_time", "gender"), BIRTH))
+    params.update(changes)
+    result = bridge.calculate_ziwei_chart(**params)
+    assert not result["ok"] and result["error_code"] == "INVALID_INPUT"
+    assert params["birth_date"] not in str(result)
+
+
+def test_unpadded_chart_inputs():
+    result = bridge.calculate_ziwei_chart("2024-2-29", "9:00", "female")
+    assert result["effective_solar_date"] == "2024-02-29"
+    assert result["input"]["gender"] == "女"
+
+
+def test_lucun_traditional_spelling():
+    from hermes_ext.harujido.ziwei_deep_prompt import AUX_CN_TO_KR, STAR_CN_TO_KR
+
+    for mapping in (AUX_CN_TO_KR, STAR_CN_TO_KR):
+        assert mapping["祿存"] == "녹존"
+        assert "綠存" not in mapping
+    assert "綠存" not in bridge.BRIDGE_SCRIPT.read_text(encoding="utf-8")
+    assert "녹존" in bridge.calculate_ziwei_chart(*BIRTH)["aux_stars"]
+
+
+@pytest.mark.parametrize("gender", [None, "unknown", "", "Male"])
+def test_invalid_gender_never_runs_node(monkeypatch, gender):
+    monkeypatch.setattr(bridge, "_run_adapter", lambda *_: pytest.fail("unexpected Node call"))
+    assert bridge.calculate_ziwei_chart(*BIRTH[:2], gender)["error_code"] == "INVALID_INPUT"
+
+
+@pytest.mark.parametrize("target,age,index", [("2025-01-28", 35, 2), ("2025-01-29", 36, 3)])
+def test_horoscope_selects_current_decade_and_transformations(target, age, index):
+    facts = bridge.calculate_ziwei_chart("1990-05-17", "09:30", "male", target_date=target)
+    assert facts["horoscope"]["nominal_age"] == age
+    expected = facts["decadal_sihua"][str(index)]
+    assert facts["current_daxian"]["ganzhi"] == expected["ganzhi"]
+    assert facts["daxian_sihua"] == expected["sihua"]
+
+
+def test_legacy_lunar_age_and_no_guess_outside_horoscope():
+    facts = {"lunar": {"year": bridge.datetime.date.today().year - 35},
+             "daxian": [{"index": 0, "range": [36, 45], "ganzhi": "甲子"}]}
+    bridge._enrich_ziwei_facts(facts, "2000-01-01")
+    assert facts["current_daxian"]["ages"] == "36-45"
+    facts.update(horoscope={"nominal_age": 1, "decadal_index": None}, daxian_sihua={"lu": "stale"})
+    bridge._enrich_ziwei_facts(facts, "2000-01-01")
+    assert "current_daxian" not in facts and "daxian_sihua" not in facts
+
+
+def test_node_rejects_unknown_gender_without_echoing_input():
+    payload = dict(zip(("birth_date", "birth_time", "gender"), BIRTH))
+    payload["gender"] = "unknown"
+    proc = subprocess.run(["node", str(bridge.BRIDGE_SCRIPT)], input=json.dumps(payload),
+                          text=True, capture_output=True, check=True, timeout=bridge.TIMEOUT_SEC)
+    result = json.loads(proc.stdout)
+    assert result["ok"] is False and result["error_code"] == "INVALID_INPUT"
+    assert all(value not in proc.stdout + proc.stderr for value in BIRTH[:2])
+
+
+def test_late_zi_in_real_leap_month():
+    facts = bridge.calculate_ziwei_chart("2025-6-1", "23:59", "女", calendar="lunar", is_leap_month=True)
+    assert facts["effective_solar_date"] == "2025-07-26"
+    assert facts["lunar"] == {"year": 2025, "month": 6, "day": 2, "isLeap": True}
