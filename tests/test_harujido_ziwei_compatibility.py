@@ -46,3 +46,19 @@ def test_invalid_never_calls_bridge(change):
         for profiles in ((A, dict(B, **change)), (dict(A, **change), B), (A, {})):
             assert zw.build_ziwei_compatibility(*profiles)["status"] == "insufficient_input"
         calc.assert_not_called()
+
+
+def test_opt_in_keeps_bazi_on_failure():
+    from hermes_ext.harujido.compatibility import build_compatibility
+
+    with patch.object(zw.ziwei_bridge, "calculate_ziwei_chart", side_effect=RuntimeError("PRIVATE")) as calc:
+        base = build_compatibility(A, B, include_ziwei=False)
+        assert base["ok"] and "ziwei" not in base
+        missing = build_compatibility(A, dict(B, gender=None), include_ziwei=True)
+        assert missing["ok"] and missing["ziwei"]["status"] == "insufficient_input"
+        calc.assert_not_called()
+        failed = build_compatibility(A, B, include_ziwei=True)
+        assert failed.pop("ziwei")["status"] == "unavailable" and failed == base
+    combined = build_compatibility(A, B, include_ziwei=True, reference_date=DAY)
+    assert combined["ziwei"]["ok"]
+    assert combined["text"].startswith(base["text"] + "\n\n자미두수 교차 참고")
