@@ -33,7 +33,8 @@ FONT_ASSETS = ("fonts/pretendard-core.woff2",)
 # selective chunks, self-hosted glyphs and zero external requests. Its transfer
 # total is a reference measurement with a non-blocking warning above 400 KiB (409,600 B).
 BUDGET_BYTES = 314_880
-TEXT_BUDGET_BYTES = 120 * 1024  # 122,880 B of compressed text assets
+# 2026-12-23 판매 전 화면 작업 여유 확보. 다음 상향 전 줄이는 작업 먼저
+TEXT_BUDGET_BYTES = 128 * 1024  # 131,072 B of compressed text assets
 FONT_BUDGET_BYTES = 140 * 1024  # 143,360 B for pretendard-core.woff2
 
 
