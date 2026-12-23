@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 
 SCHEMA_VERSION = 1
-RULE_VERSION = "ziwei-formations-v1"
+RULE_VERSION = "ziwei-formations-v2"
 
 _MING_TRIAD = ("ming", "wealth", "career", "travel")
 _PALACE_IDS = frozenset((*_MING_TRIAD, "brothers", "spouse", "children", "health",
@@ -59,6 +59,18 @@ _EMPTY = _Rule("ming_empty", "명무정요", "命無正曜",
                "명궁에 주성이 없는 배치를 가리킵니다.",
                "최근 선택을 떠올리고 그때 스스로 세운 기준을 한 줄로 적어 보세요.")
 _MULTI_RULES = (
+    _Rule("form_zuogui_xianggui", "좌귀향귀", "坐貴向貴",
+          "명궁과 천이궁에 천괴와 천월이 하나씩 놓입니다.",
+          "도움을 청하고 싶은 일과 내가 도울 수 있는 일은 무엇인가요?",
+          (("ming 천괴", "travel 천월"), ("ming 천월", "travel 천괴"))),
+    _Rule("form_quanlu_xunfeng", "권록순봉", "權祿巡逢",
+          "명궁 삼방사정에 생년 화권과 화록이 함께 놓입니다.",
+          "맡은 역할에 맞게 시간을 어떻게 배분하고 싶나요?",
+          (("생년 화권", _LU),)),
+    _Rule("form_luma_jiaochi", "록마교치", "祿馬交馳",
+          "명궁 삼방사정에 천마와 녹존 또는 생년 화록이 함께 놓입니다.",
+          "이동이나 변화에 대비해 어떤 여유를 두고 싶나요?",
+          (("천마", "녹존"), ("천마", _LU))),
     _Rule("form_zifu", "자부동궁·자부조원", "紫府同宮·紫府朝垣",
           "명궁 삼방사정에서 자미와 천부가 한 궁에 놓이거나 서로 다른 궁에서 만나는 배치입니다.",
           "함께하는 일에서 방향을 정하는 역할과 자원을 챙기는 역할을 어떻게 나누고 싶나요?",
@@ -71,7 +83,7 @@ _MULTI_RULES = (
           "명궁 삼방사정에서 칠살·파군·탐랑을 함께 보는 배치입니다.",
           "새로 시도하고 싶은 일 하나를 고르고 부담 없이 해볼 첫 단계를 정해 보세요.",
           (("칠살", "파군", "탐랑"),)),
-    _Rule("form_riyue_bingming", "일월병명", "日月並明",
+    _Rule("form_riyue_bingming", "일월 병·명", "日月並明",
           "명궁 삼방사정에 있는 태양과 태음의 밝기가 각각 묘 또는 왕인 배치입니다.",
           "다른 사람과 생각을 나누는 시간과 혼자 정리하는 시간을 어떻게 배분하고 싶나요?",
           (("태양 묘왕", "태음 묘왕"),)),
@@ -103,7 +115,19 @@ _MULTI_RULES = (
 
 
 def _row(rule, scope, evidence, complete):
+    labels = dict(ming="명궁", travel="천이궁", wealth="재백궁", career="관록궁")
+    required = []
+    if evidence:
+        if scope == "ming_only":
+            required = [rule.description]
+        else:
+            required = [" ".join(filter(None, (labels[e["palace_id"]], e["star"],
+                        "생년 " + e["sihua"] if "sihua" in e else "",
+                        "묘왕" if "brightness" in e else ""))) for e in evidence]
     return {
+        "conditions": dict(required=required, bonus=[], tensions=[]),
+        "grade_hint": "clear" if evidence else None,
+        "source": "《자미두수전서》 삼합 격국 규칙",
         "id": rule.id, "label": rule.label, "hanja": rule.hanja, "scope": scope,
         "status": "detected" if evidence else "not_detected" if complete else "insufficient_input",
         "evidence": evidence, "description": rule.description, "reflection": rule.reflection,
@@ -157,6 +181,10 @@ def _placements(triad):
             if star.get("sihua") == "화록" or name == natal_lu:
                 facts[_LU].append({**entry, "sihua": "화록"})
                 found_lu = True
+            if star.get("sihua") == "화권":
+                facts["생년 화권"].append({**entry, "sihua": "화권"})
+            elif "sihua" not in star:
+                unknown.add("생년 화권")
             if name in ("태양", "태음"):
                 grade = star.get("brightness")
                 bright_key = name + " 묘왕"
@@ -169,14 +197,47 @@ def _placements(triad):
         if _valid_aux_list(aux):
             for name in aux:
                 facts[name].append({"palace_id": palace_id, "star": name})
+                facts[palace_id + " " + name].append(facts[name][-1])
             unlocated = palace.get("unknown_aux_stars", [])
             unknown.update(unlocated if _valid_aux_list(unlocated) else AUX_STAR_NAMES)
         else:
             unknown.update(AUX_STAR_NAMES)
 
+        for name in ("천괴", "천월"):
+            if not _valid_aux_list(aux) or not _valid_aux_list(unlocated) or name in unlocated:
+                unknown.add(palace_id + " " + name)
         if not found_lu and natal_lu != "":
             unknown.add(_LU)
     return facts, unknown
+
+
+def _modifiers(cards):
+    bonus, tensions = [], []
+    harsh = []
+    for card in cards:
+        aux = card.get("aux_stars")
+        local = []
+        if _valid_aux_list(aux):
+            for name in aux:
+                if name in ("경양", "타라", "화성", "영성", "지공", "지겁"):
+                    local.append(name)
+                else:
+                    bonus.append(name)
+        harsh.extend(local)
+        if local and (card["id"] == "ming" or len(local) > 1 or card.get("main_stars")):
+            tensions.append("·".join(local) + " 동궁")
+        for star in _main_stars(card) or []:
+            name = star["korean"]
+            if _known_name(star.get("brightness"), _BRIGHT):
+                bonus.append(name + " 묘왕")
+            elif star.get("brightness") == "陷":
+                tensions.append(name + " 함지")
+            change = star.get("sihua")
+            if change in ("화록", "화권", "화과", "화기"):
+                (tensions if change == "화기" else bonus).append(name + " 생년 " + change)
+    if len(harsh) > 1 and len(cards) > 1:
+        tensions.append("·".join(harsh) + " 회조")
+    return bonus, tensions
 
 
 def _match(rule, facts, unknown):
@@ -226,6 +287,12 @@ def evaluate_ziwei_formations(palaces, *, body_palace_id=None, soul_star=None, b
         rules.extend(_match(rule, facts, unknown) for rule in _MULTI_RULES)
     else:
         rules.extend(_row(rule, "multi_palace", [], False) for rule in _MULTI_RULES)
+    for row in rules:
+        if row["evidence"]:
+            cards = [ming] if row["scope"] == "ming_only" else [index[k] for k in _MING_TRIAD]
+            bonus, tensions = _modifiers(cards)
+            row["conditions"].update(bonus=bonus, tensions=tensions)
+            row["grade_hint"] = "tempered" if tensions else "reinforced" if bonus else "clear"
     return {
         "schema_version": SCHEMA_VERSION, "rule_version": RULE_VERSION,
         "coverage": {"expected_palace_ids": list(_MING_TRIAD), "available_palace_ids": available,
