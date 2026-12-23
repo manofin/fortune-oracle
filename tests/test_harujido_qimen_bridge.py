@@ -238,3 +238,7 @@ def test_repeated_or_skipped_seoul_time_is_rejected(monkeypatch, when):
 
     monkeypatch.setattr(qimen_bridge, "calculate_qimen", lambda _q: pytest.fail("Ambiguous time calculated"))
     assert "실제 달력 날짜와 시각" in format_qimen_at(when)
+
+
+def test_year_one_is_reported_as_invalid_input():
+    assert "실제 달력 날짜와 시각" in format_qimen_at("0001-01-01 00:00")

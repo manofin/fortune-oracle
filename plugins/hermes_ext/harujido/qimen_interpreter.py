@@ -309,7 +309,7 @@ def format_qimen_at(datetime_str: str, question: str = "") -> str:
         at = datetime.strptime(value.replace("T", " "), "%Y-%m-%d %H:%M")
         # Reject skipped or repeated Seoul wall times (historical DST).
         resolve_wall_time(at, "Asia/Seoul")
-    except ValueError:
+    except (ValueError, OverflowError):
         return _format_error(QimenResult.error("INVALID_INPUT", ""))
 
     query = QimenQuery(year=at.year, month=at.month, day=at.day, hour=at.hour, minute=at.minute, question=question)
