@@ -48,7 +48,8 @@ def test_service(monkeypatch):
     assert "true_solar_time" in chart["ziwei"]["basis"]
     assert "서머타임" in chart["ziwei"]["basis"]
     assert internal["limits"][:3] == chart["ziwei"]["limits"][:3]
-    assert "서머타임(1시간)" in chart["ziwei"]["limits"][2]
+    assert "당시 서머타임을 반영했습니다." in chart["ziwei"]["limits"][2]
+    assert "(1시간)" not in str(chart["ziwei"]["limits"])
     assert "적용하지 않았습니다" not in str(chart["ziwei"]["limits"])
 
 

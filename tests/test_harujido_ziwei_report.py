@@ -568,3 +568,15 @@ def test_prompt_translates_temple_brightness():
     chart = calculate_ziwei_chart("1990-01-04", "09:30", "male")
     for text in (build_ziwei_skeleton(chart), build_user_prompt(chart)):
         assert "묘" in text and "廟" not in text and "庙" not in text
+
+
+@pytest.mark.parametrize("key", ["main_stars", "borrowed_stars"])
+@pytest.mark.parametrize("grade", ["廟", "庙"])
+def test_prompt_translates_direct_brightness(key, grade):
+    from hermes_ext.harujido.ziwei_deep_prompt import build_user_prompt, build_ziwei_skeleton
+
+    chart = {"ming_gong": {"branch": "子", "is_empty": key == "borrowed_stars",
+                           key: [{"star": "紫微", "brightness": grade}]}}
+    for text in (build_ziwei_skeleton(chart), build_user_prompt(chart)):
+        assert "자미(묘)" in text
+        assert "廟" not in text and "庙" not in text

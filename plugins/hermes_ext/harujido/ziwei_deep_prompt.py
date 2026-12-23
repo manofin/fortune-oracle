@@ -461,6 +461,7 @@ def build_ziwei_skeleton(facts: dict) -> str:
                 if isinstance(e, dict):
                     star = e["star"]
                     br = e.get("brightness", "")
+                    br = BRIGHT_CN_TO_KR.get(br, br)
                     if not br and e.get("branch"):
                         br = _get_star_brightness_from_fixture(star, facts)
                     parts.append(f"{star}({br})" if br else star)
@@ -474,6 +475,7 @@ def build_ziwei_skeleton(facts: dict) -> str:
                 if isinstance(e, dict):
                     star = e["star"]
                     br = e.get("brightness", "")
+                    br = BRIGHT_CN_TO_KR.get(br, br)
                     if not br and e.get("branch"):
                         br = _get_star_brightness_from_fixture(star, facts)
                     parts.append(f"{star}({br})" if br else star)

@@ -440,10 +440,26 @@ def test_free_ziwei_clock_limits(app, day, time, longitude, solar, dst):
     assert ("진태양시 보정 후 야자시" in limits) == solar
     if solar:
         assert "적용하지 않았습니다" not in limits
-        assert ("서머타임(1시간)" if dst else "진태양시·경도 보정을 적용했습니다.") in limits
+        assert ("당시 서머타임을 반영했습니다." if dst else "진태양시·경도 보정을 적용했습니다.") in limits
+        assert "(1시간)" not in limits
     else:
         assert "진태양시·경도 보정은 적용하지 않았습니다." in limits
     assert all(value not in basis + limits for value in (day, time, str(longitude)))
+
+
+def test_free_ziwei_half_hour_dst_notice_names_no_duration(app):
+    client = app.test_client()
+    profile = dict(PROFILE, birth_date="2020-01-15", birth_time="12:00", timezone="Australia/Lord_Howe",
+                   use_true_solar_time=True, solar_longitude=159.08)
+    assert client.put("/api/profile", headers=session(client), json=profile).status_code == 200
+    response = client.get("/api/chart")
+    assert response.status_code == 200
+    assert response.json["solar_time_correction"]["daylight_saving_minutes"] == 30.0
+    report = response.json["ziwei"]
+    limits = " ".join(report["limits"])
+    assert report["status"] == "ready"
+    assert "당시 서머타임을 반영했습니다." in limits and "(1시간)" not in limits
+    assert "159.08" not in str(report)
 
 
 def test_free_ziwei_discards_untrusted_clock_details():

@@ -213,3 +213,49 @@ def test_decade_fallback_only_for_missing_list(monkeypatch, missing):
     assert fallback.call_count == int(missing)
     assert facts["daxian"] == legacy["daxian"]
     assert facts.get("current_daxian") == (legacy["current_daxian"] if missing else None)
+
+
+@pytest.mark.parametrize("birth", [
+    ("1990-01-26", "23:30", "male"),    # 설 전야 야자시
+    ("1990-01-27", "00:30", "male"),    # 설 조자시
+    ("2025-01-28", "23:30", "male"),    # 설 전야 야자시, 동한(current_daxian 없음)
+    ("2025-08-08", "23:59", "female"),  # 윤달 경계 야자시
+])
+def test_boundary_decades_match_across_paths(monkeypatch, birth):
+    from hermes_ext.harujido.oracle_input import from_profile
+    from hermes_ext.harujido.oracle_method_adapters import adapt_ziwei
+
+    calculate_chart, calculate_daxian = bridge.calculate_ziwei_chart, bridge.calculate_ziwei_daxian
+    direct = calculate_daxian(*birth)
+    assert direct["ok"] is True and len(direct["daxian"]) == 12
+    calls = []
+
+    def fallback(**kwargs):
+        calls.append(kwargs)
+        return calculate_daxian(**kwargs)
+
+    monkeypatch.setattr(bridge, "calculate_ziwei_daxian", fallback)
+    profile = dict(birth_date=birth[0], birth_time=birth[1], gender=birth[2], timezone="Asia/Seoul")
+    modern = adapt_ziwei(from_profile(profile)).facts
+    assert not calls
+    monkeypatch.setattr(bridge, "calculate_ziwei_chart",
+                        lambda **kwargs: dict(calculate_chart(**kwargs), daxian=None))
+    forced = adapt_ziwei(from_profile(profile)).facts
+    assert len(calls) == 1
+    for facts in (modern, forced):
+        assert facts["daxian"] == direct["daxian"]
+        assert facts.get("current_daxian") == direct["current_daxian"]
+    if birth[0] == "2025-01-28":
+        assert direct["current_daxian"] is None
+
+
+@pytest.mark.parametrize("changes", [
+    {"birth_date": "2025-02-30"}, {"birth_date": "PRIVATE"}, {"birth_date": None},
+    {"birth_time": "24:00"}, {"birth_time": "09:60"}, {"birth_time": ""},
+])
+def test_invalid_daxian_inputs(changes):
+    params = dict(zip(("birth_date", "birth_time", "gender"), BIRTH))
+    params.update(changes)
+    proc = subprocess.run(["node", str(bridge.DAXIAN_SCRIPT)], input=json.dumps(params),
+                          text=True, capture_output=True, check=True, timeout=bridge.TIMEOUT_SEC)
+    assert json.loads(proc.stdout) == {"ok": False, "error_code": "INVALID_INPUT"}
