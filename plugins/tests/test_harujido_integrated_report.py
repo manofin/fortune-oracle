@@ -585,3 +585,12 @@ def test_ziwei_civil_time_disclosure_is_unchanged_without_opt_in(monkeypatch):
     result = report.build_integrated_report(PROFILE)
     note = next(line for line in result["limitations"] if line.startswith("자미두수는"))
     assert "현지 민간 날짜·시각" in note and "진태양시 보정은 하지 않았어요." in note
+
+
+@pytest.mark.parametrize("longitude", [True, 999])
+def test_ziwei_adapter_blocks_invalid_solar_longitude(monkeypatch, longitude):
+    from hermes_ext.harujido import ziwei_bridge
+
+    monkeypatch.setattr(ziwei_bridge, "calculate_ziwei_chart", lambda **_kw: pytest.fail("Invalid longitude"))
+    result = adapt_ziwei(from_profile({**PROFILE, "use_true_solar_time": True, "solar_longitude": longitude}))
+    assert result.status == "blocked"

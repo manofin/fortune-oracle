@@ -208,3 +208,11 @@ def test_western_chart_does_not_retain_birth_input():
     with patch.object(ephemeris, "positions", return_value=(positions, Time())):
         chart = bridge.calculate_western_chart(inp(when, lat=None, lon=None))
     assert chart.ok and chart.input_summary == "" and when not in repr(chart)
+
+
+def test_unified_input_rejects_boolean_and_out_of_range_coordinates():
+    from hermes_ext.harujido.oracle_input import UnifiedOracleInput
+
+    for lat, lon in ((True, False), (0, float("nan")), (91, 0), (0, 181)):
+        assert UnifiedOracleInput(latitude=lat, longitude=lon).has_location is False
+    assert UnifiedOracleInput(latitude=0, longitude=0).has_location is True

@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from .astro_input import has_explicit_birth_time, parse_birth_datetime
+from .astro_input import _valid_coord, has_explicit_birth_time, parse_birth_datetime
 
 # ---------------------------------------------------------------------------
 # 상수
@@ -91,12 +91,7 @@ class UnifiedOracleInput:
     @property
     def has_location(self) -> bool:
         """위치(위도/경도)가 충분한지."""
-        return (
-            self.latitude is not None
-            and self.longitude is not None
-            and -90 <= self.latitude <= 90
-            and -180 <= self.longitude <= 180
-        )
+        return _valid_coord(self.latitude, 90) and _valid_coord(self.longitude, 180)
 
     @property
     def sufficient_for_bazi(self) -> bool:
