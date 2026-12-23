@@ -456,6 +456,12 @@ def build_integrated_report(profile=None, *, include_personal_fact=False):
         mode = card.calculation_mode if card and isinstance(card.calculation_mode, str) and card.calculation_mode in {"computed", "approximate"} else "unknown"
         backend = card.backend if card and isinstance(card.backend, str) and card.backend == METHOD_BACKENDS[method] else "unavailable"
         calculation_basis = BASIS[method] if used else "해석에 사용하지 않았어요."
+        if used and method == "ziwei":
+            clock = card.facts.get("time_basis")
+            if isinstance(clock, dict) and clock.get("true_solar_time") is True:
+                calculation_basis = "iztro 양력→음력 변환과 경도·균시차로 보정한 진태양시 기준이에요."
+                if clock.get("historical_dst"):
+                    calculation_basis += " 당시 서머타임을 반영했어요."
         if used and method == "bazi":
             clock = card.facts.get("time_basis")
             if isinstance(clock, dict) and clock.get("true_solar_time") is True:
@@ -481,8 +487,15 @@ def build_integrated_report(profile=None, *, include_personal_fact=False):
     limitations = list(LIMITATIONS)
     limitation_methods = [()] * len(limitations)
     if any(m["used_in_reading"] and m["method"] == "ziwei" for m in methods):
-        note = ("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 그대로 써요. "
-                "진태양시 보정이나 다른 시간대로의 날짜 이동은 하지 않았어요.")
+        clock = by_method["ziwei"].facts.get("time_basis")
+        if isinstance(clock, dict) and clock.get("true_solar_time") is True:
+            note = ("자미두수는 경도와 균시차로 보정한 진태양시 날짜·시각을 iztro 양력→음력 변환에 적용했고, "
+                    "보정 후 야자시(23:00~23:59)는 익일 자시로 계산했어요.")
+            if clock.get("historical_dst"):
+                note += " 당시 서머타임도 반영했어요."
+        else:
+            note = ("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 적용했고"
+                    "(야자시 23:00~23:59는 익일 자시), 진태양시 보정은 하지 않았어요.")
         if any(evidence_id.startswith("ziwei.borrowed_ming_") for evidence_id in findings.evidence):
             note += (" 자미두수 명궁에 주성이 없는 공궁이라, 기질·관계 풀이에서는 "
                      "맞은편 대궁(천이궁)의 주성을 빌려(대궁 차성) 참고했어요.")
@@ -490,7 +503,7 @@ def build_integrated_report(profile=None, *, include_personal_fact=False):
         limitation_methods.append(("ziwei",))
     if any(m["used_in_reading"] and m["method"] == "qimen" for m in methods):
         limitation_methods.append(("qimen",))
-        limitations.append("기문둔갑은 본래 질문 시각으로 보는 경우가 많지만, 이 성향 리포트에서는 출생 시각 기준 본명국(拆補·轉盤·寄坤)을 성찰 참고로 함께 읽어요.")
+        limitations.append("기문둔갑은 본래 질문 시각으로 보는 경우가 많지만, 이 성향 리포트에서는 출생지 현지 민간시 기준 본명국(拆補·轉盤·寄坤)을 성찰 참고로 함께 읽어요. 진태양시 보정은 적용하지 않았어요.")
     scopes = scopes_for(bazi_pillars, time_known=time_known)
 
     def story_parts(name):

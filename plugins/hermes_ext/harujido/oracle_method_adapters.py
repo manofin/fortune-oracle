@@ -331,6 +331,7 @@ def adapt_ziwei(inp: UnifiedOracleInput) -> OracleMethodCard:
 
     try:
         from .ziwei_bridge import calculate_ziwei_chart
+        from .ziwei_solar import resolve_ziwei_birth_clock
         parsed = inp.parse_birth_datetime()
         if not parsed:
             return OracleMethodCard.blocked(
@@ -341,12 +342,16 @@ def adapt_ziwei(inp: UnifiedOracleInput) -> OracleMethodCard:
 
         date_str = f"{parsed['year']}-{parsed['month']:02d}-{parsed['day']:02d}"
         time_str = f"{parsed['hour']:02d}:{parsed['minute']:02d}"
+        clock = resolve_ziwei_birth_clock(
+            date_str, time_str, timezone_name=inp.timezone, longitude=inp.solar_longitude,
+            use_true_solar_time=inp.use_true_solar_time, birth_time_precision=inp.birth_time_precision,
+        )
 
         result = calculate_ziwei_chart(
-            birth_date=date_str,
-            birth_time=time_str,
+            birth_date=clock["effective_birth_date"],
+            birth_time=clock["effective_birth_time"],
             gender=inp.gender,
-            # iztro uses the supplied local civil date/hour, not solar time.
+            # iztro receives the effective clock and applies no solar correction itself.
             # Do not manufacture Seoul coordinates when location is unknown.
             longitude=inp.longitude,
         )
@@ -422,7 +427,8 @@ def adapt_ziwei(inp: UnifiedOracleInput) -> OracleMethodCard:
     if daxian is None:
         try:
             from .ziwei_bridge import calculate_ziwei_daxian
-            legacy = calculate_ziwei_daxian(birth_date=date_str, birth_time=time_str, gender=inp.gender)
+            legacy = calculate_ziwei_daxian(birth_date=clock["effective_birth_date"],
+                                            birth_time=clock["effective_birth_time"], gender=inp.gender)
             if legacy.get("ok"):
                 daxian = legacy.get("daxian")
                 current_daxian = legacy.get("current_daxian")
@@ -434,6 +440,9 @@ def adapt_ziwei(inp: UnifiedOracleInput) -> OracleMethodCard:
     facts: Dict[str, Any] = {}
     facts["time_basis"] = {"day_hour": "local_civil_time", "true_solar_time": False,
                           "calendar": "solar_to_lunar_iztro", "timezone_conversion": False}
+    if clock["applied"]:
+        facts["time_basis"].update(day_hour="true_solar_time", true_solar_time=True,
+                                   historical_dst=bool(clock["dst_notice"]))
     if daxian:
         facts["daxian"] = daxian
         if current_daxian:
