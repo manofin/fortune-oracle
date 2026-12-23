@@ -63,7 +63,9 @@ def test_text_path_is_small_and_gzip_measured(app):
         elif row["kind"] == "text":
             path = STATIC / row["path"]
             assert row["transfer"] == len(gzip.compress(path.read_bytes(), compresslevel=9, mtime=0))
-    assert data["text_bytes"] <= 120 * 1024
+    # 2026-12-23 판매 전 화면 작업 여유 확보. 다음 상향 전 줄이는 작업 먼저
+    assert data["text_budget_bytes"] == 128 * 1024
+    assert data["text_bytes"] <= 128 * 1024
 
 
 def test_images_are_lazy_and_sized_when_they_exist():
