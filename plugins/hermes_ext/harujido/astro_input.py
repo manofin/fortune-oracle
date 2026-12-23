@@ -13,8 +13,10 @@ Western/Vedic 양쪽에서 공유하는 단일 입력 모델.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Dict, List, Optional
 
 # ---------------------------------------------------------------------------
@@ -45,6 +47,11 @@ def has_explicit_birth_time(value: str) -> bool:
     return match is not None and match.group(4) is not None
 
 
+def _valid_coord(value, limit: float) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and -limit <= value <= limit and math.isfinite(value))
+
+
 # ---------------------------------------------------------------------------
 # Dataclasses
 # ---------------------------------------------------------------------------
@@ -70,12 +77,7 @@ class AstroBirthInput:
     @property
     def has_location(self) -> bool:
         """위치(위도/경도)가 충분한지."""
-        return (
-            self.latitude is not None
-            and self.longitude is not None
-            and -90 <= self.latitude <= 90
-            and -180 <= self.longitude <= 180
-        )
+        return _valid_coord(self.latitude, 90) and _valid_coord(self.longitude, 180)
 
     @property
     def has_timezone(self) -> bool:
@@ -130,6 +132,10 @@ class AstroBirthInput:
             return f"월은 1~12 사이여야 합니다: {parsed['month']}"
         if parsed["day"] < 1 or parsed["day"] > 31:
             return f"일은 1~31 사이여야 합니다: {parsed['day']}"
+        try:
+            datetime(parsed["year"], parsed["month"], parsed["day"], parsed["hour"], parsed["minute"])
+        except ValueError:
+            return "실제 달력에 있는 출생 날짜와 시각이어야 합니다."
 
         def _note(text: str) -> None:
             if text not in self.precision_notes:

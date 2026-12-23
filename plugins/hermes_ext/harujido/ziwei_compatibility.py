@@ -1,11 +1,13 @@
-"""Compare two civil-clock Ziwei charts without retaining personal input."""
+"""Compare two Ziwei charts without retaining personal input."""
 from collections.abc import Mapping
 from datetime import date, datetime
+import math
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import ziwei_bridge
 from .ziwei_report import STAR_KOREAN, build_ziwei_report
+from .ziwei_solar import resolve_ziwei_birth_clock
 
 _AUX = {"文昌": "문창", "文曲": "문곡", "左輔": "좌보", "右弼": "우필", "左辅": "좌보"}
 _MEANINGS = {
@@ -35,6 +37,14 @@ def _valid(profile):
         ZoneInfo(zone)
     except (ZoneInfoNotFoundError, ValueError):
         return False
+    use_tst = profile.get("use_true_solar_time", False)
+    if not isinstance(use_tst, bool):
+        return False
+    lon = profile.get("solar_longitude")
+    if use_tst and lon is not None and not (
+            isinstance(lon, (int, float)) and not isinstance(lon, bool)
+            and -180 <= lon <= 180 and math.isfinite(lon)):
+        return False
     return (_valid_date(profile.get("birth_date"))
             and isinstance(profile.get("birth_time"), str)
             and re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", profile["birth_time"])
@@ -43,7 +53,13 @@ def _valid(profile):
 
 def _chart(profile, day):
     fields = {k: profile[k] for k in ("birth_date", "birth_time", "gender")}
-    raw = ziwei_bridge.calculate_ziwei_chart(**fields, target_date=day)
+    clock = resolve_ziwei_birth_clock(
+        profile["birth_date"], profile["birth_time"], timezone_name=profile.get("timezone") or "Asia/Seoul",
+        longitude=profile.get("solar_longitude"), use_true_solar_time=profile.get("use_true_solar_time") is True,
+        birth_time_precision=profile.get("birth_time_precision", "exact"),
+    )
+    raw = ziwei_bridge.calculate_ziwei_chart(clock["effective_birth_date"], clock["effective_birth_time"],
+                                             profile["gender"], target_date=day)
     report = build_ziwei_report(raw, **fields, reference_date=day)
     if report["status"] != "ready":
         raise ValueError("unavailable")

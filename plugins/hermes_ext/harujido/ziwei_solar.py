@@ -1,5 +1,6 @@
 """Private clock evidence for Ziwei. Civil birth records stay unchanged."""
 from datetime import datetime
+import math
 from zoneinfo import ZoneInfo
 
 from .birth_clock import resolve_wall_time, solar_time_correction
@@ -25,6 +26,9 @@ def resolve_ziwei_birth_clock(birth_date, birth_time, *, timezone_name="Asia/Seo
     if not birth_time or birth_time_precision != "exact":
         return result
     enabled = use_true_solar_time is True and longitude is not None
+    if enabled and not (isinstance(longitude, (int, float)) and not isinstance(longitude, bool)
+                        and -180 <= longitude <= 180 and math.isfinite(longitude)):
+        raise ValueError("Longitude must be a number between -180 and 180")
     try:
         result["dst_notice"] = historical_dst_notice(birth_date, birth_time, timezone_name)
     except (ValueError, KeyError):

@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 import math
+from pathlib import Path
 import re
 
 import pytest
@@ -545,3 +546,51 @@ def test_missing_day_branch_does_not_receive_a_relationship_practice(monkeypatch
     assert not theme["claims"] and not theme["reflection"]
     assert not any(item["id"] == "bazi.day_1" for item in result["evidence"])
     assert all(text not in result["text"] for text in report.BAZI_RELATIONSHIP_PRACTICE.values())
+
+
+@pytest.mark.parametrize("day,clock,longitude,dst", [
+    ("2020-07-01", "23:15", 128.5, False), ("1988-07-01", "00:05", 127, True),
+])
+def test_ziwei_true_solar_time_matches_web_chart_and_is_disclosed(monkeypatch, day, clock, longitude, dst):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "web"))
+    from harujido_web import service
+
+    profile = {**PROFILE, "birth_date": day, "birth_time": clock,
+               "use_true_solar_time": True, "solar_longitude": longitude}
+    ziwei = adapt_ziwei(from_profile(profile))
+    civil = adapt_ziwei(from_profile({**PROFILE, "birth_date": day, "birth_time": clock}))
+    web = service.chart({**profile, "display_name": "합성"})["ziwei"]
+    assert ziwei.facts["ming_gong"]["branch"] == web["ming_branch"] != civil.facts["ming_gong"]["branch"]
+    assert ziwei.facts["time_basis"] == {
+        "day_hour": "true_solar_time", "true_solar_time": True, "calendar": "solar_to_lunar_iztro",
+        "timezone_conversion": False, "historical_dst": dst}
+    assert str(longitude) not in json.dumps(ziwei.facts, ensure_ascii=False)
+
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: [ziwei, natal_qimen()])
+    result = report.build_integrated_report(profile)
+    basis = next(m["calculation_basis"] for m in result["methods"] if m["method"] == "ziwei")
+    assert "진태양시 기준" in basis and ("서머타임" in basis) is dst
+    note = next(line for line in result["limitations"] if line.startswith("자미두수는"))
+    assert "보정한 진태양시" in note and "익일 자시" in note and ("서머타임" in note) is dst
+    qimen = next(line for line in result["limitations"] if line.startswith("기문둔갑은"))
+    assert "현지 민간시" in qimen and "진태양시 보정은 적용하지 않았어요." in qimen
+
+
+def test_ziwei_civil_time_disclosure_is_unchanged_without_opt_in(monkeypatch):
+    ziwei = adapt_ziwei(from_profile(PROFILE))
+    assert ziwei.facts["time_basis"] == {
+        "day_hour": "local_civil_time", "true_solar_time": False,
+        "calendar": "solar_to_lunar_iztro", "timezone_conversion": False}
+    monkeypatch.setattr(report, "adapt_all", lambda *_a, **_kw: [ziwei])
+    result = report.build_integrated_report(PROFILE)
+    note = next(line for line in result["limitations"] if line.startswith("자미두수는"))
+    assert "현지 민간 날짜·시각" in note and "진태양시 보정은 하지 않았어요." in note
+
+
+@pytest.mark.parametrize("longitude", [True, 999])
+def test_ziwei_adapter_blocks_invalid_solar_longitude(monkeypatch, longitude):
+    from hermes_ext.harujido import ziwei_bridge
+
+    monkeypatch.setattr(ziwei_bridge, "calculate_ziwei_chart", lambda **_kw: pytest.fail("Invalid longitude"))
+    result = adapt_ziwei(from_profile({**PROFILE, "use_true_solar_time": True, "solar_longitude": longitude}))
+    assert result.status == "blocked"

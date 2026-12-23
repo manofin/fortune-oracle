@@ -654,3 +654,32 @@ def test_pdf_checks_rendered_text_instead_of_glyph_code_or_metadata():
     cmap = b"1 beginbfrange\n<0430> <0431> [<C815> <BBF8>]\nendbfrange"
     content = b"% /Type /Page /Count 0\nBT /F4 10 Tf <04300431> Tj ET"
     assert pdf.validate_pdf_bytes(_pdf_fixture(content=content, cmap=cmap), pdf.SAMPLES[0][1])["pages"] == 12
+
+
+def test_ziwei_true_solar_time_matches_web_chart():
+    _, profile = pdf.SAMPLES[0]
+    profile = dict(profile, birth_date="2020-07-01", birth_time="23:15")
+    solar = dict(profile, use_true_solar_time=True, solar_longitude=128.5)
+    civil = pdf.assemble_new_year_report(profile, allow_partial=True)
+    corrected = pdf.assemble_new_year_report(solar, allow_partial=True)
+    from harujido_web import service
+
+    web = service.chart(solar)["ziwei"]
+    assert corrected["ziwei"]["ming_branch"] == web["ming_branch"] != civil["ziwei"]["ming_branch"]
+    assert corrected["ziwei"]["basis"] == web["basis"] != civil["ziwei"]["basis"]
+    assert corrected["ziwei"]["limits"][:3] == web["limits"][:3]
+    assert "true_solar_time" not in civil["ziwei"]["basis"]
+    assert corrected["eight_char"]["time"] != civil["eight_char"]["time"]
+
+
+@pytest.mark.parametrize("solar", [False, True])
+@pytest.mark.parametrize("clock", ["23:00", "23:59"])
+def test_late_zi_birth_time_passes_the_report_privacy_check(clock, solar):
+    _, profile = pdf.SAMPLES[0]
+    profile = dict(profile, birth_time=clock)
+    if solar:
+        profile.update(use_true_solar_time=True, solar_longitude=127)
+    bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
+    output = pdf.render_new_year_html(bundle)
+    pdf.validate_html_report(output, profile)
+    assert "23:00" not in output and "23:59" not in output

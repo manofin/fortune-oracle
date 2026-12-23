@@ -267,7 +267,7 @@ def calculate_western_chart(
             computed, _aspect_details(aspects), mean_node_longitude=north_node, orb_table=orb_table,
         )
         return WesternChart(ok=True,status=STATUS_RUNNABLE if houses else STATUS_PARTIAL,
-            input_summary=birth_input.birth_datetime,planets=planets,ascendant=asc,midheaven=mc,
+            input_summary="",planets=planets,ascendant=asc,midheaven=mc,
             houses=houses,house_system=house_system,aspects=aspects, western_markers=markers,
             warnings=warnings,backend="skyfield-jpl-de440s",
             provenance={"ephemeris":"DE440s","sha256":KERNEL_SHA256,"source":KERNEL_URL,

@@ -76,3 +76,9 @@ def test_dst_notice_precedes_solar_adjustment():
     assert "서머타임" in clock["dst_notice"]["message"]
     facts = service.calculate_ziwei_chart(clock["effective_birth_date"], clock["effective_birth_time"], "female")
     assert facts["effective_solar_date"] == "1988-06-30"
+
+
+@pytest.mark.parametrize("longitude", [True, 999, -181, "127", float("nan"), float("inf")])
+def test_invalid_longitude_is_rejected_when_enabled(longitude):
+    with pytest.raises(ValueError):
+        resolve_ziwei_birth_clock("2020-07-01", "12:00", longitude=longitude, use_true_solar_time=True)

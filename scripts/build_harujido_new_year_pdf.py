@@ -38,6 +38,8 @@ from harujido_web.service import (  # noqa: E402
     calculate_bazi_from_profile, calculate_yongshen, calculate_ziwei_chart,
     evaluate_natal_markers, validate_birth,
 )
+from harujido_web.chart_boundary import ZIWEI_SOLAR_BASIS, ziwei_clock_limits  # noqa: E402
+from hermes_ext.harujido.ziwei_solar import resolve_ziwei_birth_clock  # noqa: E402
 from hermes_ext.harujido.ziwei_board_html import render_ziwei_board_css, render_ziwei_board_html  # noqa: E402
 from hermes_ext.harujido.bazi_runtime import reuse_runtime  # noqa: E402
 from hermes_ext.harujido.integrated_report import build_integrated_report  # noqa: E402
@@ -131,12 +133,24 @@ def assemble_new_year_report(profile, *, year=2027, ephemeris=None, integrated_r
             raise ValueError(PARTIAL_REPORT_ERROR)
         # March follows lunar New Year even when the solar term comes first.
         ziwei_date = f"{year}-03-01"
-        raw_ziwei = (calculate_ziwei_chart(birth_date, clock, gender, target_date=ziwei_date)
-                     if clock and gender in ("male", "female") else None)
+        raw_ziwei = ziwei_clock = None
+        if clock and gender in ("male", "female"):
+            ziwei_clock = resolve_ziwei_birth_clock(
+                birth_date, clock, timezone_name=profile.get("timezone") or "Asia/Seoul",
+                longitude=profile.get("solar_longitude"), use_true_solar_time=profile.get("use_true_solar_time"),
+                birth_time_precision=profile.get("birth_time_precision", "exact"),
+            )
+            raw_ziwei = calculate_ziwei_chart(ziwei_clock["effective_birth_date"],
+                                              ziwei_clock["effective_birth_time"], gender, target_date=ziwei_date)
         ziwei = build_ziwei_report(raw_ziwei, birth_date=birth_date, birth_time=clock,
                                    gender=gender, reference_date=ziwei_date)
         if not allow_partial and ziwei["status"] != "ready":
             raise ValueError(PARTIAL_REPORT_ERROR)
+        if ziwei_clock and ziwei_clock["applied"] and ziwei["status"] == "ready":
+            ziwei["basis"] = ZIWEI_SOLAR_BASIS
+            if ziwei_clock["dst_notice"]:
+                ziwei["basis"] += " (" + ziwei_clock["dst_notice"]["message"] + ")"
+            ziwei["limits"][:3] = ziwei_clock_limits(ziwei["basis"])
         if ziwei["status"] == "ready":
             ziwei["period"] = build_ziwei_period_overlay(raw_ziwei, ziwei["palaces"], ziwei_date)
             ziwei["extras"] = build_ziwei_palace_extras(raw_ziwei)

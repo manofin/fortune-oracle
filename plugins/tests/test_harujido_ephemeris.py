@@ -3,6 +3,7 @@ from datetime import datetime,timezone
 import json
 import math
 from pathlib import Path
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -186,3 +187,34 @@ def test_sample_comparison_uses_both_computed_mercury_positions(provisioned, mon
     for person in people:
         assert person["western"]["position"] in summary
     assert "서양 점성술" in summary and "제외" not in summary
+
+
+def test_boolean_coordinates_and_impossible_dates_are_rejected():
+    assert not inp(lat=True, lon=False).has_location
+    assert inp(lat=0, lon=0).has_location
+    with patch.dict(sys.modules, {"skyfield": None, "skyfield.framelib": None, "numpy": None}):
+        for lat, lon in ((True, 0), (0, False), ("0", 0), (0, 181), (0, float("nan")), (90, 0)):
+            with pytest.raises(ValueError):
+                ephemeris.horizon_angles(None, lat, lon)
+    for when in ("2025-02-30T12:00", "2025-01-01T25:00", "2025-01-01T12:60"):
+        assert isinstance(inp(when).validate(), str)
+    assert inp("2024-02-29T23:59").validate() is None
+
+
+def test_western_chart_does_not_retain_birth_input():
+    when = "2000-01-01T12:34"
+    positions = [{"name": name, "longitude": 65.0, "speed": 1.0, "retrograde": False, "target": name}
+                 for name in ephemeris.TARGETS]
+    class Time:
+        tt = 2451545.0
+    with patch.object(ephemeris, "positions", return_value=(positions, Time())):
+        chart = bridge.calculate_western_chart(inp(when, lat=None, lon=None))
+    assert chart.ok and chart.input_summary == "" and when not in repr(chart)
+
+
+def test_unified_input_rejects_boolean_and_out_of_range_coordinates():
+    from hermes_ext.harujido.oracle_input import UnifiedOracleInput
+
+    for lat, lon in ((True, False), (0, float("nan")), (91, 0), (0, 181)):
+        assert UnifiedOracleInput(latitude=lat, longitude=lon).has_location is False
+    assert UnifiedOracleInput(latitude=0, longitude=0).has_location is True

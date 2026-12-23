@@ -230,3 +230,15 @@ def test_question_time_chart_and_reading_with_de440s():
     assert "Asia/Seoul" in reading
     assert result.chart.jie_qi in reading and result.chart.pai_ju in reading
     assert "구궁" in reading and QIMEN_DISCLAIMER in reading
+
+
+@pytest.mark.parametrize("when", ["1988-10-09 02:30", "1988-05-08 02:30"])
+def test_repeated_or_skipped_seoul_time_is_rejected(monkeypatch, when):
+    from hermes_ext.harujido import qimen_bridge
+
+    monkeypatch.setattr(qimen_bridge, "calculate_qimen", lambda _q: pytest.fail("Ambiguous time calculated"))
+    assert "실제 달력 날짜와 시각" in format_qimen_at(when)
+
+
+def test_year_one_is_reported_as_invalid_input():
+    assert "실제 달력 날짜와 시각" in format_qimen_at("0001-01-01 00:00")
