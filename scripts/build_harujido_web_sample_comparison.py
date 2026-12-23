@@ -190,6 +190,24 @@ def compute(character: dict) -> dict:
     for name, report in (("dayun", dayun), ("seun", seun), ("ziwei", ziwei)):
         if report["status"] != "ready":
             raise RuntimeError(f"{name} report not ready for {character['key']}: {report.get('reason')}")
+    # This December sample is past both annual boundaries. Reuse iztro's
+    # stem table for the annual transformations on the natal board.
+    year = seun["seun"]
+    by_stem = {row["stem"]: row["sihua"] for row in ziwei_raw["decadal_sihua"].values()}
+
+    def badges(stem):
+        return {by_stem[stem][key]["star"]: label
+                for key, label in zip(("lu", "quan", "ke", "ji"), "록권과기")}
+
+    natal = badges(ziwei_raw["year_stem"])
+    for palace in ziwei["palaces"]:
+        if not palace.get("aux_star_details"):
+            palace["aux_star_details"] = [dict(korean=name, sihua=natal.get(name, ""))
+                                          for name in palace.get("aux_stars") or []]
+
+    overlay = {"year": year["year"], "summary": year["pillar"],
+               "yearly": badges(year["pillar"][0]),
+               "daxian": badges(ziwei["current_daxian"]["ganzhi"][0])}
     # Dayun prose belongs to the PDF. The comparison uses only the cycle
     # values and its own dilemma rules, including for the practice prompt.
     for month in seun["months"]:
@@ -197,6 +215,8 @@ def compute(character: dict) -> dict:
     yong = calculate_yongshen(eight)
     day_element = HEAVENLY_STEMS[eight["day"][0]]["element"]
     return {
+        "overlay": overlay,
+        "board": dict(ziwei, soul_star=ziwei_raw["soul_star"], body_star=ziwei_raw["body_star"]),
         "western": western_work(profile),
         "character": character,
         "eight_char": eight,
@@ -593,6 +613,8 @@ def chapter_five(d):
 
 
 def chapters(d):
+    from hermes_ext.harujido.ziwei_board_html import render_ziwei_board_html
+
     fns = (chapter_one, chapter_two, chapter_three, chapter_four, chapter_five)
     key = d["character"]["key"]
     parts = []
@@ -601,6 +623,10 @@ def chapters(d):
         parts.append(f'<section class="cmp-chapter" data-chapter="{num}" aria-labelledby="cmp-ch-{key}-{num}">'
                      f'<h3 id="cmp-ch-{key}-{num}">{num} · {E(title)} <span class="cmp-chip">{note}</span></h3>'
                      f"{fn(d)}</section>")
+    board = render_ziwei_board_html(d["board"], period_overlay=d["overlay"], interactive=True,
+                                    board_id=f"ziwei-board-{key}", caption="궁을 선택하면 삼방사정을 점선으로 표시해요.")
+    parts.append(f'<details class="cmp-ziwei-board"><summary>{E(nick(d))}의 자미두수 명반 펼치기</summary>'
+                 f'{board}</details>')
     return (f'<details class="cmp-chapters" id="cmp-chapters-{key}" data-character="{key}">'
             f'<summary>{E(nick(d))}의 5장 예시 펼치기</summary><div class="cmp-chapters-body">'
             + who_line(d) + "".join(parts) + "</div></details>")

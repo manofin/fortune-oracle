@@ -45,7 +45,27 @@ def _valid_profile(profile) -> bool:
         return False
 
 
-def build_compatibility(profile_a, profile_b) -> dict:
+def build_compatibility(profile_a, profile_b, *, include_ziwei: bool = False,
+                        reference_date: str | None = None) -> dict:
+    result = _build_bazi_compatibility(profile_a, profile_b)
+    if not include_ziwei:
+        return result
+
+    from .ziwei_compatibility import build_ziwei_compatibility
+
+    extra = build_ziwei_compatibility(profile_a, profile_b, reference_date=reference_date)
+    result["ziwei"] = extra
+    if result["ok"] and extra["ok"]:
+        points = []
+        for label, rows in zip(("A → B", "B → A"), extra["cross_sihua"].values()):
+            lu = next(row for row in rows if row["sihua"] == "화록")
+            points.append(f'{label} 화록 {lu["star"]}({lu["palace_name"]})')
+        result["text"] += "\n\n자미두수 교차 참고\n" + " · ".join(points)
+        result["text"] += "\n서로에게 여유를 만들어 줄 수 있는 일은 무엇인가요?"
+    return result
+
+
+def _build_bazi_compatibility(profile_a, profile_b) -> dict:
     """Each person's chart is calculated once; only cross-chart pairs are compared."""
     if not _valid_profile(profile_a) or not _valid_profile(profile_b):
         return dict(_UNAVAILABLE)
