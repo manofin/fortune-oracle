@@ -490,12 +490,12 @@ def build_integrated_report(profile=None, *, include_personal_fact=False):
         clock = by_method["ziwei"].facts.get("time_basis")
         if isinstance(clock, dict) and clock.get("true_solar_time") is True:
             note = ("자미두수는 경도와 균시차로 보정한 진태양시 날짜·시각을 iztro 양력→음력 변환에 적용했고, "
-                    "보정 후 야자시(23:00~23:59)는 익일 자시로 계산했어요.")
+                    "보정 후 야자시(밤 11시~자정 전)는 익일 자시로 계산했어요.")
             if clock.get("historical_dst"):
                 note += " 당시 서머타임도 반영했어요."
         else:
             note = ("자미두수는 입력한 현지 민간 날짜·시각을 iztro의 양력→음력 변환에 적용했고"
-                    "(야자시 23:00~23:59는 익일 자시), 진태양시 보정은 하지 않았어요.")
+                    "(야자시·밤 11시~자정 전은 익일 자시), 진태양시 보정은 하지 않았어요.")
         if any(evidence_id.startswith("ziwei.borrowed_ming_") for evidence_id in findings.evidence):
             note += (" 자미두수 명궁에 주성이 없는 공궁이라, 기질·관계 풀이에서는 "
                      "맞은편 대궁(천이궁)의 주성을 빌려(대궁 차성) 참고했어요.")
