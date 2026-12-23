@@ -30,6 +30,14 @@ def test_service(monkeypatch):
         calls.append(kwargs)
         return calculate(**kwargs)
 
+    internal = {}
+    project = service.free_ziwei
+
+    def capture_report(report):
+        internal.update(report)
+        return project(report)
+
+    monkeypatch.setattr(service, "free_ziwei", capture_report)
     monkeypatch.setattr(service, "calculate_ziwei_chart", capture)
     clock = resolve_ziwei_birth_clock("1988-07-01", "00:05", longitude=127, use_true_solar_time=True)
     assert clock["day_offset"] == -1 and clock["solar_correction"]["daylight_saving_minutes"] == 60
@@ -39,6 +47,9 @@ def test_service(monkeypatch):
     assert calls[0]["birth_time"] == clock["effective_birth_time"]
     assert "true_solar_time" in chart["ziwei"]["basis"]
     assert "서머타임" in chart["ziwei"]["basis"]
+    assert internal["limits"][:3] == chart["ziwei"]["limits"][:3]
+    assert "서머타임(1시간)" in chart["ziwei"]["limits"][2]
+    assert "적용하지 않았습니다" not in str(chart["ziwei"]["limits"])
 
 
 @pytest.mark.parametrize("civil,precision,day,solar,expected", [

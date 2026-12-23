@@ -413,3 +413,40 @@ def test_missing_calculations_do_not_expose_fallback_readings(app, monkeypatch, 
     for obj in objects([dayun, seun, ziwei]):
         assert {"interpretation", "action", "caution", "practice", "month_practice", "reflection",
                 "formations", "aux_stars", "aux_star_details", "natal_sihua", "natal_lu_star"}.isdisjoint(obj)
+
+
+@pytest.mark.parametrize("day,time,longitude,solar,dst", [
+    ("2020-07-01", "23:45", 128.5, False, False),
+    ("2020-07-01", "23:45", 128.5, True, False),
+    ("2020-07-01", "23:15", 128.5, True, False),
+    ("2020-07-01", "00:15", 128.5, True, False),
+    ("1988-07-01", "00:05", 127, True, True),
+])
+def test_free_ziwei_clock_limits(app, day, time, longitude, solar, dst):
+    client = app.test_client()
+    profile = dict(PROFILE, birth_date=day, birth_time=time, timezone="Asia/Seoul",
+                   use_true_solar_time=solar)
+    if solar:
+        profile["solar_longitude"] = longitude
+    assert client.put("/api/profile", headers=session(client), json=profile).status_code == 200
+    response = client.get("/api/chart")
+    assert response.status_code == 200
+    report = response.json["ziwei"]
+    assert report["status"] == "ready"
+    basis, limits = report["basis"], " ".join(report["limits"])
+    assert len(report["limits"]) == 5 and "권2 묘왕표" in limits
+    assert ("true_solar_time" in basis) == solar
+    assert ("서머타임" in basis) == ("서머타임" in limits) == dst
+    assert ("진태양시 보정 후 야자시" in limits) == solar
+    if solar:
+        assert "적용하지 않았습니다" not in limits
+        assert ("서머타임(1시간)" if dst else "진태양시·경도 보정을 적용했습니다.") in limits
+    else:
+        assert "진태양시·경도 보정은 적용하지 않았습니다." in limits
+    assert all(value not in basis + limits for value in (day, time, str(longitude)))
+
+
+def test_free_ziwei_discards_untrusted_clock_details():
+    result = chart_boundary.free_ziwei(dict(palaces=[], limits=["PRIVATE"],
+        basis="iztro_12palaces_true_solar_time (서머타임 PRIVATE 128.5)"))
+    assert "PRIVATE" not in str(result) and "128.5" not in str(result)

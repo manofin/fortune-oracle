@@ -27,6 +27,7 @@ from hermes_ext.harujido.ziwei_solar import resolve_ziwei_birth_clock
 from hermes_ext.harujido.ziwei_report import build_ziwei_report
 
 from .chart_boundary import (
+    ZIWEI_SOLAR_BASIS, ziwei_clock_limits,
     free_dayun, free_natal_marker_reading, free_natal_markers, free_natal_summary, free_premium_intro,
     free_qimen_now, free_seun, free_solar_time_correction, free_time_frame, free_ziwei,
 )
@@ -387,9 +388,10 @@ def chart(profile, now=None):
                                birth_time=profile.get("birth_time"), gender=profile.get("gender"),
                                reference_date=today.isoformat())
     if clock and clock["applied"] and ziwei.get("status") == "ready":
-        ziwei["basis"] = "iztro_12palaces_true_solar_time"
+        ziwei["basis"] = ZIWEI_SOLAR_BASIS
         if clock["dst_notice"]:
             ziwei["basis"] += " (" + clock["dst_notice"]["message"] + ")"
+        ziwei["limits"][:3] = ziwei_clock_limits(ziwei["basis"])
     free = {"dayun": free_dayun(dayun), "seun": free_seun(seun), "ziwei": free_ziwei(ziwei)}
     notice = {}
     warnings = result.warnings

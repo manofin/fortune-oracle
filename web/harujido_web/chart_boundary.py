@@ -227,16 +227,37 @@ def free_seun(report):
     return result
 
 
+ZIWEI_SOLAR_BASIS = "iztro_12palaces_true_solar_time"
+
+
+def ziwei_clock_limits(basis):
+    if basis.startswith(ZIWEI_SOLAR_BASIS):
+        return [
+            "명궁의 배치·주성·대한은 iztro 양력→음력 변환과 진태양시 보정 시각 계산 결과입니다.",
+            "밝기(묘왕리함)는 《자미두수전서》 권2 묘왕표 기준이며 진태양시 보정 후 야자시(23:00~23:59)는 익일 자시로 계산합니다.",
+            ("입력 출생지의 진태양시·경도 보정과 당시 서머타임(1시간)을 반영했습니다."
+             if "서머타임" in basis else "입력 출생지의 진태양시·경도 보정을 적용했습니다."),
+        ]
+    return [
+        "명궁의 배치·주성·대한은 iztro 양력→음력 변환과 현지 민간시 계산 결과입니다.",
+        "밝기(묘왕리함)는 《자미두수전서》 권2 묘왕표 기준이며 야자시(23:00~23:59)는 익일 자시로 계산합니다.",
+        "진태양시·경도 보정은 적용하지 않았습니다.",
+    ]
+
+
 def free_ziwei(report):
     result = _fields(report, _COMMON + ("basis", "wuxing_ju", "wuxing_ju_korean", "ming_branch",
                                         "ming_branch_korean", "reference_date", "nominal_age"))
     # Keep formations paid even if shared metadata fields expand. A rule's
     # status alone can disclose a star in another palace.
     result.pop("formations", None)
+    basis = str(result.get("basis") or "")
+    if basis.startswith(ZIWEI_SOLAR_BASIS):
+        result["basis"] = ZIWEI_SOLAR_BASIS + (" (당시 서머타임 적용 기간)" if "서머타임" in basis else "")
+    elif "basis" in result:
+        result["basis"] = "iztro_12palaces_civil_clock"
     result["limits"] = [
-        "명궁의 배치·주성·대한은 iztro 양력→음력 변환과 현지 민간시 계산 결과입니다.",
-        "밝기(묘왕리함)는 《자미두수전서》 기준이며 야자시(23:00~23:59)는 익일 자시로 계산합니다.",
-        "진태양시·경도 보정은 적용하지 않았습니다.",
+        *ziwei_clock_limits(basis),
         "대한 나이 구간은 허세 기준입니다. 태어난 해를 1세로 세고 음력 설마다 1세 증가합니다.",
         "명궁 풀이는 전통적 해석이며 외모·질병·사건을 예측하지 않습니다.",
     ]
