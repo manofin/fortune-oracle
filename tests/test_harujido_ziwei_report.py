@@ -473,3 +473,60 @@ def test_late_zi_uses_next_solar_day(date, calendar, next_day):
     assert late["effective_solar_date"] == next_day
     for key in ("solar", "lunar", "stars", "aux_stars", "sihua", "brightness", "daxian", "ming_gong"):
         assert late[key] == early[key]
+
+
+@pytest.mark.parametrize("day,index,grade", [(4, 2, "陷"), (26, 6, "陷"), (14, 9, "旺")])
+def test_qs_moon_brightness(day, index, grade):
+    chart = calculate_ziwei_chart(f"1990-01-{day:02}", "09:30", "male")
+    assert chart["brightness"][f"{index}_太陰"] == grade
+
+
+@pytest.mark.parametrize("year,key,hanja,ko,label", [
+    (1991, "ji", "文昌", "문창", "화기"),
+    (1989, "ji", "文曲", "문곡", "화기"),
+    (1992, "ke", "左輔", "좌보", "화과"),
+    (1988, "ke", "右弼", "우필", "화과"),
+])
+def test_natal_aux_transformations(year, key, hanja, ko, label):
+    date = f"{year}-10-08"
+    chart = calculate_ziwei_chart(date, "14:00", "male", target_date="2026-12-07")
+    report = _report(ziwei_chart=chart, birth_date=date, birth_time="14:00")
+    natal = report["natal_sihua"]
+    assert set(natal) == {"lu", "quan", "ke", "ji"}
+    palace = next(p for p in report["palaces"] if ko in p["aux_stars"])
+    assert natal[key] == {
+        "label": label, "star_hanja": hanja, "star_korean": ko, "star_kind": "aux",
+        "palace_id": palace["id"], "branch": palace["branch"], "branch_korean": palace["branch_korean"],
+    }
+    details = {s["hanja"]: s for p in report["palaces"] for s in p["aux_star_details"]}
+    assert len(details) == 14 and details["祿存"]["korean"] == "녹존"
+    assert details[hanja]["sihua"] == label
+    if year == 1988:
+        assert natal["ji"]["branch"] == natal["quan"]["branch"] == "寅"
+        assert natal["lu"]["branch"] == natal["ke"]["branch"] == "卯"
+        assert natal["lu"]["star_kind"] == "major" and palace["natal_lu_star"] == "탐랑"
+
+
+def test_fire_and_bell_differ_in_chen():
+    fire = calculate_ziwei_chart("1990-01-04", "02:30", "male")
+    bell = calculate_ziwei_chart("1990-01-04", "12:30", "male")
+    assert fire["brightness"]["4_火星"] == "陷"
+    assert bell["brightness"]["4_鈴星"] == "得"
+
+
+@pytest.mark.parametrize("day,index,expected", [(4, 2, "not_detected"), (14, 9, "detected")])
+def test_riyue_bingming_requires_both_bright(day, index, expected):
+    from hermes_ext.harujido.ziwei_formations import evaluate_ziwei_formations
+
+    # Isolate the brightness rule with both carriers inside the Ming triad.
+    chart = calculate_ziwei_chart(f"1990-01-{day:02}", "09:30", "male")
+    moon = chart["brightness"][f"{index}_太陰"]
+    palaces = _report()["palaces"]
+    for palace in palaces:
+        palace["main_stars"] = []
+        if palace["id"] == "ming":
+            palace["main_stars"] = [{"korean": "태양", "brightness": "廟"}]
+        if palace["id"] == "career":
+            palace["main_stars"] = [{"korean": "태음", "brightness": moon}]
+    rules = evaluate_ziwei_formations(palaces)["rules"]
+    assert next(r for r in rules if r["id"] == "form_riyue_bingming")["status"] == expected

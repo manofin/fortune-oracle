@@ -53,6 +53,15 @@ STAR_THEME = {
     "破軍": "기존 틀을 점검하고 새롭게 바꾸려는 경향",
 }
 
+AUX_STAR_HANJA_TO_KOREAN = {
+    "左輔": "좌보", "右弼": "우필", "天魁": "천괴", "天鉞": "천월",
+    "文昌": "문창", "文曲": "문곡", "祿存": "녹존", "天馬": "천마",
+    "火星": "화성", "鈴星": "영성", "擎羊": "경양", "陀羅": "타라",
+    "地空": "지공", "地劫": "지겁",
+}
+AUX_HANJA = {ko: hanja for hanja, ko in AUX_STAR_HANJA_TO_KOREAN.items()}
+ALL_STAR_KOREAN = {**STAR_KOREAN, **AUX_STAR_HANJA_TO_KOREAN}
+
 BRIGHTNESS_MAP = {
     "庙": ("廟", "묘"),
     "廟": ("廟", "묘"),
@@ -74,6 +83,8 @@ SIHUA_LABELS = {
     "科": "화과",
     "忌": "화기",
 }
+
+SIHUA_KEYS = {SIHUA_LABELS[key]: key for key in ("lu", "quan", "ke", "ji")}
 
 WUXING_JU_KOREAN = {
     "水二局": "수이국",
@@ -161,7 +172,8 @@ PALACE_SPECS = (
 )
 
 LIMITS = (
-    "자미두수 12궁과 주성·밝기(묘왕리함)·대한은 iztro 양력→음력 변환과 현지 민간시 계산 결과입니다.",
+    "자미두수 12궁과 주성·대한은 iztro 양력→음력 변환과 현지 민간시 계산 결과입니다.",
+    "밝기(묘왕리함)는 《자미두수전서》 기준이며 야자시(23:00~23:59)는 익일 자시로 계산합니다.",
     "진태양시·경도 보정은 적용하지 않았습니다.",
     "주성이 없는 공궁은 맞은편 대궁의 주성을 빌려(대궁 차성) 흐름을 참고하는 전통 규칙을 적용하고, 해당 궁에 표시했습니다.",
     "대한 나이 구간과 현재 대한은 iztro 계산값입니다. 현재 대한은 기준일의 허세(태어난 해 1세, 음력 설마다 1세 증가)로 고르므로 만 나이·연 나이와 1~2세 차이가 날 수 있습니다.",
@@ -218,6 +230,7 @@ def _blocked(status: str, reason: str) -> Dict[str, Any]:
         "current_daxian": None,
         "empty_palace_count": 0,
         "palaces": [],
+        "natal_sihua": {},
         "formations": evaluate_ziwei_formations([]),
         "summary": [],
         "limits": list(LIMITS),
@@ -241,7 +254,7 @@ def _sihua_index(raw_sihua: Any) -> Dict[tuple, str]:
             continue
         star = entry.get("star")
         idx = entry.get("palace_index")
-        if isinstance(star, str) and star in STAR_KOREAN and type(idx) is int and 0 <= idx <= 11:
+        if isinstance(star, str) and star in ALL_STAR_KOREAN and type(idx) is int and 0 <= idx <= 11:
             mapping[(idx, star)] = label
     return mapping
 
@@ -267,7 +280,7 @@ def _star_payload(star: str, branch_index: int, brightness_map: Dict[str, Any],
     hanja_bright, ko_bright = BRIGHTNESS_MAP.get(raw_bright, ("", ""))
     return {
         "hanja": star,
-        "korean": STAR_KOREAN[star],
+        "korean": ALL_STAR_KOREAN[star],
         "brightness": hanja_bright,
         "brightness_label": ko_bright,
         "sihua": sihua_by_slot.get((branch_index, star), ""),
@@ -524,8 +537,9 @@ def build_ziwei_report(
     # The 全書 natal table assigns 化祿 to a major star. Confirm the carrier
     # actually occupies the recorded palace before using it in a formation.
     natal_lu = {idx: STAR_KOREAN[star] for (idx, star), label in sihua_by_slot.items()
-                if label == "화록" and star in stars_by_idx[idx]}
+                if label == "화록" and star in STAR_KOREAN and star in stars_by_idx[idx]}
 
+    natal_sihua: Dict[str, Dict[str, Any]] = {}
     palaces: List[Dict[str, Any]] = []
     current_daxian: Optional[Dict[str, Any]] = None
     body_palace_id = ""
@@ -549,6 +563,19 @@ def build_ziwei_report(
             _star_payload(star, branch_idx, brightness, sihua_by_slot)
             for star in stars_by_idx[branch_idx]
         ]
+        aux_details = [
+            _star_payload(AUX_HANJA[name], branch_idx, brightness, sihua_by_slot)
+            for name in aux_by_branch.get(branch, [])
+        ]
+        for kind, carriers in (("major", main_stars), ("aux", aux_details)):
+            for carrier in carriers:
+                label = carrier["sihua"]
+                if label:
+                    natal_sihua[SIHUA_KEYS[label]] = {
+                        "label": label, "star_hanja": carrier["hanja"],
+                        "star_korean": carrier["korean"], "star_kind": kind,
+                        "palace_id": palace_id, "branch": branch, "branch_korean": branch_ko,
+                    }
         is_empty = len(main_stars) == 0
         borrowed_stars = (
             [
@@ -580,6 +607,7 @@ def build_ziwei_report(
             "is_body_palace": is_body,
             "main_stars": main_stars,
             "aux_stars": aux_by_branch.get(branch),
+            "aux_star_details": aux_details,
             "natal_lu_star": natal_lu.get(branch_idx, "") if natal_lu else None,
             "is_empty": is_empty,
             "opposite_palace_id": opp_id,
@@ -669,6 +697,7 @@ def build_ziwei_report(
         "current_daxian": current_daxian,
         "empty_palace_count": len(empty_palaces),
         "palaces": palaces,
+        "natal_sihua": natal_sihua,
         "formations": evaluate_ziwei_formations(
             palaces, body_palace_id=body_palace_id,
             soul_star=ziwei_chart.get("soul_star"), body_star=ziwei_chart.get("body_star"),
