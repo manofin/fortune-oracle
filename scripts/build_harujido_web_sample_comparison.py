@@ -165,6 +165,7 @@ def compute(character: dict) -> dict:
     from hermes_ext.harujido.seun_report import MONTH_PRACTICE, build_seun_report
     from hermes_ext.harujido.yongshen import calculate_yongshen
     from hermes_ext.harujido.ziwei_bridge import calculate_ziwei_chart
+    from hermes_ext.harujido.ziwei_extras import build_ziwei_period_overlay
     from hermes_ext.harujido.ziwei_report import build_ziwei_report
 
     profile = service.validate_birth({
@@ -190,24 +191,12 @@ def compute(character: dict) -> dict:
     for name, report in (("dayun", dayun), ("seun", seun), ("ziwei", ziwei)):
         if report["status"] != "ready":
             raise RuntimeError(f"{name} report not ready for {character['key']}: {report.get('reason')}")
-    # This December sample is past both annual boundaries. Reuse iztro's
-    # stem table for the annual transformations on the natal board.
-    year = seun["seun"]
-    by_stem = {row["stem"]: row["sihua"] for row in ziwei_raw["decadal_sihua"].values()}
-
-    def badges(stem):
-        return {by_stem[stem][key]["star"]: label
-                for key, label in zip(("lu", "quan", "ke", "ji"), "록권과기")}
-
-    natal = badges(ziwei_raw["year_stem"])
-    for palace in ziwei["palaces"]:
-        if not palace.get("aux_star_details"):
-            palace["aux_star_details"] = [dict(korean=name, sihua=natal.get(name, ""))
-                                          for name in palace.get("aux_stars") or []]
-
-    overlay = {"year": year["year"], "summary": year["pillar"],
-               "yearly": badges(year["pillar"][0]),
-               "daxian": badges(ziwei["current_daxian"]["ganzhi"][0])}
+    period = build_ziwei_period_overlay(ziwei_raw, ziwei["palaces"], REFERENCE_DATE)
+    decade = ziwei_raw["decadal_sihua"][str(ziwei_raw["horoscope"]["decadal_index"])]["sihua"]
+    overlay = {"year": int(period["reference_date"][:4]), "summary": period["yearly"]["ganzhi"],
+               "yearly": {item["star"]: item["label"][1:] for item in period["yearly"]["sihua"]},
+               "daxian": {decade[key]["star"]: label
+                          for key, label in zip(("lu", "quan", "ke", "ji"), "록권과기")}}
     # Dayun prose belongs to the PDF. The comparison uses only the cycle
     # values and its own dilemma rules, including for the practice prompt.
     for month in seun["months"]:
