@@ -76,3 +76,29 @@ def test_invalid_clock_blocks_both_entry_points(change):
                 assert result["ok"] is False and "ziwei" not in result
                 extra.assert_not_called()
         calc.assert_not_called()
+
+
+def test_true_solar_time_moves_ming_without_exposing_longitude():
+    civil = dict(B, birth_date="2020-07-01", birth_time="23:15")
+    solar = dict(civil, use_true_solar_time=True, solar_longitude=128.5)
+    assert zw._chart(civil, DAY)[1]["ming"]["branch"] != zw._chart(solar, DAY)[1]["ming"]["branch"]
+    with patch.object(zw.ziwei_bridge, "calculate_ziwei_chart",
+                      wraps=zw.ziwei_bridge.calculate_ziwei_chart) as calc:
+        result = zw.build_ziwei_compatibility(solar, A, reference_date=DAY)
+    assert result["ok"]
+    assert calc.call_args_list[0].args[:2] == ("2020-07-01", "22:45")
+    output = json.dumps(result, ensure_ascii=False)
+    assert "128.5" not in output and "solar_longitude" not in output
+
+
+@pytest.mark.parametrize("change", [
+    dict(use_true_solar_time=True, solar_longitude=True),
+    dict(use_true_solar_time=True, solar_longitude=999),
+    dict(use_true_solar_time=True, solar_longitude=float("nan")),
+    dict(use_true_solar_time="true"), dict(use_true_solar_time=1),
+])
+def test_invalid_solar_options_never_call_bridge(change):
+    with patch.object(zw.ziwei_bridge, "calculate_ziwei_chart") as calc:
+        for pair in ((A, dict(B, **change)), (dict(A, **change), B)):
+            assert zw.build_ziwei_compatibility(*pair)["status"] == "insufficient_input"
+        calc.assert_not_called()
