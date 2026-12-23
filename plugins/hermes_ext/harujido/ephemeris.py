@@ -160,7 +160,11 @@ def horizon_angles(t,latitude,longitude):
     """Ascending ecliptic/horizon intersection and upper meridian intersection."""
     import numpy as np
     from skyfield.framelib import ecliptic_frame
-    if not math.isfinite(latitude) or not math.isfinite(longitude) or abs(latitude) >= 89.99:
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (latitude, longitude)):
+        raise ValueError('Coordinates must be numbers')
+    if not math.isfinite(latitude) or not math.isfinite(longitude) or abs(longitude) > 180:
+        raise ValueError('Coordinates are out of range')
+    if abs(latitude) >= 89.99:
         raise ValueError('Horizon is undefined at the geographic poles')
     lst = math.radians((t.gast*15 + longitude)%360)
     lat = math.radians(latitude)
