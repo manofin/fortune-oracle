@@ -441,8 +441,10 @@ function calculateZiwei(params) {
   //     규칙(기본 ageDivide: normal, 음력 설에 나이 증가)으로만 고른다.
   // ============================================================
   let horoscope = null;
+  let targetHoroscope;
   if (typeof params.target_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params.target_date)) {
-    const h = chart.horoscope(params.target_date);
+    targetHoroscope = chart.horoscope(params.target_date);
+    const h = targetHoroscope;
     const nominalAge = h.age.nominalAge;
     const inDecadal = chart.palaces.some(p =>
       p.decadal && nominalAge >= p.decadal.range[0] && nominalAge <= p.decadal.range[1]);
@@ -453,6 +455,34 @@ function calculateZiwei(params) {
       decadal_index: inDecadal ? iztroIdxToBridge(h.decadal.index) : null,
       decadal_ganzhi: inDecadal ? h.decadal.heavenlyStem + h.decadal.earthlyBranch : null,
     };
+  }
+
+  // 16. Extended extras (P1)
+  const markers = {
+    红鸾: ['紅鸞', '홍란'], 天喜: ['天喜', '천희'], 天刑: ['天刑', '천형'],
+    天姚: ['天姚', '천요'], 咸池: ['咸池', '함지'], 孤辰: ['孤辰', '고신'],
+    寡宿: ['寡宿', '과숙'], 华盖: ['華蓋', '화개'], 天德: ['天德', '천덕'],
+    月德: ['月德', '월덕'], 解神: ['解神', '해신'],
+  };
+  const palaceExtras = {};
+  for (const p of chart.palaces) {
+    const adjective_stars = p.adjectiveStars.filter(s => markers[s.name]).map(s => {
+      const [hanja, korean] = markers[s.name];
+      return { hanja, korean };
+    });
+    palaceExtras[iztroIdxToBridge(p.index)] = {
+      adjective_stars, boshi12: p.boshi12, jiangqian12: p.jiangqian12, suiqian12: p.suiqian12,
+    };
+  }
+  if (horoscope) {
+    for (const key of ['yearly', 'monthly']) {
+      const period = targetHoroscope[key];
+      const { heavenlyStem: stem, earthlyBranch: branch } = period;
+      horoscope[key] = {
+        index: iztroIdxToBridge(period.index), branch, stem, ganzhi: stem + branch,
+        mutagen: period.mutagen.map(koreanStar),
+      };
+    }
   }
 
   // ============================================================
@@ -483,6 +513,7 @@ function calculateZiwei(params) {
     decadal_sihua: decadalSihua,
     palace_stems: palaceStems,
     changsheng12: changsheng12,
+    palace_extras: palaceExtras,
     daxian,
     horoscope,
     disclaimer: '이 결과는 오락과 자기성찰 용도이며 의학, 투자, 법률 결정을 지시하지 않습니다.',

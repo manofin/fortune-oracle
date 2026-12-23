@@ -41,6 +41,9 @@ def test_synthetic_adult_samples(name, profile):
     assert "<h2>현재 대운과 인생의 위치</h2>" in sheet(output, "dayun")
     assert bundle["ziwei"]["status"] == "ready"
     assert len(bundle["ziwei"]["palaces"]) == 12
+    annual = sheet(output, "ziwei-year")
+    assert all(term in annual for term in ("2027-03-01", "丁未", "화록", "화권", "화과", "화기", "대한 사화", "홍란", "천희"))
+    assert annual.count("필수 배치") == min(3, sum(r["status"] == "detected" for r in bundle["ziwei"]["formations"]["rules"]))
     assert pdf.validate_html_report(output, profile)["external_urls"] == 0
     if name == "sample-01-daon":
         assert bundle["ziwei"]["palaces"][0]["is_empty"]
@@ -207,7 +210,7 @@ def test_cover_cross_summary_privacy_and_notices(bundle):
     toc = re.search(r'<nav class="toc card".*?</nav>', sheet(html, "cover"), re.S)[0]
     assert "이 리포트의 구성" in toc and "1부 성향" in toc and "2부 시기" in toc
     assert re.findall(r"<li>(.*?)</li>", toc) == [
-        "한눈에 보기", "원국 요약", "기질", "관계", "일과 공부", "돈과 시간",
+        "한눈에 보기", "원국 요약", "자미두수 유년과 격국", "기질", "관계", "일과 공부", "돈과 시간",
         "현재 대운", "2027년 12개월 흐름", "분기별 실천 메모", "계산 근거", "용어와 한계",
     ]
     assert re.findall(r'<section class="sheet chapter"[^>]*>.*?<h2>(.*?)</h2>', html, re.S) == [
