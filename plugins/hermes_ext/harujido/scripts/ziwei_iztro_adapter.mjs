@@ -63,7 +63,7 @@ function getTimeIdx(hour) {
   return HOUR_TO_TIME_IDX[hour];
 }
 
-// 《紫微斗數全書》卷二〈安身命例〉 — 寅卯辰巳午未申酉戌亥子丑. No global astro.config changes.
+// 《자미두수전서》 권2 묘왕표 — 寅卯辰巳午未申酉戌亥子丑. No global astro.config changes.
 export const QS_BRIGHTNESS_BY_IZTRO_IDX = {
   紫微: '旺旺得旺廟廟旺旺得旺平廟',
   天機: '得旺利平廟陷得旺利平廟陷',
