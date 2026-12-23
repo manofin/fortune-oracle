@@ -31,7 +31,9 @@ def summary(*poles, repeat=None, theme="work"):
 
 
 def test_empty_chapter_has_no_verdict_or_action():
-    block = summary()
+    assert story.build_theme_chapters([{"id": "work", "title": "work", "claims": []}],
+                                      [], story.METHOD_LABELS) == []
+    block, = story._theme_blocks({"id": "work", "title": "work"}, [], story.METHOD_LABELS)
     assert block["mode"] is None and block["systems"] == []
     assert block["headline"] == "계산 근거 없음" and not block["contrast_note"]
     assert block["basis_detail"] == block["basis_line"] == block["text"] and not block["practice"] and not block["tie_options"]
@@ -413,7 +415,8 @@ def test_only_three_matching_verdicts_and_a_real_exception_earn_a_contrast(fourt
     chapters = story.build_theme_chapters(themes, [], story.METHOD_LABELS)
     lead = story.build_lead(chapters)
     note = "다른 장면에선 꾸준한데, 여기서만 달라져요."
-    assert [c["paragraph_blocks"][0]["contrast_note"] for c in chapters] == ["", "", note if expected else "", ""]
+    expected_notes = ["", "", note if expected else ""] + ([""] if fourth else [])
+    assert [c["paragraph_blocks"][0]["contrast_note"] for c in chapters] == expected_notes
     assert chapters[2]["paragraphs"][0].startswith(note) is expected
     assert ("평소엔" in lead["conclusion"]) is expected
     assert lead["pole"] == ("structure" if expected else None)

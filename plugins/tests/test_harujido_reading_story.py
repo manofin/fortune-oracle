@@ -274,7 +274,9 @@ def test_unknown_birth_time_keeps_the_story_without_inventing_a_hour_pillar(monk
     assert "time" not in cards[0].facts["eight_char"]
     result = build(monkeypatch, cards, {**PROFILE, "birth_time": ""})
     assert result["computed"]
-    assert len(result["chapters"]) == 7
+    assert len(result["chapters"]) == 6
+    assert all(c["id"] != "resources" for c in result["chapters"])
+    assert "돈과 시간은 계산 근거가 없어 뺐어요." in result["lead"]["analogy"]
     assert result["lead"]["conclusion"]
     text = result["text"]
     # The stated scope follows the six characters that were actually calculated.
@@ -405,8 +407,9 @@ def test_a_tie_is_reported_as_a_tie_not_as_the_first_item():
 
 
 def _tie_chapter(theme_id, claims):
-    return story.build_theme_chapters([{"id": theme_id, "title": theme_id, "claims": claims}],
-                                      [], report.METHODS)[0]
+    chapters = story.build_theme_chapters([{"id": theme_id, "title": theme_id, "claims": claims}],
+                                          [], report.METHODS)
+    return chapters[0] if chapters else None
 
 
 def test_lead_requires_three_outright_chapter_wins_for_every_split():
@@ -423,7 +426,8 @@ def test_lead_requires_three_outright_chapter_wins_for_every_split():
     checked = 0
     for votes in product(choices, repeat=4):
         chapters = [examples[theme, vote] for theme, vote in zip(report.THEMES, votes)]
-        lead = story.build_lead(chapters)
+        missing = [theme for theme, vote in zip(report.THEMES, votes) if vote is None]
+        lead = story.build_lead([chapter for chapter in chapters if chapter is not None], missing_themes=missing)
         distinct = set(votes) & story.POLE_LABELS.keys()
         winners = [p for p in distinct if votes.count(p) >= 3]
         assert lead["poles"] == winners, votes
@@ -570,6 +574,10 @@ def test_intro_names_systems_without_a_particle_chain():
     assert "베딕 점성술은 계산에서 빠져" in intro
     two = story.build_intro_chapter(["사주", "자미두수"], ["서양 점성술", "베딕 점성술"])["paragraphs"][0]
     assert two.startswith("네 장면에서 어떻게 움직이는지 두 체계로 봤어요.")
+    three_scenes = story.build_intro_chapter(["사주"], ["자미두수"], theme_count=3)["paragraphs"][0]
+    assert three_scenes.startswith("세 장면에서 어떻게 움직이는지 한 체계로 봤어요.")
+    zero_scenes = story.build_intro_chapter(["사주"], ["자미두수"], theme_count=0)["paragraphs"][0]
+    assert zero_scenes.startswith("성향을 비교할 수 있는 장면의 계산 근거가 없어요.")
     assert "서양 점성술과 베딕 점성술은 계산에서 빠져" in two
 
 

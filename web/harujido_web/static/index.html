@@ -88,6 +88,7 @@
     <section class="workspace" aria-label="나의 풀이">
       <div id="empty-state" class="empty-state">
         <h2>풀이 읽는 순서</h2>
+        <p id="empty-state-guide" class="field-note">{% if integrated_enabled %}생년월일을 입력하면 내 성향과 오늘·내일·이번 달 풀이를 무료로 바로 볼 수 있어요.{% else %}생년월일을 입력하면 오늘·내일·이번 달 풀이를 무료로 바로 볼 수 있어요.{% endif %}</p>
         <ol class="steps">
           <li>{% if integrated_enabled %}<strong>나의 성향 요약</strong><p>생년월일과 시간으로 계산한 내 성향 요약을 먼저 읽어요.</p>{% else %}<strong>오늘의 키워드</strong><p>내 사주와 그날의 일진에서 나온 세 단어를 읽어요.</p>{% endif %}</li>
           <li><strong>실천 제안과 주의할 점</strong><p>제안 중 내 상황에 맞는 행동을 하나 골라요.</p></li>
