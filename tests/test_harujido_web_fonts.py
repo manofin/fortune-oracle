@@ -17,6 +17,7 @@ STATIC = Path(repo_path("web/harujido_web/static"))
 FONTS = STATIC / "fonts"
 PLUGIN = Path(repo_path("plugins/hermes_ext/harujido"))
 BUILD = Path(repo_path("scripts/build_harujido_web_font.py"))
+DEDICATED_FACES = {"harujido-keyword-hanja.woff2": ("Harujido Keyword Hanja", "new-year.css")}
 PROFILE = {"birth_date": "1992-08-14", "birth_time": "10:30", "timezone": "Asia/Seoul", "gender": "male"}
 
 
@@ -61,7 +62,7 @@ def test_each_face_declares_exactly_its_cmap(cmaps):
         for block in re.findall(r"@font-face\s*\{([^}]+)\}", sheet.read_text(encoding="utf-8")):
             face = dict(prop.strip().split(":", 1) for prop in block.split(";") if prop.strip())
             assert face["font-display"].strip() == "swap"
-            assert face["font-family"].strip().strip("\"'") == "Pretendard"
+            family = face["font-family"].strip().strip("\"'")
             source = re.fullmatch(
                 r"""url\(["']?/assets/fonts/([\w.-]+\.woff2)["']?\)\s+format\(["']woff2["']\)""",
                 face["src"].strip(),
@@ -78,9 +79,40 @@ def test_each_face_declares_exactly_its_cmap(cmaps):
                 first, last = match.groups()
                 declared.update(range(int(first, 16), int(last or first, 16) + 1))
             assert declared == cmaps[name], name
-            assert declared.isdisjoint(seen_codepoints), name
-            seen_codepoints.update(declared)
+            if name in DEDICATED_FACES:
+                expected_family, expected_sheet = DEDICATED_FACES[name]
+                assert family == expected_family, (name, family)
+                assert sheet.name == expected_sheet, (name, sheet.name)
+            else:
+                assert family == "Pretendard", (name, family)
+                assert sheet.name == "fonts.css", (name, sheet.name)
+                assert declared.isdisjoint(seen_codepoints), name
+                seen_codepoints.update(declared)
     assert referenced == set(cmaps)
+
+
+def test_keyword_hanja_face_is_isolated_to_new_year_and_covers_year_keywords(cmaps):
+    from harujido_web import service
+
+    assert len(service._YEAR_KEYWORDS) == 10
+    hanja_points = set()
+    initial_hangul = cmaps["pretendard-core.woff2"] | cmaps["pretendard-report.woff2"]
+    for ten_god, (keyword, action) in service._YEAR_KEYWORDS.items():
+        match = re.fullmatch(r"([\u3400-\u9FFF\uF900-\uFAFF]) ([가-힣]+)", keyword)
+        assert match, (ten_god, keyword)
+        glyph, meaning = match.groups()
+        assert is_hanja(glyph), (ten_god, glyph)
+        hanja_points.add(ord(glyph))
+        extra_hangul = {ord(char) for char in meaning} - initial_hangul
+        if extra_hangul:
+            # Reuse the chunk already triggered by the keyword's own action sentence (겁재 '뒷').
+            action_extra = {ord(char) for char in action} - initial_hangul
+            assert action_extra and extra_hangul <= cmaps["pretendard-ksx-01.woff2"], (ten_god, keyword)
+            assert action_extra <= cmaps["pretendard-ksx-01.woff2"], (ten_god, action)
+    name = "harujido-keyword-hanja.woff2"
+    assert cmaps[name] == hanja_points
+    assert (FONTS / name).stat().st_size <= 8 * 1024
+    assert name not in (STATIC / "fonts.css").read_text(encoding="utf-8")
 
 
 def test_public_pages_load_the_shared_font_stylesheet():

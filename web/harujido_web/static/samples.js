@@ -355,10 +355,34 @@
       // No saved profile is required, read into the form, or changed.
       const input = document.getElementById("keyword-date");
       const result = document.getElementById("keyword-result");
+      const keywordValue = document.getElementById("keyword-value");
       const error = document.getElementById("keyword-error");
       const submit = document.getElementById("keyword-submit");
       const calendar = document.getElementById("keyword-calendar");
       const leap = document.getElementById("keyword-leap");
+      function renderKeyword(text) {
+        keywordValue.textContent = "";
+        const match = /^([\u3400-\u9FFF\uF900-\uFAFF])\s+(.+)$/.exec(text.trim());
+        if (!match) {
+          keywordValue.textContent = text;
+          return;
+        }
+        const [, hanja, meaning] = match;
+        const label = document.createElement("span");
+        label.className = "keyword-meaning";
+        label.textContent = meaning;
+        const open = document.createElement("span");
+        open.className = "sr-only";
+        open.textContent = "(";
+        const glyph = document.createElement("span");
+        glyph.className = "keyword-hanja";
+        glyph.lang = "ko";
+        glyph.textContent = hanja;
+        const close = document.createElement("span");
+        close.className = "sr-only";
+        close.textContent = ")";
+        keywordValue.append(label, open, glyph, close);
+      }
       const parseDate = value => {
         const match = /^(\d{4})(-?)(\d{2})\2(\d{2})$/.exec(value);
         return match && `${match[1]}-${match[3]}-${match[4]}`;
@@ -385,7 +409,7 @@
         error.textContent = "";
         result.hidden = true;
         document.getElementById("keyword-birth").textContent = "";
-        document.getElementById("keyword-value").textContent = "";
+        keywordValue.textContent = "";
         document.getElementById("keyword-question").textContent = "";
         document.getElementById("keyword-basis").textContent = "";
         result.querySelector("details").open = false;
@@ -448,7 +472,7 @@
             throw new Error("unavailable");
           }
           document.getElementById("keyword-birth").textContent = `${birthLabel} 기준`;
-          document.getElementById("keyword-value").textContent = data.keyword;
+          renderKeyword(data.keyword);
           document.getElementById("keyword-question").textContent = data.question;
           document.getElementById("keyword-basis").textContent = data.basis;
           yearGlossary?.decorateElement(result, 10);
