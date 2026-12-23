@@ -1,4 +1,5 @@
 /* Shared paper, type, buttons and dialog tokens come from samples.css. */
+@font-face{font-family:"Harujido Keyword Hanja";src:url('/assets/fonts/harujido-keyword-hanja.woff2') format('woff2');font-style:normal;font-weight:45 930;font-display:swap;unicode-range:U+5148,U+5206,U+64C7,U+6539,U+6B65,U+7BC0,U+7D50,U+7FD2,U+82BD,U+89C0;}
 :root {
   --sys-bazi-accent: #b4442a; --sys-bazi-bg: #fcebe5; --sys-bazi-ink: #8c2a14; --sys-bazi-border: #b5523a;
   --sys-ziwei-accent: #7a4fa8; --sys-ziwei-bg: #f3edf9; --sys-ziwei-ink: #5b3487; --sys-ziwei-border: #8a68b2;
@@ -76,7 +77,9 @@
 .keyword-basis p { margin-bottom: .5rem; font-size: .9rem; }
 #keyword-result:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 #keyword-result h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .7rem; font-size: .875rem; color: var(--green); margin: 0 0 .5rem; }
-#keyword-value { font-size: 1.6rem; letter-spacing: -.04em; }
+#keyword-value { display: inline-flex; align-items: baseline; gap: .38rem; font-size: 1.6rem; letter-spacing: -.04em; }
+#keyword-value .keyword-hanja { order: -1; font-family: "Harujido Keyword Hanja", Pretendard, sans-serif; font-weight: 400; line-height: 1.15; }
+#keyword-value .keyword-meaning { font-size: 1rem; font-weight: 700; letter-spacing: -.02em; }
 #keyword-question { margin: 0; }
 
 /* Three printed sheets, rendered from the same fictional PDF as the reader. */

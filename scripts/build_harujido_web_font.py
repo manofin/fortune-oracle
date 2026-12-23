@@ -35,6 +35,7 @@ CORE_SOURCES = (STATIC / "index.html", STATIC / "app.js", STATIC / "share-card.j
                 STATIC / "integrated-card.js", PLUGIN / "daily_fortune_engine.py",
                 PLUGIN / "natal_profile.py", PLUGIN / "natal_summary.py",
                 REPO / "scripts/build_harujido_web_og_image.py")
+KEYWORD_HANJA = "步分芽改擇節先結觀習"
 
 
 def characters(paths):
@@ -225,14 +226,44 @@ def build(pretendard, noto, output):
           f"Jamo {len(JAMO & seen)} / {len(JAMO)}; app Hanja {len(hanja & seen)} / {len(hanja)}")
 
 
+def build_keyword_hanja(noto, output):
+    """Build the isolated 10-Hanja subset used only by /2027 keywords."""
+    points = {ord(char) for char in KEYWORD_HANJA}
+    missing = points - cmap(noto)
+    if missing:
+        raise ValueError(f"missing keyword Hanja glyphs: {unicode_ranges(missing)}")
+    fonts = output / "fonts"
+    fonts.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output) as scratch:
+        dest = Path(scratch) / "harujido-keyword-hanja.woff2"
+        write_font(subset_font(noto, points, ()), dest)
+        with TTFont(dest) as result:
+            actual = set(result.getBestCmap())
+            glyph_count = len(result.getGlyphOrder())
+        if actual != points:
+            raise ValueError(f"{dest.name}: missing {unicode_ranges(points - actual)}, "
+                             f"extra {unicode_ranges(actual - points)}")
+        size = dest.stat().st_size
+        target = fonts / dest.name
+        dest.replace(target)
+    print(f"{target.name} ({glyph_count} glyphs, {size:,} bytes): {unicode_ranges(points)}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pretendard", type=Path, required=True)
+    parser.add_argument("--pretendard", type=Path)
     parser.add_argument("--noto", type=Path, default=PLUGIN / "fonts/NotoSansCJKkr-Regular.otf")
     parser.add_argument("--output-dir", type=Path, default=STATIC, help="static directory for fonts/ and fonts.css")
+    parser.add_argument("--keyword-hanja-only", action="store_true",
+                        help="build only fonts/harujido-keyword-hanja.woff2 without touching fonts.css")
     args = parser.parse_args()
+    if not args.keyword_hanja_only and args.pretendard is None:
+        parser.error("--pretendard is required unless --keyword-hanja-only is specified")
     try:
-        build(args.pretendard, args.noto, args.output_dir)
+        if args.keyword_hanja_only:
+            build_keyword_hanja(args.noto, args.output_dir)
+        else:
+            build(args.pretendard, args.noto, args.output_dir)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
 

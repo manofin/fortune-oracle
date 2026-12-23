@@ -114,7 +114,7 @@ def test_keyword_uses_pdf_year_without_saving_or_replacing_a_profile(app):
         assert result.keys() == {"ok", "computed", "keyword", "question", "basis"}
         assert result["ok"] is result["computed"] is True
         assert annual["seun"]["ten_god"] in result["basis"]
-        assert result["keyword"] == "다시 시작"
+        assert result["keyword"] == "芽 움트기"
         assert result["question"].startswith("2027년 4월 5일부터 5월 5일까지는 ")
         assert month["term"] in result["basis"] and "육합" in result["basis"]
         assert all(m["practice"] not in response.text for m in annual["months"])
@@ -133,8 +133,10 @@ def test_each_keyword_has_one_sentence_and_a_personal_solar_month():
     # Twelve consecutive birthdays span all branches, including two repeated day stems.
     rows = [service.new_year_keyword({"birth_date": f"1990-02-{day:02d}"}) for day in range(1, 13)]
     assert len({row["keyword"] for row in rows}) == 10
+    assert {row["keyword"] for row in rows} == {kw for kw, _ in service._YEAR_KEYWORDS.values()}
     assert len({row["question"].split("까지는 ")[0] for row in rows}) == 12
     for row in rows:
+        assert re.fullmatch(r"[\u3400-\u9FFF\uF900-\uFAFF] [가-힣]+", row["keyword"]), row["keyword"]
         assert re.fullmatch(r"202[78]년 \d+월 \d+일부터 (?:2028년 )?\d+월 \d+일까지는 [^?？.!]+요\.", row["question"])
         assert "육합" in row["basis"] and "한국 시간" in row["basis"]
     assert rows[0]["keyword"] == rows[10]["keyword"]

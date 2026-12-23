@@ -87,7 +87,14 @@ def check(context, base, out, width, scheme):
         with page.expect_response("**" + KEYWORD) as response:
             field.press("Enter")
         assert response.value.request.post_data_json == {"birth_date": "2002-09-14"}
-        expect(page.locator("#keyword-value")).to_have_text(response.value.json()["keyword"])
+        assert response.value.json()["keyword"] == "芽 움트기"
+        expect(page.locator("#keyword-value")).to_have_text("움트기(芽)")
+        hanja = page.locator("#keyword-value .keyword-hanja")
+        meaning = page.locator("#keyword-value .keyword-meaning")
+        expect(hanja).to_have_text("芽")
+        expect(hanja).to_have_attribute("lang", "ko")
+        expect(meaning).to_have_text("움트기")
+        assert hanja.bounding_box()["x"] < meaning.bounding_box()["x"]
         expect(page.locator("#keyword-result")).to_be_focused()
         sentence = page.locator("#keyword-question")
         expect(sentence).to_have_text("2027년 4월 5일부터 5월 5일까지는 한동안 덮어 둔 작업을 다시 펼쳐 볼 때예요.")
@@ -105,7 +112,7 @@ def check(context, base, out, width, scheme):
         expect(sentence).to_be_empty()
         expect(page.locator("#keyword-basis")).to_be_empty()
         submit.click()
-        expect(page.locator("#keyword-value")).to_have_text("기회 고르기")
+        expect(page.locator("#keyword-value")).to_have_text("가림(擇)")
         expect(sentence).to_contain_text("2027년 6월 6일부터 7월 6일까지")
         assert KEYWORD in apis and "/api/profile" not in apis
 
