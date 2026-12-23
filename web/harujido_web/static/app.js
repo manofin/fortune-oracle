@@ -63,7 +63,7 @@ const viewCache = new Map(), measuredViews = new Map();
 let cachedChart = null, cachedChartDay = "", chartFlight = null;
 const chartControllers = new Set();
 let inviteRequest = null, inviteRequestMethod = null, inviteRequestGeneration = 0, cachedRender = null;
-let sessionVerifyRequest = null, pendingDdayRestore = false;
+let sessionVerifyRequest = null, sessionVerifyTimer = 0, pendingDdayRestore = false;
 let refreshIntegratedChart = null, resumeIntegratedChart = null;
 let preservedIntegratedEdit = null;
 let todayLayout = null;
@@ -586,6 +586,7 @@ function empty() {
   ["daily-result", "month-result", "chart-section", "compat-result"].forEach(id => $(id).hidden = true);
   resetChartDeck(); hideViewPager();
   showError("reading-error", "");
+  showError("reading-notice", "");
 }
 function setBirthZone(value) {
   const label = TZ_LABEL[value] || value || "한국 시간";
@@ -1034,6 +1035,7 @@ function showBirthLabel(saved) {
 }
 function clearResults() {
   resetGlossaryScope();
+  showError("reading-notice", "");
   clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
   clearDailyMetadata();
@@ -2258,7 +2260,10 @@ async function loadIntegratedView(mine, signal, day, cachedReport, cachedTiming)
       if (requestSignal.aborted || mine !== generation || checkLocalSessionExpiry()) return;
       pendingChart = null;
       chart = result;
-      if (report && (!chart || verifyReadingPair(report, chart))) showTiming();
+      if (report && (!chart || verifyReadingPair(report, chart))) {
+        if (chart?.ok) showError("reading-notice", "");
+        showTiming();
+      }
     });
     if (report) showTiming();
   };
@@ -2307,7 +2312,7 @@ function hasMountedIntegratedReading() {
     !$("reading-panel").hidden && !$("integrated-result").hidden;
 }
 
-function recheckIntegratedTiming(retry = false) {
+function recheckIntegratedTiming(retry = false, {fromVisibility = false} = {}) {
   if (saveOperation?.writing && hasMountedIntegratedReading()) {
     saveOperation.recheckReading = true;
     return true;
@@ -2316,7 +2321,19 @@ function recheckIntegratedTiming(retry = false) {
   if (!refreshIntegratedChart || !profile || deleting || saveOperation?.writing) return false;
   // A fresh chart also checks the server date. Use the session check when
   // the current chart can stay in place.
-  if (!refreshIntegratedChart(retry)) verifyCachedReading();
+  if (refreshIntegratedChart(retry)) {
+    clearTimeout(sessionVerifyTimer); sessionVerifyTimer = 0;
+  } else if (fromVisibility) {
+    if (sessionVerifyRequest || (inviteRequestMethod === "GET" && inviteRequestGeneration === generation)) return true;
+    clearTimeout(sessionVerifyTimer);
+    const mine = generation;
+    sessionVerifyTimer = setTimeout(() => {
+      sessionVerifyTimer = 0;
+      if (mine === generation && !document.hidden) verifyCachedReading({keepRendered:true, retryNetwork:true});
+    }, 300);
+  } else {
+    verifyCachedReading({keepRendered:true});
+  }
   return true;
 }
 
@@ -2794,8 +2811,9 @@ addEventListener("pageshow", event => {
   }
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden || checkLocalSessionExpiry()) return;
-  recheckIntegratedTiming();
+  if (document.hidden) { clearTimeout(sessionVerifyTimer); sessionVerifyTimer = 0; return; }
+  if (checkLocalSessionExpiry()) return;
+  recheckIntegratedTiming(false, {fromVisibility:true});
 });
 $("delete-button").addEventListener("click", () => $("delete-dialog").showModal());
 $("cancel-delete").addEventListener("click", () => $("delete-dialog").close());
@@ -3027,12 +3045,14 @@ function displayInvite(active, url = "") {
   $("invite-create").textContent = active ? "초대 링크 새로 만들기" : "친구와 여행 궁합 보기";
 }
 function cancelSessionVerification() {
+  clearTimeout(sessionVerifyTimer); sessionVerifyTimer = 0;
   const controller = sessionVerifyRequest;
   sessionVerifyRequest = null;
   controller?.abort();
 }
 function verifiedCachedReading(data, mine) {
   if (mine !== generation) return;
+  showError("reading-notice", "");
   const view = document.body.dataset.route;
   if (pendingDdayRestore && view === "dday" && responseState.get(data)?.day === serverReadingDay && serverReadingDay) {
     pendingDdayRestore = false;
@@ -3041,24 +3061,44 @@ function verifiedCachedReading(data, mine) {
   }
   if (cachedRender?.generation === mine && cachedRender.day && serverReadingDay > cachedRender.day) loadView(view);
 }
-function hideUnverifiedReading(err, mine) {
+function hasRenderedReading() {
+  const route = document.body.dataset.route;
+  const id = route === "dday" ? "daily-result" : route === "compat" ? "compat-result" : viewContent[route];
+  return !!(id && !$("reading-panel").hidden && !$(id).hidden && !readingNeedsReload && !preservedIntegratedEdit);
+}
+function hideUnverifiedReading(err, mine, keepRendered = false) {
   if (mine !== generation) return;
+  if (keepRendered && (err.name === "NetworkError" || err.name === "TimeoutError") && hasRenderedReading()) {
+    showError("reading-notice", "연결이 잠시 끊겼어요. 화면은 그대로 두었어요");
+    return;
+  }
+  showError("reading-notice", "");
   clearResults();
   clearSavedReadings();
   showError("reading-error", err.message || "세션 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
 }
-async function verifyCachedReading() {
+async function verifyCachedReading({keepRendered = false, retryNetwork = false} = {}) {
   if (!profile || deleting || saveOperation?.writing || sessionVerifyRequest ||
       (inviteRequestMethod === "GET" && inviteRequestGeneration === generation)) return;
+  clearTimeout(sessionVerifyTimer); sessionVerifyTimer = 0;
   const controller = new AbortController(), mine = generation;
   sessionVerifyRequest = controller;
+  let retry = false;
   try {
     const data = await api("/api/compat/invite", {signal:controller.signal, requireStateTag:true});
     if (sessionVerifyRequest === controller) verifiedCachedReading(data, mine);
   } catch (err) {
-    if (err.name !== "AbortError" && sessionVerifyRequest === controller) hideUnverifiedReading(err, mine);
+    if (err.name === "AbortError" || sessionVerifyRequest !== controller) return;
+    if (retryNetwork && err.name === "NetworkError") retry = true;
+    else hideUnverifiedReading(err, mine, keepRendered);
   } finally {
     if (sessionVerifyRequest === controller) sessionVerifyRequest = null;
+  }
+  if (retry && mine === generation && !document.hidden && profile && !deleting && !saveOperation?.writing) {
+    sessionVerifyTimer = setTimeout(() => {
+      sessionVerifyTimer = 0;
+      if (mine === generation && !document.hidden) verifyCachedReading({keepRendered, retryNetwork:false});
+    }, 1000);
   }
 }
 function cancelInviteRequest() {

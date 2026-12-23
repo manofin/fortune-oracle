@@ -2059,3 +2059,102 @@ def test_chart_outside_dayun_cycles_is_reused_in_browser(context, preview, birth
     open_reading_view(page, "chart")
     expect(page.locator("#chart-section")).to_be_visible()
     assert len(requests) == 1
+
+
+def test_visibilitychange_network_error_preserves_reading_and_recovers(context, preview):
+    import time
+
+    page = open_reading_at_top(context, preview, 390, 844, "integrated")
+    expect(page.locator("#integrated-result")).to_be_visible()
+    expect(page.locator("#time-frame")).to_be_visible()
+    expect(page.locator("#reading-notice")).to_be_hidden()
+    page.wait_for_function("() => inviteRequest === null && sessionVerifyRequest === null")
+
+    # Wait for both initial (~300ms) and single silent retry (~1000ms) to fail.
+    hits = []
+    def fail_network(route):
+        hits.append(time.monotonic())
+        route.abort("failed")
+
+    page.route("**/api/compat/invite", fail_network)
+    t0 = time.monotonic()
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_timeout(120)
+    assert hits == []
+    expect(page.locator("#reading-notice")).to_be_visible(timeout=4000)
+    assert len(hits) == 2
+    assert hits[0] - t0 >= 0.22
+    assert hits[1] - hits[0] >= 0.85
+    expect(page.locator("#reading-notice")).to_have_text("연결이 잠시 끊겼어요. 화면은 그대로 두었어요")
+    expect(page.locator("#reading-error")).to_be_hidden()
+    expect(page.locator("#integrated-result")).to_be_visible()
+    expect(page.locator("#time-frame")).to_be_visible()
+    assert page.evaluate("viewCache.has('integrated') && cachedChart !== null")
+
+    # Next visibilitychange: 1st request aborts, silent 1s retry succeeds, notice clears.
+    page.unroute("**/api/compat/invite")
+    attempts = []
+    def fail_once_then_ok(route):
+        attempts.append(time.monotonic())
+        if len(attempts) == 1:
+            route.abort("failed")
+        else:
+            route.continue_()
+
+    page.route("**/api/compat/invite", fail_once_then_ok)
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator("#reading-notice")).to_be_hidden(timeout=4000)
+    assert len(attempts) == 2
+    assert attempts[1] - attempts[0] >= 0.85
+    expect(page.locator("#integrated-result")).to_be_visible()
+    expect(page.locator("#reading-error")).to_be_hidden()
+
+
+def test_visibilitychange_401_immediately_invalidates_and_hides_reading(context, preview):
+    _, app = preview
+    page = open_reading_at_top(context, preview, 390, 844, "integrated")
+    expect(page.locator("#integrated-result")).to_be_visible()
+    page.wait_for_function("() => inviteRequest === null && sessionVerifyRequest === null")
+
+    store = app.extensions["harujido_store"]
+    token = next(c["value"] for c in context.cookies() if c["name"] == app.config["COOKIE_NAME"])
+    with store.connect() as db:
+        db.execute("UPDATE web_sessions SET expires = 0 WHERE id = ?", (store.key(token),))
+
+    seen = []
+    page.on("request", lambda r: seen.append(urlsplit(r.url).path) if r.url.endswith("/api/compat/invite") else None)
+    with page.expect_response("**/api/compat/invite") as rejected:
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    assert rejected.value.status == 401
+    expect(page.locator("#empty-state")).to_be_visible()
+    expect(page.locator("#reading-panel")).to_be_hidden()
+    expect(page.locator("#integrated-result")).to_be_hidden()
+    expect(page.locator("#reading-notice")).to_be_hidden()
+    expect(page.locator("#status")).to_contain_text("이용 세션이 만료됐습니다")
+    page.wait_for_timeout(1200)
+    assert len(seen) == 1
+    assert page.evaluate("profile === null && !browserStateTag && viewCache.size === 0 && cachedChart === null")
+
+
+def test_bfcache_pageshow_and_initial_restore_do_not_show_unverified_reading_on_network_error(context, preview):
+    # 1) Cached restore via loadView fails closed when verification encounters a network error.
+    page = open_reading_at_top(context, preview, 390, 844, "today")
+    open_reading_view(page, "compat")
+    page.wait_for_function("() => inviteRequest === null")
+    page.route("**/api/compat/invite", lambda route: route.abort("failed"))
+    open_reading_view(page, "today")
+    expect(page.locator("#daily-result")).to_be_hidden()
+    expect(page.locator("#chart-section")).to_be_hidden()
+    expect(page.locator("#reading-notice")).to_be_hidden()
+    expect(page.locator("#reading-error")).to_contain_text("서버와 연결이 잠시 끊겼어요")
+
+    # 2) bfcache pageshow (persisted=true) clears rendered content immediately and does not restore on network error.
+    page.unroute("**/api/compat/invite")
+    open_reading_view(page, "integrated")
+    expect(page.locator("#integrated-result")).to_be_visible()
+    page.route("**/api/session", lambda route: route.abort("failed"))
+    page.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+    expect(page.locator("#reading-panel")).to_be_hidden()
+    expect(page.locator("#integrated-result")).to_be_hidden()
+    expect(page.locator("#reading-notice")).to_be_hidden()
+    expect(page.locator("#form-error")).to_contain_text("현재 정보를 확인하지 못했습니다")
