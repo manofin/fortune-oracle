@@ -39,3 +39,28 @@ def test_service(monkeypatch):
     assert calls[0]["birth_time"] == clock["effective_birth_time"]
     assert "true_solar_time" in chart["ziwei"]["basis"]
     assert "서머타임" in chart["ziwei"]["basis"]
+
+
+@pytest.mark.parametrize("civil,precision,day,solar,expected", [
+    ("23:45", "exact", "2020-07-01", "23:15", "2020-07-02"),
+    ("00:15", "exact", "2020-06-30", "23:45", "2020-07-01"),
+    ("00:15", "approximate", "2020-07-01", "00:15", "2020-07-01"),
+])
+def test_solar_clock_then_late_zi(civil, precision, day, solar, expected):
+    clock = resolve_ziwei_birth_clock("2020-07-01", civil, longitude=128.5,
+                                      use_true_solar_time=True, birth_time_precision=precision)
+    assert (clock["effective_birth_date"], clock["effective_birth_time"]) == (day, solar)
+    facts = service.calculate_ziwei_chart(clock["effective_birth_date"], clock["effective_birth_time"],
+                                          "female", target_date="2027-03-01")
+    assert facts["late_zi_rolled_over"] is solar.startswith("23:")
+    assert facts["effective_solar_date"] == expected
+    assert facts["horoscope"]["yearly"] and facts["horoscope"]["monthly"]
+    assert len(facts["palace_extras"]) == 12
+
+
+def test_dst_notice_precedes_solar_adjustment():
+    clock = resolve_ziwei_birth_clock("1988-07-01", "00:15", longitude=127, use_true_solar_time=True)
+    assert clock["dst_notice"] == historical_dst_notice("1988-07-01", "00:15")
+    assert "서머타임" in clock["dst_notice"]["message"]
+    facts = service.calculate_ziwei_chart(clock["effective_birth_date"], clock["effective_birth_time"], "female")
+    assert facts["effective_solar_date"] == "1988-06-30"
