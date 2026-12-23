@@ -145,3 +145,19 @@ def test_legacy_lunar_age_and_no_guess_outside_horoscope():
     facts.update(horoscope={"nominal_age": 1, "decadal_index": None}, daxian_sihua={"lu": "stale"})
     bridge._enrich_ziwei_facts(facts, "2000-01-01")
     assert "current_daxian" not in facts and "daxian_sihua" not in facts
+
+
+def test_node_rejects_unknown_gender_without_echoing_input():
+    payload = dict(zip(("birth_date", "birth_time", "gender"), BIRTH))
+    payload["gender"] = "unknown"
+    proc = subprocess.run(["node", str(bridge.BRIDGE_SCRIPT)], input=json.dumps(payload),
+                          text=True, capture_output=True, check=True, timeout=bridge.TIMEOUT_SEC)
+    result = json.loads(proc.stdout)
+    assert result["ok"] is False and result["error_code"] == "INVALID_INPUT"
+    assert all(value not in proc.stdout + proc.stderr for value in BIRTH[:2])
+
+
+def test_late_zi_in_real_leap_month():
+    facts = bridge.calculate_ziwei_chart("2025-6-1", "23:59", "女", calendar="lunar", is_leap_month=True)
+    assert facts["effective_solar_date"] == "2025-07-26"
+    assert facts["lunar"] == {"year": 2025, "month": 6, "day": 2, "isLeap": True}

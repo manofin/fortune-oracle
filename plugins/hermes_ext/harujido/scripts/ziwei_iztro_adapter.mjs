@@ -7,11 +7,10 @@
  * Key differences from bridge.mjs:
  * - Uses QS brightness and iztro's sihua, decadal sihua, body palace, etc.
  * - No separate iztro_extras_adapter call needed
- * - Brightness in majorStars/mutagen directly from iztro
  * - Output normalized to traditional Chinese (번체) to match bridge.mjs format
  *
  * CRITICAL: timeIdx uses hardcoded lookup table — NEVER compute via formula.
- * See: 00:00-00:59=子=0, 01:00-02:59=丑=1, ..., 23:00-23:59=子=0
+ * See: 00:00-00:59=子=0, 01:00-02:59=丑=1, ..., 23:00-23:59=子=0 (next day)
  *
  * Input JSON (stdin):
  *   {birth_date, birth_time, gender, calendar?, isLeapMonth?, longitude?}
@@ -20,7 +19,6 @@
  *
  * Policy:
  * - bridge.mjs NOT modified
- * - NOT connected to calculate_ziwei_chart yet (1단계)
  * - stdout JSON only, timeout by Python caller
  */
 
