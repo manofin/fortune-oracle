@@ -443,8 +443,8 @@ def main():
             passed.append("progress bar follows the report (start 0, last chapter 100) and one TOC entry is aria-current")
 
             # --- inline glossary term -------------------------------------------
-            turn_to(page, page.locator(".term").first.evaluate("el => el.closest('.reading-chapter').dataset.chapter"))
-            term = page.locator(".term").first
+            term = page.locator("#integrated-chapters .term").first
+            turn_to(page, term.evaluate("el => el.closest('.reading-chapter').dataset.chapter"))
             fold = term.locator("xpath=ancestor::details[contains(@class,'chapter-evidence-fold')]")
             if fold.count():
                 fold.locator("summary").click()
@@ -452,7 +452,7 @@ def main():
             assert term.locator(".term-mark").evaluate("el => getComputedStyle(el, '::before').content") == '"?"'
             term.click()
             assert term.get_attribute("aria-expanded") == "true"
-            note = page.locator(".term-note").first
+            note = page.locator("#" + term.get_attribute("aria-controls"))
             expect(note).to_be_visible()
             assert note.text_content().strip()
             page.screenshot(path=str(args.output / "390-term-expanded.png"), full_page=False)

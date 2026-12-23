@@ -366,9 +366,16 @@
       const keywordPreview = HarujidoBirthCalendar.attach({
         calendar, leap, date: input, anchor: keywordForm.querySelector(".date-controls"), parse: parseDate,
         noteClass: "birth-preview", errorClass: "birth-preview-error", afterDayChange: render});
+      const yearGlossary = window.HarujidoGlossary?.createScope() || null;
+      const previewRoot = document.getElementById("sp-report-new_year_2027_v1");
+      function decorateYearPreview() {
+        if (!yearGlossary || !previewRoot) return;
+        for (const sheet of previewRoot.querySelectorAll(".sheet")) yearGlossary.decorateElement(sheet, 40);
+      }
       resetKeyword = clearInput => {
         keywordRequest?.abort();
         keywordRequest = null;
+        yearGlossary?.releaseContainer(result);
         if (clearInput) {
           input.value = "";
           calendar.value = "solar";
@@ -384,6 +391,7 @@
         result.querySelector("details").open = false;
         submit.textContent = "무료 키워드 보기";
         keywordForm.setAttribute("aria-busy", "false");
+        decorateYearPreview();
       };
       function syncCalendar() {
         const lunar = calendar.value === "lunar";
@@ -395,6 +403,7 @@
         control.addEventListener("change", () => { if (control === calendar) syncCalendar(); resetKeyword(false); render(); });
       }
       syncCalendar();
+      decorateYearPreview();
       keywordForm.addEventListener("submit", async event => {
         event.preventDefault();
         if (deleting || keywordRequest) return;
@@ -442,6 +451,7 @@
           document.getElementById("keyword-value").textContent = data.keyword;
           document.getElementById("keyword-question").textContent = data.question;
           document.getElementById("keyword-basis").textContent = data.basis;
+          yearGlossary?.decorateElement(result, 10);
           result.hidden = false;
           result.focus();
         } catch (_) {

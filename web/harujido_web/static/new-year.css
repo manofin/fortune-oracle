@@ -1,4 +1,27 @@
 /* Shared paper, type, buttons and dialog tokens come from samples.css. */
+:root {
+  --sys-bazi-accent: #b4442a; --sys-bazi-bg: #fcebe5; --sys-bazi-ink: #8c2a14; --sys-bazi-border: #b5523a;
+  --sys-ziwei-accent: #7a4fa8; --sys-ziwei-bg: #f3edf9; --sys-ziwei-ink: #5b3487; --sys-ziwei-border: #8a68b2;
+  --sys-western-accent: #2f5fae; --sys-western-bg: #ebf1fa; --sys-western-ink: #1f4a8f; --sys-western-border: #5b7fbf;
+  --sys-vedic-accent: #a07a00; --sys-vedic-bg: #fcf5d8; --sys-vedic-ink: #6e5600; --sys-vedic-border: #9c7c10;
+  --sys-qimen-accent: #1f7f76; --sys-qimen-bg: #e5f4f1; --sys-qimen-ink: #145e57; --sys-qimen-border: #3d8c82;
+}
+.term-note[data-term-system=bazi] { --sys-accent: var(--sys-bazi-accent); --sys-bg: var(--sys-bazi-bg); --sys-ink: var(--sys-bazi-ink); --sys-border: var(--sys-bazi-border); }
+.term-note[data-term-system=ziwei] { --sys-accent: var(--sys-ziwei-accent); --sys-bg: var(--sys-ziwei-bg); --sys-ink: var(--sys-ziwei-ink); --sys-border: var(--sys-ziwei-border); }
+.term-note[data-term-system=western] { --sys-accent: var(--sys-western-accent); --sys-bg: var(--sys-western-bg); --sys-ink: var(--sys-western-ink); --sys-border: var(--sys-western-border); }
+.term-note[data-term-system=vedic] { --sys-accent: var(--sys-vedic-accent); --sys-bg: var(--sys-vedic-bg); --sys-ink: var(--sys-vedic-ink); --sys-border: var(--sys-vedic-border); }
+.term-note[data-term-system=qimen] { --sys-accent: var(--sys-qimen-accent); --sys-bg: var(--sys-qimen-bg); --sys-ink: var(--sys-qimen-ink); --sys-border: var(--sys-qimen-border); }
+.term-wrap { display: inline; }
+.term { display: inline; padding: 0 2px; border: 0; border-bottom: 1px dotted currentColor; background: none; font-size: inherit; font-weight: 650; color: var(--green); }
+.term-mark { display: inline-grid; place-items: center; inline-size: 15px; block-size: 15px; margin-left: 3px; border: 1px solid currentColor; border-radius: 50%; font-size: 10px; font-weight: 700; vertical-align: 2px; }
+.term-mark::before { content: "?"; }
+.term:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.term[aria-expanded="true"] { background: var(--soft); }
+@media (hover: hover) { .term:hover { background: var(--soft); } }
+.term-note { display: block; margin: 6px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--sys-accent, var(--green)); border-radius: 0 6px 6px 0; background: var(--paper); font-size: 14px; font-weight: 400; line-height: 1.6; color: var(--ink); white-space: normal; text-align: left; }
+.term-system { display: inline-block; margin-bottom: 4px; padding: 1px 7px; border: 1px solid var(--sys-border, var(--line)); border-radius: 4px; background: var(--sys-bg, var(--soft)); color: var(--sys-ink, var(--green)); font-size: 12px; font-weight: 700; line-height: 1.45; }
+.term-body { display: block; color: var(--ink); }
+@media (forced-colors: active) { .term { border-bottom-color: LinkText; } .term-note { border-color: CanvasText; } }
 .skip:not(:focus) { clip-path: inset(50%); }
 .year-layout {
   display: grid;
