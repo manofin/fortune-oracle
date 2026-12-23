@@ -7,6 +7,7 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from .birth_clock import resolve_wall_time
 from .qimen_chaibu import RULE_VERSION, detect_qimen_formations
 from .qimen_schema import (
     EIGHT_PALACES,
@@ -305,7 +306,9 @@ def format_qimen_at(datetime_str: str, question: str = "") -> str:
         value = datetime_str.strip()
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}", value):
             raise ValueError("날짜/시간 형식 오류")
-        at = datetime.strptime(value.replace("T", " "), "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo("Asia/Seoul"))
+        at = datetime.strptime(value.replace("T", " "), "%Y-%m-%d %H:%M")
+        # Reject skipped or repeated Seoul wall times (historical DST).
+        resolve_wall_time(at, "Asia/Seoul")
     except ValueError:
         return _format_error(QimenResult.error("INVALID_INPUT", ""))
 
