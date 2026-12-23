@@ -110,3 +110,13 @@ def test_unpadded_chart_inputs():
     result = bridge.calculate_ziwei_chart("2024-2-29", "9:00", "female")
     assert result["effective_solar_date"] == "2024-02-29"
     assert result["input"]["gender"] == "女"
+
+
+def test_lucun_traditional_spelling():
+    from hermes_ext.harujido.ziwei_deep_prompt import AUX_CN_TO_KR, STAR_CN_TO_KR
+
+    for mapping in (AUX_CN_TO_KR, STAR_CN_TO_KR):
+        assert mapping["祿存"] == "녹존"
+        assert "綠存" not in mapping
+    assert "綠存" not in bridge.BRIDGE_SCRIPT.read_text(encoding="utf-8")
+    assert "녹존" in bridge.calculate_ziwei_chart(*BIRTH)["aux_stars"]
