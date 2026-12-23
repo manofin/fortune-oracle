@@ -79,6 +79,33 @@ let savedSolarLongitude;
 let pendingDatedGeneration = null;
 const downloadUrls = new Set();
 let integratedReport = null, integratedPages = [], integratedPage = 0, integratedShareVersion = 0;
+let glossaryPromise = null, readingGlossaryScope = null;
+function loadGlossary() {
+  if (window.HarujidoGlossary) return Promise.resolve(window.HarujidoGlossary);
+  return glossaryPromise ||= new Promise((res, rej) => {
+    const a = document.createElement("script");
+    a.src = "/assets/glossary-data.js";
+    a.onload = () => {
+      const b = document.createElement("script");
+      b.src = "/assets/glossary.js";
+      b.onload = () => res(window.HarujidoGlossary);
+      b.onerror = rej;
+      document.head.append(b);
+    };
+    a.onerror = rej;
+    document.head.append(a);
+  }).catch(() => (glossaryPromise = null));
+}
+function resetGlossaryScope() {
+  readingGlossaryScope = window.HarujidoGlossary?.createScope() || null;
+}
+function gloss(ids, priority) {
+  if (!readingGlossaryScope) return;
+  for (const id of ids) readingGlossaryScope.decorateElement($(id), priority);
+}
+function clearTerms(el) {
+  el?.querySelectorAll(".term-wrap").forEach(w => w.replaceWith(w.querySelector(".term")?.dataset.term || ""));
+}
 const integratedUrls = new Set();
 const API_REQUEST_TIMEOUT_MS = 15000, EVENT_REQUEST_TIMEOUT_MS = 8000;
 function premiumDayKey() {
@@ -150,6 +177,7 @@ function clearIntegrated(resetReport = true) {
     refreshIntegratedChart = null; resumeIntegratedChart = null; preservedIntegratedEdit = null;
     profileFormOrigin = null;
     $("time-frame").hidden = true;
+    clearTerms($("time-frame"));
     $("time-frame-body").replaceChildren();
     if ($("integrated-result").contains($("invite-controls"))) {
       document.querySelector(".special-readings").before($("invite-controls"));
@@ -531,6 +559,7 @@ async function fetchChart(signal = null, requireStateTag = false) {
   });
 }
 function empty() {
+  resetGlossaryScope();
   browserStateTag = ""; sessionExpiresAtMs = 0; serverReadingDay = "";
   resetRouteState();
   $("extra-menu").close();
@@ -741,12 +770,14 @@ function prefillInviteForm(birth, error) {
   $("profile-card").scrollIntoView({block:"start"});
 }
 function showInviteReading(birth, reading) {
+  resetGlossaryScope();
   inviteReadingBirth = birth;
   $("profile-card").hidden = $("empty-state").hidden = true;
   document.body.dataset.state = "invite-reading";
   $("invite-reading-title").textContent = reading.kind === "integrated" ? "여러 관점으로 읽는 나" : "오늘의 풀이";
   $("invite-reading-birth").textContent = HarujidoBirthCalendar.label(birth);
   $("invite-reading-text").textContent = reading.text;
+  gloss(["invite-reading-text"], 20);
   $("invite-reading").hidden = false;
   $("invite-reading-title").focus();
   measure("invite_reading_viewed", "invite");
@@ -832,6 +863,8 @@ async function bootstrap({handoff = null, data = null, existingInviteProfile = f
           throw new Error("풀이를 표시하지 못했어요. 출생정보를 다시 입력해 주세요.");
         }
         sessionReady = true;
+        await loadGlossary();
+        if (epoch !== sessionGeneration || controller.signal.aborted) return;
         showInviteReading(birth, reading);
         return;
       } catch (err) {
@@ -919,6 +952,7 @@ function drawDaily(result, view, {recordView = true} = {}) {
   drawDailySections(result);
   $("score").textContent = String(Math.round(reading.score));
   $("low-score-guidance").hidden = reading.score >= 46;
+  gloss(["daily-guidance", "daily-evidence", "full-text"], 20);
   $("daily-result").hidden = false;
   shareSource = {date:result.date, keywords, score:reading.score, view, home:publicHomeAddress()};
   if (recordView) recordReadingView(view);
@@ -998,6 +1032,7 @@ function showBirthLabel(saved) {
   $("birth-input-label").hidden = !label;
 }
 function clearResults() {
+  resetGlossaryScope();
   clearShare(); clearIntegrated(); hidePremiumInterest();
   clearDailySections();
   clearDailyMetadata();
@@ -1215,6 +1250,7 @@ function drawIntegrated(result, showTiming, {recordView = true} = {}) {
   deferDisclosure(methodsSection, () => {
     methodsSection.append($("integrated-methods-section-template").content.cloneNode(true));
     $("integrated-methods").append(...result.methods.map(method => integratedMethodCard(method, result.themes, evidence)));
+    gloss(["integrated-methods"], 50);
   });
   $("integrated-summary").replaceChildren(...result.summary.map(text => reportElement("li", "", text)));
   $("integrated-themes").replaceChildren(...result.themes.map(theme => {
@@ -1252,6 +1288,7 @@ function drawIntegrated(result, showTiming, {recordView = true} = {}) {
       perspective(reportElement("dd", "", fact.value), fact.method),
     ]));
     facts.append(list);
+    gloss(["integrated-evidence"], 60);
   });
   integratedReport = result.text;
   const original = $("integrated-original");
@@ -1271,6 +1308,7 @@ function drawIntegrated(result, showTiming, {recordView = true} = {}) {
   if (story && window.HarujidoReadingFlow) {
     attached = window.HarujidoReadingFlow.attach(result, {
       failureNotice,
+      glossaryScope: readingGlossaryScope,
       afterLead: () => placeReadingInvite("integrated"),
       primaryLabel: "2027 신년 리포트 보기",
       onPrimary: () => { location.assign("/2027"); }});
@@ -1288,6 +1326,7 @@ function drawIntegrated(result, showTiming, {recordView = true} = {}) {
       $("integrated-themes").append(reportElement("h4", "", supporting.section_title),
                                     reportElement("p", "", supporting.text));
     }
+    gloss(["reading-lead", "integrated-summary", "integrated-themes", "integrated-limitations"], 40);
     placeReadingInvite("integrated");
   }
   // Keep every disclosure in the list layout and only missing ones in the chapter layout.
@@ -1651,7 +1690,10 @@ function drawTimeFrame(chart, failed = false) {
   // Keep the next section in place when the chart arrives above the viewport.
   // Measuring after layout also accounts for native browser scroll anchoring.
   const before = card.hidden ? null : card.getBoundingClientRect().bottom;
+  readingGlossaryScope?.releaseContainer(card);
+  clearTerms(card);
   body.replaceChildren(...rows);
+  gloss(["time-frame"], 30);
   card.hidden = false;
   if (before !== null && before <= 0) {
     const delta = card.getBoundingClientRect().bottom - before;
@@ -1908,9 +1950,11 @@ async function drawClockLead(chart, loading = false) {
   $("gender-help").hidden = !profile.birth_time || profile.gender !== "unknown";
   if (!profile.birth_time) return;
   const longitude = comparisonLongitude(), clock = readingClock(chart), solar = clock === "solar";
+  readingGlossaryScope?.releaseContainer($("clock-label"));
   $("clock-label").textContent = profile.birth_time_precision === "shichen" ? "선택한 시진 기준"
     : loading ? "풀이 기준을 확인하고 있어요…" : !clock ? "풀이 기준을 확인하지 못했어요."
     : solar ? "진태양시 기준 풀이" : "시계 시각 기준 풀이";
+  gloss(["clock-label"], 10);
   if (!Number.isFinite(longitude)) return;
   target.setAttribute("aria-busy", "true");
   target.textContent = "두 시각을 비교하고 있어요…";
@@ -2090,13 +2134,14 @@ function drawChart(result, {visible = true} = {}) {
     drawNatalMarkers(result.natal_markers, result.natal_marker_reading),
     drawDayun(result.dayun), drawSeun(result.seun), drawZiwei(result.ziwei),
   ];
+  if (visible) gloss(["solar-clock", "solar-basis-body", "natal-summary", "natal-hits", "natal-markers", "dayun-details", "seun-details", "ziwei-details"], 40);
   syncChartDeck();
   return renderedSections.every(Boolean);
 }
 function drawMonth(data) {
   monthResizeObserver?.disconnect();
   const container = $("kline-chart");
-  $("month-text").textContent = data.text; $("month-result").hidden = false;
+  $("month-text").textContent = data.text; gloss(["month-text"], 20); $("month-result").hidden = false;
   const directions = data.candles.map(c => {
     if (c.close > c.open + 0.5) return {label:"▲ 상승", color:"var(--accent)"};
     if (c.close < c.open - 0.5) return {label:"▼ 하락", color:"var(--chart-down)"};
@@ -2297,6 +2342,7 @@ async function loadView(view) {
   const day = readingDayKey(), cachedView = getCachedView(view), chartResult = getCachedChart();
   const cacheHit = view === "chart" ? !!chartResult : !!cachedView && (view === "integrated" || !!chartResult);
   const mine = cancelPending(), signal = pending.signal;
+  const gReady = loadGlossary();
   if (!cacheHit) busy(true);
   showError("reading-error", "");
   $("empty-state").hidden = true; $("reading-panel").hidden = false; document.body.dataset.state = "reading";
@@ -2305,6 +2351,9 @@ async function loadView(view) {
   showBirthLabel(profile);
   if (mobileReading.matches && previous && previous !== view) scrollTo({top:0});
   try {
+    await gReady;
+    if (mine !== generation) return;
+    resetGlossaryScope();
     if (view === "dday" || view === "compat") {
       document.querySelector(".special-readings").before($("invite-controls"));
       const details = $(view + "-details");
@@ -2907,6 +2956,7 @@ $("download-integrated-share").addEventListener("click", () => {
 function drawCompatibility(text, partnerCalendar) {
   $("partner-calendar-basis").textContent = `상대 생일 · ${partnerCalendar}`;
   $("compat-text").textContent = text;
+  gloss(["compat-text"], 20);
   $("compat-result").hidden = false;
   showPremiumInterest();
 }
@@ -2920,16 +2970,18 @@ async function loadSpecial(view, payload) {
   if (deleting || !profile) return;
   saveRoutePosition(view);
   const mine = cancelPending(); busy(true); clearResults(); showError("reading-error", "");
+  const gReady = loadGlossary();
   rememberView(view, true);
   setReadingRoute(view);
   const saved = routePositions.get(view) ?? {};
   delete saved.result;
   if (view === "dday") pendingDatedGeneration = mine;
   try {
-    const result = await api(view === "dday" ? "/api/readings/date" : "/api/compat", {
+    const [result] = await Promise.all([api(view === "dday" ? "/api/readings/date" : "/api/compat", {
       method:"POST", body:JSON.stringify(payload), headers:{"X-Harujido-State":browserStateTag}
-    });
+    }), gReady]);
     if (mine !== generation) return;
+    resetGlossaryScope();
     if (!result.ok || !result.computed) { showError("reading-error", result.text); return; }
     showBirthLabel(profile);
     if (view === "dday") {

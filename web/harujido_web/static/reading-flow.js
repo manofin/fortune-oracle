@@ -123,7 +123,7 @@ window.HarujidoReadingFlow = (() => {
     basis: ["체계별 계산 근거를 모았어요.", "계산 근거 보기"],
     limits: ["성향 풀이는 참고로만 봐 주세요.", "풀이의 한계 보기"],
   };
-  function chapterMarkup(chapter, glossary, failureNotice) {
+  function chapterMarkup(chapter, glossary, failureNotice, scope) {
     const section = document.createElement("section");
     section.className = "reading-chapter";
     section.id = `chapter-${chapter.id}`;
@@ -148,7 +148,7 @@ window.HarujidoReadingFlow = (() => {
     const rest = chapter.paragraphs.slice(1).map((text, i) => ({text, index: i + 1}));
     const primary = rest.filter(row => !blocks?.[row.index].section_title);
     const supporting = rest.filter(row => blocks?.[row.index].section_title);
-    function appendParagraph(text, i, terms) {
+    function appendParagraph(text, i, terms, allowed) {
       const block = blocks?.[i];
       if (!block?.section_title && Object.hasOwn(EVIDENCE_HEADINGS, block?.role) && block.role !== blocks[i - 1]?.role) {
         const title = document.createElement("h4");
@@ -156,9 +156,9 @@ window.HarujidoReadingFlow = (() => {
         title.textContent = EVIDENCE_HEADINGS[block.role];
         evidence.append(title);
       }
-      evidence.append(systemBlock(paragraph(text, terms), block));
+      evidence.append(systemBlock(paragraph(text, terms, scope, allowed), block));
     }
-    function appendRest(terms) {
+    function appendRest(terms, allowed) {
       if (chapter.group === "themes" && failureNotice) {
         const notice = document.createElement("div");
         notice.className = "error";
@@ -167,7 +167,7 @@ window.HarujidoReadingFlow = (() => {
       }
       if (structured) {
         if (typeof core.basis_detail === "string" && core.basis_detail) {
-          evidence.append(labeled("상세 근거", core.basis_detail, "chapter-basis-detail", terms));
+          evidence.append(labeled("상세 근거", core.basis_detail, "chapter-basis-detail", terms, scope, allowed));
         }
         if (core.tie_options.length) {
           const heading = document.createElement("h4");
@@ -177,19 +177,19 @@ window.HarujidoReadingFlow = (() => {
           for (const option of core.tie_options) {
             const check = document.createElement("div");
             check.className = "chapter-tie-check";
-            check.append(labeled(`‘${option.label}’에 가까울 때`, option.reading, "chapter-reading", terms),
-                         paragraph(option.practice, terms));
+            check.append(labeled(`‘${option.label}’에 가까울 때`, option.reading, "chapter-reading", terms, scope, allowed),
+                         paragraph(option.practice, terms, scope, allowed));
             evidence.append(check);
           }
         }
       }
-      primary.forEach(({text, index}) => appendParagraph(text, index, terms));
-      if (chapter.scene) evidence.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", terms));
-      if (!structured && chapter.practice) evidence.append(labeled("실천 제안", chapter.practice, "chapter-practice", terms));
+      primary.forEach(({text, index}) => appendParagraph(text, index, terms, allowed));
+      if (chapter.scene) evidence.append(labeled("생활 장면 예시", chapter.scene, "chapter-scene", terms, scope, allowed));
+      if (!structured && chapter.practice) evidence.append(labeled("실천 제안", chapter.practice, "chapter-practice", terms, scope, allowed));
       if (chapter.closing) {
         const closing = document.createElement("p");
         closing.className = "chapter-closing";
-        closing.append(...decorate(chapter.closing, terms));
+        closing.append(...decorate(chapter.closing, terms, scope, allowed));
         evidence.append(closing);
       }
       if (supporting.length) {
@@ -197,11 +197,11 @@ window.HarujidoReadingFlow = (() => {
         title.className = "chapter-evidence-heading supporting";
         title.textContent = blocks[supporting[0].index].section_title;
         evidence.append(title);
-        supporting.forEach(({text, index}) => appendParagraph(text, index, terms));
+        supporting.forEach(({text, index}) => appendParagraph(text, index, terms, allowed));
       }
       // The reading comes first; the natal basis is a quiet footnote at the bottom.
       if (chapter.basis) {
-        const basis = labeled("원국 근거", chapter.basis, "chapter-basis", terms);
+        const basis = labeled("원국 근거", chapter.basis, "chapter-basis", terms, scope, allowed);
         const foot = validBlock(chapter.basis_block, chapter.basis) ? systemBlock(basis, chapter.basis_block) : basis;
         foot.classList.add("chapter-basis-foot");
         evidence.append(foot);
@@ -210,28 +210,28 @@ window.HarujidoReadingFlow = (() => {
     if (structured) {
       const content = document.createDocumentFragment();
       if (typeof core.contrast_note === "string" && core.contrast_note) {
-        const contrast = paragraph(core.contrast_note, glossary);
+        const contrast = paragraph(core.contrast_note, glossary, scope);
         contrast.className = "chapter-contrast";
         content.append(contrast);
       }
       if (core.reading) {
-        const reading = paragraph(core.reading, glossary);
+        const reading = paragraph(core.reading, glossary, scope);
         reading.className = "chapter-reading";
         content.append(reading);
       }
       if (core.basis_line) {
         // Keep each note together when it wraps onto a second line on phones.
         const [count, ...notes] = core.basis_line.split(" · ");
-        const line = labeled("근거", count, "chapter-basis-line", glossary);
+        const line = labeled("근거", count, "chapter-basis-line", glossary, scope);
         for (const note of notes) {
           const span = document.createElement("span");
           span.className = "chapter-basis-note";
-          span.append("· ", ...decorate(note, glossary));
+          span.append("· ", ...decorate(note, glossary, scope));
           line.append(" ", span);
         }
         content.append(line);
       }
-      if (core.practice) content.append(labeled("해 볼 것", core.practice, "chapter-practice", glossary));
+      if (core.practice) content.append(labeled("해 볼 것", core.practice, "chapter-practice", glossary, scope));
       const card = systemBlock(content, core);
       // An untagged block can still use the summary layout.
       const frame = card === content ? document.createElement("div") : card;
@@ -252,12 +252,16 @@ window.HarujidoReadingFlow = (() => {
       // Reserve first mentions in reading order, even if chapter 05 opens before 02.
       const available = new Set(glossary);
       const tieTexts = core.tie_options.flatMap(option => [option.reading, option.practice]);
-      for (const text of [core.basis_detail, ...tieTexts, ...primary.map(row => row.text),
-                          chapter.scene, chapter.closing, ...supporting.map(row => row.text), chapter.basis]) {
-        if (typeof text === "string" && text) splitTerms(text, glossary);
+      const foldTexts = [core.basis_detail, ...tieTexts, ...primary.map(row => row.text),
+                         chapter.scene, chapter.closing, ...supporting.map(row => row.text), chapter.basis];
+      const allowed = scope ? scope.reserveTexts(foldTexts, 40) : null;
+      if (!scope) {
+        for (const text of foldTexts) {
+          if (typeof text === "string" && text) splitTerms(text, glossary);
+        }
       }
-      deferDisclosure(evidence, () => appendRest(available));
-    } else {
+      deferDisclosure(evidence, () => appendRest(available, allowed));
+    } else if (!Object.hasOwn(CLOSING_CHAPTERS, chapter.id)) {
       if (chapter.paragraphs.length) appendParagraph(chapter.paragraphs[0], 0, glossary);
       appendRest(glossary);
     }
@@ -270,11 +274,25 @@ window.HarujidoReadingFlow = (() => {
       const summary = document.createElement("summary");
       summary.textContent = label;
       fold.append(summary);
-      section.append(paragraph(text, glossary), fold);
+      section.append(paragraph(text, glossary, scope), fold);
+      const closeTexts = [...chapter.paragraphs, chapter.scene, chapter.practice, chapter.closing, chapter.basis];
+      const allowed = scope ? scope.reserveTexts(closeTexts, 40) : null;
+      const available = new Set(glossary);
+      if (!scope) {
+        for (const item of closeTexts) {
+          if (typeof item === "string" && item) splitTerms(item, glossary);
+        }
+      }
       content = document.createDocumentFragment();
-      deferDisclosure(fold, () => fold.append(content));
+      deferDisclosure(fold, () => {
+        if (chapter.paragraphs.length) appendParagraph(chapter.paragraphs[0], 0, available, allowed);
+        appendRest(available, allowed);
+        fold.append(body);
+        fold.append(content);
+      });
+    } else {
+      content.append(body);
     }
-    content.append(body);
     // Rule identifiers stay in the audit payload. Only show the human-readable basis.
     if (chapter.why && chapter.why.positions.length) {
       const details = document.createElement("details");
@@ -324,25 +342,26 @@ window.HarujidoReadingFlow = (() => {
     return item;
   }
 
-  function paragraph(text, glossary) {
+  function paragraph(text, glossary, scope, allowed) {
     const node = document.createElement("p");
-    node.append(...decorate(text, glossary));
+    node.append(...decorate(text, glossary, scope, allowed));
     return node;
   }
 
-  function labeled(label, text, className, glossary) {
+  function labeled(label, text, className, glossary, scope, allowed) {
     const node = document.createElement("p");
     node.className = className;
     const tag = document.createElement("span");
     tag.className = "label-tag";
     tag.textContent = label;
-    node.append(tag, " ", ...decorate(text, glossary));
+    node.append(tag, " ", ...decorate(text, glossary, scope, allowed));
     return node;
   }
 
   // First mention of a glossary term becomes a small expanding button. Later
   // mentions stay plain text so the paragraph does not turn into a link farm.
-  function decorate(text, glossary) {
+  function decorate(text, glossary, scope, allowed) {
+    if (scope) return scope.decorateText(text, 40, allowed ? {allowedTerms: allowed} : {});
     return splitTerms(text, glossary).map(part =>
       typeof part === "string" ? document.createTextNode(part) : termButton(part));
   }
@@ -452,7 +471,7 @@ window.HarujidoReadingFlow = (() => {
     if (note) note.hidden = false;
   }
 
-  function leadMarkup(result) {
+  function leadMarkup(result, scope) {
     const box = $("reading-lead");
     box.replaceChildren();
     const lead = result.lead;
@@ -489,7 +508,8 @@ window.HarujidoReadingFlow = (() => {
       const dt = document.createElement("dt");
       dt.textContent = item.label;
       const dd = document.createElement("dd");
-      dd.textContent = item.text;
+      if (scope) dd.append(...scope.decorateText(item.text, 20));
+      else dd.textContent = item.text;
       boundaries.append(dt, dd);
     });
     box.setAttribute("aria-label", "한 줄 요약");
@@ -503,7 +523,7 @@ window.HarujidoReadingFlow = (() => {
       const singleSystem = systems.length === 1;
       const onlyLabel = singleSystem ? (SYSTEM_LABELS[systems[0]]?.[0] || "한 체계") : "";
       const anchor = crossAnchor(result.cross_summary, isCrossBlock ? block : null,
-                                 singleSystem ? `${onlyLabel} 요약` : "교차 요약", "cross-summary");
+                                 singleSystem ? `${onlyLabel} 요약` : "교차 요약", "cross-summary", scope);
       const fold = document.createElement("details");
       fold.className = "cross-summary-fold";
       const toggle = document.createElement("summary");
@@ -515,22 +535,23 @@ window.HarujidoReadingFlow = (() => {
       box.setAttribute("aria-label", singleSystem ? `한 줄 요약과 ${onlyLabel} 요약` : "한 줄 요약과 교차 요약");
       fold.append(toggle, anchor, boundaries);
       if (hasSupport) {
-        fold.append(crossAnchor(supporting.text, supporting, supporting.section_title, "supporting-summary"));
+        fold.append(crossAnchor(supporting.text, supporting, supporting.section_title, "supporting-summary", scope));
       }
       box.append(fold);
     } else box.append(boundaries);
     box.hidden = false;
   }
 
-  function crossAnchor(value, block, title, className) {
+  function crossAnchor(value, block, title, className, scope) {
     const summary = document.createElement("p");
     summary.className = className;
+    const plain = seg => scope ? scope.decorateText(seg, 20) : [document.createTextNode(seg)];
     // The server counts Unicode code points, including characters outside the BMP.
     const text = Array.from(value);
     if (block && validHighlights(block.highlights, text, block.systems)) {
       let offset = 0;
       for (const {system, start, end} of block.highlights) {
-        summary.append(document.createTextNode(text.slice(offset, start).join("")));
+        summary.append(...plain(text.slice(offset, start).join("")));
         const pole = document.createElement("span");
         pole.className = "cross-pole";
         pole.dataset.method = SYSTEM_PALETTE[system];
@@ -538,7 +559,9 @@ window.HarujidoReadingFlow = (() => {
         summary.append(pole);
         offset = end;
       }
-      summary.append(document.createTextNode(text.slice(offset).join("")));
+      summary.append(...plain(text.slice(offset).join("")));
+    } else if (scope) {
+      summary.append(...plain(value));
     } else {
       summary.textContent = value;
     }
@@ -881,13 +904,14 @@ window.HarujidoReadingFlow = (() => {
     dismissed = false;
     const stored = readStored(structure);
     if (stored && stored.groups) state.groups = Object.assign({}, stored.groups);
-    leadMarkup(result);
+    const scope = options.glossaryScope || null;
+    leadMarkup(result, scope);
     options.afterLead?.();
     const host = $("integrated-chapters");
     host.replaceChildren();
     const remainingTerms = new Set(glossary);
     result.chapters.forEach(chapter => {
-      const section = chapterMarkup(chapter, remainingTerms, options.failureNotice);
+      const section = chapterMarkup(chapter, remainingTerms, options.failureNotice, scope);
       host.append(section);
       state.elements.set(chapter.id, section);
     });

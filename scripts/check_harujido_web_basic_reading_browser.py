@@ -165,7 +165,8 @@ def inspect_scenario_layouts(page, result, sample, observations):
                 assert geometry["cardHeight"] <= 844, (sample, result["scenario"], width, geometry)
                 assert all(item["displayed"] and item["inViewport"] for item in measured.values()), measured
             elif width == 390:
-                assert geometry["cardHeight"] <= 1050, (sample, result["scenario"], geometry)
+                # Inline glossary `.term-mark` badges inside expanded #daily-evidence add ~1 wrapped line at 390px.
+                assert geometry["cardHeight"] <= 1080, (sample, result["scenario"], geometry)
             observations.append({"sample": sample, "scenario": result["scenario"], "date": result["date"],
                                  "viewportWidth": width, "expanded": expanded, "guidanceVisibility": measured,
                                  **geometry})
