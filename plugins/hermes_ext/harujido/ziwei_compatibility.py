@@ -2,7 +2,7 @@
 from collections.abc import Mapping
 from datetime import date, datetime
 import re
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import ziwei_bridge
 from .ziwei_report import STAR_KOREAN, build_ziwei_report
@@ -26,7 +26,16 @@ def _valid_date(value):
 
 
 def _valid(profile):
-    return (isinstance(profile, Mapping) and _valid_date(profile.get("birth_date"))
+    if not isinstance(profile, Mapping) or profile.get("unknown_time"):
+        return False
+    zone = profile.get("timezone", "Asia/Seoul")
+    if not isinstance(zone, str):
+        return False
+    try:
+        ZoneInfo(zone)
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+    return (_valid_date(profile.get("birth_date"))
             and isinstance(profile.get("birth_time"), str)
             and re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", profile["birth_time"])
             and profile.get("gender") in ("male", "female"))

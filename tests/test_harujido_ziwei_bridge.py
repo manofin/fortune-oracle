@@ -95,6 +95,7 @@ def test_adapter_only_returns_known_errors(adapter, monkeypatch, output, code):
     {"birth_date": value} for value in ("2025-02-30", "2025-02-29", "2025-04-31")
 ] + [
     {"calendar": "other"},
+    {"calendar": "solar", "is_leap_month": True},
     {"calendar": "lunar", "birth_date": "2025-1-1", "is_leap_month": True},
     {"calendar": "lunar", "birth_date": "2024-12-30"},
 ])
@@ -147,9 +148,10 @@ def test_legacy_lunar_age_and_no_guess_outside_horoscope():
     assert "current_daxian" not in facts and "daxian_sihua" not in facts
 
 
-def test_node_rejects_unknown_gender_without_echoing_input():
+@pytest.mark.parametrize("change", [dict(gender="unknown"), dict(calendar="solar", isLeapMonth=True)])
+def test_node_rejects_invalid_input_without_echoing_input(change):
     payload = dict(zip(("birth_date", "birth_time", "gender"), BIRTH))
-    payload["gender"] = "unknown"
+    payload.update(change)
     proc = subprocess.run(["node", str(bridge.BRIDGE_SCRIPT)], input=json.dumps(payload),
                           text=True, capture_output=True, check=True, timeout=bridge.TIMEOUT_SEC)
     result = json.loads(proc.stdout)

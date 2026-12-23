@@ -48,14 +48,14 @@ def _valid_profile(profile) -> bool:
 def build_compatibility(profile_a, profile_b, *, include_ziwei: bool = False,
                         reference_date: str | None = None) -> dict:
     result = _build_bazi_compatibility(profile_a, profile_b)
-    if not include_ziwei:
+    if not result.get("ok") or not include_ziwei:
         return result
 
     from .ziwei_compatibility import build_ziwei_compatibility
 
     extra = build_ziwei_compatibility(profile_a, profile_b, reference_date=reference_date)
     result["ziwei"] = extra
-    if result["ok"] and extra["ok"]:
+    if extra["ok"]:
         points = []
         for label, rows in zip(("A → B", "B → A"), extra["cross_sihua"].values()):
             lu = next(row for row in rows if row["sihua"] == "화록")

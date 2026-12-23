@@ -207,6 +207,8 @@ def calculate_ziwei_chart(
     음력 입력 (calendar='lunar'): bridge.mjs에 is_leap_month 전달.
     윤달 플래그: isLeapMonth가 byLunar 4번째 인자로 전달됨.
     """
+    if calendar != "lunar" and is_leap_month:
+        return _failure(BRIDGE_SCRIPT, "INVALID_INPUT")
     if gender not in ("male", "female", "男", "女"):
         return _failure(BRIDGE_SCRIPT, "INVALID_INPUT")
     input_data = {

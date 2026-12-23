@@ -217,6 +217,7 @@ function calculateZiwei(params) {
   const { birth_date, birth_time, gender, calendar = 'solar', isLeapMonth = false } = params ?? {};
   if (!['男', '女', 'male', 'female'].includes(gender) ||
       !['solar', 'lunar'].includes(calendar) || typeof isLeapMonth !== 'boolean' ||
+      (calendar !== 'lunar' && isLeapMonth) ||
       typeof birth_time !== 'string' || !/^([01]?\d|2[0-3]):[0-5]\d$/.test(birth_time)) return invalid;
   const day = solarDay(birth_date, calendar === 'lunar', isLeapMonth);
   if (!day) return invalid;

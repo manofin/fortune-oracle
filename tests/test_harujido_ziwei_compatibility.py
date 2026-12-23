@@ -62,3 +62,17 @@ def test_opt_in_keeps_bazi_on_failure():
     combined = build_compatibility(A, B, include_ziwei=True, reference_date=DAY)
     assert combined["ziwei"]["ok"]
     assert combined["text"].startswith(base["text"] + "\n\n자미두수 교차 참고")
+
+
+@pytest.mark.parametrize("change", [dict(unknown_time=True), dict(timezone="invalid"), dict(timezone=None)])
+def test_invalid_clock_blocks_both_entry_points(change):
+    from hermes_ext.harujido.compatibility import build_compatibility
+
+    with patch.object(zw.ziwei_bridge, "calculate_ziwei_chart") as calc:
+        for pair in ((dict(A, **change), B), (B, dict(A, **change))):
+            assert zw.build_ziwei_compatibility(*pair)["status"] == "insufficient_input"
+            with patch.object(zw, "build_ziwei_compatibility") as extra:
+                result = build_compatibility(*pair, include_ziwei=True)
+                assert result["ok"] is False and "ziwei" not in result
+                extra.assert_not_called()
+        calc.assert_not_called()
