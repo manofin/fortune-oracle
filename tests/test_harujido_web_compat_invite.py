@@ -588,6 +588,18 @@ def test_unsaved_reading_hides_nested_failures_even_on_partial_success(
         birth["birth_time"] = ""  # No other chart can produce a reading.
     if target.startswith("ziwei"):
         birth["gender"] = "female"
+    if target == "ziwei_bridge.calculate_ziwei_daxian":
+        # Exercise nested failure on the legacy path that still calls this adapter.
+        from hermes_ext.harujido import ziwei_bridge
+        calculate = ziwei_bridge.calculate_ziwei_chart
+
+        def legacy_chart(**kwargs):
+            result = calculate(**kwargs)
+            result.pop("daxian", None)
+            result.pop("current_daxian", None)
+            return result
+
+        monkeypatch.setattr(ziwei_bridge, "calculate_ziwei_chart", legacy_chart)
     broken = Mock(side_effect=OSError("PRIVATE_ENGINE_DETAIL " + json.dumps(birth)))
     monkeypatch.setattr("hermes_ext.harujido." + target, broken)
     response = post_private_reading(birth)

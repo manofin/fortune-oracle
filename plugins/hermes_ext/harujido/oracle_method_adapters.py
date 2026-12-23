@@ -378,29 +378,19 @@ def adapt_ziwei(inp: UnifiedOracleInput) -> OracleMethodCard:
     complete = bool(ming_gong.get("branch") and ming_gong.get("index") is not None
                     and all(sihua.get(key) for key in ("祿", "權", "科", "忌")))
 
-    # 갈래 1: 대한 (DaXian) from verified iztro extras (길 C)
-    # ziwei_doushu_bridge.mjs untouched; extras called separately here
-    # facts["daxian"] + facts["current_daxian"] for interpreter/renderer
-        # Single source of truth for all brightness = iztro brightness via adapter facts['brightness'].
-         # Queried via _get_star_brightness_from_fixture in ziwei_deep_prompt.py.
-         # (which now reads adapter brightness directly — 5-3B).
-         # facts may carry star names only. Any brightness in facts is ignored.
-         # fixture는 deprecated (물리 삭제 전 비교용 유지).
-         # facts may carry star names only. Any brightness in facts is ignored.
-    daxian = []
-    current_daxian = None
-    try:
-        from .ziwei_bridge import calculate_ziwei_daxian
-        daxian_res = calculate_ziwei_daxian(
-            birth_date=date_str,
-            birth_time=time_str,
-            gender=inp.gender,
-        )
-        if daxian_res.get("ok") and daxian_res.get("daxian"):
-            daxian = daxian_res["daxian"]
-            current_daxian = daxian_res.get("current_daxian")
-    except Exception:
-        logger.warning("Ziwei daxian extras unavailable")
+    # A missing current decade is valid before the first period. Only legacy
+    # charts without the decade list need a separate adapter call.
+    daxian = filtered_result.get("daxian")
+    current_daxian = filtered_result.get("current_daxian")
+    if daxian is None:
+        try:
+            from .ziwei_bridge import calculate_ziwei_daxian
+            legacy = calculate_ziwei_daxian(birth_date=date_str, birth_time=time_str, gender=inp.gender)
+            if legacy.get("ok"):
+                daxian = legacy.get("daxian")
+                current_daxian = legacy.get("current_daxian")
+        except Exception:
+            logger.warning("Ziwei daxian extras unavailable")
 
     # facts 구성 — 실제 계산 결과만 사용 (filtered 기반)
     # Z5-1: 정통 mjs 출력(27성 + 오행국 + 명궁간지 + aux 13성) 전체 facts에 반영

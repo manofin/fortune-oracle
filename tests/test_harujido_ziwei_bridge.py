@@ -87,3 +87,16 @@ def test_adapter_only_returns_known_errors(adapter, monkeypatch, output, code):
     result = calculate(*BIRTH)
     assert result["ok"] is False and result["error_code"] == code
     assert result["message"] and "PRIVATE" not in str(result) and "UNKNOWN" not in str(result)
+
+
+def test_modern_chart_reuses_decades(monkeypatch):
+    from hermes_ext.harujido.oracle_input import from_profile
+    from hermes_ext.harujido.oracle_method_adapters import adapt_ziwei
+
+    def unexpected(**kwargs):
+        pytest.fail("duplicate decade calculation")
+
+    monkeypatch.setattr(bridge, "calculate_ziwei_daxian", unexpected)
+    profile = dict(birth_date=BIRTH[0], birth_time=BIRTH[1], gender=BIRTH[2], timezone="Asia/Seoul")
+    card = adapt_ziwei(from_profile(profile))
+    assert len(card.facts["daxian"]) == 12 and card.facts["current_daxian"]
