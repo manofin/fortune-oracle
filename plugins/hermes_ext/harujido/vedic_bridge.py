@@ -108,9 +108,14 @@ def _calculate_vimshottari_dasha(
         maha = order[idx]
         rem = VIMSHOTTARI_PERIODS[maha] - left
     end_year = current_year + int(rem)
-    # simple antardasha approx (next in cycle, scaled proportion)
-    anta_idx = (idx + 1) % len(order)
-    anta_name = order[anta_idx]
+    # Antardashas start at the mahadasha lord; each lasts maha * sub / 120 years.
+    maha_elapsed = VIMSHOTTARI_PERIODS[maha] - rem
+    anta_end = 0.0
+    for offset in range(len(order)):
+        anta_name = order[(idx + offset) % len(order)]
+        anta_end += VIMSHOTTARI_PERIODS[maha] * VIMSHOTTARI_PERIODS[anta_name] / 120.0
+        if maha_elapsed < anta_end:
+            break
     return VimshottariDasha(
         mahadasha=maha,
         antardasha=anta_name,

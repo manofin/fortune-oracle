@@ -203,3 +203,18 @@ class TestBug04VimshottariCycle:
         assert nak.name == "Ashwini"
         # 거의 끝이므로 degree_in_nakshatra ≈ 13.33
         assert nak.degree_in_nakshatra > 13.0
+
+
+def test_antardasha_follows_vimshottari_proportions():
+    # Moon at 0 deg Ashwini: the whole 7-year Ketu mahadasha starts at birth.
+    start = _calculate_vimshottari_dasha(0.0, 2000, 2000)
+    assert (start.mahadasha, start.antardasha) == ("Ketu", "Ketu")
+    ketu_ketu = 7 * 7 / 120
+    for elapsed, expected in ((ketu_ketu - 0.001, "Ketu"), (ketu_ketu + 0.001, "Venus"),
+                              (ketu_ketu + 7 * 20 / 120 + 0.001, "Sun")):
+        lon = elapsed / 7 * (360 / 27)
+        # Advance the natal Moon to consume exactly `elapsed` years of the Ketu period.
+        dasha = _calculate_vimshottari_dasha(lon, 2000, 2000)
+        assert (dasha.mahadasha, dasha.antardasha) == ("Ketu", expected)
+    for maha, years in VIMSHOTTARI_PERIODS.items():
+        assert sum(years * sub / 120 for sub in VIMSHOTTARI_PERIODS.values()) == pytest.approx(years)
