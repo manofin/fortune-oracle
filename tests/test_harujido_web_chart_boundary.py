@@ -291,7 +291,9 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     assert all("formations" not in obj for obj in objects(chart))
     formations = full["ziwei"]["formations"]
     paid_rules = [rule for rule in formations["rules"] if rule["scope"] == "multi_palace"]
-    assert len(paid_rules) == 10
+    assert len(paid_rules) == 13
+    assert all({"conditions", "grade_hint", "palace_extras"}.isdisjoint(obj) for obj in objects(chart))
+    private_text.extend(rule["source"] for rule in paid_rules)
     private_text.append(formations["rule_version"])
     private_text.extend(rule[key] for rule in paid_rules for key in ("id", "label", "hanja"))
     private_text.extend(("자부동궁", "자부조원", "화탐", "령탐"))

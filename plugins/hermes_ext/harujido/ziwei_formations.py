@@ -83,7 +83,7 @@ _MULTI_RULES = (
           "명궁 삼방사정에서 칠살·파군·탐랑을 함께 보는 배치입니다.",
           "새로 시도하고 싶은 일 하나를 고르고 부담 없이 해볼 첫 단계를 정해 보세요.",
           (("칠살", "파군", "탐랑"),)),
-    _Rule("form_riyue_bingming", "일월 병·명", "日月並明",
+    _Rule("form_riyue_bingming", "해와 달이 함께 밝은 배치", "日月並明",
           "명궁 삼방사정에 있는 태양과 태음의 밝기가 각각 묘 또는 왕인 배치입니다.",
           "다른 사람과 생각을 나누는 시간과 혼자 정리하는 시간을 어떻게 배분하고 싶나요?",
           (("태양 묘왕", "태음 묘왕"),)),
@@ -199,12 +199,13 @@ def _placements(triad):
                 facts[name].append({"palace_id": palace_id, "star": name})
                 facts[palace_id + " " + name].append(facts[name][-1])
             unlocated = palace.get("unknown_aux_stars", [])
-            unknown.update(unlocated if _valid_aux_list(unlocated) else AUX_STAR_NAMES)
+            if not _valid_aux_list(unlocated):
+                unlocated = AUX_STAR_NAMES
         else:
-            unknown.update(AUX_STAR_NAMES)
-
+            unlocated = AUX_STAR_NAMES
+        unknown.update(unlocated)
         for name in ("천괴", "천월"):
-            if not _valid_aux_list(aux) or not _valid_aux_list(unlocated) or name in unlocated:
+            if name in unlocated:
                 unknown.add(palace_id + " " + name)
         if not found_lu and natal_lu != "":
             unknown.add(_LU)
@@ -223,7 +224,8 @@ def _modifiers(cards):
                     local.append(name)
                 else:
                     bonus.append(name)
-        harsh.extend(local)
+        if local:
+            harsh.append("·".join(local))
         if local and (card["id"] == "ming" or len(local) > 1 or card.get("main_stars")):
             tensions.append("·".join(local) + " 동궁")
         for star in _main_stars(card) or []:

@@ -238,3 +238,11 @@ def test_conditions_and_scope():
         assert bool(row["conditions"]["required"]) == (row["status"] == "detected")
         assert (row["grade_hint"] is None) == (row["status"] != "detected")
         assert not any(term in json.dumps(row, ensure_ascii=False) for term in FORBIDDEN_TERMS)
+
+
+def test_tension_distinguishes_one_palace_from_several():
+    placements = (("ming", "자미"), ("career", "천부"), ("career", "경양"), ("career", "화성"))
+    one = rules(palaces_with(placements))["form_zifu"]["conditions"]
+    assert one["tensions"] == ["경양·화성 동궁"]
+    two = rules(palaces_with(placements + (("travel", "지겁"),)))["form_zifu"]["conditions"]
+    assert "경양·화성·지겁 회조" in two["tensions"]
