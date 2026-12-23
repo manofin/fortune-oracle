@@ -15,14 +15,14 @@ def render_ziwei_board_css() -> str:
 .zw-grid{position:relative;display:grid;grid-template:repeat(4,1fr)/repeat(4,minmax(0,1fr));gap:1px;background:var(--control,#748374);border:1px solid var(--control,#748374)}
 .zw-board button{transition:none;color:inherit;font:inherit;cursor:pointer}
 .zw-grid>[data-branch],.zw-center{display:flex;align-items:center;justify-content:center;flex-direction:column;min-width:0;padding:5px 1px;text-align:center;background:var(--white,#fffdf7);border:0}
-.zw-grid span,.zw-grid b,.zw-grid i{position:relative;z-index:1;max-width:100%}
+.zw-grid span,.zw-grid b,.zw-grid i{position:relative;z-index:1;max-width:stretch}
 .zw-grid [data-sanfang]{box-shadow:inset 0 0 0 2px var(--green,#174d3d)}
 .zw-grid [data-selected],.zw-center{background:var(--soft,#e8ede3)}
 .zw-grid [data-selected]{outline:3px double var(--accent,#a6422d);outline-offset:-4px}
 .zw-center{grid-area:2/2/4/4;gap:.5em;padding:6px}
 .zw-board i{display:inline-block;font:inherit;font-weight:600;border:1px solid;border-radius:4px;padding:0 2px;margin:1px;color:var(--green,#174d3d)}
 .zw-board [data-period-badge]{border-style:dashed;color:var(--accent,#a6422d)}
-.zw-board svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;stroke:var(--accent,#a6422d);fill:var(--accent,#a6422d);opacity:.28}
+.zw-board svg{position:absolute;inset:0;width:stretch;height:stretch;pointer-events:none;stroke:var(--accent,#a6422d);fill:var(--accent,#a6422d);opacity:.28}
 .zw-board line{stroke-width:1.5;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
 .zw-tabs{display:flex;gap:4px;margin-block:12px}
 .zw-tabs button{flex:1;min-height:44px;background:var(--white,#fffdf7);border:1px solid var(--control,#748374);border-radius:5px}
@@ -64,11 +64,15 @@ def _svg(selected):
 
 
 def render_ziwei_board_html(ziwei_report, *, period_overlay=None, interactive=False,
-                            board_id="ziwei-board", caption=None) -> str:
+                            board_id="ziwei-board-grid", caption=None) -> str:
     """Overlay keys daxian/yearly map Korean star names to short labels, plus year/summary."""
     report = ziwei_report
     overlay = period_overlay or {}
-    encoded = _e(json.dumps(overlay, ensure_ascii=False, separators=(',', ':')))
+    if overlay.get("reference_date") and overlay.get("yearly"):
+        annual = overlay["yearly"]
+        overlay = {"year": overlay["reference_date"][:4], "summary": annual["ganzhi"],
+                   "yearly": {item["star"]: item["label"][1:] for item in annual["sihua"]}}
+    encoded = _e(json.dumps(overlay if interactive else {}, ensure_ascii=False, separators=(',', ':')))
     parts = [f'<div class="zw-board" data-ziwei-board id="{_e(board_id)}" data-overlays="{encoded}">']
     if caption:
         parts.append(f'<strong>{_e(caption)}</strong>')

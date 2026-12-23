@@ -38,6 +38,7 @@ from harujido_web.service import (  # noqa: E402
     calculate_bazi_from_profile, calculate_yongshen, calculate_ziwei_chart,
     evaluate_natal_markers, validate_birth,
 )
+from hermes_ext.harujido.ziwei_board_html import render_ziwei_board_css, render_ziwei_board_html  # noqa: E402
 from hermes_ext.harujido.bazi_runtime import reuse_runtime  # noqa: E402
 from hermes_ext.harujido.integrated_report import build_integrated_report  # noqa: E402
 from hermes_ext.harujido.new_year_monthly import build_monthly_reflection, localize_seun  # noqa: E402
@@ -421,7 +422,7 @@ def _cover(bundle, include_raw_birth, *, include_birth_date=False):
         <h3 id="toc-title">이 리포트의 구성</h3>
         <div class="grid">
           <div><h4>1부 성향</h4><ul>
-            <li>한눈에 보기</li><li>원국 요약</li>{"<li>자미두수 유년과 격국</li>" if bundle["ziwei"].get("period") else ""}{theme_items}
+            <li>한눈에 보기</li><li>원국 요약</li>{"<li>자미두수 12궁 명반</li><li>자미두수 유년과 격국</li>" if bundle["ziwei"].get("period") else ""}{theme_items}
           </ul></div>
           <div><h4>2부 시기</h4><ul>
             <li>{toc_dayun}</li><li>{year}년 12개월 흐름</li>
@@ -481,6 +482,16 @@ def _natal(bundle):
       <div class="card"><h3>{escape(summary["headline"])}</h3>{report_text}</div>
       {_paragraph(marker, "신살")}
       <h3>자미두수</h3>{ziwei_html}""")
+
+
+def _ziwei_board(bundle):
+    ziwei = bundle["ziwei"]
+    if not ziwei.get("period"):
+        return ""
+    board = render_ziwei_board_html(ziwei, period_overlay=ziwei.get("period"), interactive=False)
+    return _sheet("ziwei-board", "자미두수 12궁 명반",
+                  _paragraph("명궁에서 점선을 따라가면 함께 읽는 세 궁을 볼 수 있어요. "
+                             "각 궁의 나이는 대한의 허세 범위이며, 별 옆의 록·권·과·기는 생년 사화예요.") + board)
 
 
 def _ziwei_year(bundle):
@@ -714,11 +725,11 @@ def render_new_year_html(bundle, *, include_raw_birth=False, include_birth_date=
     integrated = bundle["integrated"]
     chapters = [c for c in integrated["chapters"] if c["group"] == "themes"]
     sections = (_cover(bundle, include_raw_birth, include_birth_date=include_birth_date),
-                _overview(bundle), _natal(bundle), _ziwei_year(bundle),
+                _overview(bundle), _natal(bundle), _ziwei_board(bundle), _ziwei_year(bundle),
                 *map(_chapter, chapters), _dayun(bundle), _months(bundle),
                 _worksheet(bundle), _basis(bundle), _limits(integrated))
     html = (f'<!doctype html><html lang="ko"><head><meta charset="utf-8">'
-            f'<title>{bundle["year"]} 하루지도</title><style>{_print_css()}</style></head>'
+            f'<title>{bundle["year"]} 하루지도</title><style>{_print_css()}{render_ziwei_board_css()}</style></head>'
             f'<body>{"".join(sections)}</body></html>')
     validate_html_report(html, bundle["profile"], raw_birth_allowed=include_raw_birth,
                          birth_date_allowed=include_birth_date)
@@ -1171,7 +1182,7 @@ def render_pdf_from_html(html, pdf_path, *, preview_dir=None):
               const pretendard = await document.fonts.load('10pt Pretendard', '하루지도 A4');
               const noto = await document.fonts.load('10pt "Noto Report"', '丁未');
               const width = document.documentElement.clientWidth;
-              const overflow = [...document.querySelectorAll('body, .sheet, table, .card, .method, td')]
+              const overflow = [...document.querySelectorAll('body, .sheet, table, .card, .method, td, .zw-grid, .zw-grid > div')]
                 .filter(element => element.scrollWidth > element.clientWidth).length;
               return {
                 replacement_chars: document.body.innerText.split('\uFFFD').length - 1,
@@ -1208,7 +1219,7 @@ def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=No
         previews = Path(tmp) / "previews" if preview_dir is not None else None
         browser_qa = render_pdf_from_html(html, candidate, preview_dir=previews)
         pdf = candidate.read_bytes()
-        expected_pages = 13 if bundle["ziwei"].get("period") else 12
+        expected_pages = 14 if bundle["ziwei"].get("period") else 12
         pdf_qa = validate_pdf_bytes(pdf, bundle["profile"], min_pages=expected_pages, max_pages=expected_pages,
                                     birth_date_allowed=include_birth_date)
         if previews is not None:

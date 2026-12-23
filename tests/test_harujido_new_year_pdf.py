@@ -41,6 +41,10 @@ def test_synthetic_adult_samples(name, profile):
     assert "<h2>현재 대운과 인생의 위치</h2>" in sheet(output, "dayun")
     assert bundle["ziwei"]["status"] == "ready"
     assert len(bundle["ziwei"]["palaces"]) == 12
+    assert output.count('<section class="sheet') == 14
+    board = sheet(output, "ziwei-board")
+    assert board.count("data-branch=") == 12 and "<button" not in board
+    assert "2027년 유년" in board and output.index(board) < output.index(sheet(output, "ziwei-year"))
     annual = sheet(output, "ziwei-year")
     assert all(term in annual for term in ("2027-03-01", "丁未", "화록", "화권", "화과", "화기", "대한 사화", "홍란", "천희"))
     assert annual.count("필수 배치") == min(3, sum(r["status"] == "detected" for r in bundle["ziwei"]["formations"]["rules"]))
@@ -210,7 +214,7 @@ def test_cover_cross_summary_privacy_and_notices(bundle):
     toc = re.search(r'<nav class="toc card".*?</nav>', sheet(html, "cover"), re.S)[0]
     assert "이 리포트의 구성" in toc and "1부 성향" in toc and "2부 시기" in toc
     assert re.findall(r"<li>(.*?)</li>", toc) == [
-        "한눈에 보기", "원국 요약", "자미두수 유년과 격국", "기질", "관계", "일과 공부", "돈과 시간",
+        "한눈에 보기", "원국 요약", "자미두수 12궁 명반", "자미두수 유년과 격국", "기질", "관계", "일과 공부", "돈과 시간",
         "현재 대운", "2027년 12개월 흐름", "분기별 실천 메모", "계산 근거", "용어와 한계",
     ]
     assert re.findall(r'<section class="sheet chapter"[^>]*>.*?<h2>(.*?)</h2>', html, re.S) == [
@@ -273,6 +277,8 @@ def test_unknown_clock_keeps_honest_limits():
     assert bundle["dayun"]["status"] == bundle["ziwei"]["status"] == "insufficient_input"
     html = pdf.render_new_year_html(bundle)
     assert "<th scope=\"col\">시주</th>" not in html
+    assert html.count('<section class="sheet') == 12
+    assert "자미두수 12궁 명반" not in html
     assert bundle["ziwei"]["reason"] in html
     assert "13:37" not in html
     assert len(bundle["seun"]["months"]) == 12
