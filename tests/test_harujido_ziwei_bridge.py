@@ -132,7 +132,13 @@ def test_invalid_gender_never_runs_node(monkeypatch, gender):
 @pytest.mark.parametrize("target,age,index", [("2025-01-28", 35, 2), ("2025-01-29", 36, 3)])
 def test_horoscope_selects_current_decade_and_transformations(target, age, index):
     facts = bridge.calculate_ziwei_chart("1990-05-17", "09:30", "male", target_date=target)
+    from hermes_ext.harujido.oracle_method_adapters import _normalize_ziwei_daxian
+
     assert facts["horoscope"]["nominal_age"] == age
+    rows, current = _normalize_ziwei_daxian(facts, "1990-05-17")
+    assert current["age"] == age
+    legacy = {"daxian": rows, "current_daxian": current}
+    assert _normalize_ziwei_daxian(legacy, "1990-05-17") == (rows, current)
     expected = facts["decadal_sihua"][str(index)]
     assert facts["current_daxian"]["ganzhi"] == expected["ganzhi"]
     assert facts["daxian_sihua"] == expected["sihua"]
@@ -172,7 +178,38 @@ def test_modern_chart_reuses_decades(monkeypatch):
     def unexpected(**kwargs):
         pytest.fail("duplicate decade calculation")
 
+    legacy = bridge.calculate_ziwei_daxian(*BIRTH)
     monkeypatch.setattr(bridge, "calculate_ziwei_daxian", unexpected)
     profile = dict(birth_date=BIRTH[0], birth_time=BIRTH[1], gender=BIRTH[2], timezone="Asia/Seoul")
     card = adapt_ziwei(from_profile(profile))
     assert len(card.facts["daxian"]) == 12 and card.facts["current_daxian"]
+    assert card.facts["daxian"] == legacy["daxian"]
+    assert card.facts["current_daxian"] == legacy["current_daxian"]
+    for row in card.facts["daxian"]:
+        assert all(isinstance(row[key], str) for key in ("ages", "ganzhi", "palace_name", "palace_branch"))
+        assert len(row["ages"].split("-")) == 2 and all(n.isdecimal() for n in row["ages"].split("-"))
+        assert set(row["sihua"]) == {"lu", "quan", "ke", "ji"}
+    current = card.facts["current_daxian"]
+    start, end = map(int, current["ages"].split("-"))
+    assert type(current["age"]) is int and start <= current["age"] <= end
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_decade_fallback_only_for_missing_list(monkeypatch, missing):
+    from unittest.mock import Mock
+    from hermes_ext.harujido.oracle_input import from_profile
+    from hermes_ext.harujido.oracle_method_adapters import adapt_ziwei
+
+    raw = bridge.calculate_ziwei_chart(*BIRTH)
+    raw["current_daxian"] = None
+    if missing:
+        raw["daxian"] = None
+    legacy = bridge.calculate_ziwei_daxian(*BIRTH)
+    fallback = Mock(return_value=legacy)
+    monkeypatch.setattr(bridge, "calculate_ziwei_daxian", fallback)
+    monkeypatch.setattr(bridge, "calculate_ziwei_chart", lambda **kwargs: raw)
+    profile = dict(birth_date=BIRTH[0], birth_time=BIRTH[1], gender=BIRTH[2], timezone="Asia/Seoul")
+    facts = adapt_ziwei(from_profile(profile)).facts
+    assert fallback.call_count == int(missing)
+    assert facts["daxian"] == legacy["daxian"]
+    assert facts.get("current_daxian") == (legacy["current_daxian"] if missing else None)

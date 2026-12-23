@@ -265,6 +265,44 @@ def adapt_vedic(
 # Ziwei adapter
 # ---------------------------------------------------------------------------
 
+def _normalize_ziwei_daxian(filtered_result, birth_date):
+    """Project the chart's selected decade onto the legacy extras schema."""
+    decades = filtered_result.get("daxian")
+    current = filtered_result.get("current_daxian")
+    if not decades:
+        return decades, None
+
+    transformations = filtered_result.get("decadal_sihua") or {}
+    rows = []
+    selected = None
+    for item in decades:
+        if isinstance(item.get("ages"), str) and "palace_branch" in item:
+            row = item
+        else:
+            span = item.get("range")
+            if not isinstance(span, list) or len(span) != 2 or not all(type(n) is int for n in span):
+                return [], None
+            if not all(key in item for key in ("index", "ganzhi", "palace_name", "branch")):
+                return [], None
+            start, end = span
+            row = {"ages": f"{start}-{end}", "ganzhi": item["ganzhi"],
+                   "palace_name": item["palace_name"], "palace_branch": item["branch"]}
+            sihua = transformations.get(str(item["index"]), {}).get("sihua")
+            if sihua:
+                row["sihua"] = dict(sihua)
+        rows.append(row)
+        if current and current.get("ages") == row["ages"]:
+            if "palace_branch" in current and type(current.get("age")) is int:
+                selected = current
+                continue
+            age = (filtered_result.get("horoscope") or {}).get("nominal_age")
+            if type(age) is not int:
+                year = (filtered_result.get("lunar") or {}).get("year")
+                age = datetime.now().year - (year if type(year) is int else int(birth_date[:4])) + 1
+            selected = {**row, "age": age}
+    return rows, selected
+
+
 def adapt_ziwei(inp: UnifiedOracleInput) -> OracleMethodCard:
     """Ziwei adapter.
 
@@ -380,8 +418,7 @@ def adapt_ziwei(inp: UnifiedOracleInput) -> OracleMethodCard:
 
     # A missing current decade is valid before the first period. Only legacy
     # charts without the decade list need a separate adapter call.
-    daxian = filtered_result.get("daxian")
-    current_daxian = filtered_result.get("current_daxian")
+    daxian, current_daxian = _normalize_ziwei_daxian(filtered_result, date_str)
     if daxian is None:
         try:
             from .ziwei_bridge import calculate_ziwei_daxian

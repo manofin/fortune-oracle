@@ -48,6 +48,10 @@ function getDaXianExtras(params) {
     chart = astro.bySolar(solar, timeIdx, gender || '男', true, 'zh-CN');
   }
 
+  return projectDaXian(chart);
+}
+
+function projectDaXian(chart) {
   const daxian = [];
   chart.palaces.forEach(p => {
     if (p.decadal && p.decadal.range) {
@@ -130,10 +134,11 @@ if (!process.stdin.isTTY) {
       const raw = JSON.parse(input.trim());
       const { birth_date, birth_time, gender } = raw;
       const timeIdx = getTimeIdx(birth_time);
-      const extras = getDaXianExtras({ solar: birth_date, timeIdx, gender: gender || '男' });
+      const chart = astro.bySolar(birth_date, timeIdx, gender || '男', true, 'zh-CN');
+      const extras = projectDaXian(chart);
       const currentYear = new Date().getFullYear();
-      const birthYear = parseInt((birth_date || '2000').split('-')[0], 10);
-      const age = currentYear - birthYear;
+      // Match the bridge's nominal age for calls without a target date.
+      const age = currentYear - chart.rawDates.lunarDate.lunarYear + 1;
       let current = null;
       for (const d of extras.daxian) {
         const [start, end] = d.ages.split('-').map(Number);
