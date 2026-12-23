@@ -87,3 +87,26 @@ def test_adapter_only_returns_known_errors(adapter, monkeypatch, output, code):
     result = calculate(*BIRTH)
     assert result["ok"] is False and result["error_code"] == code
     assert result["message"] and "PRIVATE" not in str(result) and "UNKNOWN" not in str(result)
+
+
+@pytest.mark.parametrize("changes", [
+    {"birth_time": value} for value in ("24:00", "25:00", "09:60", "", "9:0", "09:00x")
+] + [
+    {"birth_date": value} for value in ("2025-02-30", "2025-02-29", "2025-04-31")
+] + [
+    {"calendar": "other"},
+    {"calendar": "lunar", "birth_date": "2025-1-1", "is_leap_month": True},
+    {"calendar": "lunar", "birth_date": "2024-12-30"},
+])
+def test_invalid_chart_inputs(changes):
+    params = dict(zip(("birth_date", "birth_time", "gender"), BIRTH))
+    params.update(changes)
+    result = bridge.calculate_ziwei_chart(**params)
+    assert not result["ok"] and result["error_code"] == "INVALID_INPUT"
+    assert params["birth_date"] not in str(result)
+
+
+def test_unpadded_chart_inputs():
+    result = bridge.calculate_ziwei_chart("2024-2-29", "9:00", "female")
+    assert result["effective_solar_date"] == "2024-02-29"
+    assert result["input"]["gender"] == "女"

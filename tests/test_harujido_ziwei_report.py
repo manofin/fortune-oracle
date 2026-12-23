@@ -458,3 +458,18 @@ def test_real_iztro_bridge_produces_valid_twelve_palaces_for_synthetic_profiles(
     assert male["current_daxian"]["palace_id"] != female["current_daxian"]["palace_id"]
     _assert_safe_report_text(male)
     _assert_safe_report_text(female)
+
+
+@pytest.mark.parametrize("date,calendar,next_day", [
+    ("2000-01-31", "solar", "2000-02-01"),
+    ("2025-01-28", "solar", "2025-01-29"),
+    ("2024-12-29", "lunar", "2025-01-29"),
+])
+def test_late_zi_uses_next_solar_day(date, calendar, next_day):
+    late = calculate_ziwei_chart(date, "23:30", "男", calendar=calendar)
+    early = calculate_ziwei_chart(next_day, "00:30", "male")
+    assert late["late_zi_rolled_over"] is True
+    assert early["late_zi_rolled_over"] is False
+    assert late["effective_solar_date"] == next_day
+    for key in ("solar", "lunar", "stars", "aux_stars", "sihua", "brightness", "daxian", "ming_gong"):
+        assert late[key] == early[key]
