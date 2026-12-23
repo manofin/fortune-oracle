@@ -23,6 +23,7 @@ from hermes_ext.harujido.natal_marker_narrative import build_natal_marker_readin
 from hermes_ext.harujido.natal_markers import evaluate_natal_markers
 from hermes_ext.harujido.qimen_report import build_qimen_now_report
 from hermes_ext.harujido.ziwei_bridge import calculate_ziwei_chart
+from hermes_ext.harujido.ziwei_solar import resolve_ziwei_birth_clock
 from hermes_ext.harujido.ziwei_report import build_ziwei_report
 
 from .chart_boundary import (
@@ -361,11 +362,17 @@ def chart(profile, now=None):
     if result.ok is not True or not result.eight_char or not result.elements:
         return {"ok": False, "computed": False, "text": "계산 결과가 아님\n팔자 계산을 완료하지 못했습니다. 출생정보를 확인해 주세요."}
     ziwei_raw = None
+    clock = None
     if profile.get("birth_time") and profile.get("gender") in ("male", "female"):
         try:
+            clock = resolve_ziwei_birth_clock(
+                profile["birth_date"], profile["birth_time"], timezone_name=profile.get("timezone") or "Asia/Seoul",
+                longitude=profile.get("solar_longitude"), use_true_solar_time=profile.get("use_true_solar_time"),
+                birth_time_precision=profile.get("birth_time_precision", "exact"),
+            )
             ziwei_raw = calculate_ziwei_chart(
-                birth_date=profile["birth_date"],
-                birth_time=profile["birth_time"],
+                birth_date=clock["effective_birth_date"],
+                birth_time=clock["effective_birth_time"],
                 gender=profile["gender"],
                 target_date=today.isoformat(),
             )
@@ -379,6 +386,10 @@ def chart(profile, now=None):
     ziwei = build_ziwei_report(ziwei_raw, birth_date=profile.get("birth_date"),
                                birth_time=profile.get("birth_time"), gender=profile.get("gender"),
                                reference_date=today.isoformat())
+    if clock and clock["applied"] and ziwei.get("status") == "ready":
+        ziwei["basis"] = "iztro_12palaces_true_solar_time"
+        if clock["dst_notice"]:
+            ziwei["basis"] += " (" + clock["dst_notice"]["message"] + ")"
     free = {"dayun": free_dayun(dayun), "seun": free_seun(seun), "ziwei": free_ziwei(ziwei)}
     notice = {}
     warnings = result.warnings

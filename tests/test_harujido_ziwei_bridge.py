@@ -161,3 +161,16 @@ def test_late_zi_in_real_leap_month():
     facts = bridge.calculate_ziwei_chart("2025-6-1", "23:59", "女", calendar="lunar", is_leap_month=True)
     assert facts["effective_solar_date"] == "2025-07-26"
     assert facts["lunar"] == {"year": 2025, "month": 6, "day": 2, "isLeap": True}
+
+
+def test_modern_chart_reuses_decades(monkeypatch):
+    from hermes_ext.harujido.oracle_input import from_profile
+    from hermes_ext.harujido.oracle_method_adapters import adapt_ziwei
+
+    def unexpected(**kwargs):
+        pytest.fail("duplicate decade calculation")
+
+    monkeypatch.setattr(bridge, "calculate_ziwei_daxian", unexpected)
+    profile = dict(birth_date=BIRTH[0], birth_time=BIRTH[1], gender=BIRTH[2], timezone="Asia/Seoul")
+    card = adapt_ziwei(from_profile(profile))
+    assert len(card.facts["daxian"]) == 12 and card.facts["current_daxian"]
