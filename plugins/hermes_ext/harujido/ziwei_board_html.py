@@ -13,9 +13,9 @@ def render_ziwei_board_css() -> str:
     return rules + """\
 .zw-board{color:var(--ink,#192f29);background:var(--white,#fffdf7);font:inherit;font-size:clamp(12px,2vw,15px);line-height:1.45;overflow-wrap:anywhere;break-inside:avoid}
 .zw-grid{position:relative;display:grid;grid-template:repeat(4,1fr)/repeat(4,minmax(0,1fr));gap:1px;background:var(--control,#748374);border:1px solid var(--control,#748374)}
-.zw-board button{color:inherit;font:inherit;cursor:pointer}
+.zw-board button{transition:none;color:inherit;font:inherit;cursor:pointer}
 .zw-grid>[data-branch],.zw-center{display:flex;align-items:center;justify-content:center;flex-direction:column;min-width:0;padding:5px 1px;text-align:center;background:var(--white,#fffdf7);border:0}
-.zw-grid span,.zw-grid b{max-width:100%}
+.zw-grid span,.zw-grid b,.zw-grid i{position:relative;z-index:1;max-width:100%}
 .zw-grid [data-sanfang]{box-shadow:inset 0 0 0 2px var(--green,#174d3d)}
 .zw-grid [data-selected],.zw-center{background:var(--soft,#e8ede3)}
 .zw-grid [data-selected]{outline:3px double var(--accent,#a6422d);outline-offset:-4px}

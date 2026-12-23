@@ -971,6 +971,10 @@ def create_app(config=None):
     @app.get("/favicon.ico", defaults={"filename": "icons/favicon.ico"})
     @app.get("/favicon.svg", defaults={"filename": "icons/favicon.svg"})
     @app.get("/apple-touch-icon.png", defaults={"filename": "icons/apple-touch-icon.png"})
+    @app.get("/static/ziwei-board.js")
+    def ziwei_board_script():
+        return asset("ziwei-board.js")
+
     @app.get("/assets/<path:filename>", endpoint="static")
     def asset(filename):
         relative = Path(filename)
