@@ -59,7 +59,7 @@ window.HarujidoGlossaryData = Object.freeze([
     "term": "시지",
     "system": "bazi",
     "system_label": "사주 용어",
-    "description": "사주에서 태어난 시 기둥의 아래 글자로, 하루 중 출생 시간대를 담는 자리예요. 시각을 알 때만 계산하며 기질의 세밀한 면과 날마다의 흐름 연결을 살펴요."
+    "description": "사주에서 태어난 시 기둥의 아래 글자로, 하루 중 출생 시간대를 담는 자리예요. 시각을 알 때만 계산하며 기질의 세밀한 면을 살펴요."
   },
   {
     "term": "년간",
@@ -89,7 +89,7 @@ window.HarujidoGlossaryData = Object.freeze([
     "term": "시주",
     "system": "bazi",
     "system_label": "사주 용어",
-    "description": "사주에서 태어난 시각을 나타내는 두 글자 기둥으로, 두 시간 단위 시진으로 정해요. 정확한 시각을 알 때만 계산하며 기질의 세밀한 면과 대운을 살필 때 써요."
+    "description": "사주에서 태어난 시각을 나타내는 두 글자 기둥으로, 두 시간 단위 시진으로 정해요. 정확한 시각을 알 때만 계산하며 기질의 세밀한 면을 살필 때 써요."
   },
   {
     "term": "오행",

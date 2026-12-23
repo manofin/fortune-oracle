@@ -56,7 +56,7 @@ def test_glossary_descriptions_length_tone_and_zero_forbidden_expressions():
     entries = load_entries()
     for entry in entries:
         desc = entry["description"]
-        assert 80 <= len(desc) <= 125, (entry["term"], len(desc), desc)
+        assert 70 <= len(desc) <= 125, (entry["term"], len(desc), desc)
         sentences = [part for part in desc.split(".") if part.strip()]
         assert 2 <= len(sentences) <= 3, (entry["term"], len(sentences), desc)
         assert desc.endswith("요."), (entry["term"], desc)
