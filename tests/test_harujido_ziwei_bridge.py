@@ -120,3 +120,28 @@ def test_lucun_traditional_spelling():
         assert "綠存" not in mapping
     assert "綠存" not in bridge.BRIDGE_SCRIPT.read_text(encoding="utf-8")
     assert "녹존" in bridge.calculate_ziwei_chart(*BIRTH)["aux_stars"]
+
+
+@pytest.mark.parametrize("gender", [None, "unknown", "", "Male"])
+def test_invalid_gender_never_runs_node(monkeypatch, gender):
+    monkeypatch.setattr(bridge, "_run_adapter", lambda *_: pytest.fail("unexpected Node call"))
+    assert bridge.calculate_ziwei_chart(*BIRTH[:2], gender)["error_code"] == "INVALID_INPUT"
+
+
+@pytest.mark.parametrize("target,age,index", [("2025-01-28", 35, 2), ("2025-01-29", 36, 3)])
+def test_horoscope_selects_current_decade_and_transformations(target, age, index):
+    facts = bridge.calculate_ziwei_chart("1990-05-17", "09:30", "male", target_date=target)
+    assert facts["horoscope"]["nominal_age"] == age
+    expected = facts["decadal_sihua"][str(index)]
+    assert facts["current_daxian"]["ganzhi"] == expected["ganzhi"]
+    assert facts["daxian_sihua"] == expected["sihua"]
+
+
+def test_legacy_lunar_age_and_no_guess_outside_horoscope():
+    facts = {"lunar": {"year": bridge.datetime.date.today().year - 35},
+             "daxian": [{"index": 0, "range": [36, 45], "ganzhi": "甲子"}]}
+    bridge._enrich_ziwei_facts(facts, "2000-01-01")
+    assert facts["current_daxian"]["ages"] == "36-45"
+    facts.update(horoscope={"nominal_age": 1, "decadal_index": None}, daxian_sihua={"lu": "stale"})
+    bridge._enrich_ziwei_facts(facts, "2000-01-01")
+    assert "current_daxian" not in facts and "daxian_sihua" not in facts
