@@ -204,8 +204,9 @@ def assert_report_grid(report, *, unknown_time=False):
         if expected == "unavailable":
             assert "출생시각" in row["reason"] and "제외" in row["reason"]
 
+    expected_themes = {t for _, t in cells}
     chapters = [chapter for chapter in report["chapters"] if chapter["group"] == "themes"]
-    assert Counter(c["id"] for c in chapters) == Counter(THEMES)
+    assert Counter(c["id"] for c in chapters) == Counter(expected_themes)
     assert Counter(t["id"] for t in report["themes"]) == Counter(THEMES)
     evidence = {e["id"]: e for e in report["evidence"]}
     assert len(evidence) == len(report["evidence"])
@@ -224,6 +225,9 @@ def assert_report_grid(report, *, unknown_time=False):
                 assert fact["method"] == claim["method"] and fact["value"] and fact["label"], claim["id"]
                 linked.add(anchor)
 
+        if not claims:
+            assert all(c["id"] != theme_id for c in chapters), theme_id
+            continue
         chapter = next(c for c in chapters if c["id"] == theme_id)
         assert set(chapter["claim_ids"]) == set(claim_ids)
         systems = [b["system"] for b in chapter["paragraph_blocks"] if b["system"] != "cross"]

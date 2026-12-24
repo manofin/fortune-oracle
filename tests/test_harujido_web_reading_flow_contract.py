@@ -83,6 +83,21 @@ def test_inline_terms_expand_and_glossary_count_matches_the_dictionary():
     assert f"자주 나오는 말 {len(terms)}가지" in read("index.html")
 
 
+def test_empty_state_explains_first_step_and_updates_by_requested_tab():
+    html = read("index.html")
+    assert 'id="empty-state-guide"' in html
+    assert "생년월일을 입력하면 내 성향과 오늘·내일·이번 달 풀이를 무료로 바로 볼 수 있어요." in html
+    app = read("app.js")
+    assert "EMPTY_STATE_GUIDES" in app
+    assert "result.chapters.length < 3 || result.chapters.length > 8" in app
+    for phrase in (
+        "생년월일을 입력하면 오늘의 키워드와 해석 지수를 바로 볼 수 있어요.",
+        "생년월일을 입력하면 내일의 키워드와 해석 지수를 바로 볼 수 있어요.",
+        "생년월일을 입력하면 이번 달 날짜별 흐름 차트를 바로 볼 수 있어요.",
+    ):
+        assert phrase in app
+
+
 def test_the_bar_answer_is_announced_outside_the_hidden_bar():
     html = read("index.html")
     start, status = html.index('<div id="read-cta"'), html.index('<p id="read-cta-status"')

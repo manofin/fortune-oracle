@@ -509,7 +509,9 @@ def build_integrated_report(profile=None, *, include_personal_fact=False):
     def story_parts(name):
         chapters = build_chapters(themes, methods, list(findings.evidence.values()), limitations, METHODS,
                                   scopes, limitation_methods, reader_name=name)
-        return build_lead(chapters, reader_name=name), chapters
+        present = {c["id"] for c in chapters if c["group"] == "themes"}
+        missing = [t["id"] for t in themes if t["id"] not in present]
+        return build_lead(chapters, reader_name=name, missing_themes=missing), chapters
 
     # The lead, intro and limits can address the reader on their own screen.
     # The shareable story and summary use the anonymous versions.
@@ -520,17 +522,18 @@ def build_integrated_report(profile=None, *, include_personal_fact=False):
     # systems actually cast a vote, so use its counts in the list view as well.
     by_theme = {c["id"]: c["paragraph_blocks"][0] for c in plain_chapters if c["group"] == "themes"}
     for theme in themes:
-        core = by_theme[theme["id"]]
-        if not theme["claims"]:
+        if not theme["claims"] or theme["id"] not in by_theme:
             theme["summary"] = "현재 계산 자료로 이 주제를 해석하지 않아요."
-        elif core["system_count"] == 1:
-            theme["summary"] = "현재 한 체계의 근거만 있어 체계 간 공통점은 판단하지 않아요."
         else:
-            prefix = f"{core['headline']} · " if core["mode"] == "tie" else ""
-            theme["summary"] = prefix + core["basis_line"]
-            if len(summary) < 3:
-                # The divided reading already names the chapter.
-                summary.append(theme["summary"] if core["mode"] == "divided" else f"{theme['title']}: {theme['summary']}")
+            core = by_theme[theme["id"]]
+            if core["system_count"] == 1:
+                theme["summary"] = "현재 한 체계의 근거만 있어 체계 간 공통점은 판단하지 않아요."
+            else:
+                prefix = f"{core['headline']} · " if core["mode"] == "tie" else ""
+                theme["summary"] = prefix + core["basis_line"]
+                if len(summary) < 3:
+                    # The divided reading already names the chapter.
+                    summary.append(theme["summary"] if core["mode"] == "divided" else f"{theme['title']}: {theme['summary']}")
     if len(summary) == 1:
         summary.append("공통 해석을 억지로 만들지 않고, 확인된 관점과 제한사항을 함께 보여 드릴게요.")
     # Change the presentation only. All participating systems still count in each chapter.

@@ -94,7 +94,7 @@ def test_all_rendered_narratives(monkeypatch, day, clock, gender):
     markers = chart["natal_marker_reading"]
     assert [line["id"] for line in summary["lines"]] == ["strength", "tension", "balance"]
     assert markers["summary"]["text"] and markers["groups"]
-    assert report["cross_summary"] and len(report["chapters"]) == 7
+    assert report["cross_summary"] and len(report["chapters"]) == (7 if clock else 6)
     assert "안정감" not in str(report["lead"])
     for value in (report, summary, markers):
         for text in set(narrative_strings(value)):

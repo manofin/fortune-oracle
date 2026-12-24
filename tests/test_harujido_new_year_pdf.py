@@ -277,7 +277,11 @@ def test_unknown_clock_keeps_honest_limits():
     assert bundle["dayun"]["status"] == bundle["ziwei"]["status"] == "insufficient_input"
     html = pdf.render_new_year_html(bundle)
     assert "<th scope=\"col\">시주</th>" not in html
-    assert html.count('<section class="sheet') == 12
+    assert html.count('<section class="sheet') == 11
+    assert "<li>돈과 시간</li>" not in sheet(html, "cover")
+    assert 'id="resources"' not in html
+    assert "계산 근거 없음" not in html
+    assert "돈과 시간은 계산 근거가 없어 뺐어요." in sheet(html, "overview")
     assert "자미두수 12궁 명반" not in html
     assert bundle["ziwei"]["reason"] in html
     assert "13:37" not in html
@@ -330,10 +334,36 @@ def test_cover_discloses_missing_gender_and_ephemeris():
 def test_unknown_clock_on_solar_term_boundary_only_claims_confirmed_pillars():
     bundle = pdf.assemble_new_year_report({"birth_date": "1990-06-06", "unknown_time": True}, allow_partial=True)
     assert set(bundle["eight_char"]) == {"year", "day"}
-    cover = sheet(pdf.render_new_year_html(bundle), "cover")
+    html = pdf.render_new_year_html(bundle)
+    assert html.count('<section class="sheet') == 10
+    cover = sheet(html, "cover")
+    assert "<li>일과 공부</li>" not in cover and "<li>돈과 시간</li>" not in cover
+    assert 'id="work"' not in html and 'id="resources"' not in html
+    assert "일과 공부, 돈과 시간은 계산 근거가 없어 뺐어요." in sheet(html, "overview")
     assert "출생시각 미상으로 시주를 제외했습니다." in cover
     assert "절기 경계가 겹쳐 확인된 년주·일주만으로 계산했습니다." in cover
     assert "3주 기준" not in cover
+
+
+@pytest.mark.parametrize("profile,expected_pages", [
+    ({"birth_date": "1990-06-15", "unknown_time": True, "gender": "male"}, 11),
+    ({"birth_date": "1990-06-06", "unknown_time": True}, 10),
+])
+def test_report_files_validates_dynamic_partial_page_count(monkeypatch, tmp_path, profile, expected_pages):
+    bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
+    rendered = {"pages": expected_pages}
+
+    def fake_render(_html, pdf_path, *, preview_dir=None):
+        pdf_path.write_bytes(_pdf_fixture(count=rendered["pages"], content=b"BT (ok) Tj ET"))
+        return {"external_requests": 0}
+
+    monkeypatch.setattr(pdf, "render_pdf_from_html", fake_render)
+    qa = pdf._report_files(bundle, tmp_path / "partial.pdf")
+    assert qa["passed"] is True and qa["pages"] == expected_pages
+
+    rendered["pages"] = 12
+    with pytest.raises(ValueError, match=f"{expected_pages}~{expected_pages}"):
+        pdf._report_files(bundle, tmp_path / "wrong.pdf")
 
 
 @pytest.mark.parametrize("date,leap,solar,label", [

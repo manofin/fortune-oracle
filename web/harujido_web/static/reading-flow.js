@@ -62,6 +62,7 @@ window.HarujidoReadingFlow = (() => {
     saju: ["사주", "사주팔자"], ziwei: ["자미", "자미두수"], western: ["점성술", "서양 점성술"],
     vedic: ["베딕", "베딕 점성술"], qimen: ["기문", "기문둔갑"]};
   const SYSTEM_ORDER = ["saju", "ziwei", "western", "vedic", "qimen"];  // badges always read in this order
+  const COUNT_WORD = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯"};
   const EVIDENCE_HEADINGS = {
     evidence: "계산 근거",
     majority: "큰 줄기에서 본 근거", minority: "다른 시각 · 소수 의견", split: "여러 방향을 짚은 체계 · 집계 제외",
@@ -417,9 +418,12 @@ window.HarujidoReadingFlow = (() => {
   }
 
   function tocMarkup(chapters) {
+    const themeChapters = chapters.filter(chapter => chapter.group === "themes");
+    const themeCount = themeChapters.length;
+    const themeCountLabel = COUNT_WORD[themeCount] ? `${COUNT_WORD[themeCount]} 장` : `${themeCount}장`;
     const groups = [
       {id: "start", label: "들어가며"},
-      {id: "themes", label: "성향 네 장"},
+      {id: "themes", label: `성향 ${themeCountLabel}`},
       {id: "close", label: "근거와 범위"},
     ];
     const nav = $("reading-toc");
@@ -468,7 +472,17 @@ window.HarujidoReadingFlow = (() => {
     nav.hidden = false;
     // The report is free in full. Keep the paid outline in its own card.
     const note = $("reading-toc-note");
-    if (note) note.hidden = false;
+    if (note) {
+      const titles = themeChapters.map(chapter => chapter.title).filter(Boolean);
+      const countText = COUNT_WORD[titles.length] ? `${COUNT_WORD[titles.length]} 장` : `${titles.length}장`;
+      const lead = document.createElement("strong");
+      lead.textContent = "지금 리포트 · 전 장 무료";
+      const body = titles.length
+        ? ` 출생 정보로 풀이한 성향을 ${titles.join(", ")} ${countText}에서 비교해요.`
+        : " 출생 정보로 확인된 성향 풀이를 보여 드려요.";
+      note.replaceChildren(lead, document.createTextNode(body));
+      note.hidden = false;
+    }
   }
 
   function leadMarkup(result, scope) {
@@ -527,11 +541,10 @@ window.HarujidoReadingFlow = (() => {
       const fold = document.createElement("details");
       fold.className = "cross-summary-fold";
       const toggle = document.createElement("summary");
-      const countWord = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯"};
       toggle.textContent = singleSystem
         ? `${onlyLabel} 요약과 제외 사유 보기`
-        : (isCrossBlock && countWord[systems.length]
-          ? `${countWord[systems.length]} 체계 교차 요약 보기` : "교차 요약 보기");
+        : (isCrossBlock && COUNT_WORD[systems.length]
+          ? `${COUNT_WORD[systems.length]} 체계 교차 요약 보기` : "교차 요약 보기");
       box.setAttribute("aria-label", singleSystem ? `한 줄 요약과 ${onlyLabel} 요약` : "한 줄 요약과 교차 요약");
       fold.append(toggle, anchor, boundaries);
       if (hasSupport) {

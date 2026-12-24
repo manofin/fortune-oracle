@@ -363,6 +363,11 @@ def _birth_date_label(profile):
     return f"음력 {lunar}({solar})"
 
 
+def _theme_chapters(integrated):
+    return [chapter for chapter in integrated["chapters"]
+            if chapter["group"] == "themes" and chapter.get("claim_ids") != []]
+
+
 def _cover(bundle, include_raw_birth, *, include_birth_date=False):
     year, profile = bundle["year"], bundle["profile"]
     annual = bundle["seun"]["seun"]
@@ -377,7 +382,7 @@ def _cover(bundle, include_raw_birth, *, include_birth_date=False):
         raw = _paragraph(_birth_date_label(profile), "입력한 생일")
     methods = bundle["integrated"]["methods"]
     theme_items = "".join(f'<li>{escape(chapter["title"])}</li>'
-                          for chapter in bundle["integrated"]["chapters"] if chapter["group"] == "themes")
+                          for chapter in _theme_chapters(bundle["integrated"]))
     used = [m["method"] for m in methods if m["used_in_reading"]]
     omitted = {}
     unknown_time = not profile["birth_time"]
@@ -737,7 +742,7 @@ def _limits(integrated):
 def render_new_year_html(bundle, *, include_raw_birth=False, include_birth_date=False):
     """Render a standalone local print document and check its contents."""
     integrated = bundle["integrated"]
-    chapters = [c for c in integrated["chapters"] if c["group"] == "themes"]
+    chapters = _theme_chapters(integrated)
     sections = (_cover(bundle, include_raw_birth, include_birth_date=include_birth_date),
                 _overview(bundle), _natal(bundle), _ziwei_board(bundle), _ziwei_year(bundle),
                 *map(_chapter, chapters), _dayun(bundle), _months(bundle),
@@ -1225,6 +1230,11 @@ def _write_text(path, text):
     path.write_text(text, encoding="utf-8")
 
 
+def _expected_page_count(bundle):
+    ziwei_pages = 2 if bundle["ziwei"].get("period") else 0
+    return 8 + ziwei_pages + len(_theme_chapters(bundle["integrated"]))
+
+
 def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=None, include_birth_date=False):
     html = render_new_year_html(bundle, include_birth_date=include_birth_date)
     html_qa = validate_html_report(html, bundle["profile"], birth_date_allowed=include_birth_date)
@@ -1233,7 +1243,7 @@ def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=No
         previews = Path(tmp) / "previews" if preview_dir is not None else None
         browser_qa = render_pdf_from_html(html, candidate, preview_dir=previews)
         pdf = candidate.read_bytes()
-        expected_pages = 14 if bundle["ziwei"].get("period") else 12
+        expected_pages = _expected_page_count(bundle)
         pdf_qa = validate_pdf_bytes(pdf, bundle["profile"], min_pages=expected_pages, max_pages=expected_pages,
                                     birth_date_allowed=include_birth_date)
         if previews is not None:

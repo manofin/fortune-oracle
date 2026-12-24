@@ -165,6 +165,8 @@
 .offer-scope, .offer-status, #offer-note { font-size: .875rem; color: var(--muted); }
 .offer-price { border-top: 1px solid var(--line); padding-top: 1.25rem; margin-bottom: .25rem; display: flex; align-items: baseline; justify-content: space-between; font-weight: 600; }
 .offer-price strong { font-size: 1.6rem; color: var(--green); letter-spacing: -.04em; }
+.offer-status { margin-top: 0; }
+.offer-status strong { font-size: 1.25rem; color: var(--green); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .year-offer button { width: 100%; margin: .6rem 0; }
 .year-offer .sample-interest-button:not(:disabled) { color: var(--on-green); background: var(--green); }
 #year-share {

@@ -1308,7 +1308,7 @@ function validStory(result) {
   if (!object(result.lead) || typeof result.lead.conclusion !== "string" || typeof result.lead.analogy !== "string"
       || !Array.isArray(result.lead.boundary) || result.lead.boundary.length !== 3
       || !result.lead.boundary.every(item => object(item) && typeof item.label === "string" && typeof item.text === "string")) return false;
-  if (!Array.isArray(result.chapters) || result.chapters.length < 6 || result.chapters.length > 8) return false;
+  if (!Array.isArray(result.chapters) || result.chapters.length < 3 || result.chapters.length > 8) return false;
   const ids = new Set();
   const groups = new Set(["start", "themes", "close"]);
   let expected = 1;
@@ -3492,10 +3492,26 @@ function setArrowLabel(node, text, arrow) {
   icon.textContent = arrow;
   node.replaceChildren(document.createTextNode(text + " "), icon);
 }
+const EMPTY_STATE_GUIDES = {
+  get default() {
+    return integratedEnabled
+      ? "생년월일을 입력하면 내 성향과 오늘·내일·이번 달 풀이를 무료로 바로 볼 수 있어요."
+      : "생년월일을 입력하면 오늘·내일·이번 달 풀이를 무료로 바로 볼 수 있어요.";
+  },
+  today: "생년월일을 입력하면 오늘의 키워드와 해석 지수를 바로 볼 수 있어요.",
+  tomorrow: "생년월일을 입력하면 내일의 키워드와 해석 지수를 바로 볼 수 있어요.",
+  month: "생년월일을 입력하면 이번 달 날짜별 흐름 차트를 바로 볼 수 있어요.",
+};
 function syncEntryLabels() {
   const labels = ENTRY_LABELS[plannedSubmitView()] || ENTRY_LABELS[defaultView];
   setArrowLabel($("save-button"), labels.save, "↗");
   setArrowLabel($("wizard-submit"), labels.wizard, "→");
+  const guide = $("empty-state-guide");
+  if (guide) {
+    const requested = requestedEntryView();
+    guide.textContent = (requested && Object.hasOwn(EMPTY_STATE_GUIDES, requested))
+      ? EMPTY_STATE_GUIDES[requested] : EMPTY_STATE_GUIDES.default;
+  }
 }
 syncEntryLabels();
 
