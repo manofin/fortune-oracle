@@ -65,7 +65,7 @@ def test_page_is_public_and_lists_sources_without_a_session(app):
         assert lot["text"] in page and lot["translation"] in page
     assert all(f'href="{url}"' in page for url in yut.SOURCES.values())
     # The page separates the book from the site's own words and states what is unchecked.
-    assert "하루지도가 새로 썼어요" in page and "아직 대조하지 못했어요" in page
+    assert "우리말 풀이는 하루지도가 옮겼고" in page and "아직 대조하지 못했어요" in page
     assert client.get("/assets/share/yut.png").status_code == 200
     assert {(r["view"], r["count"]) for r in read_counts(app.config["WEB_STORE"])} == {("yut_v1", 2)}
 
@@ -92,3 +92,14 @@ def test_page_font_and_home_core_cover_the_page_without_other_downloads():
     copy = "".join((STATIC / name).read_text(encoding="utf-8") for name in ("yut.html", "yut.js", "../yut_lots.json"))
     missing = {char for char in copy if ord(char) >= 32 and not any(ord(char) in face for face in faces)}
     assert not missing, sorted(missing)
+
+
+def test_readings_are_consistent_and_no_lot_is_graded_by_us():
+    readings = {}
+    for lot in yut.LOTS:
+        for char, sound in zip(lot["text"], lot["reading"], strict=True):
+            readings.setdefault(char, set()).add(sound)
+        assert not re.search("길하|길흉|불길|흉하|대길|운이", lot["suggestion"]), lot["throws"]
+    # Only 龍 changes, by the initial-sound rule: 용입대해 but 어변성룡.
+    assert {char: sounds for char, sounds in readings.items() if len(sounds) > 1} == {"龍": {"용", "룡"}}
+    assert readings["復"] == {"부"} and readings["龜"] == {"귀"}
