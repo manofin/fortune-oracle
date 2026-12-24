@@ -68,7 +68,7 @@
       </section>
 
       {% set sample_name = "서준" %}
-      {% set sheets = [(11, "12개월 흐름"), (1, "표지"), (2, "한 해 요약")] %}
+      {% set sheets = [(11, "주요 시기"), (1, "표지"), (2, "한 해 요약")] %}
       <section class="year-book" aria-labelledby="sp-title-new_year_2027_v1">
         <button type="button" data-sample-open="new_year_2027_v1" class="book-open" hidden>
           <span class="book-art" aria-hidden="true">
@@ -81,12 +81,13 @@
         </button>
         <div class="book-caption">
           <h2 id="sp-title-new_year_2027_v1">2027 나의 한 해 사용설명서</h2>
-          <p>14쪽 PDF <span>·</span> <strong>14,900원</strong> <span>·</span> 판매 준비 중</p>
+          <p>15쪽 PDF <span>·</span> <strong>14,900원</strong> <span>·</span> 판매 준비 중</p>
         </div>
         <dl class="report-comparison" aria-label="무료 키워드와 개인 리포트 비교">
           <dt>무료 키워드</dt><dd>눈여겨볼 한 달과 해 볼 일 한 가지</dd>
           <dt>무료 예시</dt><dd>가상 인물 {{ sample_name }} 님의 {{ sheets|map(attribute=0)|join('·') }}쪽</dd>
-          <dt>유료 PDF</dt><dd>내 대운표(10쪽)와 매달 해 볼 일(11쪽)<br>분기별 질문과 실천 기록란(12쪽)</dd>
+          <dt>유료 PDF</dt><dd>힘을 모을 때와 점검할 때(11쪽)<br>대운표(10쪽), 매달·분기 실천(12·13쪽)</dd>
+          <dt>달력 파일</dt><dd>주요 시기의 시작일 (.ics)</dd>
         </dl>
       </section>
     </div>
@@ -105,7 +106,7 @@
             {% for n, label in sheets %}
             <div class="print-sheet" id="sheet-{{ n }}">
               {% if n == 11 %}
-              <p class="month-intro">입춘부터 12개월간 매달 해 볼 일을 담았어요.</p>
+              <p class="month-intro">결정을 앞두고 한 번 더 살펴볼 때를 골랐어요.</p>
               {% endif %}
               <a class="page-zoom" href="/assets/2027/page-{{ n }}.webp" target="_blank" rel="noopener">
                 <img src="/assets/2027/page-{{ n }}.webp" width="1488" height="2105" loading="lazy" alt="{{ sample_name }} 님의 신년 리포트 {{ n }}쪽 {{ label }}">
@@ -122,9 +123,9 @@
 
         <section class="year-offer" aria-labelledby="offer-title">
           <h2 id="offer-title">나의 한 해 사용설명서</h2>
-          <p>타고난 성향과 지금의 대운을 짚고, 입춘부터 열두 달 동안 해 볼 일과 분기마다 돌아볼 질문을 담아요.</p>
+          <p>타고난 성향과 지금의 대운을 짚고, 한 해 동안 힘을 모을 때와 점검할 때를 골라요. 입춘부터 열두 달 동안 해 볼 일과 분기마다 돌아볼 질문도 담아요.</p>
           <p class="offer-scope">전체 리포트에는 출생시각과 성별(성별에 따라 대운 진행 방향이 달라져요), 출생지 시간대가 필요해요. 단건 디지털 PDF(정기결제 아님)로 결제 및 열람 동의 후 즉시 제공되며, 결제 시점부터 90일간 다시 볼 수 있어요. 열람 개시 전 7일 이내 전액 환불이 가능하고 열람 개시 후에는 청약철회가 제한되지만, 계산 오류·시스템 장애 시에는 전액 환불해요.</p>
-          <p class="offer-price" id="offer-price">14쪽 PDF</p>
+          <p class="offer-price" id="offer-price">15쪽 PDF</p>
           <p class="offer-status" id="offer-status"><strong>14,900원 · 판매 준비 중</strong></p>
           <label class="check"><input type="checkbox" data-sample-adult="new_year_2027_v1"> 만 19세 이상이며 가상 인물의 예시임을 확인했어요.</label>
           <button type="button" class="sample-interest-button" data-sample-interest="new_year_2027_v1" aria-describedby="offer-price offer-status offer-note" disabled>이 가격이면 관심 있어요</button>
