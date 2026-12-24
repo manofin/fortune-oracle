@@ -8,8 +8,12 @@ STATIC = Path(__file__).resolve().parents[1] / "web/harujido_web/static"
 
 
 def test_birth_city_catalog_order_zones_and_coordinates():
-    source = (STATIC / "app.js").read_text()
-    catalog, _ = json.JSONDecoder().raw_decode(source.split("const CITY_PRESETS = ", 1)[1])
+    source = (STATIC / "birth-cities.js").read_text()
+    catalog, _ = json.JSONDecoder().raw_decode(source.split("window.HarujidoBirthCities = ", 1)[1])
+    # The home form and /sundial load the catalog before the script that reads it.
+    for template, script in (("index.html", "app.js"), ("sundial.html", "sundial.js")):
+        html = (STATIC / template).read_text()
+        assert html.index("/assets/birth-cities.js") < html.index(f"/assets/{script}")
     major, domestic, overseas = (catalog[group] for group in ("major", "domestic", "overseas"))
     assert [row[0] for row in major] == "서울 부산 대구 인천 광주 대전 울산 세종 수원 창원 청주 제주".split()
     assert 55 <= len(domestic) <= 70

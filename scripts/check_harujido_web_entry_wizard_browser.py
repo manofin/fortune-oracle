@@ -271,13 +271,23 @@ def main():
                 "도시와 대표 좌표를 저장" if location_enabled else "비교할 때만 경도를 서버에 보내요")
             expect(page.locator('#wizard-cities [aria-pressed="true"]')).to_have_text("서울")
             expect(page.locator("#wizard-city-select")).to_have_value("서울")
+            # Gender is optional: a second press clears it, and only a pressed choice is saved.
+            female, male = (page.locator(f'[data-gender="{value}"]') for value in ("female", "male"))
+            male.click()
+            expect(male).to_have_attribute("aria-pressed", "true")
+            female.click()
+            expect(male).to_have_attribute("aria-pressed", "false")
+            gender = "female" if scheme == "dark" else "unknown"
+            if gender == "unknown":
+                female.click()
+                expect(female).to_have_attribute("aria-pressed", "false")
             fits(page, f"{width}-{scheme}-filled")
             sent = saved_profile(page, lambda: page.locator("#wizard-submit").click())
             if location_enabled:
                 assert (sent["birthplace_text"], sent["latitude"], sent["longitude"]) == ("서울", 37.57, 126.98)
             else:
                 assert LOCATION_KEYS.isdisjoint(sent) and "서울" not in sent.values()
-            assert sent["birth_time"] == "13:10" and sent["gender"] == "unknown" and not sent["display_name"]
+            assert sent["birth_time"] == "13:10" and sent["gender"] == gender and not sent["display_name"]
             assert SOLAR_KEYS.isdisjoint(sent)
             table = page.locator("#clock-comparison")
             expect(table).to_be_visible(timeout=20000)

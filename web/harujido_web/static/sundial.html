@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17231f" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <title>해시계로 본 내 태어난 시 · 진태양시와 시주 계산 — 하루지도</title>
+  <meta name="description" content="태어난 시각과 도시를 넣으면 시계 시각과 해시계 시각(진태양시)을 비교해 시진과 시주가 달라지는지 무료로 보여 드려요.">
+  <link rel="canonical" href="{{ public_origin }}/sundial">
+  <link rel="manifest" href="/assets/manifest.webmanifest">
+{% include "fragments/site-icons.html" %}
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:site_name" content="하루지도">
+  <meta property="og:title" content="조선의 해시계로 보면, 당신은 몇 시에 태어났을까?">
+  <meta property="og:description" content="태어난 시각과 도시로 시계와 해시계의 시진을 비교해 보세요.">
+  <meta property="og:url" content="{{ public_origin }}/sundial">
+  <meta property="og:image" content="{{ public_origin }}/assets/share/sundial.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="하루지도 해시계 · 조선의 해시계로 보면, 당신은 몇 시에 태어났을까?">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/assets/fonts.css">
+  <link rel="stylesheet" href="/assets/samples.css">
+  <link rel="stylesheet" href="/assets/sundial.css">
+{% include "fragments/theme-head.html" %}
+  <script src="/assets/birth-cities.js" defer></script>
+  <script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script>
+  <script src="/assets/sundial.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#sundial-date">출생정보 입력으로 이동</a>
+  <header class="hero">
+    <div class="topbar">
+      <a class="brand" href="/" aria-label="하루지도 홈"><span class="brand-mark" aria-hidden="true"></span> 하루지도</a>
+      <nav class="topnav" aria-label="페이지 이동"><a href="/">무료 풀이 홈 <span aria-hidden="true">↗</span></a></nav>
+      {% include "fragments/theme-toggle.html" %}
+    </div>
+  </header>
+  <main>
+    <div class="sundial-layout">
+      <section class="sundial-lead" aria-labelledby="sundial-title">
+        <h1 id="sundial-title">조선의 해시계로 보면,<br><em>당신은 몇 시에 태어났을까?</em></h1>
+        <p class="sundial-intro">시계는 온 나라가 같지만 해는 도시마다 다르게 떠요. 두 시각을 비교해 보세요.</p>
+        <form id="sundial-form" data-channels="{{ channels|join(' ') }}" method="post" autocomplete="off" novalidate>
+          <div class="field-head">
+            <label for="sundial-date">생년월일 <span>숫자 8자리</span></label>
+            <select id="sundial-calendar" aria-label="생년월일 달력"><option value="solar">양력</option><option value="lunar">음력</option></select>
+            <label class="leap-choice" hidden><input id="sundial-leap" type="checkbox" disabled> 윤달</label>
+          </div>
+          <input id="sundial-date" type="text" inputmode="numeric" placeholder="예) 19920308" maxlength="10" aria-describedby="sundial-error">
+          <div class="field-pair">
+            <fieldset>
+              <legend>태어난 시각 <span>24시간</span></legend>
+              <div class="clock-inputs">
+                <label><input id="sundial-hour" type="text" inputmode="numeric" maxlength="2" placeholder="00" aria-label="태어난 시 (24시간)" aria-describedby="sundial-error"><span aria-hidden="true">시</span></label>
+                <label><input id="sundial-minute" type="text" inputmode="numeric" maxlength="2" placeholder="00" aria-label="태어난 분" aria-describedby="sundial-error"><span aria-hidden="true">분</span></label>
+              </div>
+            </fieldset>
+            <div>
+              <label for="sundial-city">태어난 도시</label>
+              <select id="sundial-city" aria-describedby="sundial-error"><option value="">도시 선택</option></select>
+            </div>
+          </div>
+          <p id="sundial-error" class="form-error" role="alert"></p>
+          <button id="sundial-submit" class="button-primary" type="submit" disabled>해시계 시각 보기</button>
+          <p class="sundial-note">입력한 출생정보는 계산에만 쓰고 저장하지 않아요. <a href="/privacy">개인정보 처리방침</a></p>
+          <noscript>해시계 시각을 계산하려면 자바스크립트를 켜 주세요.</noscript>
+        </form>
+      </section>
+
+      <figure class="dial">
+        <svg viewBox="0 0 320 320" role="img" aria-labelledby="dial-caption">
+          <circle class="dial-plate" cx="160" cy="160" r="156"/>
+          {% for branch in "자축인묘진사오미신유술해" %}
+          {% set turn = 180 + 30 * loop.index0 %}
+          <g transform="rotate({{ turn }} 160 160)">
+            <path class="dial-hour{{ ' is-night' if branch in '유술해자축인묘' }}" data-hour="{{ branch }}" d="M121.69 17.04A148 148 0 0 1 198.31 17.04L186.92 59.54A104 104 0 0 0 133.08 59.54Z"/>
+            <text class="dial-label" data-label="{{ branch }}" x="160" y="39" transform="rotate({{ -turn }} 160 39)">{{ branch }}</text>
+          </g>
+          {% endfor %}
+          <circle class="dial-ring" cx="160" cy="160" r="96"/>
+          <line id="dial-clock" class="dial-hand" x1="160" y1="160" x2="160" y2="68" hidden/>
+          <line id="dial-sun" class="dial-shadow" x1="160" y1="160" x2="160" y2="68" hidden/>
+          <circle class="dial-pin" cx="160" cy="160" r="6"/>
+        </svg>
+        <figcaption id="dial-caption">해 그림자가 가리키는 열두 시진</figcaption>
+      </figure>
+    </div>
+
+    <section id="sundial-result" class="sundial-result" aria-labelledby="result-title" hidden>
+      <div class="result-reading">
+        <h2 id="result-title" tabindex="-1"></h2>
+        <p id="result-summary"></p>
+        <p id="result-edge" class="result-edge" hidden>시진이 바뀌는 시각에 아주 가까워요. 태어난 곳과 계산 오차에 따라 1~2분 달라질 수 있어 옆 시진일 수도 있어요.</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="시계와 해시계 비교표">
+          <table>
+            <thead><tr><td></td><th scope="col">시계</th><th scope="col">해시계</th></tr></thead>
+            <tbody id="result-rows"></tbody>
+          </table>
+        </div>
+        <details class="result-basis"><summary>두 시각이 다른 이유</summary>
+          <dl id="result-offsets"></dl>
+          <p id="result-meridian"></p>
+        </details>
+        <p class="result-next">하루지도 풀이는 시계 시각을 기본으로 써요. <a href="/">내 사주 풀이 보기</a></p>
+      </div>
+      <div class="result-card">
+        <canvas id="sundial-card" width="1080" height="1350" role="img" aria-label="해시계 공유 카드"></canvas>
+        <p class="sundial-note">카드에는 두 시진만 담아요. 생년월일·정확한 시각·도시·팔자는 뺍니다. 시진도 출생정보이니 공유할 곳을 확인해 주세요.</p>
+        <div class="card-actions">
+          <button id="card-share" class="button-primary" type="button" hidden>카드 공유하기</button>
+          <button id="card-save" type="button">이미지 저장하기</button>
+          <button id="card-link" type="button">페이지 링크 복사하기</button>
+        </div>
+        <p id="card-status" class="sundial-note" role="status"></p>
+        <input id="card-url" type="text" readonly aria-label="해시계 페이지 링크" hidden>
+      </div>
+    </section>
+
+    <section class="sundial-about" aria-label="해시계와 계산 안내">
+      <div><h2>조선의 거리에 놓인 해시계</h2><details><summary>세종 때의 공중 해시계 이야기</summary><p>앙부일구는 세종 16년(1434) 서울 혜정교와 종묘 남쪽 거리에 둔 공중 해시계예요. 글을 모르는 백성도 읽을 수 있도록 시각마다 동물 신을 그렸다고 전해요.</p><p class="sundial-note">세종실록 16년 10월 2일 · 한국민족문화대백과사전 ‘앙부일구’</p></details></div>
+      <div><h2>이 페이지의 계산</h2><p>출생 도시의 경도, 그날의 균시차(해가 남중하는 시각의 계절 차이), 당시 표준시와 서머타임을 반영하는 현대 계산이에요. 조선 시대 계산법을 재현한 것은 아니에요. 해가 진 뒤의 시각도 같은 방식으로 이어서 계산해요.</p></div>
+      <div><h2>어느 시각으로 풀이하나요?</h2><p>사주에 시계 시각을 쓸지 해시계 시각(진태양시)을 쓸지는 풀이하는 사람마다 달라요. 하루지도는 시계 시각을 기본으로 쓰고, 홈의 상세 입력에서 진태양시 보정을 선택할 수 있어요.</p></div>
+    </section>
+  </main>
+  <footer><span>하루지도</span><div class="footer-meta"><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a href="/terms">이용약관</a> · <a href="/terms#business">사업자 정보</a> · <a href="/privacy">개인정보 처리방침</a></p>{% if business.line %}<p class="footer-business">{{ business.line }}</p>{% endif %}</div></footer>
+</body>
+</html>

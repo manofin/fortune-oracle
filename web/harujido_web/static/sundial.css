@@ -1,0 +1,88 @@
+/* Shared paper, type and focus tokens come from samples.css. */
+.skip:not(:focus) { clip-path: inset(50%); }
+.sundial-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); align-items: center; gap: clamp(2rem, 6vw, 6rem); padding-block: clamp(2rem, 5vw, 4.5rem); }
+.sundial-lead h1 { font-size: clamp(1.85rem, 4vw, 3.4rem); line-height: 1.2; letter-spacing: -.06em; font-weight: 770; margin-bottom: 1rem; }
+.sundial-lead em { color: var(--green); font-style: normal; }
+.sundial-intro { max-width: 34rem; margin: 0; color: var(--muted); }
+#sundial-form { max-width: 32rem; margin-top: 1.75rem; }
+#sundial-form label, #sundial-form legend { padding: 0; font-size: .94rem; font-weight: 700; }
+#sundial-form :is(label, legend) > span { color: var(--muted); font-size: .875rem; font-weight: 500; }
+#sundial-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#sundial-form input:not([type=checkbox]), #sundial-form select, #card-url { width: 100%; min-width: 0; min-height: 3rem; padding: .5rem .85rem; border: 1px solid var(--control); border-radius: .4rem; color: var(--ink); background: var(--white); font: inherit; font-variant-numeric: tabular-nums; }
+#sundial-form ::placeholder { color: var(--muted); opacity: 1; }
+#sundial-form [aria-invalid=true] { border-color: var(--danger); }
+#sundial-form select:focus-visible, #card-url:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.field-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem; margin-bottom: .5rem; }
+#sundial-form #sundial-calendar { width: auto; min-width: 4.75rem; min-height: 2.75rem; }
+.leap-choice { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; }
+#sundial-leap { width: 1.25rem; height: 1.25rem; accent-color: var(--green); }
+.field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; margin-top: 1rem; }
+.field-pair select, .clock-inputs { margin-top: .5rem; }
+.clock-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+#sundial-form .clock-inputs label { position: relative; }
+#sundial-form .clock-inputs input { padding-right: 2rem; }
+.clock-inputs span { position: absolute; right: .75rem; top: 50%; translate: 0 -50%; }
+.birth-preview, .birth-preview-error, .form-error { margin: .6rem 0 0; font-size: .9rem; }
+.birth-preview { color: var(--green); font-weight: 650; }
+.birth-preview-error, .form-error { color: var(--danger); }
+.form-error:empty { display: none; }
+.button-primary, .card-actions button { min-height: 3rem; padding: .7rem 1.25rem; border: 1px solid var(--green); border-radius: .4rem; background: transparent; color: var(--green); font-weight: 680; }
+.button-primary, .card-actions .button-primary { background: var(--green); color: var(--on-green); }
+#sundial-submit { width: 100%; margin-top: 1.1rem; }
+/* After a result the share button is the screen's one filled action. */
+.has-result #sundial-submit { background: transparent; color: var(--green); }
+.button-primary:disabled, .has-result #sundial-submit:disabled, .card-actions button:disabled { background: var(--soft); color: var(--muted); border-color: var(--control); }
+.sundial-note { margin: .75rem 0 0; color: var(--muted); font-size: .875rem; }
+.sundial-note a, .result-next a { color: var(--green); font-weight: 650; }
+
+.dial { width: min(100%, 26rem); margin: 0; justify-self: center; }
+.dial svg { display: block; width: 100%; height: auto; }
+.dial-plate { fill: var(--white); stroke: var(--line); }
+.dial-hour { fill: var(--soft); stroke: var(--white); stroke-width: 2; }
+.dial-hour.is-night { fill: var(--line); }
+.dial-ring { fill: none; stroke: var(--line); }
+.dial-label { fill: var(--ink); font-size: 17px; font-weight: 650; text-anchor: middle; dominant-baseline: central; }
+.dial-hour.is-clock { stroke: var(--ink); stroke-dasharray: 5 4; }
+.dial-hour.is-sun { fill: var(--green); }
+.dial-label.is-sun { fill: var(--on-green); }
+.dial-hand, .dial-shadow { stroke-linecap: round; }
+.dial-hand { stroke: var(--muted); stroke-width: 3; stroke-dasharray: 7 7; }
+.dial-shadow { stroke: var(--green); stroke-width: 7; }
+.dial-pin { fill: var(--accent); }
+.dial figcaption { margin-top: .75rem; text-align: center; color: var(--muted); font-size: .875rem; }
+
+.sundial-result { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); align-items: start; gap: clamp(2rem, 6vw, 5rem); padding-block: 2.5rem; border-top: 1px solid var(--ink); }
+.sundial-result h2 { scroll-margin-top: 1.5rem; font-size: clamp(1.5rem, 3.2vw, 2.2rem); line-height: 1.3; letter-spacing: -.045em; margin-bottom: .75rem; }
+.sundial-result h2:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.sundial-result table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sundial-result :is(th, td) { padding: .7rem .5rem; border-bottom: 1px solid var(--line); text-align: left; }
+.sundial-result thead th { color: var(--muted); font-size: .875rem; }
+.sundial-result tbody th { font-size: .875rem; font-weight: 600; color: var(--muted); }
+.sundial-result .is-changed { color: var(--green); font-weight: 720; }
+.result-edge { padding: .75rem 1rem; border-left: 3px solid var(--accent); background: var(--soft); font-size: .938rem; }
+.result-basis { margin-top: .5rem; }
+:is(.result-basis, .sundial-about) summary { min-height: 44px; padding-block: .65rem; color: var(--green); font-weight: 660; cursor: pointer; }
+.result-basis dl { display: grid; grid-template-columns: 1fr auto; gap: .4rem 1rem; margin: 0; font-size: .938rem; font-variant-numeric: tabular-nums; }
+.result-basis dd { margin: 0; text-align: right; }
+.result-basis p { margin: .75rem 0 0; color: var(--muted); font-size: .875rem; }
+.result-next { margin: 1.25rem 0 0; }
+.result-next a { display: inline-flex; align-items: center; min-height: 44px; }
+#sundial-card { display: block; width: min(100%, 22rem); height: auto; margin-inline: auto; border: 1px solid var(--line); border-radius: .4rem; }
+.card-actions { display: grid; gap: .5rem; margin-top: 1rem; }
+#card-url { margin-top: .5rem; }
+
+.sundial-about { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(1.5rem, 4vw, 3.5rem); padding-block: 2.5rem; border-top: 1px solid var(--line); }
+.sundial-about h2 { font-size: 1.05rem; letter-spacing: -.03em; margin-bottom: .5rem; }
+.sundial-about p { margin: 0; font-size: .938rem; }
+.sundial-about .sundial-note { margin-top: .5rem; font-size: .8125rem; }
+@media (max-width: 52rem) {
+  .sundial-layout, .sundial-result, .sundial-about { grid-template-columns: minmax(0, 1fr); }
+  .sundial-layout { gap: 2rem; padding-block: 1.75rem 2rem; }
+  #sundial-form { max-width: none; margin-top: 1.25rem; }
+  .dial { width: min(100%, 20rem); }
+}
+@media (forced-colors: active) {
+  .dial-hour.is-sun { fill: Highlight; }
+  .dial-label.is-sun { fill: HighlightText; }
+  .dial-shadow { stroke: CanvasText; }
+}

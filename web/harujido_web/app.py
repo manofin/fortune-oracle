@@ -16,6 +16,7 @@ import threading
 import time
 from unicodedata import category, normalize
 from urllib.parse import urlsplit
+from xml.sax.saxutils import escape
 
 from flask import Flask, g, jsonify, request, render_template, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
@@ -790,7 +791,7 @@ def create_app(config=None):
                     return error("csrf_invalid", "요청을 확인하지 못했습니다. 화면을 새로고침해 주세요.", 403)
             origin = request.headers.get("Origin")
             expected_origin = public_origin or request.host_url.rstrip("/")
-            needs_origin = request.endpoint in {"invite_reading", "new_year_keyword", "submit_feedback"}
+            needs_origin = request.endpoint in {"invite_reading", "new_year_keyword", "sundial", "submit_feedback"}
             if (origin or needs_origin) and (origin or "").rstrip("/") != expected_origin:
                 return error("origin_invalid", "요청한 화면의 주소를 확인해 주세요.", 403)
             if request.endpoint == "submit_feedback":
@@ -807,7 +808,8 @@ def create_app(config=None):
         # These first-screen bodies contain public markup or the calculated
         # reading. The session bootstrap has its own response with a CSRF token.
         if (request.endpoint in {"index", "chart", "reading", "integrated_reading",
-                                 "concern_preview_page", "concern_reading", "new_year_page"}
+                                 "concern_preview_page", "concern_reading", "new_year_page",
+                                 "sundial_page"}
                 and response.status_code == 200 and response.content_length):
             response.vary.add("Accept-Encoding")
             if accepts_gzip():
@@ -1060,6 +1062,27 @@ def create_app(config=None):
         return render_template("new-year.html", channels=sorted(metrics.ENTRY_CHANNELS),
                                feedback_max=feedback.MAX_LENGTH)
 
+    @app.get("/sundial")
+    @app.get("/sundial/")
+    def sundial_page():
+        return render_template("sundial.html", channels=sorted(metrics.ENTRY_CHANNELS))
+
+    @app.get("/robots.txt")
+    def robots():
+        origin = public_origin or request.host_url.rstrip("/")
+        body = f"User-agent: *\nDisallow: /api/\n\nSitemap: {origin}/sitemap.xml\n"
+        return app.response_class(body, mimetype="text/plain")
+
+    @app.get("/sitemap.xml")
+    def sitemap():
+        # Public, indexable pages only. Invites and previews declare noindex.
+        origin = escape(public_origin or request.host_url.rstrip("/"))
+        urls = "".join(f"<url><loc>{origin}{path}</loc></url>"
+                       for path in ("/", "/sundial", "/2027", "/samples", "/terms", "/privacy"))
+        body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+                f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
+        return app.response_class(body, mimetype="application/xml")
+
     @app.get("/samples")
     @app.get("/samples/")
     def samples():
@@ -1138,6 +1161,20 @@ def create_app(config=None):
             return expired_session()
         return jsonify(ok=True, computed=True, keyword=prompt["keyword"], question=prompt["question"], basis=prompt["basis"])
 
+    @app.post("/api/sundial")
+    @calculation_slot
+    def sundial():
+        # Like the yearly keyword: single-use input that never touches a saved profile.
+        try:
+            result = service.sundial(request.get_json(silent=True))
+        except service.InvalidProfile as exc:
+            return error("invalid_birth", str(exc), 400, getattr(exc, "field", None))
+        if not result:
+            return error("sundial_unavailable", "해시계 시각을 계산하지 못했어요. 잠시 후 다시 시도해 주세요.", 503)
+        if store.find(g.token) is None:
+            return expired_session()
+        return jsonify(ok=True, computed=True, **result)
+
     @app.put("/api/profile")
     def save_profile():
         source = request.headers.get("X-Harujido-Profile-Source")
@@ -1195,8 +1232,8 @@ def create_app(config=None):
             return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
         if name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE) and not current_today_layout(view):
             return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
-        year_share = view == metrics.NEW_YEAR_REPORT and name in {"share_requested", "shared_link_visit"}
-        if year_share or name in metrics.PRODUCT_SAMPLE_EVENTS or name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE):
+        public_share = view in metrics.PUBLIC_SHARES and name in {"share_requested", "shared_link_visit"}
+        if public_share or name in metrics.PRODUCT_SAMPLE_EVENTS or name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE):
             # These new actions require an explicit same-origin browser request.
             expected_origin = public_origin or request.host_url.rstrip("/")
             if request.headers.get("Origin", "").rstrip("/") != expected_origin:
@@ -1220,7 +1257,7 @@ def create_app(config=None):
             if result not in {"inserted", "duplicate"}:
                 return error("interest_unavailable", "관심을 기록하지 못했습니다. 잠시 후 다시 눌러 주세요.", 503)
             return jsonify(ok=True), 202
-        if (not year_share and not g.record["profile"]
+        if (not public_share and not g.record["profile"]
                 and name not in {"form_started", "shared_link_visit", "channel_visit", "invite_reading_viewed"}):
             return error("profile_required", "출생정보를 먼저 등록해 주세요.", 409)
         if name == "premium_interest":
