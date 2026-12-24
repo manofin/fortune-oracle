@@ -107,6 +107,8 @@ def test_page_is_public_static_and_linked_from_home(app):
     # The method and its limits stay visible next to the Joseon story.
     assert "조선 시대 계산법을 재현한 것은 아니에요" in page and "해가 진 뒤의 시각도" in page
     assert "계산에만 쓰고 저장하지 않아요" in page
+    # The home link leads to a form that does store birth data, so say so beside it.
+    assert "홈에 입력한 출생정보는 서버에 최대 90일 저장돼요" in page.split('class="result-next"')[1][:300]
     assert client.get("/assets/share/sundial.png").status_code == 200
     assert read_counts(app.config["WEB_STORE"])[0]["view"] == "home"
     assert {(r["view"], r["count"]) for r in read_counts(app.config["WEB_STORE"])} == {("home", 1), ("sundial_v1", 2)}
