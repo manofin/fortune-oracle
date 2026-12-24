@@ -15,18 +15,20 @@ def main():
     kind = parser.add_mutually_exclusive_group()
     kind.add_argument("--new-year", action="store_true", help="Build the 2027 report banner")
     kind.add_argument("--sundial", action="store_true", help="Build the sundial page banner")
+    kind.add_argument("--yut", action="store_true", help="Build the yut page banner")
     args = parser.parse_args()
     static = Path(__file__).resolve().parents[1] / "web/harujido_web/static"
     # The sundial headline needs one syllable outside the home page's core face.
-    fonts = [base64.b64encode((static / f"fonts/pretendard-{name}.woff2").read_bytes()).decode()
-             for name in (("core", "report") if args.sundial else ("core",))]
-    theme = "light" if args.new_year or args.sundial else "dark"
+    extra = ("pretendard-report",) if args.sundial else ("harujido-yut",) if args.yut else ()
+    fonts = [base64.b64encode((static / f"fonts/{name}.woff2").read_bytes()).decode()
+             for name in ("pretendard-core", *extra)]
+    theme = "light" if args.new_year or args.sundial or args.yut else "dark"
     compass = base64.b64encode((static / f"icons/compass-full-{theme}.svg").read_bytes()).decode()
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
         page.route("**/*", lambda route: route.abort())
-        png = page.evaluate("""async ([fonts, year, sundial, compass]) => {
+        png = page.evaluate("""async ([fonts, year, sundial, yut, compass]) => {
           const families = fonts.map((_, index) => `Banner${index}`).join(', ');
           for (const [index, font] of fonts.entries()) {
             const face = new FontFace(`Banner${index}`, `url(data:font/woff2;base64,${font})`, {weight:'45 930'});
@@ -34,8 +36,8 @@ def main():
           }
           const canvas = document.createElement('canvas'); canvas.width=1200; canvas.height=630;
           const c = canvas.getContext('2d');
-          c.fillStyle=year || sundial ? '#f6f4ed' : '#fbf7ef'; c.fillRect(0,0,1200,630);
-          if (!year && !sundial) { c.fillStyle='#151a2e'; c.fillRect(0,0,1200,476); }
+          c.fillStyle=year || sundial || yut ? '#f6f4ed' : '#fbf7ef'; c.fillRect(0,0,1200,630);
+          if (!year && !sundial && !yut) { c.fillStyle='#151a2e'; c.fillRect(0,0,1200,476); }
           const text=(s,x,y,size,color,weight=500)=>{
             c.font=`${weight} ${size}px ${families}`; c.fillStyle=color;
             c.letterSpacing=`${-.03*size}px`; c.fillText(s,x,y);
@@ -98,6 +100,23 @@ def main():
             c.strokeStyle='#f0c77d'; c.lineWidth=11; c.lineCap='round';
             c.beginPath(); c.moveTo(x,y); c.lineTo(x+130*Math.cos(a),y+130*Math.sin(a)); c.stroke();
             c.beginPath(); c.arc(x,y,12,0,2*Math.PI); c.fillStyle='#faf7f1'; c.fill();
+          } else if (yut) {
+            text('하루지도',120,87,30,'#192f29',730);
+            text('윷을 세 번 던져,',62,258,66,'#192f29',760);
+            text('새해 점사를',62,346,66,'#174d3d',760);
+            text('받아 보세요',62,428,66,'#174d3d',760);
+            c.fillStyle='#a6422d'; c.fillRect(66,484,56,4);
+            text('조선 사람들이 정초에 보던 윷점',66,546,31,'#53675c',560);
+            c.beginPath(); c.roundRect(650,64,486,502,20); c.fillStyle='#17241d'; c.fill();
+            [[738,true,-.12],[838,false,.05],[940,true,-.04],[1044,true,.13]].forEach(([x,flat,turn]) => {
+              c.save(); c.translate(x,315); c.rotate(turn);
+              c.beginPath(); c.roundRect(-36,-172,72,344,31); c.fillStyle=flat ? '#f4e3bd' : '#7a4a24'; c.fill();
+              c.lineCap='round'; c.strokeStyle=flat ? '#cbae74' : '#f4e3bd'; c.lineWidth=flat ? 3 : 7;
+              c.beginPath();
+              if (flat) { c.moveTo(0,-130); c.lineTo(0,130); }
+              else for (const y of [-96,0,96]) { c.moveTo(-16,y-16); c.lineTo(16,y+16); c.moveTo(16,y-16); c.lineTo(-16,y+16); }
+              c.stroke(); c.restore();
+            });
           } else {
             text('하루지도',120,86,26,'#fbf7ef',700);
             text('오늘의 나에게,',64,218,76,'#fbf7ef',700);
@@ -107,9 +126,9 @@ def main():
             text('오락과 자기성찰을 위한 참고 · 개인 결과가 아닌 서비스 소개',64,588,22,'#5d6170');
           }
           return canvas.toDataURL('image/png').split(',')[1];
-        }""", [fonts, args.new_year, args.sundial, compass])
+        }""", [fonts, args.new_year, args.sundial, args.yut, compass])
         browser.close()
-    name = "new-year-2027" if args.new_year else "sundial" if args.sundial else "harujido-og"
+    name = "new-year-2027" if args.new_year else "sundial" if args.sundial else "yut" if args.yut else "harujido-og"
     target = static / "share" / f"{name}.png"
     target.parent.mkdir(exist_ok=True)
     target.write_bytes(base64.b64decode(png))

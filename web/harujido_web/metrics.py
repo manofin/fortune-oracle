@@ -23,10 +23,13 @@ PREMIUM_THEMES = {"relationships", "resources", "career", "study", "question"}
 NEW_YEAR_REPORT = "new_year_2027_v1"
 # The public clock comparison. Its counts carry no time, city or result.
 SUNDIAL = "sundial_v1"
-PUBLIC_SHARES = {NEW_YEAR_REPORT, SUNDIAL}
+# The yut draw stays in the browser; only page and share totals are counted.
+YUT = "yut_v1"
+PUBLIC_SHARES = {NEW_YEAR_REPORT, SUNDIAL, YUT}
 # Only these server endpoints can contribute a count. Never store a request URL.
 PAGE_VIEW = "anonymous_page_view"
-PAGE_VIEWS = {"index": "home", "new_year_page": NEW_YEAR_REPORT, "sundial_page": SUNDIAL}
+PAGE_VIEWS = {"index": "home", "new_year_page": NEW_YEAR_REPORT, "sundial_page": SUNDIAL,
+              "yut_page": YUT}
 PRODUCT_SAMPLES = {"precise_topic_v1", "single_question_v1", NEW_YEAR_REPORT}
 RETIRED_PRODUCT_SAMPLES = {"self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"}
 PRODUCT_SAMPLE_EVENTS = {"product_sample_viewed", "product_sample_interest"}

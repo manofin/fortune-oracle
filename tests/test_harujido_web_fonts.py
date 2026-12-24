@@ -17,7 +17,8 @@ STATIC = Path(repo_path("web/harujido_web/static"))
 FONTS = STATIC / "fonts"
 PLUGIN = Path(repo_path("plugins/hermes_ext/harujido"))
 BUILD = Path(repo_path("scripts/build_harujido_web_font.py"))
-DEDICATED_FACES = {"harujido-keyword-hanja.woff2": ("Harujido Keyword Hanja", "new-year.css")}
+DEDICATED_FACES = {"harujido-keyword-hanja.woff2": ("Harujido Keyword Hanja", "new-year.css"),
+                   "harujido-yut.woff2": ("Harujido Yut", "yut.css")}
 PROFILE = {"birth_date": "1992-08-14", "birth_time": "10:30", "timezone": "Asia/Seoul", "gender": "male"}
 
 
