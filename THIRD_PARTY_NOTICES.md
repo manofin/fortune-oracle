@@ -11,6 +11,7 @@
 | `iztro` 2.5.8 | [SylarLong/iztro](https://github.com/SylarLong/iztro) | MIT |
 | `lunar-javascript` 1.7.7 | [6tail/lunar-javascript](https://github.com/6tail/lunar-javascript) | MIT |
 | 출생 도시 대표 좌표 (0.01° 단위로 반올림) | 기상청 [단기예보 조회서비스](https://www.data.go.kr/data/15084084/openapi.do) 첨부 격자·위경도표(2610), 시 단위 좌표 보완에 [Wikidata P625](https://www.wikidata.org/wiki/Property:P625)와 [통계청 행정구역별 좌표 (화성시)](https://lib1.mods.go.kr/dl_image2/IMG/01/000000000253/SERVICE/000000000253_01.PDF#page=21) | 기상청 [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do), [Wikidata CC0](https://www.wikidata.org/wiki/Wikidata:Licensing) |
+| `tests/test_harujido_ziwei_solar.py`가 참조한 진태양시 경계 회귀 사례 (`scripts/regression/form-true-solar-day.test.ts`, MIT 코드만 참조) | [Renhuai123/ziwei-doushu](https://github.com/Renhuai123/ziwei-doushu) | MIT (Copyright (c) 2026 紫微研究) |
 
 한국 음력 입력 변환은 [korean-lunar-calendar](https://pypi.org/project/korean-lunar-calendar/) 0.4.0 (MIT)을 사용합니다. 소스나 역법 표를 복사하지 않고 Python 의존성으로 설치합니다. 검증 범위와 한국/중국 달력 차이는 [한국 음력 입력](docs/web-lunar-calendar.md)에 기록합니다.
 
