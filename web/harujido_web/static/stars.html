@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17231f" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <title>생일로 찾는 내 별자리 · 숙요경의 27수 무료로 보기 — 하루지도</title>
+  <meta name="description" content="양력이나 음력 생일을 넣으면 고려대장경에 실린 숙요경의 스물일곱 별자리 가운데 내 별자리를 무료로 찾아 드려요. 태어난 시각은 몰라도 돼요.">
+  <link rel="canonical" href="{{ public_origin }}/stars">
+  <link rel="manifest" href="/assets/manifest.webmanifest">
+{% include "fragments/site-icons.html" %}
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:site_name" content="하루지도">
+  <meta property="og:title" content="옛 별자리 스물일곱, 당신은 어느 별에 태어났을까?">
+  <meta property="og:description" content="생일만으로 찾는 숙요경의 별자리. 태어난 시각은 몰라도 돼요.">
+  <meta property="og:url" content="{{ public_origin }}/stars">
+  <meta property="og:image" content="{{ public_origin }}/assets/share/stars.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="하루지도 별자리 · 옛 별자리 스물일곱, 당신은 어느 별에 태어났을까?">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/assets/fonts.css">
+  <link rel="stylesheet" href="/assets/samples.css">
+  <link rel="stylesheet" href="/assets/stars.css">
+{% include "fragments/theme-head.html" %}
+  <script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script>
+  <script src="/assets/stars.js" defer></script>
+</head>
+{% macro drawing(star) -%}
+<svg viewBox="-120 -120 240 240" aria-hidden="true">{% for x1, y1, x2, y2 in star.segments %}<line x1="{{ x1 }}" y1="{{ y1 }}" x2="{{ x2 }}" y2="{{ y2 }}"/>{% endfor %}{% for x, y, r in star.dots %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ r }}"/>{% endfor %}</svg>
+{%- endmacro %}
+<body>
+  <a class="skip" href="#star-date">생일 입력으로 이동</a>
+  <header class="hero">
+    <div class="topbar">
+      <a class="brand" href="/" aria-label="하루지도 홈"><span class="brand-mark" aria-hidden="true"></span> 하루지도</a>
+      <nav class="topnav" aria-label="페이지 이동"><a href="/">무료 풀이 홈 <span aria-hidden="true">↗</span></a></nav>
+      {% include "fragments/theme-toggle.html" %}
+    </div>
+  </header>
+  <main>
+    <div class="star-layout">
+      <section aria-labelledby="star-title">
+        <h1 id="star-title">옛 별자리 스물일곱,<br><em>당신은 어느 별에 태어났을까?</em></h1>
+        <p class="star-intro">고려대장경에 실린 ‘숙요경’은 태어난 날마다 별자리를 하나씩 정해 두었어요. 생일만으로 찾아보세요.</p>
+        <form id="star-form" data-channels="{{ channels|join(' ') }}" data-full-moons="{{ full_moons }}" method="post" autocomplete="off" novalidate>
+          <div class="calendar-row">
+            <fieldset class="calendar-choice"><legend class="sr-only">생일 달력</legend><label><input type="radio" name="calendar" value="solar" checked>양력</label><label><input type="radio" name="calendar" value="lunar">음력</label></fieldset>
+            <label class="leap-choice" hidden><input id="star-leap" type="checkbox" disabled> 윤달에 태어났어요</label>
+          </div>
+          <label class="date-label" for="star-date">생년월일 <span>숫자 8자리</span></label>
+          <input id="star-date" type="text" inputmode="numeric" placeholder="예) 19920308" maxlength="10" aria-describedby="star-lunar star-error">
+          <p id="star-lunar" class="birth-preview" role="status" hidden></p>
+          <p id="star-error" class="form-error" role="alert"></p>
+          <button id="star-submit" class="button-primary" type="submit" disabled>내 별자리 보기</button>
+          <p class="star-note">태어난 시각은 몰라도 돼요. 입력한 날짜는 이 기기에서만 계산하고 보내거나 저장하지 않아요. <a href="/privacy">개인정보 처리방침</a></p>
+          <noscript>별자리를 찾으려면 자바스크립트를 켜 주세요. 별자리 스물일곱 개의 풀이는 아래에서 읽을 수 있어요.</noscript>
+        </form>
+      </section>
+      <figure class="star-ring" aria-hidden="true">
+        <svg viewBox="0 0 320 320">
+          {% for star in mansions %}<g data-cell="{{ star.hanja }}"><path d="{{ star.cell.path }}"/><text x="{{ star.cell.x }}" y="{{ star.cell.y }}">{{ star.reading }}</text></g>
+          {% endfor %}<text class="ring-title" x="160" y="152">스물일곱 별자리</text><text class="ring-note" x="160" y="177">보름을 기준으로 하루에 하나씩</text>
+        </svg>
+      </figure>
+    </div>
+
+    <section id="star-result" class="star-result" aria-labelledby="result-title" hidden>
+      <div>
+        <p id="result-date" class="result-date"></p>
+        <h2 id="result-title" tabindex="-1"><span id="result-name"></span>, <span id="result-keyword"></span></h2>
+        <figure class="sky"><div id="result-sky"></div><figcaption id="result-shape"></figcaption></figure>
+        <div id="result-reading"></div>
+        <p id="result-leap" class="result-leap" hidden></p>
+        <details><summary>숙요경에는 이렇게 적혀 있어요</summary><p id="result-source"></p><p id="result-softened" class="star-note"></p></details>
+        <details><summary>이 별자리를 찾은 방법</summary><p id="result-method"></p><p>옛 규칙으로 정한 별자리예요. 그날 밤 달이 실제로 있던 자리나 베딕 점성술의 나크샤트라와는 다를 수 있어요. <a href="{{ sources.rule }}" target="_blank" rel="noopener noreferrer">숙요경 하권 읽기 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></p></details>
+        <p class="result-next">태어난 날을 사주로도 읽어 볼까요? <a href="/">내 사주 풀이 보기</a></p>
+        <p class="star-note">이 페이지와 달리 홈에 입력한 출생정보는 서버에 최대 90일 저장돼요.</p>
+      </div>
+      <div class="result-card">
+        <canvas id="star-card" width="1080" height="1350" role="img" aria-label="별자리 공유 카드"></canvas>
+        <p class="star-note">카드에는 별자리와 키워드만 담아요. 생년월일은 뺍니다. 별자리도 생일에서 나온 정보이니 공유할 곳을 확인해 주세요.</p>
+        <div class="card-actions">
+          <button id="card-share" class="button-primary" type="button" hidden>카드 공유하기</button>
+          <button id="card-save" type="button">이미지 저장하기</button>
+          <button id="card-link" type="button">페이지 링크 복사하기</button>
+        </div>
+        <p id="card-status" class="star-note" role="status"></p>
+        <input id="card-url" type="text" readonly aria-label="별자리 페이지 링크" hidden>
+      </div>
+    </section>
+
+    <section class="star-book" aria-labelledby="book-title">
+      <h2 id="book-title">스물일곱 별자리</h2>
+      <details><summary>별자리 풀이 모두 보기</summary>
+        {% for star in mansions %}
+        <article data-star="{{ star.hanja }}" data-name="{{ star.reading }}" data-keyword="{{ star.keyword }}"{% if star.softened %} data-softened{% endif %}>
+          <div class="sky">{{ drawing(star) }}</div>
+          <div>
+            <h3>{{ star.reading }}({{ star.hanja }}) 별자리, {{ star.keyword }}</h3>
+            <p class="star-note" data-shape>{% if star.shape %}숙요경이 말한 모양 · {{ star.shape }}{% else %}숙요경의 모양 이름은 옛 글자(梨格)의 뜻이 분명하지 않아 비워 두었어요{% endif %}{% if star.drawing %}. {{ star.drawing }}{% endif %}</p>
+            <div data-reading>
+              <p class="star-headline">{{ star.headline }}</p>
+              <dl><div><dt>기질</dt><dd>{{ star.nature }}</dd></div><div><dt>강점</dt><dd>{{ star.strength }}</dd></div><div><dt>유의점</dt><dd>{{ star.care }}</dd></div></dl>
+            </div>
+            <p class="star-note">숙요경 · <span data-source>{{ star.source }}</span></p>
+          </div>
+        </article>
+        {% endfor %}
+      </details>
+    </section>
+
+    <section class="star-about" aria-label="별자리 안내">
+      <div><h2>숙요경은 어떤 책인가요?</h2><p>당나라에서 활동한 승려 불공이 759년에 옮기고 제자 양경풍이 주석을 붙인 불교 점성 경전이에요. 인도의 별자리와 달의 주기를 다뤄요.</p></div>
+      <div><h2>별 그림은 어떻게 그렸나요?</h2><p>오늘날 별 목록의 위치에 동아시아 별자리의 이음새를 얹어 새로 그렸어요. ‘사슴의 머리’ 같은 모양 이름은 숙요경의 설명이라 그림과 다를 수 있어요.</p></div>
+      <div><h2>조선의 하늘에서는</h2><p>1395년에 새긴 천상열차분야지도에도 이 별자리들이 있어요. 조선은 여기에 우수(牛宿)를 더한 스물여덟 별자리를 썼어요. <a href="{{ sources.chart }}" target="_blank" rel="noopener noreferrer">국립고궁박물관에서 보기 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></p></div>
+    </section>
+  </main>
+  <footer><span>하루지도</span><div class="footer-meta"><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a href="/terms">이용약관</a> · <a href="/terms#business">사업자 정보</a> · <a href="/privacy">개인정보 처리방침</a></p>{% if business.line %}<p class="footer-business">{{ business.line }}</p>{% endif %}</div></footer>
+</body>
+</html>

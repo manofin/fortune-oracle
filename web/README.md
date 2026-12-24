@@ -112,9 +112,24 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 .venv/bin/python -B scripts/check_harujido_web_yut_browser.py --output /tmp/harujido-yut
 ```
 
+### 별자리 페이지와 카드
+
+`/stars`는 양력이나 한국 음력 생일로 『숙요경』의 27수 가운데 하나를 찾는다. 계산은 `stars.js`가 브라우저에서만 하며 날짜와 결과를 서버로 보내거나 저장하지 않는다. 그냥 열거나 별자리를 찾을 때는 `GET /api/session`을 호출하지 않는다. 공유 링크(`?ref=share`)로 열었을 때, 채널 링크(`?c=`)로 들어와 별자리를 찾았을 때, 카드를 저장·공유하거나 링크를 복사할 때만 집계용 세션을 만든다. 음력 표와 날짜 검사는 `birth-calendar.js`를 함께 쓴다. 양력은 1900년 1월 31일(음력 1900년 1월 1일)부터 찾을 수 있다.
+
+풀이와 별 그림은 `star_mansions.json`에 두고 서버가 HTML에 싣는다. 자바스크립트가 꺼져 있어도 풀이 27개를 읽을 수 있다. 계산 규칙, 윤달 기준, 원문, 간략하게 그린 별은 [출처 기록](../docs/STAR_SOURCES.md)에 있다. 풀이나 그림을 고치면 함께 고친다.
+
+문구를 바꾸면 전용 글꼴을, 별의 동정을 바꾸면 그림을, 배너 문구를 바꾸면 `share/stars.png`를 다시 만든다. 화면은 마지막 명령으로 검사한다.
+
+```bash
+.venv/bin/python -B scripts/build_harujido_web_font.py --stars-only --pretendard /path/to/PretendardVariable.ttf
+.venv/bin/python -B scripts/build_harujido_star_figures.py --catalog /path/to/bsc5.dat.gz
+.venv/bin/python -B scripts/build_harujido_web_og_image.py --stars
+.venv/bin/python -B scripts/check_harujido_web_stars_browser.py --output /tmp/harujido-stars
+```
+
 ### 검색 엔진 안내
 
-`/robots.txt`는 `/api/`를 제외하고 `/sitemap.xml`을 알린다. 사이트맵에는 공개 페이지(`/`, `/sundial`, `/2027`, `/yut`, `/samples`, `/terms`, `/privacy`)만 둔다. 초대와 고민 프리뷰는 넣지 않으며 기존 `noindex`를 유지한다. 주소는 `HARUJIDO_WEB_PUBLIC_ORIGIN`을 기준으로 만든다.
+`/robots.txt`는 `/api/`를 제외하고 `/sitemap.xml`을 알린다. 사이트맵에는 공개 페이지(`/`, `/sundial`, `/2027`, `/yut`, `/stars`, `/samples`, `/terms`, `/privacy`)만 둔다. 초대와 고민 프리뷰는 넣지 않으며 기존 `noindex`를 유지한다. 주소는 `HARUJIDO_WEB_PUBLIC_ORIGIN`을 기준으로 만든다.
 
 ## 계측 계약
 
@@ -126,7 +141,7 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 
 | 이벤트 | 의미와 한계 |
 | --- | --- |
-| `anonymous_page_view` | 홈(`home`), 해시계 페이지(`sundial_v1`), 윷점 페이지(`yut_v1`), 신년 페이지(`new_year_2027_v1`)의 일별 HTML GET 성공 횟수. 세션과 연결하지 않는다. |
+| `anonymous_page_view` | 홈(`home`), 해시계 페이지(`sundial_v1`), 윷점 페이지(`yut_v1`), 별자리 페이지(`stars_v1`), 신년 페이지(`new_year_2027_v1`)의 일별 HTML GET 성공 횟수. 세션과 연결하지 않는다. |
 | `visit` | 새 세션의 첫 프로필 저장·이용 이벤트 또는 기존 DB 세션 조회 시 집계한다. 조회만 하고 떠난 새 브라우저는 집계에서 빠진다. |
 | `today_layout_viewed` | 해석 근거가 있는 오늘 풀이를 해당 배치로 표시한 세션. 오늘 이외의 탭이나 구조화된 근거가 없는 구형 응답은 제외한다. |
 | `today_evidence_opened` | 해당 배치에서 ‘해석 근거와 한계 읽기’를 한 번 이상 펼친 세션. 접기와 다른 풀이의 펼침은 제외한다. |
@@ -141,6 +156,7 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 | `shared_link_visit` / `sundial_v1` | `/sundial`에 `ref=share`가 한 번만 있을 때 브라우저에서 페이지를 본 세션. |
 | `share_requested` / `sundial_v1` | 해시계 카드의 공유·이미지 저장·링크 복사 중 하나를 누른 세션. 실제 게시 여부는 알 수 없다. |
 | `shared_link_visit`, `share_requested` / `yut_v1` | 윷점 페이지의 공유 링크 유입과 공유·이미지 저장·링크 복사 클릭. 나온 점사는 기록하지 않는다. |
+| `shared_link_visit`, `share_requested` / `stars_v1` | 별자리 페이지의 공유 링크 유입과 공유·이미지 저장·링크 복사 클릭. 생일과 찾은 별자리는 기록하지 않는다. |
 | `form_started`, `profile_saved` | 입력 첫 변경과 저장 성공. 계산 성공과 구분한다. |
 | `reading_viewed` | today/tomorrow/month/dday/compat 결과 표시. |
 | `share_card_opened` | 미리보기 열기. 이미지 공유 완료가 아니다. |
@@ -166,7 +182,7 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 | --- | --- |
 | 변경 전 `visit / entry` | 새 브라우저도 `GET /api/session`에 성공하면 DB 세션을 만들고 방문을 기록했다. HTML만 받은 요청은 이 호출을 하지 않으면 빠졌다. |
 | 변경 후 `visit / entry` | 새 브라우저는 첫 유효 프로필 저장 또는 이용 이벤트 때, 기존 DB 세션은 `GET /api/session` 때 기록한다. 전후 모두 세션당 한국 날짜별 최대 한 번이다. |
-| 변경 후 `anonymous_page_view` | `/`는 `home`, `/sundial`과 `/sundial/`는 `sundial_v1`, `/yut`과 `/yut/`는 `yut_v1`, `/2027`과 `/2027/`는 `new_year_2027_v1`에 합산한다. 쿠키 유무와 무관하게 HTTP 200 HTML GET마다 1회다. |
+| 변경 후 `anonymous_page_view` | `/`는 `home`, `/sundial`과 `/sundial/`는 `sundial_v1`, `/yut`과 `/yut/`는 `yut_v1`, `/stars`와 `/stars/`는 `stars_v1`, `/2027`과 `/2027/`는 `new_year_2027_v1`에 합산한다. 쿠키 유무와 무관하게 HTTP 200 HTML GET마다 1회다. |
 
 페이지 조회 집계는 `metric_counts`에 날짜·고정 라벨별 합계만 갱신한다. 세션·중복 제거 영수증을 만들지 않고 IP, 쿠키, 식별자, 쿼리, 유입 주소를 저장하지 않는다. HEAD·오류 응답·자산·API 요청은 제외한다. 새로고침, 봇, 링크 미리보기, 배포 점검용 GET도 포함된다. DB 쓰기 실패 시 페이지를 정상 제공하고 해당 조회는 누락될 수 있다.
 

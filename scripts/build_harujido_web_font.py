@@ -274,6 +274,30 @@ def build_yut(pretendard, noto, output):
     print(f"{dest.name}: {len(points)} codepoints ({len(hanja)} Hanja), {dest.stat().st_size:,} bytes")
 
 
+def build_stars(pretendard, noto, output):
+    """Build the /stars face: its Hanja and every syllable outside the home's core face."""
+    if sha256(pretendard.read_bytes()).hexdigest() != PRETENDARD_SHA256:
+        raise ValueError("expected the original PretendardVariable.ttf from the v1.3.9 release")
+    sheet, dest = output / "stars.css", output / "fonts/harujido-stars.woff2"
+    copy = characters([STATIC / "stars.html", STATIC / "stars.js", STATIC / "birth-calendar.js",
+                       STATIC.parent / "star_mansions.json"])
+    points = {cp for cp in copy if cp > 0x2000} - cmap(STATIC / "fonts/pretendard-core.woff2")
+    hanja = points - cmap(pretendard)
+    if missing := hanja - cmap(noto):
+        raise ValueError(f"missing star glyphs: {unicode_ranges(missing)}")
+    font = subset_font(pretendard, points - hanja)
+    add_noto_glyphs(font, noto, hanja)
+    write_font(font, dest)
+    if (actual := cmap(dest)) != points:
+        raise ValueError(f"{dest.name}: missing {unicode_ranges(points - actual)}, extra {unicode_ranges(actual - points)}")
+    css, count = re.subn(r"(harujido-stars\.woff2[^}]*unicode-range:)[^;]+;",
+                         lambda match: f"{match[1]}{unicode_ranges(points)};", sheet.read_text(encoding="utf-8"))
+    if count != 1:
+        raise ValueError("expected one Harujido Stars face in stars.css")
+    sheet.write_text(css, encoding="utf-8")
+    print(f"{dest.name}: {len(points)} codepoints ({len(hanja)} Hanja), {dest.stat().st_size:,} bytes")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pretendard", type=Path)
@@ -283,6 +307,8 @@ def main():
                         help="build only fonts/harujido-keyword-hanja.woff2 without touching fonts.css")
     parser.add_argument("--yut-only", action="store_true",
                         help="build only fonts/harujido-yut.woff2 and its range in yut.css (needs --pretendard)")
+    parser.add_argument("--stars-only", action="store_true",
+                        help="build only fonts/harujido-stars.woff2 and its range in stars.css (needs --pretendard)")
     args = parser.parse_args()
     if not args.keyword_hanja_only and args.pretendard is None:
         parser.error("--pretendard is required unless --keyword-hanja-only is specified")
@@ -291,6 +317,8 @@ def main():
             build_keyword_hanja(args.noto, args.output_dir)
         elif args.yut_only:
             build_yut(args.pretendard, args.noto, args.output_dir)
+        elif args.stars_only:
+            build_stars(args.pretendard, args.noto, args.output_dir)
         else:
             build(args.pretendard, args.noto, args.output_dir)
     except (OSError, ValueError) as exc:

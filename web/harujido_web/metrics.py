@@ -25,11 +25,13 @@ NEW_YEAR_REPORT = "new_year_2027_v1"
 SUNDIAL = "sundial_v1"
 # The yut draw stays in the browser; only page and share totals are counted.
 YUT = "yut_v1"
-PUBLIC_SHARES = {NEW_YEAR_REPORT, SUNDIAL, YUT}
+# Birth mansions are found in the browser; only page and share totals are counted.
+STARS = "stars_v1"
+PUBLIC_SHARES = {NEW_YEAR_REPORT, SUNDIAL, YUT, STARS}
 # Only these server endpoints can contribute a count. Never store a request URL.
 PAGE_VIEW = "anonymous_page_view"
 PAGE_VIEWS = {"index": "home", "new_year_page": NEW_YEAR_REPORT, "sundial_page": SUNDIAL,
-              "yut_page": YUT}
+              "yut_page": YUT, "stars_page": STARS}
 PRODUCT_SAMPLES = {"precise_topic_v1", "single_question_v1", NEW_YEAR_REPORT}
 RETIRED_PRODUCT_SAMPLES = {"self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"}
 PRODUCT_SAMPLE_EVENTS = {"product_sample_viewed", "product_sample_interest"}
