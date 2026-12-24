@@ -28,7 +28,7 @@ def test_first_screen_is_within_the_issue_budget():
     assert data["total_bytes"] <= 314_880
     assert {row["path"] for row in data["rows"]} == {
         "index.html", "fonts.css", "style.css", "theme.css", "theme-dark.css", "theme.js",
-        "icons/compass-full-dark.svg", "birth-calendar.js", "app.js", "share-card.js", "integrated-card.js",
+        "icons/compass-full-dark.svg", "birth-cities.js", "birth-calendar.js", "app.js", "share-card.js", "integrated-card.js",
         "reading-flow.js", "fonts/pretendard-core.woff2"}
 
 

@@ -13,7 +13,7 @@ from _harujido_paths import repo_path
 from test_harujido_web import app  # noqa: F401  (pytest fixture)
 
 STATIC = Path(repo_path("web/harujido_web/static"))
-PAGES = ("/", "/2027", "/samples", "/invite/", "/terms", "/privacy", "/preview/concern")
+PAGES = ("/", "/sundial", "/2027", "/samples", "/invite/", "/terms", "/privacy", "/preview/concern")
 
 
 class Head(HTMLParser):

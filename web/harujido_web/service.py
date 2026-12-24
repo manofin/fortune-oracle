@@ -1,5 +1,5 @@
 """Explicit profile input; reuse the existing engines without gateway globals."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 import logging
 import re
@@ -341,6 +341,44 @@ def new_year_keyword(payload):
     # Keep the existing wire key for clients that already render "question".
     return {"keyword": keyword, "question": f"{period}는 {action}",
             "basis": f"태어난 날의 첫 글자가 ‘{STEM_KOREAN[day[0]]}’일 때 정미년의 ‘정’은 ‘{name}’에 해당해요. {basis}"}
+
+
+_SUNDIAL_FIELDS = {"birth_date", "birth_time", "timezone", "solar_longitude"}
+
+
+def sundial(payload):
+    """Compare one birth on the civil and true solar clocks without saving either."""
+    if (not isinstance(payload, dict) or _SUNDIAL_FIELDS - set(payload)
+            or set(payload) - (_SUNDIAL_FIELDS | CALENDAR_FIELDS)):
+        raise InvalidProfile("생년월일, 태어난 시각, 도시를 모두 입력해 주세요.")
+    profile = validate_birth({**payload, "use_true_solar_time": True})
+    if not profile["birth_time"]:
+        raise InvalidProfile("태어난 시각을 입력해 주세요.", "birth_time")
+    result = calculate_bazi_from_profile(profile)
+    if result.ok is not True or not isinstance(result.eight_char, dict):
+        return None
+    evidence = result.solar_time_correction
+    after = {"day": result.eight_char.get("day"), "hour": result.eight_char.get("time")}
+    if not evidence or evidence["applied"] is not True or not all(map(is_valid_pillar, after.values())):
+        return None
+    before = {key: evidence["pillar_changes"].get(key, {}).get("before", value) for key, value in after.items()}
+
+    def face(moment, pillars):
+        clock = datetime.fromisoformat(moment)
+        return {"time": clock.strftime("%H:%M"), "hour": BRANCH_KOREAN[pillars["hour"][1]],
+                **{f"{key}_pillar": STEM_KOREAN[pillar[0]] + BRANCH_KOREAN[pillar[1]]
+                   for key, pillar in pillars.items()}}
+
+    civil, solar = evidence["civil_time"], evidence["true_solar_time"]
+    return {
+        "clock": face(civil, before), "sundial": face(solar, after),
+        "day_shift": (date.fromisoformat(solar[:10]) - date.fromisoformat(civil[:10])).days,
+        "offsets": {"longitude": evidence["longitude_offset_minutes"],
+                    "equation": evidence["equation_of_time_minutes"],
+                    "daylight": -evidence["daylight_saving_minutes"],
+                    "total": evidence["total_offset_minutes"]},
+        "standard_meridian": evidence["standard_meridian"],
+    }
 
 
 def solar_comparison(profile, payload):

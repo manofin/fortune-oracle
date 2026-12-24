@@ -84,6 +84,24 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 
 `python -B scripts/build_harujido_web_og_image.py --new-year`로 신년 전용 1200×630 배너를 오프라인에서 다시 만든다. 배포 후 [카카오톡 URL 메타정보 관리](https://developers.kakao.com/tool/debugger/sharing)에서 공유 주소를 입력하고 **메타 정보 조회**를 누른다. **URL 정보**와 **공유 미리보기**에서 제목, 설명, `/assets/share/new-year-2027.png`를 확인한다. [카카오 도구 안내](https://developers.kakao.com/docs/ko/tool/common)에 캐시 초기화 절차가 있다.
 
+### 해시계 페이지와 카드
+
+`/sundial`은 생년월일, 정확한 시각, 도시로 시계 시각과 해시계 시각(진태양시)의 시진·시주·일주를 비교한다. `POST /api/sundial`은 같은 출처에서 CSRF 검증을 거친 `birth_date`, `birth_time`, `timezone`, `solar_longitude`와 선택적인 `birth_calendar`, `birth_leap_month`만 받는다. 도시 이름은 보내지 않는다. 입력과 결과를 저장하지 않으며 기존 프로필을 읽거나 바꾸지 않는다. 도시 목록은 홈과 함께 `birth-cities.js`를 쓴다.
+
+균시차는 `birth_clock.py`의 NOAA 근사식을 쓴다. 해시계 시각이 시진 경계에서 2분 안쪽이면 옆 시진일 수 있다고 알린다. 앙부일구는 소재일 뿐 조선 시대 계산법을 재현한 것이 아니라고 화면에 밝힌다.
+
+카드는 브라우저 Canvas로 만드는 1080×1350 PNG다. 두 시진과 시진의 동물만 담고 생년월일·정확한 시각·도시·팔자는 넣지 않는다. 눈금판의 그림자도 시진의 가운데를 가리킨다. 시진 역시 출생정보이므로 공유 전에 안내한다. 공유 문구와 링크에는 개인 결과를 넣지 않고 고정 주소 `/sundial?ref=share`만 쓴다.
+
+`python -B scripts/build_harujido_web_og_image.py --sundial`로 전용 배너 `share/sundial.png`를 다시 만든다. 화면은 다음 명령으로 검사한다.
+
+```bash
+.venv/bin/python -B scripts/check_harujido_web_sundial_browser.py --output /tmp/harujido-sundial
+```
+
+### 검색 엔진 안내
+
+`/robots.txt`는 `/api/`를 제외하고 `/sitemap.xml`을 알린다. 사이트맵에는 공개 페이지(`/`, `/sundial`, `/2027`, `/samples`, `/terms`, `/privacy`)만 둔다. 초대와 고민 프리뷰는 넣지 않으며 기존 `noindex`를 유지한다. 주소는 `HARUJIDO_WEB_PUBLIC_ORIGIN`을 기준으로 만든다.
+
 ## 계측 계약
 
 `POST /api/events`는 유효한 세션·CSRF·Origin 검사를 거치고 허용된 `event`/`view` 라벨만 받는다. 자유 문자열·URL·목표 날짜·이름·출생정보·풀이·궁합 본문을 받지 않는다. 서버 이벤트는 클라이언트가 보낼 수 없다. 집계 오류가 계산·등록을 막지 않는 best-effort 방식이다.
@@ -94,7 +112,7 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 
 | 이벤트 | 의미와 한계 |
 | --- | --- |
-| `anonymous_page_view` | 홈(`home`)과 신년 페이지(`new_year_2027_v1`)의 일별 HTML GET 성공 횟수. 세션과 연결하지 않는다. |
+| `anonymous_page_view` | 홈(`home`), 해시계 페이지(`sundial_v1`), 신년 페이지(`new_year_2027_v1`)의 일별 HTML GET 성공 횟수. 세션과 연결하지 않는다. |
 | `visit` | 새 세션의 첫 프로필 저장·이용 이벤트 또는 기존 DB 세션 조회 시 집계한다. 조회만 하고 떠난 새 브라우저는 집계에서 빠진다. |
 | `today_layout_viewed` | 해석 근거가 있는 오늘 풀이를 해당 배치로 표시한 세션. 오늘 이외의 탭이나 구조화된 근거가 없는 구형 응답은 제외한다. |
 | `today_evidence_opened` | 해당 배치에서 ‘해석 근거와 한계 읽기’를 한 번 이상 펼친 세션. 접기와 다른 풀이의 펼침은 제외한다. |
@@ -106,6 +124,8 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 | `shared_link_visit` / `card` | 고정 표식 링크로 방문한 세션. 게시·발신자·SNS·이미지 열람은 알 수 없다. |
 | `shared_link_visit` / `new_year_2027_v1` | `/2027`에 `ref=share`가 한 번만 있을 때 브라우저에서 페이지를 본 세션. 중복·미등록 표식은 무시하며 쿼리는 주소창에서 지운다. |
 | `share_requested` / `new_year_2027_v1` | ‘친구에게 공유하기’를 누른 세션. 공유창 취소·복사 실패도 클릭으로 세며 수신자나 게시 여부는 추적하지 않는다. |
+| `shared_link_visit` / `sundial_v1` | `/sundial`에 `ref=share`가 한 번만 있을 때 브라우저에서 페이지를 본 세션. |
+| `share_requested` / `sundial_v1` | 해시계 카드의 공유·이미지 저장·링크 복사 중 하나를 누른 세션. 실제 게시 여부는 알 수 없다. |
 | `form_started`, `profile_saved` | 입력 첫 변경과 저장 성공. 계산 성공과 구분한다. |
 | `reading_viewed` | today/tomorrow/month/dday/compat 결과 표시. |
 | `share_card_opened` | 미리보기 열기. 이미지 공유 완료가 아니다. |
@@ -131,7 +151,7 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 | --- | --- |
 | 변경 전 `visit / entry` | 새 브라우저도 `GET /api/session`에 성공하면 DB 세션을 만들고 방문을 기록했다. HTML만 받은 요청은 이 호출을 하지 않으면 빠졌다. |
 | 변경 후 `visit / entry` | 새 브라우저는 첫 유효 프로필 저장 또는 이용 이벤트 때, 기존 DB 세션은 `GET /api/session` 때 기록한다. 전후 모두 세션당 한국 날짜별 최대 한 번이다. |
-| 변경 후 `anonymous_page_view` | `/`는 `home`, `/2027`과 `/2027/`는 `new_year_2027_v1`에 합산한다. 쿠키 유무와 무관하게 HTTP 200 HTML GET마다 1회다. |
+| 변경 후 `anonymous_page_view` | `/`는 `home`, `/sundial`과 `/sundial/`는 `sundial_v1`, `/2027`과 `/2027/`는 `new_year_2027_v1`에 합산한다. 쿠키 유무와 무관하게 HTTP 200 HTML GET마다 1회다. |
 
 페이지 조회 집계는 `metric_counts`에 날짜·고정 라벨별 합계만 갱신한다. 세션·중복 제거 영수증을 만들지 않고 IP, 쿠키, 식별자, 쿼리, 유입 주소를 저장하지 않는다. HEAD·오류 응답·자산·API 요청은 제외한다. 새로고침, 봇, 링크 미리보기, 배포 점검용 GET도 포함된다. DB 쓰기 실패 시 페이지를 정상 제공하고 해당 조회는 누락될 수 있다.
 

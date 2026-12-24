@@ -69,6 +69,7 @@ body:not([data-state=reading]) .skip-reading, body[data-state=reading] .skip-inp
 .hero-body { display: grid; grid-template-columns: 1fr minmax(23rem, .9fr); align-items: center; gap: clamp(2rem, 5vw, 6rem); padding-block: clamp(2rem, 4.8vw, 4rem); border-bottom: 1px solid var(--ink); }
 .hero h1 { font-size: clamp(2.6rem, 5.4vw, 4.7rem); line-height: 1.06; font-weight: 770; letter-spacing: -.068em; }
 .intro-copy { margin-top: .65rem; color: var(--muted); }
+.sundial-entry { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); font-weight: 650; text-underline-offset: 4px; }
 .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 1rem; padding: .8rem 1.25rem; min-height: 46px; border: 1px solid var(--green); border-radius: .35rem; font-size: .9375rem; font-weight: 680; text-decoration: none; }
 .primary { color: var(--on-green); background: var(--green); }
 .primary:not(:disabled):hover { background: var(--ink); border-color: var(--ink); }
@@ -1194,5 +1195,5 @@ body:has(#profile-card:not([hidden])) #read-cta { display: none; }
   .hero-body { gap: 1rem; padding-block: 1.75rem 1rem; }
   #entry-wizard { padding: 0; background: transparent; border: none; }
   .wizard-date label { background: var(--white); }
-  .intro-copy { margin-top: .4rem; }
+  .intro-copy { margin-block: .4rem 0; }
 }

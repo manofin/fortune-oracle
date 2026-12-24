@@ -21,9 +21,12 @@ TODAY_ACTIONS = (TODAY_EVIDENCE, TODAY_INVITE)
 PREMIUM_THEMES = {"relationships", "resources", "career", "study", "question"}
 # Only the campaign sample presents a price. Keep its daily receipts separate.
 NEW_YEAR_REPORT = "new_year_2027_v1"
+# The public clock comparison. Its counts carry no time, city or result.
+SUNDIAL = "sundial_v1"
+PUBLIC_SHARES = {NEW_YEAR_REPORT, SUNDIAL}
 # Only these server endpoints can contribute a count. Never store a request URL.
 PAGE_VIEW = "anonymous_page_view"
-PAGE_VIEWS = {"index": "home", "new_year_page": NEW_YEAR_REPORT}
+PAGE_VIEWS = {"index": "home", "new_year_page": NEW_YEAR_REPORT, "sundial_page": SUNDIAL}
 PRODUCT_SAMPLES = {"precise_topic_v1", "single_question_v1", NEW_YEAR_REPORT}
 RETIRED_PRODUCT_SAMPLES = {"self_manual_v1", "conversation_guide_v1", "four_perspectives_v1"}
 PRODUCT_SAMPLE_EVENTS = {"product_sample_viewed", "product_sample_interest"}
@@ -47,7 +50,7 @@ CLIENT_EVENTS = {
     "form_started": {"entry"},
     "invite_reading_viewed": {"invite"},
     # A fixed link marker, not a sender ID or proof of a social-network share.
-    "shared_link_visit": {"card", NEW_YEAR_REPORT},
+    "shared_link_visit": {"card"} | PUBLIC_SHARES,
     "channel_visit": ENTRY_CHANNELS,
     "reading_viewed": READING_VIEWS,
     TODAY_VIEW: TODAY_LAYOUTS,
@@ -55,8 +58,8 @@ CLIENT_EVENTS = {
     # Theme interest only: no contact details or promise of a launch notification.
     "premium_interest": PREMIUM_THEMES,
     **{event: PRODUCT_SAMPLES for event in PRODUCT_SAMPLE_EVENTS},
-    # The public 2027 link has a click event, but no personal card or handoff metrics.
-    "share_requested": SHARE_VIEWS | {NEW_YEAR_REPORT},
+    # Public pages count the share click only, never the handoff or the card's contents.
+    "share_requested": SHARE_VIEWS | PUBLIC_SHARES,
     **{event: SHARE_VIEWS for event in (
         "share_card_opened", "share_handoff", "share_cancelled",
         "share_download_requested", "share_link_copied", "share_failed",
