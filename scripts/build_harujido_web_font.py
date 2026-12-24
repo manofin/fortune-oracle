@@ -12,6 +12,7 @@ import argparse
 from hashlib import sha256
 from itertools import batched, groupby
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 
 from fontTools import subset
@@ -249,6 +250,30 @@ def build_keyword_hanja(noto, output):
     print(f"{target.name} ({glyph_count} glyphs, {size:,} bytes): {unicode_ranges(points)}")
 
 
+def build_yut(pretendard, noto, output):
+    """Build the /yut face: its Hanja and every syllable outside the home's core face."""
+    if sha256(pretendard.read_bytes()).hexdigest() != PRETENDARD_SHA256:
+        raise ValueError("expected the original PretendardVariable.ttf from the v1.3.9 release")
+    fonts, sheet = output / "fonts", output / "yut.css"
+    copy = characters([STATIC / "yut.html", STATIC / "yut.js", STATIC.parent / "yut_lots.json"])
+    points = {cp for cp in copy if cp > 0x2000} - cmap(STATIC / "fonts/pretendard-core.woff2")
+    hanja = points - cmap(pretendard)
+    if missing := hanja - cmap(noto):
+        raise ValueError(f"missing yut glyphs: {unicode_ranges(missing)}")
+    font = subset_font(pretendard, points - hanja)
+    add_noto_glyphs(font, noto, hanja)
+    dest = fonts / "harujido-yut.woff2"
+    write_font(font, dest)
+    if (actual := cmap(dest)) != points:
+        raise ValueError(f"{dest.name}: missing {unicode_ranges(points - actual)}, extra {unicode_ranges(actual - points)}")
+    css, count = re.subn(r"(harujido-yut\.woff2[^}]*unicode-range:)[^;]+;",
+                         lambda match: f"{match[1]}{unicode_ranges(points)};", sheet.read_text(encoding="utf-8"))
+    if count != 1:
+        raise ValueError("expected one Harujido Yut face in yut.css")
+    sheet.write_text(css, encoding="utf-8")
+    print(f"{dest.name}: {len(points)} codepoints ({len(hanja)} Hanja), {dest.stat().st_size:,} bytes")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pretendard", type=Path)
@@ -256,12 +281,16 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=STATIC, help="static directory for fonts/ and fonts.css")
     parser.add_argument("--keyword-hanja-only", action="store_true",
                         help="build only fonts/harujido-keyword-hanja.woff2 without touching fonts.css")
+    parser.add_argument("--yut-only", action="store_true",
+                        help="build only fonts/harujido-yut.woff2 and its range in yut.css (needs --pretendard)")
     args = parser.parse_args()
     if not args.keyword_hanja_only and args.pretendard is None:
         parser.error("--pretendard is required unless --keyword-hanja-only is specified")
     try:
         if args.keyword_hanja_only:
             build_keyword_hanja(args.noto, args.output_dir)
+        elif args.yut_only:
+            build_yut(args.pretendard, args.noto, args.output_dir)
         else:
             build(args.pretendard, args.noto, args.output_dir)
     except (OSError, ValueError) as exc:

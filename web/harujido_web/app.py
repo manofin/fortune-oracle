@@ -21,7 +21,7 @@ from xml.sax.saxutils import escape
 from flask import Flask, g, jsonify, request, render_template, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from . import feedback, metrics, service
+from . import feedback, metrics, service, yut
 from .chart_boundary import cacheable_time_frame, valid_premium_intro
 from .storage import WebStore
 from .rate_limit import FixedWindowLimiter
@@ -809,7 +809,7 @@ def create_app(config=None):
         # reading. The session bootstrap has its own response with a CSRF token.
         if (request.endpoint in {"index", "chart", "reading", "integrated_reading",
                                  "concern_preview_page", "concern_reading", "new_year_page",
-                                 "sundial_page"}
+                                 "sundial_page", "yut_page"}
                 and response.status_code == 200 and response.content_length):
             response.vary.add("Accept-Encoding")
             if accepts_gzip():
@@ -1067,6 +1067,12 @@ def create_app(config=None):
     def sundial_page():
         return render_template("sundial.html", channels=sorted(metrics.ENTRY_CHANNELS))
 
+    @app.get("/yut")
+    @app.get("/yut/")
+    def yut_page():
+        # The browser throws the sticks; no draw ever reaches the server.
+        return render_template("yut.html", channels=sorted(metrics.ENTRY_CHANNELS), lots=yut.LOTS, sources=yut.SOURCES)
+
     @app.get("/robots.txt")
     def robots():
         origin = public_origin or request.host_url.rstrip("/")
@@ -1078,7 +1084,7 @@ def create_app(config=None):
         # Public, indexable pages only. Invites and previews declare noindex.
         origin = escape(public_origin or request.host_url.rstrip("/"))
         urls = "".join(f"<url><loc>{origin}{path}</loc></url>"
-                       for path in ("/", "/sundial", "/2027", "/samples", "/terms", "/privacy"))
+                       for path in ("/", "/sundial", "/2027", "/yut", "/samples", "/terms", "/privacy"))
         body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                 f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
         return app.response_class(body, mimetype="application/xml")

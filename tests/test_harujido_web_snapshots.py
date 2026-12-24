@@ -346,7 +346,7 @@ def test_restore_allowlist_covers_every_current_metric_label():
     from harujido_web.metrics import CLIENT_EVENTS, SERVER_EVENTS
 
     assert SERVER_EVENTS == {
-        "anonymous_page_view": {"home", "new_year_2027_v1", "sundial_v1"},
+        "anonymous_page_view": {"home", "new_year_2027_v1", "sundial_v1", "yut_v1"},
         "visit": {"entry"}, "profile_saved": {"entry"}, "invite_created": {"invite"},
         "invite_friend_read": {"invite"}, "invite_read": {"invite"}, "invite_profile_saved": {"invite"},
         "today_invite_created": {"narrow_evidence_first", "narrow_invite_first", "wide_evidence_first"},
