@@ -29,7 +29,7 @@ def test_one_price_three_printed_pages_and_no_customer_data(app):
     page = client.get("/2027").text
     assert re.findall(r"[\d,]+원", page) == ["14,900원", "14,900원"]
     assert page.count("14,900원") == 2
-    assert "14쪽 PDF" in page and "14,900원 · 판매 준비 중" in page
+    assert "15쪽 PDF" in page and "14,900원 · 판매 준비 중" in page
     assert "가설 가격" not in page
     assert "지금은 결제 기능이 없어 청구되지 않아요" in page
     scope = re.search(r'<p class="offer-scope">(.*?)</p>', page, flags=re.S).group(1)
@@ -43,12 +43,12 @@ def test_one_price_three_printed_pages_and_no_customer_data(app):
     assert DATE["birth_date"] not in page and "2002년 9월 14일" not in page
     assert re.findall(r'/assets/2027/thumb-(\d+)\.webp', page) == ["11", "1", "2"]
     assert re.findall(r'<img src="/assets/2027/page-(\d+)\.webp"', page) == ["11", "1", "2"]
-    assert re.findall(r'<section class="sheet\s*" id="([^"]+)"', page) == ["months", "cover", "overview"]
+    assert re.findall(r'<section class="sheet\s*" id="([^"]+)"', page) == ["timing", "cover", "overview"]
     assert re.findall(r'id="pick-(\d+)" name="preview-page" checked', page) == ["11"]
     assert re.findall(r'alt="서준 님의 신년 리포트 (\d+)쪽', page) == ["11", "1", "2"]
     assert "서준 님께" in page and "다온" not in page
     assert page.index('id="sheet-11"') < page.index('class="month-intro"') < page.index('src="/assets/2027/page-11.webp"')
-    assert page.split('class="month-table"', 1)[1].split("</table>", 1)[0].count("<tr>") == 13
+    assert page.count('class="period-card"') == 6 and 'class="month-table"' not in page
     files = {f"{prefix}-{n}.webp" for n in (1, 2, 11) for prefix in ("thumb", "page")}
     assets = Path(__file__).resolve().parents[1] / "web/harujido_web/static/2027"
     assert {p.name for p in assets.iterdir()} == files | {f"text-{n}.html" for n in (1, 2, 11)}
@@ -67,7 +67,7 @@ def test_free_preview_and_personal_report_reference_the_printed_pages(app):
     page = app.test_client().get("/2027").text
     comparison = page.split('<dl class="report-comparison"', 1)[1].split("</dl>", 1)[0]
     assert page.index('class="report-comparison"') < page.index('<details class="year-preview"')
-    assert re.findall(r"<dt>(.*?)</dt>", comparison) == ["무료 키워드", "무료 예시", "유료 PDF"]
+    assert re.findall(r"<dt>(.*?)</dt>", comparison) == ["무료 키워드", "무료 예시", "유료 PDF", "달력 파일"]
     assert "눈여겨볼 한 달과 해 볼 일 한 가지" in comparison
 
     # Compare the claims to the printed order, including the sample shared on the web.
@@ -77,27 +77,22 @@ def test_free_preview_and_personal_report_reference_the_printed_pages(app):
     bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
     document = pdf.render_new_year_html(bundle)
     sheets = re.findall(r'<section class="sheet[^"]*" id="([^"]+)"[^>]*>(.*?)</section>', document, re.S)
-    assert len(sheets) == 14
+    assert len(sheets) == 15
     pages = {name: i for i, (name, _) in enumerate(sheets, 1)}
     content = dict(sheets)
     assert "<table" in content["dayun"] and "십성" in content["dayun"]
     assert "월별 개인화 점검 / 실천" in content["months"]
     assert "입춘부터 다음 입춘 전날까지" in content["months"]
-    assert "입춘부터 12개월간 매달 해 볼 일을 담았어요." in page
-    # The core suite uses the fallback ephemeris. Compare the 12 practice
-    # cells, not the provenance note or the precise times on the printed sheet.
-    def practices(html):
-        table = html.split('class="month-table"', 1)[1].split("</table>", 1)[0]
-        return re.findall(r"<td>(.*?)</td>", table, re.S)[3::4]
-
-    assert len(practices(page)) == 12
-    assert practices(page) == practices(content["months"])
+    assert "결정을 앞두고 한 번 더 살펴볼 때를 골랐어요." in page
+    # The transcript on the web is the printed sheet, word for word.
+    printed = re.search(r'<section class="sheet\s*" id="timing">(.*?)</section>', page, re.S)[1]
+    assert printed.split() == content["timing"].split()
     assert content["worksheet"].count("돌아볼 날짜와 기록") == 4
-    preview = "·".join(str(pages[key]) for key in ("months", "cover", "overview"))
+    preview = "·".join(str(pages[key]) for key in ("timing", "cover", "overview"))
     assert f"가상 인물 서준 님의 {preview}쪽" in comparison
-    assert f"내 대운표({pages['dayun']}쪽)" in comparison
-    assert f"매달 해 볼 일({pages['months']}쪽)" in comparison
-    assert f"분기별 질문과 실천 기록란({pages['worksheet']}쪽)" in comparison
+    assert f"대운표({pages['dayun']}쪽)" in comparison
+    assert f"힘을 모을 때와 점검할 때({pages['timing']}쪽)" in comparison
+    assert f"매달·분기 실천({pages['months']}·{pages['worksheet']}쪽)" in comparison
 
 
 def test_keyword_uses_pdf_year_without_saving_or_replacing_a_profile(app):
