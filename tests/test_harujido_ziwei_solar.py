@@ -82,3 +82,67 @@ def test_dst_notice_precedes_solar_adjustment():
 def test_invalid_longitude_is_rejected_when_enabled(longitude):
     with pytest.raises(ValueError):
         resolve_ziwei_birth_clock("2020-07-01", "12:00", longitude=longitude, use_true_solar_time=True)
+
+
+_CHART_IDENTITY_FIELDS = (
+    "effective_solar_date", "solar", "lunar", "ming_gong",
+    "body_palace", "wuxing_ju", "stars", "aux_stars", "sihua",
+)
+
+
+@pytest.mark.parametrize(
+    "birth_date, birth_time, tz, longitude, expected_date, expected_time, "
+    "day_offset, expected_solar_date, late_zi, canonical_time",
+    [
+        # Ported from Renhuai123/ziwei-doushu scripts/regression/form-true-solar-day.test.ts (MIT),
+        # 2000-01-31 UTC+8 (EoT approx -13m); our Ziwei late-zi default advances 23:00-23:59 to next day.
+        ("2000-01-31", "23:30", "Asia/Shanghai", 120.0,  "2000-01-31", "23:16",  0, "2000-02-01", True,  "00:00"),
+        ("2000-01-31", "00:30", "Asia/Shanghai", 120.0,  "2000-01-31", "00:17",  0, "2000-01-31", False, "00:00"),
+        ("2000-01-31", "23:30", "Asia/Shanghai", 100.0,  "2000-01-31", "21:56",  0, "2000-01-31", False, "22:00"),
+        ("2000-01-31", "22:30", "Asia/Shanghai", 135.0,  "2000-01-31", "23:16",  0, "2000-02-01", True,  "00:00"),
+        ("2000-01-31", "00:30", "Asia/Shanghai",  80.0,  "2000-01-30", "21:37", -1, "2000-01-30", False, "22:00"),
+        ("2000-01-31", "23:50", "Asia/Shanghai", 130.0,  "2000-02-01", "00:16",  1, "2000-02-01", False, "00:00"),
+        # Korean longitude boundary pair (Asia/Seoul UTC+9, standard meridian 135E, EoT approx -13m):
+        # Seoul 126.98E at 23:40 KST -> 22:54 same-day Hai; Busan 129.08E -> 23:03 late-zi next-day Zi.
+        ("2000-01-31", "23:40", "Asia/Seoul",    126.98, "2000-01-31", "22:54",  0, "2000-01-31", False, "22:00"),
+        ("2000-01-31", "23:40", "Asia/Seoul",    129.08, "2000-01-31", "23:03",  0, "2000-02-01", True,  "00:00"),
+    ],
+)
+def test_true_solar_day_rollover_regression_utc8_and_korea(
+    birth_date, birth_time, tz, longitude, expected_date, expected_time,
+    day_offset, expected_solar_date, late_zi, canonical_time,
+):
+    clock = resolve_ziwei_birth_clock(
+        birth_date, birth_time, timezone_name=tz, longitude=longitude, use_true_solar_time=True,
+    )
+    assert clock["applied"] is True
+    assert clock["day_offset"] == day_offset
+    assert (clock["effective_birth_date"], clock["effective_birth_time"]) == (expected_date, expected_time)
+    assert clock["solar_correction"]["equation_of_time_minutes"] == pytest.approx(-13.0, abs=0.25)
+
+    facts = service.calculate_ziwei_chart(clock["effective_birth_date"], clock["effective_birth_time"], "male")
+    canonical = service.calculate_ziwei_chart(expected_solar_date, canonical_time, "male")
+    assert facts["ok"] is True and canonical["ok"] is True
+    assert facts["effective_solar_date"] == expected_solar_date
+    assert facts["late_zi_rolled_over"] is late_zi
+    assert {k: facts[k] for k in _CHART_IDENTITY_FIELDS} == {k: canonical[k] for k in _CHART_IDENTITY_FIELDS}
+
+
+@pytest.mark.parametrize("birth_time", [None, ""])
+def test_unknown_time_does_not_roll_over_true_solar_day(birth_time):
+    clock = resolve_ziwei_birth_clock(
+        "2000-01-31", birth_time, timezone_name="Asia/Shanghai", longitude=100.0, use_true_solar_time=True,
+    )
+    assert clock["applied"] is False
+    assert clock["day_offset"] == 0
+    assert clock["effective_birth_date"] == "2000-01-31"
+    assert clock["effective_birth_time"] == birth_time
+
+
+@pytest.mark.parametrize("longitude", [-180, 0, 116.4, 120, 180])
+def test_valid_longitudes_are_accepted_when_enabled(longitude):
+    clock = resolve_ziwei_birth_clock(
+        "2000-01-31", "08:00", timezone_name="Asia/Shanghai", longitude=longitude, use_true_solar_time=True,
+    )
+    assert clock["applied"] is True
+    assert clock["solar_correction"]["longitude"] == longitude
