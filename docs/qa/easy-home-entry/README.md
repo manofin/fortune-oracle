@@ -40,7 +40,7 @@ Chromium 156에서 390×844px 터치 화면을 사용했다. 두 경우 모두 �
 
 - Python 3.14와 Node.js 22에서 `core` 4,262건, `guard` 146건이 통과했다. 별도 천문 프로필 대상 30건은 core 집계에 포함하지 않았다. 저장소 밖의 임시 디렉터리와 `umask 077`을 사용했다. 스냅숏 검사는 소스 트리 내부의 DB 경로를 거절한다.
 - 비교 응답을 지연한 뒤 390px의 두 행 표와 320px의 일주 포함 세 행 표가 나타날 때 성향 요약의 세로 위치 변화는 모두 0px였다. 다른 탭으로 이동한 뒤 도착한 비교 결과도 표시되지 않았다.
-- 홈 소개를 추가한 뒤 Chromium 159에서 전송량을 다시 쟀다. 첫 화면의 압축 텍스트는 130,875B, 글꼴은 `pretendard-core.woff2`와 `harujido-serif.woff2` 두 개로 128,760B였다. 캐시를 비운 브라우저에서 첫 방문 전송량은 303,645B로 상한 314,880B 이내였다. 희귀 음절 별명 재방문은 405,095B였다. 두 경우 모두 외부 요청은 없었다. 공유 메타데이터의 주소는 정적 검사와 같은 `http://localhost`로 고정했다. 같은 환경에서 `scripts/check_harujido_web_font_budget_browser.py --verify-entry-qa`로 이 수치와 실측값을 대조한다.
+- 홈 소개를 추가한 뒤 Chromium 159에서 전송량을 다시 쟀다. 첫 화면의 압축 텍스트는 130,828B, 글꼴은 `pretendard-core.woff2`와 `harujido-serif.woff2` 두 개로 128,760B였다. 캐시를 비운 브라우저에서 첫 방문 전송량은 303,598B로 상한 314,880B 이내였다. 희귀 음절 별명 재방문은 405,048B였다. 두 경우 모두 외부 요청은 없었다. 공유 메타데이터의 주소는 정적 검사와 같은 `http://localhost`로 고정했다. 같은 환경에서 `scripts/check_harujido_web_font_budget_browser.py --verify-entry-qa`로 이 수치와 실측값을 대조한다.
 
 ## 입력 복구와 비교 오류
 

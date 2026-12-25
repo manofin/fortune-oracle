@@ -49,6 +49,20 @@ def test_sections_follow_the_visit_from_headline_to_disclaimer(home):
     assert re.findall(r'class="(\w+)" href="([^"]+)"', rows[0]) == [("primary", "/2027"), ("secondary", "#free")]
 
 
+def share_texts(html):
+    return dict(re.findall(r'<meta (?:property|name)="((?:og|twitter):(?:title|description))" content="([^"]+)">', html))
+
+
+def test_shared_link_shows_the_headline_and_what_the_hero_says(home):
+    shared = share_texts(home)
+    headline = words(re.search(r"<h1[^>]*>(.*?)</h1>", home)[1])
+    assert shared["og:title"] == shared["twitter:title"] == f"{headline} — 하루지도"
+    assert shared["og:description"] == shared["twitter:description"]
+    lead = words(re.search(r'<p class="hero-lead">(.*?)</p>', home)[1])
+    for promise in ("힘을 모을 때와 점검할 때를 골라요. 왜 그때인지도 함께 적어 드려요.", "실제 천체력", "옛 책력"):
+        assert promise in lead and promise in shared["og:description"], promise
+
+
 def test_previews_repeat_the_printed_report(home, bundle):  # noqa: F811
     heading = re.search(r'id="year-title">([^<]+)', home)[1]
     assert heading == re.search(r"<h2>([^<]+)", REPORT_PAGE)[1]
@@ -113,7 +127,7 @@ def test_price_states_that_nothing_is_charged_yet(home):
 
 
 def test_introduction_claims_no_accuracy_and_no_fate(home):
-    text = words(introduction(home))
+    text = words(" ".join([introduction(home), *share_texts(home).values()]))
     assert "같은 말이 겹쳐도 맞을 가능성이 높아지지 않아요" in text
     found = re.findall(r"적중|정확도|확률|보장|무위험|틀림없|반드시|100%|족집게|용한|단명|흉|액운|불길|재앙|파멸|최고의|유일한|1위", text)
     assert not found, found
