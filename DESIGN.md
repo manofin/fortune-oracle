@@ -144,7 +144,7 @@ components:
 
 ## Typography
 
-- 모든 페이지는 같은 출처의 `fonts.css`를 사용한다. 브라우저는 `unicode-range`에 따라 화면에 쓰인 글자에 해당하는 WOFF2만 받는다. 익명 홈의 본문과 입력 안내 문구는 `pretendard-core.woff2`에 담는다. 나머지 KS X 1001 음절, 드문 현대 한글 음절, 자모, 풀이용 한자는 별도 파일에 담아 현대 한글 11,172자를 모두 지원한다. 한자 글리프는 Noto Sans CJK KR에서 가져온다. 모든 서브셋에 `font-display: swap`을 적용하고 메인 화면은 `font-synthesis: none`을 유지한다.
+- 모든 페이지는 같은 출처의 `fonts.css`를 사용한다. 브라우저는 `unicode-range`에 따라 화면에 쓰인 글자에 해당하는 WOFF2만 받는다. 익명 홈의 본문과 입력 안내 문구는 `pretendard-core.woff2`에 담는다. 하단 사업자 정보는 서버 설정에만 있으므로 흔한 주소 낱말(`ADDRESS_WORDS`)도 함께 담는다. 나머지 KS X 1001 음절, 드문 현대 한글 음절, 자모, 풀이용 한자는 별도 파일에 담아 현대 한글 11,172자를 모두 지원한다. 한자 글리프는 Noto Sans CJK KR에서 가져온다. 모든 서브셋에 `font-display: swap`을 적용하고 메인 화면은 `font-synthesis: none`을 유지한다.
 - 홈 소개의 제목에는 명조를 쓴다. Noto Serif CJK KR Medium에서 `.serif` 요소의 글자만 뽑아 `harujido-serif.woff2`에 담고 `home.css`에서 선언한다. 글자를 바꾸면 글꼴도 다시 만든다. 본문·버튼·입력란·풀이에는 Pretendard를 쓴다.
 - 메인 입력란과 기본 풀이 본문에는 `1rem`을 쓴다. 짧은 해석·실천·주의 문장은 행간 `1.6`, 원문·통합 풀이·기본 풀이 계산 근거는 `1.75`다. 일일 카드의 계산 근거는 `35rem` 이하에서만 `1.65`를 쓴다. 주요 입력 라벨과 도움말에는 `--small`(`.875rem`) 이상을 쓰고, 기본 풀이 상세와 긴 원문은 `--read-measure`(`40rem`)로 읽기 폭을 제한한다.
 - 홈 첫 제목 크기는 `clamp(1.5rem, 4.2vw, 3.25rem)`, `45rem` 이하에서는 `clamp(1.5rem, 7.9vw, 3rem)`이다. 320px에서도 두 줄로 읽힌다. 제목은 `text-wrap: balance`로 줄을 고르고, 기본 한국어 본문은 `word-break: keep-all`과 `overflow-wrap: anywhere`로 배치한다. 날짜·도수·지수·가격처럼 나란히 읽는 숫자는 `tabular-nums`를 쓴다. 본문을 작은 글자나 말줄임으로 줄여 정해진 높이에 끼워 맞추지 않는다.
@@ -154,7 +154,7 @@ components:
 “첫 화면 예산 300KB 안팎”에서 출발해 300 KiB에 2.5% 반올림 여유를 더한 307.5 KiB를 상한으로 정한다. 계산식은 `int(300 * 1024 * 1.025) = 314,880 B`이다. [Issue #12](https://github.com/manofin/fortune-oracle/issues/12)
 
 - 정적 자산 검사에서는 gzip으로 압축한 텍스트 자산에 128 KiB(131,072 B), 첫 화면 글꼴인 `pretendard-core.woff2`와 `harujido-serif.woff2`의 합계에 140 KiB(143,360 B) 상한을 각각 적용한다. (2026-12-23 판매 전 화면 작업 여유 확보. 다음 상향 전 줄이는 작업 먼저)
-- 익명 첫 방문(`/`) 콜드 로드는 총 전송량이 314,880 B 이하여야 한다. 글꼴은 `pretendard-core.woff2`와 `harujido-serif.woff2`만 로드해야 하며 외부 요청은 0건이어야 한다. 하나라도 어기면 검사는 실패한다.
+- 익명 첫 방문(`/`) 콜드 로드는 총 전송량이 314,880 B 이하여야 한다. 글꼴은 `pretendard-core.woff2`와 `harujido-serif.woff2`만 로드해야 하며 외부 요청은 0건이어야 한다. 하나라도 어기면 검사는 실패한다. 이 검사에는 사업자 정보가 없으므로, 운영 홈의 글자는 `scripts/smoke_harujido_web_deploy.py`가 기본 글꼴과 대조한다.
 - 희귀 별명(`힣뷁`) 재방문 콜드 로드는 필요한 글꼴 청크만 선택 로드하고, 제목의 모든 글자를 자체 호스팅 글꼴로 렌더링하며, 외부 요청 0건을 충족해야 통과한다. 총 전송량은 참고 수치로 기록하고, 400 KiB(409,600 B)를 초과하면 전송량 증가를 알아볼 수 있도록 표준 오류에 비차단 경고를 출력한다.
 
 글꼴이나 문구를 바꿀 때는 `scripts/check_harujido_web_font_budget_browser.py`로 두 시나리오를 캐시가 빈 Chromium에서 확인한다. 측정에는 문서·정적 파일·API 응답이 모두 들어간다.

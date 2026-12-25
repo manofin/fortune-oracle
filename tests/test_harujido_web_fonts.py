@@ -12,6 +12,7 @@ from fontTools.ttLib import TTFont
 from _harujido_paths import repo_path
 from hermes_ext.harujido import integrated_report as report, reading_narrative as story
 from test_harujido_integrated_boundary import qimen_card
+from test_harujido_web import app  # noqa: F401  (pytest fixture)
 
 STATIC = Path(repo_path("web/harujido_web/static"))
 FONTS = STATIC / "fonts"
@@ -166,6 +167,21 @@ def test_core_and_on_demand_tiers_cover_every_hangul_syllable_and_jamo(cmaps):
 
 def is_hanja(char):
     return unicodedata.name(char, "").startswith(("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"))
+
+
+def test_home_with_an_everyday_address_needs_only_the_core_face(cmaps, app):
+    """One syllable outside the core face costs each new visitor a 120-150 KB file.
+
+    The footer shows the operator's details, which live on the server only. Test everyday words
+    here, never the real address; the deploy check compares that one.
+    """
+    address = ("서울 부산 대구 인천 광주 대전 울산 세종 경기 강원 충북 충남 전북 전남 경북 경남 제주 특별자치도 광역시 "
+               "시군구 읍면동리 대로 번길 번지 지하 층 호 빌딩 타워 센터 상가 플라자 스퀘어 오피스텔 아파트 중앙")
+    app.config.update(OPERATOR_BUSINESS_INFO=address, MAIL_ORDER_NUMBER="2099-가상구-0001", SUPPORT_PHONE="02-0000-0000")
+    home = app.test_client().get("/").text
+    assert f'<p class="footer-business">{address} · 통신판매업 신고번호' in home
+    extra = {char for char in home if char >= " " and ord(char) not in cmaps["pretendard-core.woff2"]}
+    assert not extra, "".join(sorted(extra))
 
 
 def test_ui_reading_copy_and_hanja_are_covered(cmaps):
