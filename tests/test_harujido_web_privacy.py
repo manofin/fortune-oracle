@@ -411,7 +411,7 @@ def test_public_origin_matches_browser_for_mutations(tmp_path, configured_origin
         assert page.status_code == 200
         metadata = Metadata(page.text)
         assert metadata.canonical == metadata.meta["og:url"] == browser_origin + path
-        assert metadata.meta["og:image"] == browser_origin + "/assets/share/harujido-og.png"
+        assert metadata.meta["og:image"].startswith(browser_origin + "/assets/share/harujido-og.png?v=")
         if path == "/":
             assert f'data-public-origin="{browser_origin}"' in page.text
 

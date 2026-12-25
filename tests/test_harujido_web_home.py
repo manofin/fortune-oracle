@@ -1,10 +1,12 @@
 """The home introduction: what it shows must match the report, the tools and the data it cites."""
+from hashlib import sha256
 from html import unescape
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
+from PIL import Image
 import pytest
 
 from _harujido_paths import repo_path
@@ -61,6 +63,23 @@ def test_shared_link_shows_the_headline_and_what_the_hero_says(home):
     lead = words(re.search(r'<p class="hero-lead">(.*?)</p>', home)[1])
     for promise in ("힘을 모을 때와 점검할 때를 골라요. 왜 그때인지도 함께 적어 드려요.", "실제 천체력", "옛 책력"):
         assert promise in lead and promise in shared["og:description"], promise
+
+
+def test_common_share_image_prints_the_headline_and_names_no_product(app, home):  # noqa: F811
+    """Five pages share this picture, so it carries no report, price or year."""
+    headline = words(re.search(r"<h1[^>]*>(.*?)</h1>", home)[1])
+    picture = STATIC / "share/harujido-og.png"
+    version = sha256(picture.read_bytes()).hexdigest()[:8]
+    with Image.open(picture) as image:
+        texts = {image.text["Description"]}  # The builder records what it printed.
+    for path in ("/", "/samples", "/invite/", "/terms", "/privacy"):
+        page = app.test_client().get(path).text
+        address = re.search(r'<meta property="og:image" content="[^"]+(/assets/share/[^"]+)">', page)[1]
+        assert address == f"/assets/share/harujido-og.png?v={version}", path
+        texts.add(re.search(r'<meta property="og:image:alt" content="([^"]+)">', page)[1])
+    assert len(texts) == 2
+    for text in texts:
+        assert headline in text and not re.search(r"\d|리포트", text), text
 
 
 def test_previews_repeat_the_printed_report(home, bundle):  # noqa: F811
