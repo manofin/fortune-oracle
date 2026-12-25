@@ -342,7 +342,7 @@ HARUJIDO_EPHEMERIS_PATH=/path/to/de440s.bsp \
 `HARUJIDO_WEB_PUBLIC_ORIGIN`을 설정하면 시작 시 아래 환경변수 6개에 모두 유효한 한 줄 값이 필요합니다. 빈 값, 항목명만 나열한 사업자 정보, 자리표시자, WHOIS 프라이버시 프록시 주소는 거부합니다. 공개 origin을 설정하지 않은 환경에서는 빈 값을 “미기재 — 운영 전 입력 예정”으로 표시합니다. 입력값은 HTML에서 이스케이프합니다.
 
 - `HARUJIDO_WEB_OPERATOR_NAME`: 운영자 이름
-- `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`: 상호·대표자·사업자등록번호·주소 (하나의 자유 형식 문자열)
+- `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`: 상호·대표자·사업자등록번호·주소 (하나의 자유 형식 문자열). 값을 바꾸면 [배포 점검](../docs/WEB_LAUNCH.md#6-공개-직후-확인)으로 기본 글꼴에 없는 글자가 있는지 확인합니다.
 - `HARUJIDO_WEB_PRIVACY_OFFICER`: 개인정보 보호책임자
 - `HARUJIDO_WEB_PRIVACY_CONTACT`: 권리 요청·문의 연락처
 - `HARUJIDO_WEB_HOSTING_INFO`: 호스팅·CDN 업체와 서버 국가

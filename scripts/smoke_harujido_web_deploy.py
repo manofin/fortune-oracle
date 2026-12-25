@@ -4,6 +4,7 @@ import argparse
 from http.client import HTTPException
 import json
 import math
+import re
 import sys
 from urllib.parse import urlsplit
 from urllib.request import HTTPCookieProcessor, HTTPErrorProcessor, Request, build_opener
@@ -51,6 +52,22 @@ def check_systems(report):
         fail(f"{INTEGRATED} expected five methods and used_count == 5")
 
 
+def check_core_font(home, css):
+    """The operator's details in the footer exist only on the server, so compare the deployed home.
+
+    A character outside the core face makes every new visitor fetch another 120-150 KB file.
+    """
+    face = re.search(r"/pretendard-core\.woff2'[^}]*unicode-range:([^;}]+)", css)
+    if not face:
+        fail("/assets/fonts.css has no pretendard-core.woff2 face")
+    core = set()
+    for span in face[1].split(","):
+        first, _, last = span.strip().removeprefix("U+").partition("-")
+        core.update(range(int(first, 16), int(last or first, 16) + 1))
+    if extra := sorted({char for char in home if char >= " " and ord(char) not in core}):
+        fail(f"all other checks passed, but / has characters outside pretendard-core.woff2: {' '.join(extra)}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True, help="Deployment origin, e.g. https://harujido.example.com")
@@ -86,7 +103,7 @@ def main():
         if status_only is not None:
             if status != status_only:
                 fail(f"{method} {path} HTTP {status}, expected {status_only}")
-            return
+            return raw.decode("utf-8", "replace")
         try:
             result = json.loads(raw)
         except ValueError:
@@ -107,8 +124,8 @@ def main():
         fail("/healthz expected status=ok")
     if args.expected_version is not None and health.get("version") != args.expected_version:
         fail("/healthz version mismatch")
-    for path in ("/", "/samples", "/privacy", "/assets/manifest.webmanifest"):
-        request(path, status_only=200)
+    pages = {path: request(path, status_only=200)
+             for path in ("/", "/samples", "/privacy", "/assets/manifest.webmanifest", "/assets/fonts.css")}
     request("/api/qimen", status_only=200 if args.expect_qimen else 404)
 
     session = request("/api/session")
@@ -123,6 +140,7 @@ def main():
                 fail(f"{path} expected computed=true")
     finally:
         request("/api/profile", method="DELETE")
+    check_core_font(pages["/"], pages["/assets/fonts.css"])
     print("PASS Harujido web deployment, all five systems ready, synthetic profile deleted")
 
 

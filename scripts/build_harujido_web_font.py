@@ -38,6 +38,11 @@ CORE_SOURCES = (STATIC / "index.html", STATIC / "app.js", STATIC / "share-card.j
                 PLUGIN / "natal_profile.py", PLUGIN / "natal_summary.py",
                 REPO / "scripts/build_harujido_web_og_image.py")
 KEYWORD_HANJA = "步分芽改擇節先結觀習"
+# The footer shows the operator's address, which only the server knows. Keep everyday address
+# words in the core face, since one syllable outside it costs each new visitor a 120-150 KB file.
+# Never write the real address here. The deploy check names any syllable that is still missing.
+ADDRESS_WORDS = ("서울 부산 대구 인천 광주 대전 울산 세종 경기 강원 충북 충남 전북 전남 경북 경남 제주 특별자치도 광역시 "
+                 "시군구 읍면동리 대로 번길 번지 지하 층 호 빌딩 타워 센터 상가 플라자 스퀘어 오피스텔 아파트 중앙")
 
 
 def characters(paths):
@@ -155,7 +160,7 @@ def build(pretendard, noto, output):
 
     # Common Korean copy changes with the product. Keep all landing-page text
     # and daily labels together, then take the rest of the KS X 1001 block.
-    home = characters(CORE_SOURCES)
+    home = characters(CORE_SOURCES) | set(map(ord, ADDRESS_WORDS))
     core_noto = (home & hanja) | (required - pret - hanja - JAMO)
     core = (home & HANGUL) | ((required & pret) - HANGUL - JAMO) | set(range(32, 127))
     # Around 270 variable syllables per file yields ~40–55 KiB transfers.
