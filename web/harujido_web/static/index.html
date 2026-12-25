@@ -5,8 +5,8 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f6f4ed" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#17231f" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="해시계로 본 내 태어난 시각과 무료 사주 풀이. 계산한 근거와 해석을 구분해 보여 드려요.">
-  <title>하루지도 — 나의 하루를 읽는 시간</title>
+  <meta name="description" content="실제 천체력으로 절기 시각을 계산하고 옛 책력의 절기와 간지로 시기를 읽어요. 2027 신년 타이밍 리포트와 무료 사주 풀이, 해시계, 윷점.">
+  <title>하루지도 — 결정 전 시기를 살피는 조선·고려 천문 역법 지도</title>
   <link rel="manifest" href="/assets/manifest.webmanifest">
 {% include "fragments/site-icons.html" %}
   <meta name="apple-mobile-web-app-title" content="하루지도">
@@ -15,20 +15,21 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ko_KR">
   <meta property="og:site_name" content="하루지도">
-  <meta property="og:title" content="오늘의 나에게, 작은 힌트 하나. — 하루지도">
-  <meta property="og:description" content="내 사주로 오늘의 세 단어를 읽어보세요. 계산 근거와 해석을 구분하는 자기성찰용 풀이입니다.">
+  <meta property="og:title" content="결정 전 시기를 살피는 조선·고려 천문 역법 지도 — 하루지도">
+  <meta property="og:description" content="실제 천체력과 옛 책력의 절기·간지로 힘을 모을 때와 점검할 때를 골라요. 왜 그때인지도 함께 적어 드려요.">
   <meta property="og:url" content="{{ public_origin }}/">
-  <meta property="og:image" content="{{ public_origin }}/assets/share/harujido-og.png">
+  <meta property="og:image" content="{{ public_origin }}/assets/share/harujido-og.png?v=8ce983fb">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="하루지도 공통 소개: 오늘의 나에게, 작은 힌트 하나. 개인 결과가 포함되지 않은 서비스 소개 이미지입니다.">
+  <meta property="og:image:alt" content="하루지도 소개 이미지: 결정 전 시기를 살피는 조선·고려 천문 역법 지도. 「천상열차분야지도」의 구도를 따라 새로 그린 별 그림이 있고, 개인 결과는 없어요.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="오늘의 나에게, 작은 힌트 하나. — 하루지도">
-  <meta name="twitter:description" content="계산 근거와 해석을 구분하는 자기성찰용 풀이">
-  <meta name="twitter:image" content="{{ public_origin }}/assets/share/harujido-og.png">
+  <meta name="twitter:title" content="결정 전 시기를 살피는 조선·고려 천문 역법 지도 — 하루지도">
+  <meta name="twitter:description" content="실제 천체력과 옛 책력의 절기·간지로 힘을 모을 때와 점검할 때를 골라요. 왜 그때인지도 함께 적어 드려요.">
+  <meta name="twitter:image" content="{{ public_origin }}/assets/share/harujido-og.png?v=8ce983fb">
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/home.css">
 {% include "fragments/theme-head.html" %}
   <script src="/assets/share-card.js" defer></script>{% if integrated_enabled %}<script src="/assets/integrated-card.js" defer></script><script src="/assets/reading-flow.js" defer></script>{% endif %}<script src="/assets/birth-cities.js" defer></script><script src="/assets/birth-calendar.js" data-months='{{ lunar_preview_table()|tojson }}' defer></script><script src="/assets/app.js" defer></script>
 </head>
@@ -43,61 +44,89 @@
     </div>
     <div class="hero-body">
       <div class="hero-copy">
-        <h1>해시계로 보면,<br>태어난 시가 달라질까?</h1>
-        <p class="intro-copy">태어난 시각을 시계와 해시계로 비교하고, {% if integrated_enabled %}내 사주와 성향{% else %}오늘의 풀이{% endif %}까지 무료로 보세요.</p>
-        <a class="sundial-entry" href="/sundial">해시계 시각만 먼저 보기</a>
-        <noscript><p id="entry-help">출생정보를 입력하려면 자바스크립트를 켜 주세요.</p></noscript>
+        <h1 class="serif">결정 전 시기를 살피는<br>조선·고려 천문 역법 지도</h1>
+        <p class="hero-lead">실제 천체력으로 절기 시각을 계산하고, 옛 책력이 쓰던 절기와 간지로 힘을 모을 때와 점검할 때를 골라요. 왜 그때인지도 함께 적어 드려요.</p>
+        <p class="cta-row"><a class="primary" href="/2027">2027 신년 타이밍 리포트 보기</a><a class="secondary" href="#free">무료로 먼저 살펴보기</a></p>
+        <p class="field-note">15쪽 PDF + 캘린더 파일(.ics) · <span>14,900원 · 판매 준비 중</span></p>
       </div>
-      <form id="entry-wizard" method="post" aria-label="출생정보 간편 입력" hidden>
-        <p id="entry-error" class="error" role="alert" tabindex="-1" hidden></p>
-        <div class="entry-line"><strong>생년월일</strong>
-          <div class="wizard-toggle" role="group" aria-label="달력"><button type="button" data-calendar="solar" aria-pressed="true">양력</button><button type="button" data-calendar="lunar" aria-pressed="false">음력</button></div>
-        </div>
-        <div class="wizard-date">
-          <label><input id="wizard-year" aria-describedby="wizard-date-preview wizard-date-error" inputmode="numeric" maxlength="4" enterkeyhint="next" autocomplete="bday-year" aria-label="태어난 해" placeholder="1990"><span aria-hidden="true">년</span></label>
-          <label><input id="wizard-month" aria-describedby="wizard-date-preview wizard-date-error" inputmode="numeric" maxlength="2" enterkeyhint="next" autocomplete="bday-month" aria-label="태어난 월" placeholder="01"><span aria-hidden="true">월</span></label>
-          <label><input id="wizard-day" aria-describedby="wizard-date-preview wizard-date-error" inputmode="numeric" maxlength="2" enterkeyhint="go" autocomplete="bday-day" aria-label="태어난 일" placeholder="01"><span aria-hidden="true">일</span></label>
-        </div>
-        <label id="wizard-leap-label" class="check" hidden><input id="wizard-leap" type="checkbox"> 윤달에 태어났어요</label>
-        <p id="wizard-date-preview" class="field-note" role="status" hidden></p>
-        <p id="wizard-date-error" class="error" role="alert" hidden></p>
-        <div class="entry-line"><strong>태어난 시간 <span class="optional">선택</span></strong>
-          <button type="button" class="text-button" id="choose-hours" aria-expanded="false" aria-controls="hour-picker">시진만 알아요</button>
-        </div>
-        <div id="exact-time" class="wizard-date">
-          <label><input id="entry-hour" inputmode="numeric" maxlength="2" enterkeyhint="next" aria-label="태어난 시 (24시간)" placeholder="00"><span aria-hidden="true">시</span></label>
-          <label><input id="entry-minute" enterkeyhint="go" inputmode="numeric" maxlength="2" aria-label="태어난 분" placeholder="00"><span aria-hidden="true">분</span></label>
-        </div>
-        <div id="hour-picker" hidden>
-          <div id="wizard-hours" class="wizard-hours"></div>
-          <div id="wizard-zi" hidden><button type="button" data-time="23:30">자정 전 (23시대)</button><button type="button" data-time="00:30">자정 후 (0시대)</button></div>
-        </div>
-        <p id="time-help" class="field-note">24시간 기준이에요. 모르면 비워 두세요.</p>
-        <p id="entry-time-error" class="error" role="alert" hidden></p>
-        <label for="wizard-city-select">태어난 도시 <span class="optional">선택</span></label>
-        <div id="wizard-cities" class="wizard-hours"></div>
-        <select id="wizard-city-select"><option value="">국내·해외 도시 선택 (기본 한국 시간)</option></select>
-        <p id="entry-location-note" class="field-note" hidden>{% if birth_location_enabled %}도시와 대표 좌표를 저장하고 비교에 경도를 써요.{% else %}도시는 저장하지 않아요. 비교할 때만 경도를 서버에 보내요.{% endif %}</p>
-        <div class="entry-line"><strong id="wizard-gender-label">성별 <span class="optional">선택 · 자미두수·대운 계산</span></strong>
-          <div class="wizard-toggle" role="group" aria-labelledby="wizard-gender-label"><button type="button" data-gender="female" aria-pressed="false">여성</button><button type="button" data-gender="male" aria-pressed="false">남성</button></div>
-        </div>
-        <p class="field-note">풀이는 시계 시각 기준이에요.</p>
-        <button id="wizard-submit" class="primary" type="submit" disabled>{% if integrated_enabled %}내 성향 보기{% else %}내 풀이 보기{% endif %}</button>
-        <p class="privacy-note">출생정보는 이 브라우저와 연결된 서버에 최대 90일 저장돼요. 다른 기기에서는 다시 입력해 주세요. <a href="/privacy">개인정보 처리방침</a></p>
-        <a id="wizard-full-form" href="#form-card">별명·시간대·진태양시 상세 입력</a>
-      </form>
+      <section class="hero-year" aria-labelledby="year-title">
+        <h2 id="year-title">2027년, 힘을 모을 때와 점검할 때</h2>
+        <ol class="year-strip"><li class="on-gather"><b>2월</b>모으기</li><li><b>3월</b></li><li><b>4월</b></li><li class="on-check"><b>5월</b>점검</li><li class="on-gather"><b>6월</b>모으기</li><li class="on-gather"><b>7월</b>모으기</li><li><b>8월</b></li><li><b>9월</b></li><li><b>10월</b></li><li class="on-check"><b>11월</b>점검</li><li><b>12월</b></li><li class="on-check"><b>’28 1월</b>점검</li></ol>
+        <p class="field-note">가상 인물 서준 님의 리포트 11쪽이에요. 시기는 사람마다 달라요.</p>
+      </section>
+      <div class="hero-sheet"><a href="/2027" aria-label="신년 리포트 11쪽 예시 보기"><img src="/assets/2027/thumb-11.webp" width="387" height="548" loading="lazy" alt=""></a></div>
     </div>
   </header>
-  <main class="layout">
+  <main>
+    <section class="landing" aria-labelledby="why-title">
+      <h2 id="why-title" class="serif">무료 AI 사주가 있는데, 왜 하루지도일까요?</h2>
+      <div class="reason">
+        <div><h3 class="serif">계산 근거를 함께 적어요</h3><p>리포트의 절기 시각은 NASA 제트추진연구소의 천체력 DE440s로 계산해요. 시기마다 어떤 명리 규칙과 글자로 골랐는지 한 줄로 밝혀요.</p></div>
+        <dl class="slip"><dt>2027년 입춘</dt><dd>2월 4일 10시 46분 <span>(한국 시간)</span></dd><dt>고른 근거</dt><dd>일지 합<br>태어난 날 해(亥) · <span>이달 인(寅)</span></dd></dl>
+      </div>
+      <div class="reason">
+        <div><h3 class="serif">총평 대신 시기와 할 일을 드려요</h3><p>‘변화가 많은 해’라는 말에서 멈추지 않아요. 힘을 모을 때와 점검할 때를 날짜로 고르고, 시기마다 할 일과 미룰 일, 스스로에게 물어볼 질문을 적어요. 시작일은 캘린더 파일(.ics)로 옮길 수 있어요.</p></div>
+        <dl class="slip"><dt>점검할 때</dt><dd><strong>5월 6일 ~ 6월 5일</strong></dd><dt>할 일</dt><dd>바뀔 수 있는 약속마다 대안을 하나씩 적어 두세요.</dd><dt>미룰 일</dt><dd>감정이 올라온 자리에서 내리는 결론은 하루 미뤄 두세요.</dd><dt>질문</dt><dd>지금 서두르는 까닭은 일 때문인가요, 기분 때문인가요?</dd></dl>
+      </div>
+      <div class="reason">
+        <div><h3 class="serif">고려·조선 기록의 쓰임을 밝혀요</h3><p>숙요경 고려대장경본은 준비 중인 27수 별자리에, 경도잡지는 윷점에, 천상열차분야지도는 이 페이지의 별 그림에 써요. 옛 글과 덧붙인 말을 나눠 적고, 나쁜 일을 단정하지 않아요. <a href="#sources">기록별 쓰임 보기</a></p></div>
+        <div class="slip"><p class="serif old">昏夜得燭</p><p>어두운 밤에 촛불을 얻어요.</p><p class="field-note">경도잡지에 실린 윷점 64개 가운데 하나</p></div>
+      </div>
+    </section>
+    <div class="layout">
     <section class="workspace" aria-label="나의 풀이">
       <div id="empty-state" class="empty-state">
-        <h2>풀이 읽는 순서</h2>
-        <p id="empty-state-guide" class="field-note">{% if integrated_enabled %}생년월일을 입력하면 내 성향과 오늘·내일·이번 달 풀이를 무료로 바로 볼 수 있어요.{% else %}생년월일을 입력하면 오늘·내일·이번 달 풀이를 무료로 바로 볼 수 있어요.{% endif %}</p>
-        <ol class="steps">
-          <li>{% if integrated_enabled %}<strong>나의 성향 요약</strong><p>생년월일과 시간으로 계산한 내 성향 요약을 먼저 읽어요.</p>{% else %}<strong>오늘의 키워드</strong><p>내 사주와 그날의 일진에서 나온 세 단어를 읽어요.</p>{% endif %}</li>
-          <li><strong>실천 제안과 주의할 점</strong><p>제안 중 내 상황에 맞는 행동을 하나 골라요.</p></li>
-          <li><strong>해석 근거와 한계</strong><p>상세를 펼쳐 어떤 계산이 풀이로 이어졌는지 살펴봐요.</p></li>
-        </ol>
+        <h2 id="free" class="serif">무료로 먼저 살펴보세요</h2>
+        <div class="entry">
+          <p id="empty-state-guide" class="field-note">{% if integrated_enabled %}생년월일을 입력하면 내 성향과 오늘·내일·이번 달 풀이를 무료로 바로 볼 수 있어요.{% else %}생년월일을 입력하면 오늘·내일·이번 달 풀이를 무료로 바로 볼 수 있어요.{% endif %}</p>
+          <noscript><p id="entry-help">출생정보를 입력하려면 자바스크립트를 켜 주세요.</p></noscript>
+          <form id="entry-wizard" method="post" aria-label="출생정보 간편 입력" hidden>
+            <p id="entry-error" class="error" role="alert" tabindex="-1" hidden></p>
+            <div class="entry-line"><strong>생년월일</strong>
+              <div class="wizard-toggle" role="group" aria-label="달력"><button type="button" data-calendar="solar" aria-pressed="true">양력</button><button type="button" data-calendar="lunar" aria-pressed="false">음력</button></div>
+            </div>
+            <div class="wizard-date">
+              <label><input id="wizard-year" aria-describedby="wizard-date-preview wizard-date-error" inputmode="numeric" maxlength="4" enterkeyhint="next" autocomplete="bday-year" aria-label="태어난 해" placeholder="1990"><span aria-hidden="true">년</span></label>
+              <label><input id="wizard-month" aria-describedby="wizard-date-preview wizard-date-error" inputmode="numeric" maxlength="2" enterkeyhint="next" autocomplete="bday-month" aria-label="태어난 월" placeholder="01"><span aria-hidden="true">월</span></label>
+              <label><input id="wizard-day" aria-describedby="wizard-date-preview wizard-date-error" inputmode="numeric" maxlength="2" enterkeyhint="go" autocomplete="bday-day" aria-label="태어난 일" placeholder="01"><span aria-hidden="true">일</span></label>
+            </div>
+            <label id="wizard-leap-label" class="check" hidden><input id="wizard-leap" type="checkbox"> 윤달에 태어났어요</label>
+            <p id="wizard-date-preview" class="field-note" role="status" hidden></p>
+            <p id="wizard-date-error" class="error" role="alert" hidden></p>
+            <div class="entry-line"><strong>태어난 시간 <span class="optional">선택</span></strong>
+              <button type="button" class="text-button" id="choose-hours" aria-expanded="false" aria-controls="hour-picker">시진만 알아요</button>
+            </div>
+            <div id="exact-time" class="wizard-date">
+              <label><input id="entry-hour" inputmode="numeric" maxlength="2" enterkeyhint="next" aria-label="태어난 시 (24시간)" placeholder="00"><span aria-hidden="true">시</span></label>
+              <label><input id="entry-minute" enterkeyhint="go" inputmode="numeric" maxlength="2" aria-label="태어난 분" placeholder="00"><span aria-hidden="true">분</span></label>
+            </div>
+            <div id="hour-picker" hidden>
+              <div id="wizard-hours" class="wizard-hours"></div>
+              <div id="wizard-zi" hidden><button type="button" data-time="23:30">자정 전 (23시대)</button><button type="button" data-time="00:30">자정 후 (0시대)</button></div>
+            </div>
+            <p id="time-help" class="field-note">24시간 기준이에요. 모르면 비워 두세요.</p>
+            <p id="entry-time-error" class="error" role="alert" hidden></p>
+            <label for="wizard-city-select">태어난 도시 <span class="optional">선택</span></label>
+            <div id="wizard-cities" class="wizard-hours"></div>
+            <select id="wizard-city-select"><option value="">국내·해외 도시 선택 (기본 한국 시간)</option></select>
+            <p id="entry-location-note" class="field-note" hidden>{% if birth_location_enabled %}도시와 대표 좌표를 저장하고 비교에 경도를 써요.{% else %}도시는 저장하지 않아요. 비교할 때만 경도를 서버에 보내요.{% endif %}</p>
+            <div class="entry-line"><strong id="wizard-gender-label">성별 <span class="optional">선택 · 자미두수·대운 계산</span></strong>
+              <div class="wizard-toggle" role="group" aria-labelledby="wizard-gender-label"><button type="button" data-gender="female" aria-pressed="false">여성</button><button type="button" data-gender="male" aria-pressed="false">남성</button></div>
+            </div>
+            <p class="field-note">풀이는 시계 시각 기준이에요.</p>
+            <button id="wizard-submit" class="primary" type="submit" disabled>{% if integrated_enabled %}내 성향 보기{% else %}내 풀이 보기{% endif %}</button>
+            <p class="privacy-note">출생정보는 이 브라우저와 연결된 서버에 최대 90일 저장돼요. 다른 기기에서는 다시 입력해 주세요. <a href="/privacy">개인정보 처리방침</a></p>
+            <a id="wizard-full-form" href="#form-card">별명·시간대·진태양시 상세 입력</a>
+          </form>
+        </div>
+        <div class="free-more">
+          <h3 id="tools-title">다른 무료 도구</h3>
+          <ul class="tools" aria-labelledby="tools-title">
+            <li><h4><a href="/sundial">해시계</a> <small>진태양시</small></h4><p>태어난 시각을 해의 위치로 다시 읽어요. 서울에서는 시계보다 평균 32분쯤 늦어요.</p></li>
+            <li><h4><a href="/yut">윷점</a> <small>경도잡지</small></h4><p>윷을 세 번 던져 조선 시대 글귀 64개 가운데 하나를 읽어요.</p></li>
+            <li><h4>숙요경 27수 별자리 <small class="soon">준비 중</small></h4><p>달이 지나는 스물일곱 자리로 태어난 날을 읽는 도구예요. 공개하면 여기에 연결할게요.</p></li>
+          </ul>
+        </div>
       </div>
       <article id="invite-reading" class="result-card" aria-labelledby="invite-reading-title" hidden>
         <h2 id="invite-reading-title" tabindex="-1">내 풀이</h2>
@@ -355,6 +384,50 @@
         </form>
       </section>
     </aside>
+    </div>
+    <section class="landing offer" aria-labelledby="report-title">
+      <div>
+        <h2 id="report-title" class="serif">2027 신년 타이밍 리포트</h2>
+        <p>무료 풀이가 오늘과 이번 달을 본다면, 리포트는 2027년 입춘부터 다음 입춘 전날까지 한 해를 봐요. 타고난 성향과 10년 흐름(대운)을 짚고, 힘을 모을 때와 점검할 때를 골라 매달·분기에 해 볼 일까지 적어요.</p>
+        <p class="price"><strong>14,900원</strong> <span>판매 준비 중</span></p>
+        <p>15쪽 PDF + 캘린더 파일(.ics). 한 번 사는 상품이고 정기결제가 아니에요.</p>
+        <a class="primary" href="/2027">예시 3쪽 보고 관심 남기기</a>
+        <p class="field-note">지금은 결제 기능이 없어 청구되지 않아요. 관심 표시는 구매나 예약이 아니에요. <a href="/terms#refund">환불 조건</a></p>
+      </div>
+      <div class="sheets" aria-hidden="true"><img src="/assets/2027/thumb-2.webp" width="387" height="548" loading="lazy" alt=""><img src="/assets/2027/thumb-11.webp" width="387" height="548" loading="lazy" alt=""><img src="/assets/2027/thumb-1.webp" width="387" height="548" loading="lazy" alt=""></div>
+      <dl>
+        <div><dt>열두 달 타임라인</dt><dd>한 해를 한 줄에 놓고 모을 때와 점검할 때를 표시해요.</dd></div>
+        <div><dt>힘을 모을 때·점검할 때</dt><dd>시기마다 할 일과 미룰 일, 질문을 하나씩 적어요.</dd></div>
+        <div><dt>근거 라벨</dt><dd>‘일지 합’처럼 그 시기를 고른 규칙을 보여 드려요.</dd></div>
+        <div><dt>캘린더 파일(.ics)</dt><dd>시기의 시작일을 내 캘린더에 넣어요. 이름과 출생정보는 담지 않아요.</dd></div>
+      </dl>
+    </section>
+    <section class="landing" aria-labelledby="sources">
+      <h2 id="sources" class="serif">확인할 수 있는 기록과 계산</h2>
+      <p>무엇을 어디에 쓰는지 적었어요. 옛 계산법을 그대로 되살린 것은 아니에요.</p>
+      <dl class="sources">
+        <div><dt class="serif">DE440s 천체력</dt><dd>NASA 제트추진연구소가 펴낸 태양계 천체의 위치 자료예요. DE440 가운데 1849~2150년만 담은 파일이에요. <a href="https://ssd.jpl.nasa.gov/doc/de440_de441.html" target="_blank" rel="noopener noreferrer">JPL 문서(영문) <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></dd><dd><b>쓰임</b> 리포트의 절기 시각과 서양·베딕 점성술, 기문둔갑을 계산해요.</dd></div>
+        <div><dt class="serif">절기와 간지</dt><dd>옛 책력은 날짜와 24절기를 적었고, 조선왕조실록은 날짜를 간지로 적었어요. <a href="https://encykorea.aks.ac.kr/Article/E0036603" target="_blank" rel="noopener noreferrer">한국민족문화대백과 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></dd><dd><b>쓰임</b> 리포트에서 시기를 나누는 기준이에요.</dd></div>
+        <div><dt class="serif">「천상열차분야지도」</dt><dd>1395년에 새긴 것으로 알려진 돌 천문도예요. 별 1,467개가 있어요. <a href="https://encykorea.aks.ac.kr/Article/E0055909" target="_blank" rel="noopener noreferrer">한국민족문화대백과 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></dd><dd><b>쓰임</b> 이 페이지의 별 그림은 구도만 따르고 별 위치는 오늘날의 목록으로 다시 계산했어요. 풀이에는 쓰지 않아요.</dd></div>
+        <div><dt class="serif">『숙요경』 고려대장경본</dt><dd>달이 지나는 27수로 사람과 날을 살핀 불교 경전이에요. ‘수요경’으로도 읽고, 목록 번호는 K1367이에요. <a href="https://kabc.dongguk.edu/m/content/view?dataId=ABC_IT_K1367_T_001" target="_blank" rel="noopener noreferrer">불교기록문화유산 아카이브 본문 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></dd><dd><b>쓰임</b> 준비 중인 27수 별자리의 바탕이에요. 2027 리포트에는 쓰지 않아요.</dd></div>
+      </dl>
+    </section>
+    <section class="landing faq" aria-labelledby="faq-title">
+      <h2 id="faq-title" class="serif">자주 묻는 질문</h2>
+      <div>
+        <details><summary>여러 체계를 함께 보면 더 정확해지나요?</summary><p>아니요. 사주, 자미두수, 서양·베딕 점성술, 기문둔갑은 서로 다른 관점이에요. 같은 말이 겹쳐도 맞을 가능성이 높아지지 않아요. 그래서 어느 체계에서 나온 말인지 나눠 적어요.</p></details>
+        <details><summary>지금 리포트를 살 수 있나요?</summary><p>아직 판매를 준비하고 있어요. 결제와 예약은 받지 않고 출시 알림도 보내지 않아요. <a href="/2027">2027 페이지</a>에서 무료 키워드와 예시 3쪽을 보고 관심을 남길 수 있어요.</p></details>
+        <details><summary>태어난 시각을 몰라도 되나요?</summary><p>무료 풀이는 시각 없이도 볼 수 있어요. 2027 리포트에는 태어난 시각과 성별, 출생지 시간대가 필요해요.</p></details>
+        <details><summary>판매를 시작하면 환불받을 수 있나요?</summary><p>열어 보기 전에는 7일 안에 전액 환불해요. 열어 본 뒤에는 환불이 제한될 수 있어요. 계산 오류나 장애로 볼 수 없으면 언제 열었든 전액 환불해요. <a href="/terms#refund">취소·환불 규정</a></p></details>
+      </div>
+      <div class="stored">
+        <h3>입력한 정보는 어디에 머무나요?</h3>
+        <dl><dt>윷점</dt><dd>이 브라우저 안에서만 던지고 찾아요. 결과를 보내거나 저장하지 않아요.</dd><dt>해시계, 2027 무료 키워드</dt><dd>서버에서 계산하고 입력은 저장하지 않아요.</dd><dt>생년월일로 보는 무료 풀이</dt><dd>이 브라우저와 연결된 서버에 최대 90일 저장해요. 언제든 지울 수 있어요.</dd></dl>
+        <p class="field-note">백업과 이용 집계 기준은 <a href="/privacy">개인정보 처리방침</a>에 있어요.</p>
+      </div>
+      <p class="disclaimer">사건이나 결과를 예측하지 않아요. 결정을 앞두고 한 번 더 살펴볼 때를 골랐어요. 투자·의료·법률 문제는 전문가와 상의하세요.</p>
+      <p class="cta-row"><a class="primary" href="/2027">2027 신년 타이밍 리포트 보기</a><a class="secondary" href="#free">무료로 먼저 살펴보기</a></p>
+    </section>
   </main>
   <footer><span>하루지도</span><div class="footer-meta"><p>오락과 자기성찰을 위한 참고입니다. 의학·투자·법률 결정을 지시하지 않습니다. <a href="/terms">이용약관</a> · <a href="/terms#refund">취소·환불 규정</a> · <a href="/terms#business">사업자 정보</a> · <a href="/privacy">개인정보 처리방침</a></p>{% if business.line %}<p class="footer-business">{{ business.line }}</p>{% endif %}</div></footer>
   <div id="read-cta" class="read-cta" role="region" aria-label="이어 읽기 선택" hidden>

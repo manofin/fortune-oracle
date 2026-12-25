@@ -18,6 +18,7 @@ FONTS = STATIC / "fonts"
 PLUGIN = Path(repo_path("plugins/hermes_ext/harujido"))
 BUILD = Path(repo_path("scripts/build_harujido_web_font.py"))
 DEDICATED_FACES = {"harujido-keyword-hanja.woff2": ("Harujido Keyword Hanja", "new-year.css"),
+                   "harujido-serif.woff2": ("Harujido Serif", "home.css"),
                    "harujido-yut.woff2": ("Harujido Yut", "yut.css")}
 PROFILE = {"birth_date": "1992-08-14", "birth_time": "10:30", "timezone": "Asia/Seoul", "gender": "male"}
 
@@ -48,8 +49,9 @@ def test_tracked_fonts_declare_harujido_family_and_keep_ofl_notices():
         with TTFont(root / path) as font:
             names = font["name"].names
             records = [(record.nameID, record.toUnicode()) for record in names]
+            family = "Harujido Serif" if path.endswith("/harujido-serif.woff2") else "Harujido Sans"
             for name_id in (1, 4, 16):
-                assert {value for key, value in records if key == name_id} == {"Harujido Sans"}, (path, name_id)
+                assert {value for key, value in records if key == name_id} == {family}, (path, name_id)
             assert all(not re.search(r"fortune\s*sans", value, re.I) for _, value in records), path
             assert any(key == 0 and value.strip() for key, value in records), path
             assert any(key == 13 and "sil open font license" in value.casefold()
@@ -114,6 +116,16 @@ def test_keyword_hanja_face_is_isolated_to_new_year_and_covers_year_keywords(cma
     assert cmaps[name] == hanja_points
     assert (FONTS / name).stat().st_size <= 8 * 1024
     assert name not in (STATIC / "fonts.css").read_text(encoding="utf-8")
+
+
+def test_heading_serif_holds_exactly_the_marked_home_text(cmaps):
+    """The face carries the .serif headings only, so changing one needs a font build."""
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    marked = re.findall(r'<(\w+)[^>]*class="serif(?: old)?"[^>]*>(.*?)</\1>', html)
+    assert len(marked) == html.count('class="serif')
+    text = {ord(char) for _, markup in marked for char in re.sub(r"<[^>]+>", "", markup)}
+    assert cmaps["harujido-serif.woff2"] - text <= {0x20, 0xA0} and text <= cmaps["harujido-serif.woff2"]
+    assert (FONTS / "harujido-serif.woff2").stat().st_size <= 20 * 1024
 
 
 def test_public_pages_load_the_shared_font_stylesheet():

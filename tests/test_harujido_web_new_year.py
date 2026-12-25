@@ -23,7 +23,8 @@ def test_one_price_three_printed_pages_and_no_customer_data(app):
     client = app.test_client()
     for path in ("/", "/samples", "/samples/", "/terms", "/privacy"):
         page = client.get(path).text
-        assert not re.search(r"(?:3,?900|9,?900|14,?900)원", page)
+        # The home introduces the same report at the same price; the other pages show no price.
+        assert set(re.findall(r"[\d,]+00원", page)) == ({"14,900원"} if path == "/" else set())
         if path in ("/", "/samples"):
             assert 'href="/2027"' in page
     page = client.get("/2027").text

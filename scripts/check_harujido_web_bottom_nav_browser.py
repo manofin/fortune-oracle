@@ -11,7 +11,7 @@ import pytest
 
 from check_harujido_web_invite_handoff_browser import browser, context, open_reading_at_top, preview
 from harujido_web import service, storage
-from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_more_menu, open_reading_view
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_more_menu, open_reading_view, wait_for_scroll_end
 
 
 @pytest.mark.parametrize("width,height", [(360, 740), (390, 844)])
@@ -197,7 +197,8 @@ def _assert_dock_surface(page, result_selector, active_tab, panel_selector=None)
 def test_reading_cta_is_inline_and_dock_respects_width(context, preview, scheme):
     page = open_reading_at_top(context, preview, 390, 844, "integrated")
     page.emulate_media(color_scheme=scheme)
-    page.evaluate("location.hash = 'chapter-resources'")
+    # The last theme chapter. A birth date without a time has no evidence for 돈과 시간.
+    page.evaluate("location.hash = 'chapter-work'")
     cta = page.locator("#read-cta")
     expect(cta).to_be_visible()
     assert cta.evaluate("el => el.previousElementSibling.id") == "chapter-pager"
@@ -1160,6 +1161,8 @@ def test_rejected_timezone_edit_preserves_integrated_timing_and_interest(context
         follow_reading_skip_link(page)
     else:
         page.evaluate("location.hash = 'time-frame-title'")
+    # The chapter link scrolls smoothly. Record the position only after it has stopped.
+    wait_for_scroll_end(page)
     page.evaluate("scrollBy({top: 36, behavior: 'instant'})")
     page.evaluate("document.fonts.ready")
     prior_y = page.evaluate("scrollY")

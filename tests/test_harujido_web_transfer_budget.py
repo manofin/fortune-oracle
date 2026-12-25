@@ -27,9 +27,12 @@ def test_first_screen_is_within_the_issue_budget():
     assert not data["missing"]
     assert data["total_bytes"] <= 314_880
     assert {row["path"] for row in data["rows"]} == {
-        "index.html", "fonts.css", "style.css", "theme.css", "theme-dark.css", "theme.js",
-        "icons/compass-full-dark.svg", "birth-cities.js", "birth-calendar.js", "app.js", "share-card.js", "integrated-card.js",
-        "reading-flow.js", "fonts/pretendard-core.woff2"}
+        "index.html", "fonts.css", "style.css", "home.css", "theme.css", "theme-dark.css", "theme.js",
+        "icons/compass-full-dark.svg", "icons/star-chart.svg", "birth-cities.js", "birth-calendar.js", "app.js",
+        "share-card.js", "integrated-card.js", "reading-flow.js",
+        "fonts/pretendard-core.woff2", "fonts/harujido-serif.woff2", "2027/thumb-11.webp"}
+    assert data["total_bytes"] == data["text_bytes"] + data["font_bytes"] + data["image_bytes"]
+    assert data["image_bytes"] == (STATIC / "2027/thumb-11.webp").stat().st_size
 
 
 def test_browser_budget_and_returning_warning(monkeypatch):
@@ -69,7 +72,7 @@ def test_text_path_is_small_and_gzip_measured(app):
 
 
 def test_images_are_lazy_and_sized_when_they_exist():
-    """Today the pages draw pictures on canvas; any future <img> must be lazy and sized."""
+    """Report previews load near the screen and keep their place while they do."""
     from html.parser import HTMLParser
 
     class Images(HTMLParser):
@@ -88,4 +91,4 @@ def test_images_are_lazy_and_sized_when_they_exist():
             seen += 1
             assert image.get("loading") == "lazy", (page.name, image)
             assert image.get("width") and image.get("height"), (page.name, image)
-    assert seen >= 0
+    assert seen

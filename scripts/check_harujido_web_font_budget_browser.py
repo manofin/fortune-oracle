@@ -77,7 +77,8 @@ def visible_chunks(page):
       function faces(sheet) {
         return [...sheet.cssRules].flatMap(rule => {
           if (rule.type === CSSRule.IMPORT_RULE) return faces(rule.styleSheet);
-          if (rule.type !== CSSRule.FONT_FACE_RULE) return [];
+          // The heading face repeats characters of the body face.
+          if (rule.type !== CSSRule.FONT_FACE_RULE || rule.style.getPropertyValue('font-family') !== 'Pretendard') return [];
           return [{src: rule.style.getPropertyValue('src'), range: rule.style.getPropertyValue('unicode-range')}];
         });
       }
@@ -174,7 +175,8 @@ def measure(browser, origin, cookies=()):
         assert not errors and not external, (errors, external)
         paths_seen = {row["path"] for row in rows}
         assert {"/", "/api/session"} <= paths_seen
-        expected = {"pretendard-core.woff2"}
+        # The introduction shows until the session answers, so a returning reader loads its heading font too.
+        expected = {"pretendard-core.woff2", "harujido-serif.woff2"}
         rendered = []
         if cookies:
             assert {"/api/readings/integrated", "/api/chart", "/api/events"} <= paths_seen

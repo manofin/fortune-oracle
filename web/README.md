@@ -84,6 +84,21 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 
 `python -B scripts/build_harujido_web_og_image.py --new-year`로 신년 전용 1200×630 배너를 오프라인에서 다시 만든다. 배포 후 [카카오톡 URL 메타정보 관리](https://developers.kakao.com/tool/debugger/sharing)에서 공유 주소를 입력하고 **메타 정보 조회**를 누른다. **URL 정보**와 **공유 미리보기**에서 제목, 설명, `/assets/share/new-year-2027.png`를 확인한다. [카카오 도구 안내](https://developers.kakao.com/docs/ko/tool/common)에 캐시 초기화 절차가 있다.
 
+### 홈 소개
+
+홈(`/`)은 처음 온 사람에게 서비스 소개, 무료 입력과 도구, 신년 리포트, 기록과 계산의 출처를 보여 준다. 저장된 풀이가 있으면 소개를 건너뛴다. 공개하지 않은 도구는 `준비 중`으로만 표시하고 주소를 적지 않는다. 열두 달 띠와 예시 문구는 `/2027`의 11쪽 예시와 같아야 하며 테스트가 대조한다.
+
+링크를 공유할 때 나오는 제목과 설명은 첫 화면의 문구를 따르며 테스트가 대조한다. 이미지 `share/harujido-og.png`는 예시·궁합 초대·약관·개인정보 페이지와 함께 쓰므로 상품 이름·가격·연도를 넣지 않는다. 홈 제목이나 별 그림을 바꾸면 `python -B scripts/build_harujido_web_og_image.py`로 다시 만든다. 같은 주소로 저장된 옛 썸네일이 남지 않도록 다섯 페이지의 이미지 주소 끝 `?v=` 값도 함께 바뀐다. 문구나 이미지를 바꿔 배포한 뒤에는 신년 페이지처럼 카카오톡의 URL 메타정보 캐시를 초기화한다. `/`, `/samples`, `/invite/`, `/terms`, `/privacy`를 각각 입력한다.
+
+제목(`.serif`)을 바꾸면 명조 글꼴을, 본문에 새 글자를 쓰면 기본 글꼴을 다시 만든다. 별 그림은 [별 목록](https://github.com/brettonw/YaleBrightStarCatalog)의 `bsc5-short.json`으로 다시 만든다. 화면은 마지막 명령으로 검사한다.
+
+```bash
+.venv/bin/python -B scripts/build_harujido_web_font.py --serif-only
+.venv/bin/python -B scripts/build_harujido_web_font.py --pretendard /path/to/PretendardVariable.ttf
+.venv/bin/python -B scripts/build_harujido_star_chart.py --catalogue /path/to/bsc5-short.json
+.venv/bin/python -B scripts/check_harujido_web_home_browser.py --output /tmp/harujido-home
+```
+
 ### 해시계 페이지와 카드
 
 `/sundial`은 생년월일, 정확한 시각, 도시로 시계 시각과 해시계 시각(진태양시)의 시진·시주·일주를 비교한다. `POST /api/sundial`은 같은 출처에서 CSRF 검증을 거친 `birth_date`, `birth_time`, `timezone`, `solar_longitude`와 선택적인 `birth_calendar`, `birth_leap_month`만 받는다. 도시 이름은 보내지 않는다. 입력과 결과를 저장하지 않으며 기존 프로필을 읽거나 바꾸지 않는다. 도시 목록은 홈과 함께 `birth-cities.js`를 쓴다.
@@ -317,7 +332,7 @@ HARUJIDO_EPHEMERIS_PATH=/path/to/de440s.bsp \
   .venv/bin/python -B scripts/check_harujido_web_money04_browser.py --output /tmp/harujido-money04
 ```
 
-웹 글꼴은 Pretendard Variable과 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. 재생성에 필요한 원본과 fonttools·brotli 버전은 `scripts/build_harujido_web_font.py`에서 확인한다. 첫 화면의 실제 전송량은 `python scripts/check_harujido_web_font_budget_browser.py`로 측정한다. 공통 OG 이미지 재생성은 `scripts/build_harujido_web_og_image.py`와 Playwright를 사용한다. 제3자 고지·출처를 유지한다. 프로젝트 자체 자료에는 루트 [LICENSE](../LICENSE)가 적용된다.
+웹 글꼴은 Pretendard Variable과 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. 재생성에 필요한 원본과 fonttools·brotli 버전은 `scripts/build_harujido_web_font.py`에서 확인한다. 첫 화면의 실제 전송량은 `python scripts/check_harujido_web_font_budget_browser.py`로 측정한다. 공통 OG 이미지 재생성은 `scripts/build_harujido_web_og_image.py`와 Playwright·Pillow를 사용한다. 제3자 고지·출처를 유지한다. 프로젝트 자체 자료에는 루트 [LICENSE](../LICENSE)가 적용된다.
 
 ## 개인정보 처리방침과 운영자 정보
 

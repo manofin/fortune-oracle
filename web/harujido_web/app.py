@@ -962,6 +962,7 @@ def create_app(config=None):
         "icons/favicon.ico", "icons/favicon.svg",
         "icons/compass-full-light.svg", "icons/compass-full-dark.svg",
         "icons/compass-small-light.svg", "icons/compass-small-dark.svg",
+        "icons/star-chart.svg",
     }
 
     @lru_cache(maxsize=32)

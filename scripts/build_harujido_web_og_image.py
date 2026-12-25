@@ -1,12 +1,17 @@
-"""Build a public OG banner from static text and the checked-in font, offline.
+"""Build a public OG banner from static text, the checked-in fonts and drawings, offline.
 
 Uses the persistent dev-venv and PLAYWRIGHT_BROWSERS_PATH; no profile or service DB.
 This is a build-time tool, never run in response to a crawler request.
 """
 import argparse
 import base64
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
+import re
 
+from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 from playwright.sync_api import sync_playwright
 
 
@@ -19,16 +24,18 @@ def main():
     args = parser.parse_args()
     static = Path(__file__).resolve().parents[1] / "web/harujido_web/static"
     # The sundial headline needs one syllable outside the home page's core face.
-    extra = ("pretendard-report",) if args.sundial else ("harujido-yut",) if args.yut else ()
+    # The common banner sets the home page's headline in the same serif.
+    extra = (("pretendard-report",) if args.sundial else ("harujido-yut",) if args.yut
+             else () if args.new_year else ("harujido-serif",))
     fonts = [base64.b64encode((static / f"fonts/{name}.woff2").read_bytes()).decode()
              for name in ("pretendard-core", *extra)]
-    theme = "light" if args.new_year or args.sundial or args.yut else "dark"
-    compass = base64.b64encode((static / f"icons/compass-full-{theme}.svg").read_bytes()).decode()
+    compass = base64.b64encode((static / "icons/compass-full-light.svg").read_bytes()).decode()
+    chart = (static / "icons/star-chart.svg").read_text(encoding="utf-8")
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
         page.route("**/*", lambda route: route.abort())
-        png = page.evaluate("""async ([fonts, year, sundial, yut, compass]) => {
+        png, printed = page.evaluate("""async ([fonts, year, sundial, yut, compass, chart]) => {
           const families = fonts.map((_, index) => `Banner${index}`).join(', ');
           for (const [index, font] of fonts.entries()) {
             const face = new FontFace(`Banner${index}`, `url(data:font/woff2;base64,${font})`, {weight:'45 930'});
@@ -36,11 +43,11 @@ def main():
           }
           const canvas = document.createElement('canvas'); canvas.width=1200; canvas.height=630;
           const c = canvas.getContext('2d');
-          c.fillStyle=year || sundial || yut ? '#f6f4ed' : '#fbf7ef'; c.fillRect(0,0,1200,630);
-          if (!year && !sundial && !yut) { c.fillStyle='#151a2e'; c.fillRect(0,0,1200,476); }
-          const text=(s,x,y,size,color,weight=500)=>{
-            c.font=`${weight} ${size}px ${families}`; c.fillStyle=color;
-            c.letterSpacing=`${-.03*size}px`; c.fillText(s,x,y);
+          c.fillStyle='#f6f4ed'; c.fillRect(0,0,1200,630);
+          const printed=[];
+          const text=(s,x,y,size,color,weight=500,family=families,spacing=-.03)=>{
+            c.font=`${weight} ${size}px ${family}`; c.fillStyle=color;
+            c.letterSpacing=`${spacing*size}px`; c.fillText(s,x,y); printed.push(s);
           };
           const mark = new Image();
           mark.src = 'data:image/svg+xml;base64,' + compass;
@@ -118,20 +125,48 @@ def main():
               c.stroke(); c.restore();
             });
           } else {
-            text('하루지도',120,86,26,'#fbf7ef',700);
-            text('오늘의 나에게,',64,218,76,'#fbf7ef',700);
-            text('작은 힌트 하나.',64,318,76,'#e8bd62',700);
-            text('내 사주로 오늘의 세 단어를 읽어보세요.',68,398,30,'#dedfE8');
-            text('계산 근거와 해석을 구분합니다.',64,544,30,'#1e2233',600);
-            text('오락과 자기성찰을 위한 참고 · 개인 결과가 아닌 서비스 소개',64,588,22,'#5d6170');
+            text('하루지도',120,87,30,'#192f29',730);
+            text('결정 전 시기를 살피는',62,272,66,'#192f29',500,'Banner1',-.04);
+            text('조선·고려 천문 역법 지도',62,361,66,'#174d3d',500,'Banner1',-.04);
+            c.fillStyle='#a6422d'; c.fillRect(66,454,56,4);
+            text('계산 근거와 해석을 나눠 적어요',66,526,34,'#53675c',560);
+
+            // The home page's star chart on a dark disc, with fainter lines and larger dots
+            // so that it still reads as a sky in a small preview.
+            const x=1160, y=315, r=372;
+            c.beginPath(); c.arc(x,y,r+7,0,2*Math.PI); c.fillStyle='#163f33'; c.fill();
+            const sky = new Image();
+            sky.src = 'data:image/svg+xml,' + encodeURIComponent(chart.replace('>', ` width="1000" height="1000"><style>
+              :root { stroke:#fbf7ef }
+              g { stroke:#9dbba9; stroke-width:2; stroke-opacity:.45 }
+              g + circle { stroke:#e79c79; stroke-width:3.4; stroke-opacity:1 }
+              [pathLength] { stroke-opacity:.6 }
+              [pathLength] + path { stroke:#f0c77d; stroke-width:5.5 }
+              ${[4,6,8,11].map(dot => `[stroke-width="${dot}"] { stroke-width:${1.6*dot} }`).join(' ')}
+            </style>`));
+            await sky.decode();
+            c.drawImage(sky,x-r,y-r,2*r,2*r);
+            // The sun on the ecliptic at 동지, its farthest point from the pole.
+            c.beginPath(); c.arc(x-.539*r,y-.539*r,23,0,2*Math.PI); c.fillStyle='#ffb38a'; c.fill();
           }
-          return canvas.toDataURL('image/png').split(',')[1];
-        }""", [fonts, args.new_year, args.sundial, args.yut, compass])
+          return [canvas.toDataURL('image/png').split(',')[1], printed.join(' ')];
+        }""", [fonts, args.new_year, args.sundial, args.yut, compass, chart])
         browser.close()
     name = "new-year-2027" if args.new_year else "sundial" if args.sundial else "yut" if args.yut else "harujido-og"
     target = static / "share" / f"{name}.png"
     target.parent.mkdir(exist_ok=True)
-    target.write_bytes(base64.b64decode(png))
+    # The printed words stay in the file, so a test can compare the drawing with the page.
+    info = PngInfo()
+    info.add_itxt("Description", printed)
+    Image.open(BytesIO(base64.b64decode(png))).convert("RGB").save(target, optimize=True, pnginfo=info)
+    # A preview service may keep a thumbnail by its address, so a new picture gets a new one
+    # on every page that carries a version.
+    version = sha256(target.read_bytes()).hexdigest()[:8]
+    for page in static.glob("*.html"):
+        old = page.read_text(encoding="utf-8")
+        new = re.sub(rf"(/assets/share/{name}\.png\?v=)\w*", rf"\g<1>{version}", old)
+        if new != old:
+            page.write_text(new, encoding="utf-8")
     print(f"Built {target.name}: 1200×630, {target.stat().st_size} bytes; common copy only")
 
 

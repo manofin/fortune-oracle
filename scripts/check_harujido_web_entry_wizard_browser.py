@@ -13,7 +13,7 @@ from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from harujido_web_browser_forms import open_delete_dialog, open_reading_view, open_birth_form
+from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_free_entry, open_reading_view
 
 from check_harujido_web_client_state_browser import expect_share_card_rendered
 
@@ -235,10 +235,11 @@ def main():
 
         for width in (320, 390, 1440):
             context, page = new_page(width, javascript=False)
-            expect(page.locator("#entry-help")).to_be_in_viewport()
-            expect(page.locator("#entry-wizard")).to_be_hidden()
             for link in ("/2027", "/samples"):
                 expect(page.locator(f'.topnav a[href="{link}"]')).to_be_visible()
+            open_free_entry(page)
+            expect(page.locator("#entry-help")).to_be_in_viewport()
+            expect(page.locator("#entry-wizard")).to_be_hidden()
             assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/api/'))")
             checks.append(f"no-js-{width}")
             context.close()
@@ -255,8 +256,9 @@ def main():
             context, page = new_page(width, scheme, 844)
             posts = comparisons(page)
             location_enabled = page.locator("body").get_attribute("data-birth-location-enabled") == "true"
-            expect(page.locator("#wizard-year")).to_be_in_viewport(ratio=1)
             assert page.evaluate("scrollY === 0")
+            open_free_entry(page)
+            expect(page.locator("#wizard-year")).to_be_in_viewport(ratio=1)
             if width == 390:
                 expect(page.locator("#wizard-submit")).to_be_in_viewport(ratio=1)
             fits(page, f"{width}-{scheme}-home")

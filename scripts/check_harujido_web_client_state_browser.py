@@ -122,7 +122,8 @@ def check_share_render_paths(page):
             }""")
 
     def expect_failure(message):
-        expect(status).to_have_text(message)
+        # The drawing case encodes a PNG first. A busy browser may hold it for 5.7 s, so wait as long as for a ready card.
+        expect(status).to_have_text(message, timeout=15000)
         expect(page.locator("#share-canvas")).to_be_hidden()
         expect(page.locator("#download-share")).to_be_disabled()
         expect(page.locator("#native-share")).to_be_hidden()
