@@ -846,7 +846,7 @@ async function bootstrap({handoff = null, data = null, existingInviteProfile = f
     profile = recoveredProfile ? null : data.profile;
     if (profile) resetWizard();
     sessionReady = true;
-    const startReading = location.hash === "#start-reading" || location.hash === "#birth-form";
+    const startReading = location.hash === "#start-reading" || location.hash === "#birth-form", linkedView = viewFromAddress();
     if (startReading) history.replaceState(history.state, "", location.pathname);
     if (sharedEntry && !entryMeasured) { entryMeasured = true; measure("shared_link_visit", "card"); }
     if (channelEntry && !channelMeasured) { channelMeasured = true; measure("channel_visit", channelEntry); }
@@ -866,7 +866,16 @@ async function bootstrap({handoff = null, data = null, existingInviteProfile = f
       if (location.hash !== "#form-card" && (!viewFromAddress() || !integratedEnabled)) forgetView();
       document.body.dataset.state = "empty";
       syncEntryLabels();
-      if (startReading && $("profile-card").hidden) $("wizard-year").focus();
+      if (!$("profile-card").hidden) return;
+      if (startReading) $("wizard-year").focus();
+      else if (linkedView || location.hash === "#form-card") {
+        // Continue below the introduction. A reload must not restore the old position after this.
+        if (document.readyState !== "complete") {
+          history.scrollRestoration = "manual";
+          addEventListener("load", () => setTimeout(() => { history.scrollRestoration = "auto"; }));
+        }
+        $("free").scrollIntoView();
+      }
     }
   })();
   sessionInitialization = initialization;
@@ -2792,7 +2801,7 @@ $("confirm-delete").addEventListener("click", async () => {
     $("birth-form").reset(); $("birth-time").disabled = true;
     $("delete-dialog").close(); await bootstrap(); $("status").textContent = "출생정보를 삭제했습니다.";
     if (!profile) {
-      scrollTo({top:0});
+      $("free").scrollIntoView();
       $("wizard-year").focus({preventScroll:true});
     }
   } catch (err) {
@@ -3442,7 +3451,7 @@ addEventListener("hashchange", event => {
   if (fromForm && location.hash !== "#form-card" && !$("profile-card").hidden) {
     if (saveOperation?.writing) saveOperation.leftForm = true;
     discardProfileEdit();
-    (profile ? $("reading-title") : $("wizard-year")).focus({preventScroll:true});
+    (profile ? $("reading-title") : $("wizard-year")).focus({preventScroll:!!profile});
   }
   syncEntryLabels();
   if (!profile || deleting || saving || location.hash === "#form-card") return;

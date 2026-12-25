@@ -8,7 +8,7 @@ import os
 import pytest
 from threading import Thread
 
-from harujido_web_browser_forms import open_birth_form, open_chart_page, open_delete_dialog, open_special_form
+from harujido_web_browser_forms import open_birth_form, open_chart_page, open_delete_dialog, open_free_entry, open_special_form
 from playwright.sync_api import sync_playwright, expect
 from werkzeug.serving import make_server
 
@@ -239,6 +239,7 @@ def test_wizard_and_concern_show_the_same_pre_submit_feedback(tmp_path, width):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(url)
+        open_free_entry(page)
         expect(page.locator("#wizard-year")).to_be_in_viewport()
         page.locator('[data-calendar="lunar"]').click()
         for part, value in (("year", "1987"), ("month", "8"), ("day", "23")):
@@ -392,6 +393,7 @@ def test_wizard_forgets_leap_month_and_location_after_submission_and_deletion(tm
     with preview(tmp_path) as url, sync_playwright() as p, p.chromium.launch() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         page.goto(url)
+        open_free_entry(page)
         expect(page.locator("#wizard-year")).to_be_in_viewport()
         page.locator('[data-calendar="lunar"]').click()
         for part, value in (("year", "1987"), ("month", "6"), ("day", "1")):

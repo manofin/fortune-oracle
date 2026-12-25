@@ -10,6 +10,7 @@ serve as inputs. The generated stylesheet records the exact on-disk cmaps.
 """
 import argparse
 from hashlib import sha256
+from html import unescape
 from itertools import batched, groupby
 from pathlib import Path
 import re
@@ -33,7 +34,7 @@ JAMO = (set(range(0x1100, 0x1200)) | set(range(0x3131, 0x318F))
 KSX = {ord(bytes((row, col)).decode("euc_kr")) for row in range(0xB0, 0xC9)
        for col in range(0xA1, 0xFF)}
 CORE_SOURCES = (STATIC / "index.html", STATIC / "app.js", STATIC / "share-card.js",
-                STATIC / "integrated-card.js", PLUGIN / "daily_fortune_engine.py",
+                STATIC / "integrated-card.js", STATIC / "birth-cities.js", PLUGIN / "daily_fortune_engine.py",
                 PLUGIN / "natal_profile.py", PLUGIN / "natal_summary.py",
                 REPO / "scripts/build_harujido_web_og_image.py")
 KEYWORD_HANJA = "步分芽改擇節先結觀習"
@@ -97,23 +98,23 @@ def add_noto_glyphs(font, noto_path, points):
                 record.string = notices
 
 
-def write_font(font, dest):
+def write_font(font, dest, family="Harujido Sans"):
     # Pretendard is a reserved primary font name. CSS uses a family alias.
-    family = "Harujido Sans"
+    compact = family.replace(" ", "")
     names = font["name"]
     for record in names.names:
         if record.nameID in (1, 4, 16):
             record.string = family
         elif record.nameID in (3, 6, 25):
-            record.string = {3: dest.stem, 6: "HarujidoSans-Regular", 25: "HarujidoSans"}[record.nameID]
+            record.string = {3: dest.stem, 6: f"{compact}-Regular", 25: compact}[record.nameID]
         elif record.nameID >= 256 and "Pretendard" in record.toUnicode():
-            record.string = record.toUnicode().replace("PretendardVariable", "HarujidoSans")
+            record.string = record.toUnicode().replace("PretendardVariable", compact)
     for record in list(names.names):
         if record.nameID == 1:
             names.setName(family, 16, record.platformID, record.platEncID, record.langID)
     if "CFF " in font:
         cff = font["CFF "].cff
-        cff.fontNames[0] = "HarujidoSans-Regular"
+        cff.fontNames[0] = f"{compact}-Regular"
         top = cff.topDictIndex[0]
         top.FamilyName = top.FullName = family
     if "gvar" in font:
@@ -274,21 +275,50 @@ def build_yut(pretendard, noto, output):
     print(f"{dest.name}: {len(points)} codepoints ({len(hanja)} Hanja), {dest.stat().st_size:,} bytes")
 
 
+def serif_text(html):
+    """Return the text of every element with class="serif", the scope of the .serif rule in home.css."""
+    blocks = re.findall(r'<(\w+)\b[^>]*\bclass="[^"]*\bserif\b[^"]*"[^>]*>(.*?)</\1>', html, re.S)
+    return unescape("".join(re.sub(r"<[^>]+>", "", text) for _, text in blocks))
+
+
+def build_serif(noto_serif, output):
+    """Build the heading face of the home page. No other page loads it."""
+    sheet = output / "home.css"
+    points = {ord(char) for char in serif_text((STATIC / "index.html").read_text(encoding="utf-8")) if ord(char) >= 32}
+    if missing := points - cmap(noto_serif):
+        raise ValueError(f"missing serif glyphs: {unicode_ranges(missing)}")
+    dest = output / "fonts/harujido-serif.woff2"
+    write_font(subset_font(noto_serif, points), dest, "Harujido Serif")
+    if (actual := cmap(dest)) != points:
+        raise ValueError(f"{dest.name}: missing {unicode_ranges(points - actual)}, extra {unicode_ranges(actual - points)}")
+    css, count = re.subn(r"(harujido-serif\.woff2[^}]*unicode-range:)[^;]+;",
+                         lambda match: f"{match[1]}{unicode_ranges(points)};", sheet.read_text(encoding="utf-8"))
+    if count != 1:
+        raise ValueError("expected one Harujido Serif face in home.css")
+    sheet.write_text(css, encoding="utf-8")
+    print(f"{dest.name}: {len(points)} codepoints, {dest.stat().st_size:,} bytes")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pretendard", type=Path)
     parser.add_argument("--noto", type=Path, default=PLUGIN / "fonts/NotoSansCJKkr-Regular.otf")
+    parser.add_argument("--noto-serif", type=Path, default=PLUGIN / "fonts/NotoSerifCJKkr-Medium.otf")
     parser.add_argument("--output-dir", type=Path, default=STATIC, help="static directory for fonts/ and fonts.css")
     parser.add_argument("--keyword-hanja-only", action="store_true",
                         help="build only fonts/harujido-keyword-hanja.woff2 without touching fonts.css")
     parser.add_argument("--yut-only", action="store_true",
                         help="build only fonts/harujido-yut.woff2 and its range in yut.css (needs --pretendard)")
+    parser.add_argument("--serif-only", action="store_true",
+                        help="build only fonts/harujido-serif.woff2 and its range in home.css")
     args = parser.parse_args()
-    if not args.keyword_hanja_only and args.pretendard is None:
-        parser.error("--pretendard is required unless --keyword-hanja-only is specified")
+    if not (args.keyword_hanja_only or args.serif_only) and args.pretendard is None:
+        parser.error("--pretendard is required unless --keyword-hanja-only or --serif-only is specified")
     try:
         if args.keyword_hanja_only:
             build_keyword_hanja(args.noto, args.output_dir)
+        elif args.serif_only:
+            build_serif(args.noto_serif, args.output_dir)
         elif args.yut_only:
             build_yut(args.pretendard, args.noto, args.output_dir)
         else:

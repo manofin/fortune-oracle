@@ -2,8 +2,9 @@
 """Estimate the compressed assets for the anonymous first screen of the web app.
 
 Measure the gzip response for / with both feature flags, including the inline
-lunar calendar, plus compressed static assets and the core WOFF2. For network
-transfer including response headers and on-demand nickname fonts, run
+lunar calendar, plus compressed static assets, the core and heading WOFF2 and
+the report page in the hero. For network transfer including response headers and
+on-demand nickname fonts, run
 ``scripts/check_harujido_web_font_budget_browser.py``.
 
 Usage (with web/requirements.txt installed):
@@ -22,20 +23,22 @@ from tempfile import TemporaryDirectory
 REPO = Path(__file__).resolve().parents[1]
 STATIC = REPO / "web/harujido_web/static"
 # One theme is downloaded. Budget for the larger dark SVG.
-TEXT_ASSETS = ("index.html", "fonts.css", "style.css", "theme.css", "theme-dark.css", "theme.js",
-               "icons/compass-full-dark.svg", "birth-cities.js", "birth-calendar.js", "app.js", "share-card.js",
-               "integrated-card.js", "reading-flow.js")
-FONT_ASSETS = ("fonts/pretendard-core.woff2",)
+TEXT_ASSETS = ("index.html", "fonts.css", "style.css", "home.css", "theme.css", "theme-dark.css", "theme.js",
+               "icons/compass-full-dark.svg", "icons/star-chart.svg", "birth-cities.js", "birth-calendar.js", "app.js",
+               "share-card.js", "integrated-card.js", "reading-flow.js")
+FONT_ASSETS = ("fonts/pretendard-core.woff2", "fonts/harujido-serif.woff2")
+# The hero shows one real report page. The other sample pages load near the offer.
+IMAGE_ASSETS = ("2027/thumb-11.webp",)
 # Issue #12 ("첫 화면 예산 300KB 안팎") is the basis for the 300 KiB budget.
 # A 2.5% rounding allowance gives 307.5 KiB, or int(300 * 1024 * 1.025) = 314,880 B.
-# The browser enforces this limit, core-only font loading and zero external
+# The browser enforces this limit, the two home fonts and zero external
 # requests for anonymous cold loads. The returning nickname (힣뷁) case requires
 # selective chunks, self-hosted glyphs and zero external requests. Its transfer
 # total is a reference measurement with a non-blocking warning above 400 KiB (409,600 B).
 BUDGET_BYTES = 314_880
 # 2026-12-23 판매 전 화면 작업 여유 확보. 다음 상향 전 줄이는 작업 먼저
 TEXT_BUDGET_BYTES = 128 * 1024  # 131,072 B of compressed text assets
-FONT_BUDGET_BYTES = 140 * 1024  # 143,360 B for pretendard-core.woff2
+FONT_BUDGET_BYTES = 140 * 1024  # 143,360 B for pretendard-core.woff2 and harujido-serif.woff2
 
 
 def home_sizes() -> tuple[int, int]:
@@ -59,26 +62,26 @@ def asset_sizes(path: Path) -> tuple[int, int]:
     if path.name == "index.html":
         return home_sizes()
     raw = path.stat().st_size
-    if path.suffix == ".woff2":
+    if path.suffix in (".woff2", ".webp"):
         return raw, raw
     return raw, len(gzip.compress(path.read_bytes(), compresslevel=9, mtime=0))
 
 
 def measure() -> dict:
     rows, missing = [], []
-    for name in TEXT_ASSETS + FONT_ASSETS:
+    kinds = dict.fromkeys(TEXT_ASSETS, "text") | dict.fromkeys(FONT_ASSETS, "font") | dict.fromkeys(IMAGE_ASSETS, "image")
+    for name, kind in kinds.items():
         path = STATIC / name
         if not path.exists():
             missing.append(name)
             continue
         raw, transfer = asset_sizes(path)
-        rows.append({"path": name, "raw": raw, "transfer": transfer,
-                     "kind": "font" if name in FONT_ASSETS else "text"})
-    text = sum(row["transfer"] for row in rows if row["kind"] == "text")
-    fonts = sum(row["transfer"] for row in rows if row["kind"] == "font")
-    total = text + fonts
+        rows.append({"path": name, "raw": raw, "transfer": transfer, "kind": kind})
+    text, fonts, images = (sum(row["transfer"] for row in rows if row["kind"] == kind)
+                           for kind in ("text", "font", "image"))
+    total = text + fonts + images
     return {"rows": rows, "missing": missing, "text_bytes": text, "font_bytes": fonts,
-            "total_bytes": total, "budget_bytes": BUDGET_BYTES,
+            "image_bytes": images, "total_bytes": total, "budget_bytes": BUDGET_BYTES,
             "text_budget_bytes": TEXT_BUDGET_BYTES, "font_budget_bytes": FONT_BUDGET_BYTES,
             "ok": not missing and total <= BUDGET_BYTES and text <= TEXT_BUDGET_BYTES and fonts <= FONT_BUDGET_BYTES}
 
@@ -96,7 +99,8 @@ def main() -> int:
             print(f"{row['path']:38} {row['raw']:>10,} {row['transfer']:>10,}")
         print(f"{'first screen total':38} {'':>10} {result['total_bytes']:>10,} / {result['budget_bytes']:,}")
         print(f"  text (gzip): {result['text_bytes']:,} / {result['text_budget_bytes']:,}"
-              f" · fonts (woff2): {result['font_bytes']:,} / {result['font_budget_bytes']:,}")
+              f" · fonts (woff2): {result['font_bytes']:,} / {result['font_budget_bytes']:,}"
+              f" · images: {result['image_bytes']:,}")
         if result["missing"]:
             print("missing assets: " + ", ".join(result["missing"]))
         print("PASS" if result["ok"] else "OVER BUDGET")
