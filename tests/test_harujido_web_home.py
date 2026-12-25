@@ -121,6 +121,8 @@ def test_every_link_opens_and_unreleased_tools_have_none(app, home):
         if link.scheme:
             assert link.scheme == "https", href
             assert f'href="{href}" target="_blank" rel="noopener noreferrer"' in home, href
+            # On a phone the archive's desktop pop-up ended at its front page; /m/ opens on both.
+            assert link.hostname != "kabc.dongguk.edu" or link.path.startswith("/m/content/"), href
             continue
         if link.path not in pages:
             response = client.get(link.path)
