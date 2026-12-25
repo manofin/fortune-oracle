@@ -20,6 +20,9 @@ SCENARIO_CAUTIONS = {
     "exam": "풀이 점수로 시험 결과를 예상하거나, 준비 계획을 무리하게 바꾸지 마세요.",
     "meeting": "풀이 점수로 상대의 마음이나 만남의 결과를 단정하지 말고, 상대의 뜻은 대화로 확인하세요.",
 }
+# The preview uses the real date, and the text changes with it. These are the tallest expanded cards
+# at 390px over a full 60-day pillar cycle (1,064px and 1,148px), rounded up.
+EXPANDED_HEIGHT_LIMITS = {"today": 1070, "dday": 1150}
 
 
 def visibility(locator):
@@ -165,8 +168,7 @@ def inspect_scenario_layouts(page, result, sample, observations):
                 assert geometry["cardHeight"] <= 844, (sample, result["scenario"], width, geometry)
                 assert all(item["displayed"] and item["inViewport"] for item in measured.values()), measured
             elif width == 390:
-                # The preview reads the real date, so allow the tallest day of a 60-day pillar cycle (1,148px).
-                assert geometry["cardHeight"] <= 1150, (sample, result["scenario"], geometry)
+                assert geometry["cardHeight"] <= EXPANDED_HEIGHT_LIMITS["dday"], (sample, result["scenario"], geometry)
             observations.append({"sample": sample, "scenario": result["scenario"], "date": result["date"],
                                  "viewportWidth": width, "expanded": expanded, "guidanceVisibility": measured,
                                  **geometry})
@@ -289,7 +291,7 @@ def main():
                         assert layout["cardHeight"] <= 844, layout
                         assert all(item["displayed"] and item["inViewport"] for item in measured.values()), measured
                     elif width == 390:
-                        assert layout["cardHeight"] <= 1050, layout
+                        assert layout["cardHeight"] <= EXPANDED_HEIGHT_LIMITS["today"], layout
                     layout["guidanceVisibility"] = measured
                     filename = f"{sample}-{width}-{'expanded' if expanded else 'collapsed'}.png"
                     card.screenshot(path=str(args.output / filename))

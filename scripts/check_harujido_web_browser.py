@@ -1,10 +1,11 @@
 """Observe real browser flows against an already running, isolated loopback preview."""
 import argparse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
 import re
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 from harujido_web_browser_forms import open_birth_form, open_delete_dialog, open_reading_view
 from playwright.sync_api import sync_playwright, expect
@@ -55,7 +56,9 @@ with sync_playwright() as p:
     expect(a.locator("#birth-calendar")).to_have_accessible_name("생년월일 달력")
     expect(a.locator("#birth-calendar")).to_have_value("solar")
     expect(a.locator("#birth-date")).to_have_accessible_name("생년월일")
-    for invalid_date in ("", "1899-12-31", (date.today() + timedelta(days=1)).isoformat()):
+    # The birth form uses the Korean calendar day. Until 09:00 in Korea, a UTC host is still on the day before.
+    tomorrow = datetime.now(ZoneInfo("Asia/Seoul")).date() + timedelta(days=1)
+    for invalid_date in ("", "1899-12-31", tomorrow.isoformat()):
         a.locator("#birth-date").fill(invalid_date)
         assert not a.locator("#birth-date").evaluate("input => input.checkValidity()")
     a.locator("#birth-date").fill("")
