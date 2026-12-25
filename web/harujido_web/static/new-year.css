@@ -111,7 +111,7 @@
 .report-comparison {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: .45rem .75rem;
+  gap: .45rem clamp(.5rem, 2.5vw, .75rem);
   margin: 1rem 0 0;
   padding-top: 1rem;
   border-top: 1px solid var(--line);
