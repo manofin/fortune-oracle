@@ -1,0 +1,15 @@
+[Unit]
+Description=Prune expired encrypted Harujido web backup snapshots
+
+[Service]
+Type=oneshot
+# Replace @BACKUP_ENV@, @REPO@, and @BACKUP_DIR@ when installing this user unit.
+EnvironmentFile=@BACKUP_ENV@
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -B @REPO@/scripts/harujido_web_backup_pull.py prune
+TimeoutStartSec=120
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=@BACKUP_DIR@

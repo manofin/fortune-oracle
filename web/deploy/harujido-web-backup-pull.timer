@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily pull of encrypted Harujido web backup snapshot
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 Asia/Seoul
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

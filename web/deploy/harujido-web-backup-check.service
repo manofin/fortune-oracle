@@ -1,0 +1,17 @@
+[Unit]
+Description=Check freshness and retention ceiling of Harujido web backups
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Replace @BACKUP_ENV@ and @REPO@ when installing this user unit.
+# Read-only by default; add ReadWritePaths=... only if a custom alert hook writes state.
+EnvironmentFile=@BACKUP_ENV@
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -B @REPO@/scripts/harujido_web_backup_pull.py check
+TimeoutStartSec=90
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict

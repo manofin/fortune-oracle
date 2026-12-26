@@ -1,0 +1,17 @@
+[Unit]
+Description=Pull encrypted Harujido web backup snapshot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Replace @BACKUP_ENV@, @REPO@, and @BACKUP_DIR@ when installing this user unit.
+EnvironmentFile=@BACKUP_ENV@
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -B @REPO@/scripts/harujido_web_backup_pull.py pull
+TimeoutStartSec=180
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=@BACKUP_DIR@

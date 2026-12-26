@@ -1,0 +1,9 @@
+[Unit]
+Description=Check Harujido web backup freshness twice daily
+
+[Timer]
+OnCalendar=*-*-* 04,16:30:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
