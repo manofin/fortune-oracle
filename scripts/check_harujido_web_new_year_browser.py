@@ -50,6 +50,9 @@ def check(context, base, out, width, scheme):
       return [rows.reduce((sum, row) => sum + row.transferSize, 0), rows.filter(r => r.name.includes('/page-')).length];
     }""")
     assert images == 0, (total, images)
+    fonts = page.evaluate("""() => document.fonts.ready.then(() => performance.getEntriesByType('resource')
+        .map(r => r.name.split('/').pop()).filter(name => name.endsWith('.woff2')).sort())""")
+    assert set(fonts) == {"harujido-new-year.woff2", "pretendard-core.woff2", "pretendard-report.woff2"}, fonts
     if page.context.browser.browser_type.name == "chromium":
         assert 0 < total <= BUDGET_BYTES, total
     # Read timing entries before Playwright installs its clock, which stubs performance.
@@ -57,6 +60,11 @@ def check(context, base, out, width, scheme):
     expect(page.locator(".book-caption strong")).to_have_text("14,900원")
     expect(page.locator(".book-caption strong")).to_be_in_viewport(ratio=1)
     capture("landing")
+    question = page.locator(".year-question")
+    expect(question.locator("h2")).to_have_text("챗GPT에 사주를 물어보는 것과 무엇이 다른가요?")
+    question.scroll_into_view_if_needed()
+    capture("question")
+    page.evaluate("window.scrollTo(0, 0)")
     comparison = page.locator(".report-comparison")
     expect(comparison).to_be_visible()
     expect(comparison.locator("dt")).to_have_text(["무료 키워드", "무료 예시", "유료 PDF", "달력 파일"])

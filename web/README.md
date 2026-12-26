@@ -84,6 +84,8 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 
 `python -B scripts/build_harujido_web_og_image.py --new-year`로 신년 전용 1200×630 배너를 오프라인에서 다시 만든다. 배포 후 [카카오톡 URL 메타정보 관리](https://developers.kakao.com/tool/debugger/sharing)에서 공유 주소를 입력하고 **메타 정보 조회**를 누른다. **URL 정보**와 **공유 미리보기**에서 제목, 설명, `/assets/share/new-year-2027.png`를 확인한다. [카카오 도구 안내](https://developers.kakao.com/docs/ko/tool/common)에 캐시 초기화 절차가 있다.
 
+`/2027`의 문구를 바꾸면 `python -B scripts/build_harujido_web_font.py --new-year-only --pretendard /path/to/PretendardVariable.ttf`로 전용 글꼴 `harujido-new-year.woff2`를 다시 만든다. 기본·리포트 글꼴에 없는 이 페이지의 글자만 담아 큰 글꼴 조각을 받지 않게 한다. 빠진 글자는 테스트가 알려 준다.
+
 ### 홈 소개
 
 홈(`/`)은 처음 온 사람에게 서비스 소개, 무료 입력과 도구, 신년 리포트, 기록과 계산의 출처를 보여 준다. 저장된 풀이가 있으면 소개를 건너뛴다. 공개하지 않은 도구는 `준비 중`으로만 표시하고 주소를 적지 않는다. 열두 달 띠와 예시 문구는 `/2027`의 11쪽 예시와 같아야 하며 테스트가 대조한다.

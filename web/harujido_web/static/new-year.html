@@ -83,6 +83,7 @@
           <h2 id="sp-title-new_year_2027_v1">2027 나의 한 해 사용설명서</h2>
           <p>15쪽 PDF <span>·</span> <strong>14,900원</strong> <span>·</span> 판매 준비 중</p>
         </div>
+        <p class="report-promise">좋은 달, 나쁜 달로 나누지 않아요. 왜 그 달을 골랐는지 글자로 밝히고, 할 일과 점검할 질문을 함께 드려요.</p>
         <dl class="report-comparison" aria-label="무료 키워드와 개인 리포트 비교">
           <dt>무료 키워드</dt><dd>눈여겨볼 한 달과 해 볼 일 한 가지</dd>
           <dt>무료 예시</dt><dd>가상 인물 {{ sample_name }} 님의 {{ sheets|map(attribute=0)|join('·') }}쪽</dd>
@@ -156,6 +157,10 @@
         </section>
       </div>
     </details>
+    <section class="year-question" aria-labelledby="question-title">
+      <h2 id="question-title">챗GPT에 사주를 물어보는 것과 무엇이 다른가요?</h2>
+      <p>챗GPT는 궁금한 개념을 자유롭게 묻고 공부하기 좋아요. 다만 생년월일만 넣으면 간지를 잘못 계산할 수 있어요. 이 리포트는 정해진 규칙으로 계산한 간지에서 2027년에 힘을 모을 때와 점검할 때를 골라요. 고른 근거와 할 일을 15쪽 PDF에 적고, 시작일은 캘린더 파일로 드려요.</p>
+    </section>
     <div class="year-notes">
       <p>예시 열람은 하루 한 번 집계해요. 같은 브라우저 세션에서는 한국 날짜 기준으로 하루에 한 번, 관심 표시와 의견 보내기 중 하나를 선택할 수 있어요. 브라우저 기록을 지워도 의견은 제출일부터 {{ feedback_retention_days }}일간 보관해요.</p>
       <button type="button" id="sp-delete-button" class="delete-link">이 브라우저 기록 삭제</button>

@@ -20,6 +20,7 @@ PLUGIN = Path(repo_path("plugins/hermes_ext/harujido"))
 BUILD = Path(repo_path("scripts/build_harujido_web_font.py"))
 DEDICATED_FACES = {"harujido-keyword-hanja.woff2": ("Harujido Keyword Hanja", "new-year.css"),
                    "harujido-serif.woff2": ("Harujido Serif", "home.css"),
+                   "harujido-new-year.woff2": ("Harujido New Year", "new-year.css"),
                    "harujido-yut.woff2": ("Harujido Yut", "yut.css"),
                    "harujido-stars.woff2": ("Harujido Stars", "stars.css")}
 PROFILE = {"birth_date": "1992-08-14", "birth_time": "10:30", "timezone": "Asia/Seoul", "gender": "male"}
@@ -118,6 +119,14 @@ def test_keyword_hanja_face_is_isolated_to_new_year_and_covers_year_keywords(cma
     assert cmaps[name] == hanja_points
     assert (FONTS / name).stat().st_size <= 8 * 1024
     assert name not in (STATIC / "fonts.css").read_text(encoding="utf-8")
+
+
+def test_new_year_page_text_needs_no_other_hangul_chunk(cmaps):
+    """One syllable outside these faces adds a 120-150 KB file. Rebuild with --new-year-only."""
+    own = cmaps["harujido-new-year.woff2"]
+    text = {ord(char) for char in (STATIC / "new-year.html").read_text(encoding="utf-8") if "가" <= char <= "힣"}
+    assert own == text - cmaps["pretendard-core.woff2"] - cmaps["pretendard-report.woff2"]
+    assert 'body { font-family: "Harujido New Year", Pretendard,' in (STATIC / "new-year.css").read_text(encoding="utf-8")
 
 
 def test_heading_serif_holds_exactly_the_marked_home_text(cmaps):

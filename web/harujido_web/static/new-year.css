@@ -1,5 +1,8 @@
 /* Shared paper, type, buttons and dialog tokens come from samples.css. */
 @font-face{font-family:"Harujido Keyword Hanja";src:url('/assets/fonts/harujido-keyword-hanja.woff2') format('woff2');font-style:normal;font-weight:45 930;font-display:swap;unicode-range:U+5148,U+5206,U+64C7,U+6539,U+6B65,U+7BC0,U+7D50,U+7FD2,U+82BD,U+89C0;}
+/* The syllables of this page outside the shared core and report faces. */
+@font-face{font-family:"Harujido New Year";src:url('/assets/fonts/harujido-new-year.woff2') format('woff2');font-style:normal;font-weight:45 930;font-display:swap;unicode-range:U+B828,U+B86D,U+BC0F,U+C989,U+CC57,U+CCA0,U+D138;}
+body { font-family: "Harujido New Year", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; }
 :root {
   --sys-bazi-accent: #b4442a; --sys-bazi-bg: #fcebe5; --sys-bazi-ink: #8c2a14; --sys-bazi-border: #b5523a;
   --sys-ziwei-accent: #7a4fa8; --sys-ziwei-bg: #f3edf9; --sys-ziwei-ink: #5b3487; --sys-ziwei-border: #8a68b2;
@@ -108,6 +111,7 @@
 .book-caption p { font-size: .875rem; color: var(--muted); margin: 0; }
 .book-caption strong { color: var(--ink); font-size: 1rem; }
 .book-caption p span { margin-inline: .15rem; }
+.report-promise { margin: 1rem 0 0; font-size: 1rem; font-weight: 600; line-height: 1.6; word-break: keep-all; }
 .report-comparison {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -239,6 +243,9 @@
 .feedback-actions button:disabled { color: var(--muted); border-color: var(--control); background: var(--soft); }
 .year-offer nav { display: flex; flex-wrap: wrap; gap: 0 .9rem; font-size: .875rem; }
 .year-offer nav a { display: flex; align-items: center; min-height: 44px; }
+.year-question { padding-block: 1.75rem; border-top: 1px solid var(--line); }
+.year-question h2 { margin: 0 0 .6rem; font-size: 1.1875rem; line-height: 1.4; letter-spacing: -.035em; word-break: keep-all; }
+.year-question p { margin: 0; max-width: 40rem; line-height: 1.75; word-break: keep-all; }
 .year-notes { display: flex; gap: .5rem 2rem; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-top: 1.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .8125rem; }
 .year-notes p { margin: 0; max-width: 54rem; }
 .year-notes .delete-link { margin: 0; }
