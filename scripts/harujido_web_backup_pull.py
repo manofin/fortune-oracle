@@ -186,10 +186,55 @@ def _is_private_user_group(gid: int, uid: int) -> bool:
         return False
 
 
-def _is_trusted_ancestor(info: os.stat_result, uid: int) -> bool:
+ASCII_UINT_RE = re.compile(r"^[0-9]+$")
+MAX_UID = 0xFFFFFFFF
+SYSTEM_PREFIX_PATHS = frozenset({
+    "/", "/home", "/var", "/var/lib", "/var/local", "/var/backups",
+    "/srv", "/opt", "/mnt", "/media", "/tmp", "/var/tmp", "/run",
+})
+
+
+def _unmapped_root_overflow_uid(uid: int) -> int | None:
+    """Return kernel overflowuid only inside a single-UID unprivileged userns."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        overflow_raw = Path("/proc/sys/kernel/overflowuid").read_text(encoding="ascii").strip()
+    except (OSError, ValueError):
+        raise BackupError("unsafe_path") from None
+    if not ASCII_UINT_RE.fullmatch(overflow_raw):
+        raise BackupError("unsafe_path")
+    overflow = int(overflow_raw)
+    if not 0 < overflow <= MAX_UID or uid == overflow:
+        raise BackupError("unsafe_path")
+    try:
+        uid_map = Path("/proc/self/uid_map").read_text(encoding="ascii")
+    except (OSError, ValueError):
+        raise BackupError("unsafe_path") from None
+    lines = uid_map.splitlines()
+    if len(lines) != 1:
+        return None
+    parts = lines[0].split()
+    if len(parts) != 3 or not all(ASCII_UINT_RE.fullmatch(part) for part in parts):
+        return None
+    inside, outside, length = (int(part) for part in parts)
+    if (
+        not 0 <= inside <= MAX_UID
+        or not 0 <= outside <= MAX_UID
+        or not 1 <= length <= MAX_UID + 1
+        or inside + length > MAX_UID + 1
+        or outside + length > MAX_UID + 1
+    ):
+        return None
+    if uid > 0 and inside == uid and outside == uid and length == 1:
+        return overflow
+    return None
+
+
+def _is_trusted_ancestor(info: os.stat_result, uid: int, *, overflow_uid: int | None = None) -> bool:
     if not stat.S_ISDIR(info.st_mode):
         return False
-    if info.st_uid == 0:
+    if info.st_uid == 0 or (overflow_uid is not None and info.st_uid == overflow_uid):
         return (info.st_mode & 0o022) == 0 or bool(info.st_mode & stat.S_ISVTX)
     if info.st_uid == uid:
         return (info.st_mode & 0o002) == 0 and (
@@ -201,6 +246,9 @@ def _is_trusted_ancestor(info: os.stat_result, uid: int) -> bool:
 def _open_dir_chain_fd(path: str | Path, *, require_owner_only_leaf: bool) -> tuple[Path, int]:
     safe = _safe_path(path)
     uid = os.getuid()
+    overflow_uid = _unmapped_root_overflow_uid(uid)
+    entered_user_tree = False
+    cur_path = Path("/")
     dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
     nofollow = getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -213,14 +261,19 @@ def _open_dir_chain_fd(path: str | Path, *, require_owner_only_leaf: bool) -> tu
             raise BackupError("unsafe_path")
         for index, part in enumerate(parts):
             info = os.fstat(cur_fd)
-            if not _is_trusted_ancestor(info, uid):
+            allow_overflow = not entered_user_tree and str(cur_path) in SYSTEM_PREFIX_PATHS
+            prefix_overflow = overflow_uid if allow_overflow else None
+            if not _is_trusted_ancestor(info, uid, overflow_uid=prefix_overflow):
                 raise BackupError("unsafe_path")
+            if info.st_uid == uid:
+                entered_user_tree = True
             try:
                 next_fd = os.open(part, dir_flags | nofollow, dir_fd=cur_fd)
             except OSError:
                 raise BackupError("unsafe_path") from None
             os.close(cur_fd)
             cur_fd = next_fd
+            cur_path = cur_path / part
         leaf_info = os.fstat(cur_fd)
         if not stat.S_ISDIR(leaf_info.st_mode) or leaf_info.st_uid != uid:
             raise BackupError("unsafe_path")
