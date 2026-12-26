@@ -83,10 +83,58 @@
 3. 서비스 중지·전환·실패 시 원복 절차를 정한 뒤 운영 경로를 변경한다. 사용 중인 DB 파일 위에 복사하지 않는다.
 4. 실제 삭제 요청은 원복용 DB에도 반영돼야 한다. 전환 실패를 이유로 삭제 전 프로필을 포함한 옛 DB를 그대로 재연결하지 않는다.
 
+## 자동 풀(pull) 백업·21일 파기·48시간 감시
+
+저장소는 자동 백업 스크립트와 systemd 사용자 유닛 템플릿을 제공하지만 서버나 수집 호스트에 자동으로 설치·활성화하지 않는다. 운영자는 공개 인증서(`backup-recipient.crt`), 전용 SSH 키, 알림 훅을 직접 준비한 뒤 설치한다.
+
+| 단계 | 실행 호스트 | 스크립트·템플릿 | 주기 (KST) | 동작 |
+| --- | --- | --- | --- | --- |
+| 생성·전송 | 운영 서버 | `scripts/harujido_web_backup_emit.py` (SSH 강제 명령) | 수집 시 1회 | DB를 메모리에서 공개키로 암호화(CMS AES-256-GCM), 임시 암호문을 전송 전 즉시 unlink한 뒤 제한시간 안에 stdout으로 스트리밍 |
+| 수집 | 수집 호스트 | `scripts/harujido_web_backup_pull.py pull` / `harujido-web-backup-pull.{service,timer}` | 매일 03:15 (+최대 10분 무작위 지연) | 격리된 SSH(`-F /dev/null`, `ControlMaster=no`)로 메모리에서 암호문 수신·SHA-256·크기·OpenSSL 3 CMS AES-256-GCM DER 스트리밍 검증을 마친 뒤에만 `0600` 파일로 게시 |
+| 독립 파기 | 수집 호스트 | `scripts/harujido_web_backup_pull.py prune` / `harujido-web-backup-prune.{service,timer}` | 매일 04:00 | `.pull.lock`과 분리된 `.archive.lock`을 사용해 SSH 대기·백업 실패·`status.json` 손상과 무관하게 21일 경과 `.cms` 파일을 마지막 1개까지 삭제 (일일 주기 내 30일 정책 상한을 넘지 않도록 설정 상한 28일) |
+| 감시 | 수집 호스트 | `scripts/harujido_web_backup_pull.py check` / `harujido-web-backup-check.{service,timer}` | 매일 04:30, 16:30 | 마지막 성공 48시간 초과, 최신 파일 누락·`0600` 권한·SHA-256 불일치·성공 시각 불일치, 25일 초과 잔존 파일(상한 29일), 보관소·잠금 오류까지 탐지해 종료 코드 `1`과 선택적 알림 훅 호출 |
+
+수집·파기·감시 스크립트(`harujido_web_backup_pull.py`)는 Python 3 표준 라이브러리와 `openssl` 3+, `ssh`만 사용하므로 수집 호스트에 별도 venv나 서드파티 패키지가 필요 없다.
+
+### 운영 서버 준비 (공개 인증서와 강제 명령)
+
+1. 서버 밖에서 만든 **공개 인증서(`backup-recipient.crt`)만** 소유자 전용 디렉터리(`0700`)에 `0600`으로 복사한다. `backup-private.key`는 서버와 수집 호스트 **어느 곳에도 두지 않는다.**
+2. DB 디렉터리·인증서 디렉터리와 겹치지 않는 별도의 스테이징 디렉터리(`0700`)를 만든다.
+3. 표준 릴리스 빌더(`scripts/build_harujido_web_release.py`)의 `current/`는 최상위 `scripts/`를 포함하지 않는다. 전체 Git checkout을 쓰지 않는 서버에서는 `scripts/harujido_web_backup_emit.py`를 별도로 배포(예: `$RUNTIME/backup-tools/scripts/harujido_web_backup_emit.py`에 두고 `web/`·`plugins/`를 참조할 수 있게 배치하거나 Git checkout 경로를 지정)한 뒤 `$RUNTIME/venv/bin/python -B /path/to/harujido_web_backup_emit.py --check-env`로 의존성 import와 OpenSSL 3+ 가용성을 먼저 확인한다.
+4. 백업 전용 SSH 공개키를 `~/.ssh/authorized_keys`에 강제 명령으로만 등록해 셸 접속과 포트 포워딩을 막는다. 아래 경로는 설치 환경에 맞춰 바꾼다.
+
+```text
+restrict,command="/path/to/venv/bin/python -B /path/to/checkout/scripts/harujido_web_backup_emit.py --source /path/to/private-data/web.sqlite3 --recipient-cert /path/to/certs/backup-recipient.crt --staging-dir /path/to/backup-staging" ssh-ed25519 AAAA... harujido-backup-pull
+```
+
+`emit`은 `SSH_ORIGINAL_COMMAND`가 비어 있거나 `harujido-backup-pull-v1`일 때만 실행하며, 평문 SQLite 사본은 디스크에 쓰지 않는다. 임시 암호문은 연 직후 디렉터리 항목을 먼저 unlink·rmdir하고 열린 파일 디스크립터에서 제한시간 내에 스트리밍한다. 정리 실패는 성공으로 처리하지 않으며 종료 코드 `1`(`emit_cleanup_failed`)로 반환한다. `SIGTERM`/`SIGINT`/`SIGHUP` 종료와 이전 비정상 종료의 `emit-<16hex>` 잔여물도 다음 실행 잠금 안에서 정리한다.
+
+### 수집 호스트 준비 (hermes 등)
+
+1. 백업 전용 ed25519 SSH 키 쌍을 만들고 개인키(`0600`)는 `0700` 디렉터리에, 서버 호스트 키는 고정 `known_hosts` 파일(소유자 외 쓰기 금지)에 둔다. 수집기는 `-F /dev/null`, `ControlMaster=no`, `ControlPath=none`, `ControlPersist=no`로 기존 SSH 설정·다중화 연결을 차단한다.
+2. 보관 디렉터리(`HARUJIDO_BACKUP_DIR`, `0700`)를 만들고 **호스트의 다른 백업·동기화 작업에서 반드시 제외**한다. 다른 백업 사본이 21~30일을 넘어 남을 수 있기 때문이다.
+3. `web/deploy/harujido-web-backup.env.example`을 저장소 밖의 소유자 전용 파일(`0600`)로 복사해 `HARUJIDO_BACKUP_DIR`, `HARUJIDO_BACKUP_SSH_TARGET`, `HARUJIDO_BACKUP_SSH_IDENTITY`, `HARUJIDO_BACKUP_SSH_KNOWN_HOSTS` 등을 채운다.
+4. `web/deploy/harujido-web-backup-{pull,prune,check}.{service,timer}`의 `@BACKUP_ENV@`, `@REPO@`, `@BACKUP_DIR@` 자리표시자를 치환해 `~/.config/systemd/user/`에 복사한 뒤 `daemon-reload`와 타이머 활성화를 수행한다. `check.service`는 기본 읽기 전용이며, 알림 훅이 상태를 써야 할 때만 `ReadWritePaths`를 추가한다.
+5. 로그아웃·재부팅 뒤에도 타이머가 동작하도록 수집 계정에 `sudo loginctl enable-linger <user>`를 설정하고 `systemctl --user list-timers 'harujido-web-backup-*'`로 다음 실행 시각을 확인한다.
+6. `backup-private.key`는 본인 PC와 오프라인 USB 등 최소 두 곳에 따로 보관한다. 키를 잃으면 암호화된 백업을 복구할 수 없다.
+
+### 알림 훅(`HARUJIDO_BACKUP_ALERT_HOOK`)
+
+`check`는 신선도·권한·해시·보관기간 초과뿐 아니라 보관 디렉터리 누락/권한 오류나 잠금 실패 같은 감시 자체 오류에서도 선택적으로 `HARUJIDO_BACKUP_ALERT_HOOK` 실행 파일(소유자 소유, 그룹·기타 쓰기 금지, 저장소 밖)을 호출한다. 표준 입력으로 경로·개인정보가 없는 UTF-8 JSON 보고서를 전달하고 환경변수로 `HARUJIDO_BACKUP_STATUS=alert`, `HARUJIDO_BACKUP_REASONS`, `HARUJIDO_BACKUP_AGE_HOURS`를 넘긴다.
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+# stdin에는 ok, reasons, age_hours, snapshot_count, oldest_age_days 등의 JSON이 들어온다.
+# 원하는 알림 채널(기존 알림 명령, 이메일 발송기 등)로 전달하도록 작성한다.
+cat >/dev/null
+```
+
 ## 가상 자료 회귀 검사
 
 ```bash
 .venv/bin/python -B scripts/run_harujido_tests.py \
+  tests/test_harujido_web_backup_automation.py \
   tests/test_harujido_web_snapshots.py \
   tests/test_harujido_web_storage_contention.py \
   tests/test_harujido_process_faults.py
