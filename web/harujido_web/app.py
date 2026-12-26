@@ -1314,6 +1314,8 @@ def create_app(config=None):
                 return error(code, "의견을 입력해 주세요.", 400, "text")
             if code == "feedback_too_long":
                 return error(code, f"의견은 {feedback.MAX_LENGTH}자 이내로 입력해 주세요.", 400, "text")
+            if code == "contact_in_feedback":
+                return error(code, "이메일이나 전화번호가 있으면 보낼 수 없어요. 지우고 다시 보내 주세요.", 400, "text")
             if code == "invalid_campaign":
                 return error(code, "의견을 보낼 리포트를 확인해 주세요.", 400, "campaign")
             return error("invalid_feedback", "의견 입력을 확인해 주세요.", 400, "text")

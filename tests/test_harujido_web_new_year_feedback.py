@@ -125,6 +125,39 @@ def test_invisible_characters_alone_do_not_use_the_daily_feedback_attempt(app):
     assert [r["text"] for r in feedback_rows(app)] == [emoji]
 
 
+@pytest.mark.parametrize("contact", (
+    "someone@example.com", "답장은 some.one+tag@mail.example.co.kr로", "someone＠example．com", "someone @ example . com",
+    "some\u200bone@exam\u200bple.com", "사람@예시.한국", "010-1234-5678", "01012345678", "010 1234 5678", "010.1234.5678",
+    "(010) 1234-5678", "０１０－１２３４－５６７８", "010–1234–5678", "010\u200b12345678", "+82 10-1234-5678", "+821012345678",
+    "82-10-1234-5678", "+82 (0)10 1234 5678", "02-123-4567", "031-123-4567", "070-1234-5678", "0507-1234-5678", "번호010-1234-5678이에요",
+    "821012345678", "82.10.1234.5678", "010ㆍ1234ㆍ5678", "010・1234・5678", "user@vip.163.com", "test@mail.a.example.com",
+    "someone @example.com", "02)123-4567", "0212345678", "+82-2-123-4567", "+82 31 123 4567", "0507.1234.5678",
+    "02-12345678", "031-1234567", "070 12345678", "02 - 1234 - 5678", "011-123-4567", "someone@example. com",
+    "02-1234-5678 쪽으로 연락 주세요", "02-1234-5678쪽으로 주세요", "답장은 someone @example.com으로 주세요",
+))
+def test_contact_details_are_never_stored_and_keep_the_daily_attempt(app, caplog, contact):
+    client, headers = open_2027_preview(app)
+    response = client.post(API, headers=headers, json={"campaign": CAMPAIGN, "text": f"가격이 부담돼요.\n{contact}"})
+    assert response.status_code == 400 and response.json["error"] == "contact_in_feedback"
+    assert "지우고 다시 보내 주세요" in response.json["text"]
+    assert contact not in response.get_data(as_text=True) and contact not in caplog.text
+    assert feedback_rows(app) == []
+    assert client.post(API, headers=headers, json={"campaign": CAMPAIGN, "text": SAMPLE_TEXT}).status_code == 201
+    assert [row["text"] for row in feedback_rows(app)] == [SAMPLE_TEXT]
+
+
+@pytest.mark.parametrize("text", (
+    SAMPLE_TEXT, "14,900원은 비싸고 9,900원이면 살게요", "2027-02-04부터 2028-02-03까지 다 보고 싶어요", "2027.01.02 2027.03.04",
+    "10000~20000원 사이", "1992년 3월 8일 07:30", "19920308", "11쪽 12-13쪽 15쪽", "100% @_@ 좋아요", "인스타 @harujido 봤어요",
+    "02 03 04월 자세히", "8,200,000원", "가격 10,000 2027 2028", "3.5점", "a@b",
+    "01. 분량은 30쪽\n02. 5000-9000원이 적당해요", "생년월일 031225 1200 입력이 안 돼요", "인스타 @harujido. 가격은 좋아요",
+    "인스타 @haru.jido 봤어요", "02. 2027-2028년 흐름", "0.5쪽 1000 2000", "82년생 10월 1000원 2000원",
+    "02) 5000-9000원이 적당해요", "02.2027-2028년 흐름", "생년월일 010101 1200 입력이 안 돼요", "SNS @haru.jido 봤어요",
+))
+def test_prices_dates_and_handles_are_not_mistaken_for_contacts(text):
+    assert feedback.parse({"campaign": CAMPAIGN, "text": text}) == text
+
+
 def test_feedback_requires_preview_view_and_allows_without_profile_or_adult_check(app):
     client = app.test_client()
     headers = {**session(client), "Origin": ORIGIN}
