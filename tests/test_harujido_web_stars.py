@@ -23,6 +23,11 @@ COUNTS = dict(zip(ORDER, (2, 4, 4, 4, 3, 9, 4, 6, 4, 2, 3, 2, 2, 16, 3, 3, 7, 8,
 SIMPLIFIED = {"星": 6, "張": 6, "翼": 12}
 
 
+@pytest.fixture(autouse=True)
+def no_ambient_opt_in(monkeypatch):
+    monkeypatch.delenv("HARUJIDO_WEB_STARS_ENABLED", raising=False)
+
+
 @pytest.fixture
 def app(closed_app):  # noqa: F811
     closed_app.config["STARS_ENABLED"] = True
