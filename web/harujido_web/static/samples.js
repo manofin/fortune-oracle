@@ -568,7 +568,9 @@
         } else if (sending && (status === 400 || status === 429)) {
           message(p, "");
           p.feedback.error.textContent = status === 429
-            ? "요청이 많아요. 잠시 후 다시 보내 주세요." : "입력한 내용을 확인해 주세요.";
+            ? "요청이 많아요. 잠시 후 다시 보내 주세요."
+            : data?.error === "contact_in_feedback"
+              ? "이메일이나 전화번호가 있으면 보낼 수 없어요. 지우고 다시 보내 주세요." : "입력한 내용을 확인해 주세요.";
           if (status === 400) p.feedback.input.setAttribute("aria-invalid", "true");
         } else if (status !== (sending ? 201 : 202) || data?.ok !== true) {
           throw new Error("unconfirmed");

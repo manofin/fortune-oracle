@@ -288,6 +288,17 @@ def check_feedback_flow(browser, base, out, width, height, scheme):
         expect(textarea).to_have_attribute("aria-invalid", "true")
         assert not feedbacks
 
+        # The real server refuses contact details; the draft stays so they can be removed.
+        contact_draft = "가격이 부담돼요. 답장은 someone@example.com"
+        textarea.fill(contact_draft)
+        submit.click()
+        expect(error_box).to_contain_text("이메일이나 전화번호가 있으면 보낼 수 없어요")
+        expect(textarea).to_have_value(contact_draft)
+        expect(textarea).to_be_focused()
+        expect(textarea).to_have_attribute("aria-invalid", "true")
+        capture("feedback-contact")
+        feedbacks.clear()
+
         # Valid text enables submit without adult check
         sample_feedback = "가격이 조금 부담돼요. 분량이나 구성 예시를 더 보고 싶어요."
         textarea.fill(sample_feedback)
