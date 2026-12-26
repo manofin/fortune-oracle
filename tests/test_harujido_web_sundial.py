@@ -136,7 +136,9 @@ def test_card_renderer_accepts_only_two_hour_names():
     subprocess.run(["node", "--check", str(STATIC / "sundial.js")], check=True)
 
 
-def test_search_files_list_public_pages_only(app):
+@pytest.mark.parametrize("stars", [False, True])
+def test_search_files_list_public_pages_only(app, stars):
+    app.config["STARS_ENABLED"] = stars
     client = app.test_client()
     robots = client.get("/robots.txt")
     assert robots.mimetype == "text/plain" and "Set-Cookie" not in robots.headers
@@ -145,6 +147,7 @@ def test_search_files_list_public_pages_only(app):
     assert sitemap.mimetype == "application/xml"
     urls = [node.text for node in ElementTree.fromstring(sitemap.data).findall(".//{*}loc")]
     assert urls[:3] == ["http://localhost/", "http://localhost/sundial", "http://localhost/2027"]
+    assert ("http://localhost/stars" in urls) is stars
     for url in urls:
         page = client.get(url.removeprefix("http://localhost"))
         assert page.status_code == 200 and "noindex" not in page.text

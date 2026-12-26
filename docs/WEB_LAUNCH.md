@@ -117,6 +117,16 @@ page=$(curl -fsS "$ORIGIN/2027") &&
 
 전환일과 원복 등으로 버전이 섞인 날을 제외하고 전후 각각 온전한 한국 날짜로 [클릭 시험 보고](../web/README.md#클릭-시험-보고)를 실행한다. `new_year_2027_v1`의 열람 수와 관심 수, 관심/열람 비율을 비교한다. 열람은 브라우저 세션당 하루 한 번이며 쪽별 조회는 세지 않는다. 리포트 구성과 안내 문구도 함께 바뀌므로 결과를 첫 쪽만의 효과로 해석하지 않는다.
 
+### 별자리 페이지 공개
+
+`runtime.env`에 `HARUJIDO_WEB_STARS_ENABLED=1`을 넣고 `systemctl --user restart harujido-web`으로 다시 시작한다. 값을 지우고 다시 시작하면 비공개로 돌아간다. 처리방침에 별자리 페이지 항목이 함께 나타나므로 `HARUJIDO_WEB_PRIVACY_EFFECTIVE_DATE`도 확인한다. `/stars` 확인도 페이지 조회에 포함된다.
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' "$ORIGIN/stars"      # 공개 200, 비공개 404
+curl -sS "$ORIGIN/sitemap.xml" | grep -c "$ORIGIN/stars<"      # 공개 1, 비공개 0
+curl -sS "$ORIGIN/" | grep -c 'href="/stars"'                  # 공개 1, 비공개 0
+```
+
 ## 7. 운영 중
 
 [익명 페이지 조회와 방문 집계](../web/README.md#익명-페이지-조회와-방문-집계)를 구분한다. `/2027` 배포 점검용 GET도 페이지 조회에 포함된다. [신년 페이지 조회 대비 관심 비율](../web/README.md#신년-페이지-조회-대비-관심-비율)은 변경 후 온전한 한국 날짜로 계산한다. 기존 DB 스키마와 `user_version=2`는 유지된다. 앱을 원복해도 새 집계 행은 남는다. 해당 행이 들어 있는 백업은 `anonymous_page_view`를 인식하는 버전의 집계 복원 도구로 복구한다.

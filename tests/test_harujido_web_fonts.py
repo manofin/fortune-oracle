@@ -20,7 +20,8 @@ PLUGIN = Path(repo_path("plugins/hermes_ext/harujido"))
 BUILD = Path(repo_path("scripts/build_harujido_web_font.py"))
 DEDICATED_FACES = {"harujido-keyword-hanja.woff2": ("Harujido Keyword Hanja", "new-year.css"),
                    "harujido-serif.woff2": ("Harujido Serif", "home.css"),
-                   "harujido-yut.woff2": ("Harujido Yut", "yut.css")}
+                   "harujido-yut.woff2": ("Harujido Yut", "yut.css"),
+                   "harujido-stars.woff2": ("Harujido Stars", "stars.css")}
 PROFILE = {"birth_date": "1992-08-14", "birth_time": "10:30", "timezone": "Asia/Seoul", "gender": "male"}
 
 
@@ -169,7 +170,8 @@ def is_hanja(char):
     return unicodedata.name(char, "").startswith(("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"))
 
 
-def test_home_with_an_everyday_address_needs_only_the_core_face(cmaps, app):
+@pytest.mark.parametrize("stars", [False, True])
+def test_home_with_an_everyday_address_needs_only_the_core_face(cmaps, app, stars):
     """One syllable outside the core face costs each new visitor a 120-150 KB file.
 
     The footer shows the operator's details, which live on the server only. Test everyday words
@@ -177,7 +179,7 @@ def test_home_with_an_everyday_address_needs_only_the_core_face(cmaps, app):
     """
     address = ("서울 부산 대구 인천 광주 대전 울산 세종 경기 강원 충북 충남 전북 전남 경북 경남 제주 특별자치도 광역시 "
                "시군구 읍면동리 대로 번길 번지 지하 층 호 빌딩 타워 센터 상가 플라자 스퀘어 오피스텔 아파트 중앙")
-    app.config.update(OPERATOR_BUSINESS_INFO=address, MAIL_ORDER_NUMBER="2099-가상구-0001", SUPPORT_PHONE="02-0000-0000")
+    app.config.update(STARS_ENABLED=stars, OPERATOR_BUSINESS_INFO=address, MAIL_ORDER_NUMBER="2099-가상구-0001", SUPPORT_PHONE="02-0000-0000")
     home = app.test_client().get("/").text
     assert f'<p class="footer-business">{address} · 통신판매업 신고번호' in home
     extra = {char for char in home if char >= " " and ord(char) not in cmaps["pretendard-core.woff2"]}

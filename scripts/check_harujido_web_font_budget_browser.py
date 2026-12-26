@@ -1,8 +1,9 @@
-"""Measure two cold first screens on the loopback app with Chromium's network stack.
+"""Measure cold first screens on the loopback app with Chromium's network stack.
 
     python scripts/check_harujido_web_font_budget_browser.py
 
-Both optional UI features are enabled. A returning reader brings only a real
+Both optional UI features are enabled, and the first visit is measured with
+STARS_ENABLED off and on. A returning reader brings only a real
 session cookie for a synthetic profile into a new browser context. Chromium
 counts every HTTP response, including the document, fonts, scripts and APIs.
 """
@@ -36,7 +37,7 @@ def returning_budget_warning(total: int) -> str | None:
 
 
 @contextmanager
-def preview():
+def preview(**options):
     from werkzeug.serving import make_server
 
     for folder in ("plugins", "web"):
@@ -46,7 +47,7 @@ def preview():
     with tempfile.TemporaryDirectory(prefix="harujido-font-budget-") as temp:
         app = create_app({"SECRET_KEY": secrets.token_hex(32), "WEB_STORE": str(Path(temp) / "qa.sqlite3"),
                           "START_CLEANUP": False, "COOKIE_SECURE": False, "INTEGRATED_ENABLED": True,
-                          "BIRTH_LOCATION_ENABLED": True, "NOW": datetime(2026, 10, 28, 1, tzinfo=timezone.utc)})
+                          "BIRTH_LOCATION_ENABLED": True, "STARS_ENABLED": False, "NOW": datetime(2026, 10, 28, 1, tzinfo=timezone.utc), **options})
         # Match the static budget preview. A random port in canonical/share URLs changes gzip size.
         app.context_processor(lambda: {"public_origin": "http://localhost"})
         with make_server("127.0.0.1", 0, app, threaded=True) as server:
@@ -260,11 +261,12 @@ def main():
     parser.add_argument("--output", type=Path, help="Directory for the JSON measurement")
     parser.add_argument("--verify-entry-qa", action="store_true", help="Compare this run with the entry QA record")
     args = parser.parse_args()
-    with preview() as origin, sync_playwright() as playwright, playwright.chromium.launch() as browser:
+    with preview() as origin, preview(STARS_ENABLED=True) as stars_origin, sync_playwright() as playwright, playwright.chromium.launch() as browser:
         anonymous = measure(browser, origin)
+        anonymous_stars = measure(browser, stars_origin)
         returning = measure(browser, origin, seed_profile(playwright, origin))
         result = json.dumps({"chromium": browser.version, "budget_bytes": BUDGET_BYTES,
-                             "anonymous": anonymous, "returning": returning}, ensure_ascii=False, indent=2)
+                             "anonymous": anonymous, "anonymous_stars": anonymous_stars, "returning": returning}, ensure_ascii=False, indent=2)
         if args.verify_entry_qa:
             from check_harujido_web_first_screen_budget import measure as static_measure
             sizes = static_measure()

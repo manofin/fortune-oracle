@@ -202,14 +202,14 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    with preview() as base, sync_playwright() as playwright:
+    with preview() as base, preview(STARS_ENABLED=True) as stars_base, sync_playwright() as playwright:
         browser, problems = playwright.chromium.launch(), []
 
         def open_context(**options):
             context = browser.new_context(**options)
 
             def local(route):
-                if route.request.url.startswith(base + "/"):
+                if route.request.url.startswith((base + "/", stars_base + "/")):
                     return route.continue_()
                 problems.append(route.request.url)
                 return route.abort()
@@ -224,6 +224,12 @@ def main():
                 page = context.new_page()
                 page.goto(base)
                 check_layout(page, args.output, width, scheme)
+                if width == 1440:
+                    check_control_states(page)
+                # The same page once /stars is public.
+                page.goto(stars_base)
+                expect(page.locator('.tools a[href="/stars"]')).to_have_count(1)
+                check_layout(page, args.output, width, f"{scheme}-stars")
                 if width == 1440:
                     check_control_states(page)
             print(f"PASS {width} {scheme}: layout, targets, chart and contrast")

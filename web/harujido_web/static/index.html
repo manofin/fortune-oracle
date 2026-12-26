@@ -69,7 +69,7 @@
         <dl class="slip"><dt>점검할 때</dt><dd><strong>5월 6일 ~ 6월 5일</strong></dd><dt>할 일</dt><dd>바뀔 수 있는 약속마다 대안을 하나씩 적어 두세요.</dd><dt>미룰 일</dt><dd>감정이 올라온 자리에서 내리는 결론은 하루 미뤄 두세요.</dd><dt>질문</dt><dd>지금 서두르는 까닭은 일 때문인가요, 기분 때문인가요?</dd></dl>
       </div>
       <div class="reason">
-        <div><h3 class="serif">고려·조선 기록의 쓰임을 밝혀요</h3><p>숙요경 고려대장경본은 준비 중인 27수 별자리에, 경도잡지는 윷점에, 천상열차분야지도는 이 페이지의 별 그림에 써요. 옛 글과 덧붙인 말을 나눠 적고, 나쁜 일을 단정하지 않아요. <a href="#sources">기록별 쓰임 보기</a></p></div>
+        <div><h3 class="serif">고려·조선 기록의 쓰임을 밝혀요</h3><p>숙요경 고려대장경본은 {% if not stars_enabled %}준비 중인 {% endif %}27수 별자리에, 경도잡지는 윷점에, 천상열차분야지도는 이 페이지의 별 그림에 써요. 옛 글과 덧붙인 말을 나눠 적고, 나쁜 일을 단정하지 않아요. <a href="#sources">기록별 쓰임 보기</a></p></div>
         <div class="slip"><p class="serif old">昏夜得燭</p><p>어두운 밤에 촛불을 얻어요.</p><p class="field-note">경도잡지에 실린 윷점 64개 가운데 하나</p></div>
       </div>
     </section>
@@ -124,7 +124,7 @@
           <ul class="tools" aria-labelledby="tools-title">
             <li><h4><a href="/sundial">해시계</a> <small>진태양시</small></h4><p>태어난 시각을 해의 위치로 다시 읽어요. 서울에서는 시계보다 평균 32분쯤 늦어요.</p></li>
             <li><h4><a href="/yut">윷점</a> <small>경도잡지</small></h4><p>윷을 세 번 던져 조선 시대 글귀 64개 가운데 하나를 읽어요.</p></li>
-            <li><h4>숙요경 27수 별자리 <small class="soon">준비 중</small></h4><p>달이 지나는 스물일곱 자리로 태어난 날을 읽는 도구예요. 공개하면 여기에 연결할게요.</p></li>
+            {% if stars_enabled %}<li><h4><a href="/stars">숙요경 27수 별자리</a></h4><p>달이 지나는 스물일곱 자리로 태어난 날을 읽어요. 태어난 시각은 몰라도 돼요.</p></li>{% else %}<li><h4>숙요경 27수 별자리 <small class="soon">준비 중</small></h4><p>달이 지나는 스물일곱 자리로 태어난 날을 읽는 도구예요. 공개하면 여기에 연결할게요.</p></li>{% endif %}
           </ul>
         </div>
       </div>
@@ -409,7 +409,7 @@
         <div><dt class="serif">DE440s 천체력</dt><dd>NASA 제트추진연구소가 펴낸 태양계 천체의 위치 자료예요. DE440 가운데 1849~2150년만 담은 파일이에요. <a href="https://ssd.jpl.nasa.gov/doc/de440_de441.html" target="_blank" rel="noopener noreferrer">JPL 문서(영문) <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></dd><dd><b>쓰임</b> 리포트의 절기 시각과 서양·베딕 점성술, 기문둔갑을 계산해요.</dd></div>
         <div><dt class="serif">절기와 간지</dt><dd>옛 책력은 날짜와 24절기를 적었고, 조선왕조실록은 날짜를 간지로 적었어요. <a href="https://encykorea.aks.ac.kr/Article/E0036603" target="_blank" rel="noopener noreferrer">한국민족문화대백과 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></dd><dd><b>쓰임</b> 리포트에서 시기를 나누는 기준이에요.</dd></div>
         <div><dt class="serif">「천상열차분야지도」</dt><dd>1395년에 새긴 것으로 알려진 돌 천문도예요. 별 1,467개가 있어요. <a href="https://encykorea.aks.ac.kr/Article/E0055909" target="_blank" rel="noopener noreferrer">한국민족문화대백과 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></dd><dd><b>쓰임</b> 이 페이지의 별 그림은 구도만 따르고 별 위치는 오늘날의 목록으로 다시 계산했어요. 풀이에는 쓰지 않아요.</dd></div>
-        <div><dt class="serif">『숙요경』 고려대장경본</dt><dd>달이 지나는 27수로 사람과 날을 살핀 불교 경전이에요. ‘수요경’으로도 읽고, 목록 번호는 K1367이에요. <a href="https://kabc.dongguk.edu/m/content/view?dataId=ABC_IT_K1367_T_001" target="_blank" rel="noopener noreferrer">불교기록문화유산 아카이브 본문 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></dd><dd><b>쓰임</b> 준비 중인 27수 별자리의 바탕이에요. 2027 리포트에는 쓰지 않아요.</dd></div>
+        <div><dt class="serif">『숙요경』 고려대장경본</dt><dd>달이 지나는 27수로 사람과 날을 살핀 불교 경전이에요. ‘수요경’으로도 읽고, 목록 번호는 K1367이에요. <a href="https://kabc.dongguk.edu/m/content/view?dataId=ABC_IT_K1367_T_001" target="_blank" rel="noopener noreferrer">불교기록문화유산 아카이브 본문 <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span></a></dd><dd><b>쓰임</b> {% if not stars_enabled %}준비 중인 {% endif %}27수 별자리의 바탕이에요. 2027 리포트에는 쓰지 않아요.</dd></div>
       </dl>
     </section>
     <section class="landing faq" aria-labelledby="faq-title">
@@ -422,7 +422,7 @@
       </div>
       <div class="stored">
         <h3>입력한 정보는 어디에 머무나요?</h3>
-        <dl><dt>윷점</dt><dd>이 브라우저 안에서만 던지고 찾아요. 결과를 보내거나 저장하지 않아요.</dd><dt>해시계, 2027 무료 키워드</dt><dd>서버에서 계산하고 입력은 저장하지 않아요.</dd><dt>생년월일로 보는 무료 풀이</dt><dd>이 브라우저와 연결된 서버에 최대 90일 저장해요. 언제든 지울 수 있어요.</dd></dl>
+        <dl><dt>윷점</dt><dd>이 브라우저 안에서만 던지고 찾아요. 결과를 보내거나 저장하지 않아요.</dd>{% if stars_enabled %}<dt>27수 별자리</dt><dd>이 브라우저 안에서만 찾아요. 생일과 결과를 보내거나 저장하지 않아요.</dd>{% endif %}<dt>해시계, 2027 무료 키워드</dt><dd>서버에서 계산하고 입력은 저장하지 않아요.</dd><dt>생년월일로 보는 무료 풀이</dt><dd>이 브라우저와 연결된 서버에 최대 90일 저장해요. 언제든 지울 수 있어요.</dd></dl>
         <p class="field-note">백업과 이용 집계 기준은 <a href="/privacy">개인정보 처리방침</a>에 있어요.</p>
       </div>
       <p class="disclaimer">사건이나 결과를 예측하지 않아요. 결정을 앞두고 한 번 더 살펴볼 때를 골랐어요. 투자·의료·법률 문제는 전문가와 상의하세요.</p>

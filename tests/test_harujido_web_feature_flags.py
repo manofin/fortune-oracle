@@ -15,7 +15,7 @@ from test_harujido_web import PROFILE, session
 from harujido_web import create_app, service
 
 
-FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED")
+FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "STARS_ENABLED")
 LOCATION = {"birthplace_text": "가상 저장 도시", "latitude": 37.5665, "longitude": 126.978}
 
 

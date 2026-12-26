@@ -21,7 +21,7 @@ from xml.sax.saxutils import escape
 from flask import Flask, g, jsonify, request, render_template, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from . import feedback, metrics, service, yut
+from . import feedback, metrics, service, stars, yut
 from .chart_boundary import cacheable_time_frame, valid_premium_intro
 from .storage import WebStore
 from .rate_limit import FixedWindowLimiter
@@ -318,7 +318,8 @@ _ORIGIN_FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs"}
 _PRIVACY_KEYS = ("OPERATOR_NAME", "OPERATOR_BUSINESS_INFO", "PRIVACY_OFFICER",
                  "PRIVACY_CONTACT", "HOSTING_INFO", "PRIVACY_EFFECTIVE_DATE")
 _OPTIONAL_BUSINESS_KEYS = ("MAIL_ORDER_NUMBER", "SUPPORT_PHONE")
-_FEATURE_FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED")
+_FEATURE_FLAGS = ("INTEGRATED_ENABLED", "BIRTH_LOCATION_ENABLED", "QIMEN_ENABLED", "CONCERN_PREVIEW_ENABLED",
+                  "STARS_ENABLED")
 _SECRET_ENV_NAME = "HARUJIDO_WEB_SECRET"
 _WEB_ENV_KEYS = {
     "SECRET_KEY": _SECRET_ENV_NAME,
@@ -809,7 +810,7 @@ def create_app(config=None):
         # reading. The session bootstrap has its own response with a CSRF token.
         if (request.endpoint in {"index", "chart", "reading", "integrated_reading",
                                  "concern_preview_page", "concern_reading", "new_year_page",
-                                 "sundial_page", "yut_page"}
+                                 "sundial_page", "yut_page", "stars_page"}
                 and response.status_code == 200 and response.content_length):
             response.vary.add("Accept-Encoding")
             if accepts_gzip():
@@ -1043,6 +1044,7 @@ def create_app(config=None):
             "index.html",
             integrated_enabled=app.config["INTEGRATED_ENABLED"],
             birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
+            stars_enabled=app.config["STARS_ENABLED"],
         )
 
     @app.get("/preview/concern")
@@ -1074,6 +1076,15 @@ def create_app(config=None):
         # The browser throws the sticks; no draw ever reaches the server.
         return render_template("yut.html", channels=sorted(metrics.ENTRY_CHANNELS), lots=yut.LOTS, sources=yut.SOURCES)
 
+    @app.get("/stars")
+    @app.get("/stars/")
+    def stars_page():
+        if not app.config["STARS_ENABLED"]:
+            return error("feature_unavailable", "아직 제공하지 않는 페이지입니다.", 404)
+        # The browser finds the mansion; no birthday ever reaches the server.
+        return render_template("stars.html", channels=sorted(metrics.ENTRY_CHANNELS), mansions=stars.MANSIONS,
+                               full_moons=stars.FULL_MOONS, sources=stars.SOURCES)
+
     @app.get("/robots.txt")
     def robots():
         origin = public_origin or request.host_url.rstrip("/")
@@ -1084,8 +1095,9 @@ def create_app(config=None):
     def sitemap():
         # Public, indexable pages only. Invites and previews declare noindex.
         origin = escape(public_origin or request.host_url.rstrip("/"))
+        stars_path = ("/stars",) if app.config["STARS_ENABLED"] else ()
         urls = "".join(f"<url><loc>{origin}{path}</loc></url>"
-                       for path in ("/", "/sundial", "/2027", "/yut", "/samples", "/terms", "/privacy"))
+                       for path in ("/", "/sundial", "/2027", "/yut", *stars_path, "/samples", "/terms", "/privacy"))
         body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                 f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
         return app.response_class(body, mimetype="application/xml")
@@ -1110,6 +1122,7 @@ def create_app(config=None):
             "privacy.html",
             privacy={key: app.config[key] or "미기재 — 운영 전 입력 예정" for key in _PRIVACY_KEYS},
             birth_location_enabled=app.config["BIRTH_LOCATION_ENABLED"],
+            stars_enabled=app.config["STARS_ENABLED"],
             retention_days=(lambda days: int(days) if days.is_integer() else round(days, 2))(
                 app.config["SESSION_LIFETIME"] / 86400),
             feedback_rate_window=feedback_limiter.window,
@@ -1235,7 +1248,8 @@ def create_app(config=None):
             name, view = metrics.parse_event(request.get_json(silent=True))
         except ValueError:
             return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
-        if view == "integrated" and not app.config["INTEGRATED_ENABLED"]:
+        if (view == "integrated" and not app.config["INTEGRATED_ENABLED"]
+                or view == metrics.STARS and not app.config["STARS_ENABLED"]):
             return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)
         if name in (metrics.TODAY_VIEW, metrics.TODAY_EVIDENCE) and not current_today_layout(view):
             return error("invalid_event", "허용된 이용 단계만 기록할 수 있습니다.", 400)

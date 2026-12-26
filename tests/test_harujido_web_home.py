@@ -20,8 +20,10 @@ DISCLAIMER = ("사건이나 결과를 예측하지 않아요. 결정을 앞두�
               "투자·의료·법률 문제는 전문가와 상의하세요.")
 
 
-@pytest.fixture
-def home(app):
+@pytest.fixture(params=[False, True], ids=["stars-off", "stars-on"])
+def home(app, request):
+    """Every claim on the page holds before and after /stars opens."""
+    app.config["STARS_ENABLED"] = request.param
     return app.test_client().get("/").text
 
 
@@ -134,6 +136,8 @@ def test_every_link_opens_and_unreleased_tools_have_none(app, home):
     assert [words(card).split(" ")[0] for card in cards] == ["해시계", "윷점", "숙요경"]
     for card in cards:
         assert (card.count("<a ") == 1) != ("준비 중" in card), card
+    assert ('href="/stars"' in cards[2]) is app.config["STARS_ENABLED"]
+    assert ("준비 중인 27수" in home) is not app.config["STARS_ENABLED"]
 
 
 def test_price_states_that_nothing_is_charged_yet(home):
@@ -158,9 +162,11 @@ def test_introduction_claims_no_accuracy_and_no_fate(home):
     assert "풀이에는 쓰지 않아요" in uses[2] and "2027 리포트에는 쓰지 않아요" in uses[3]
 
 
-def test_storage_table_separates_browser_server_and_saved(home):
+def test_storage_table_separates_browser_server_and_saved(app, home):  # noqa: F811
     table = re.search(r'<div class="stored">(.*?)</div>', home, re.S)[1]
     rows = dict(re.findall(r"<dt>([^<]+)</dt><dd>([^<]+)</dd>", table))
+    if app.config["STARS_ENABLED"]:
+        assert "이 브라우저 안에서만" in rows.pop("27수 별자리")
     assert list(rows) == ["윷점", "해시계, 2027 무료 키워드", "생년월일로 보는 무료 풀이"]
     assert "이 브라우저 안에서만" in rows["윷점"]
     assert "서버에서 계산하고 입력은 저장하지 않아요" in rows["해시계, 2027 무료 키워드"]

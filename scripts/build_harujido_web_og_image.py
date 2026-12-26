@@ -7,6 +7,7 @@ import argparse
 import base64
 from hashlib import sha256
 from io import BytesIO
+import json
 from pathlib import Path
 import re
 
@@ -21,21 +22,24 @@ def main():
     kind.add_argument("--new-year", action="store_true", help="Build the 2027 report banner")
     kind.add_argument("--sundial", action="store_true", help="Build the sundial page banner")
     kind.add_argument("--yut", action="store_true", help="Build the yut page banner")
+    kind.add_argument("--stars", action="store_true", help="Build the birth mansion page banner")
     args = parser.parse_args()
     static = Path(__file__).resolve().parents[1] / "web/harujido_web/static"
     # The sundial headline needs one syllable outside the home page's core face.
     # The common banner sets the home page's headline in the same serif.
     extra = (("pretendard-report",) if args.sundial else ("harujido-yut",) if args.yut
-             else () if args.new_year else ("harujido-serif",))
+             else ("harujido-stars",) if args.stars else () if args.new_year else ("harujido-serif",))
     fonts = [base64.b64encode((static / f"fonts/{name}.woff2").read_bytes()).decode()
              for name in ("pretendard-core", *extra)]
     compass = base64.b64encode((static / "icons/compass-full-light.svg").read_bytes()).decode()
     chart = (static / "icons/star-chart.svg").read_text(encoding="utf-8")
+    mansions = json.loads((static.parent / "star_mansions.json").read_text(encoding="utf-8"))
+    stars = next(row["figure"] for row in mansions if row["hanja"] == "參") if args.stars else None
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
         page.route("**/*", lambda route: route.abort())
-        png, printed = page.evaluate("""async ([fonts, year, sundial, yut, compass, chart]) => {
+        png, printed = page.evaluate("""async ([fonts, year, sundial, yut, stars, compass, chart]) => {
           const families = fonts.map((_, index) => `Banner${index}`).join(', ');
           for (const [index, font] of fonts.entries()) {
             const face = new FontFace(`Banner${index}`, `url(data:font/woff2;base64,${font})`, {weight:'45 930'});
@@ -124,6 +128,23 @@ def main():
               else for (const y of [-96,0,96]) { c.moveTo(-16,y-16); c.lineTo(16,y+16); c.moveTo(16,y-16); c.lineTo(-16,y+16); }
               c.stroke(); c.restore();
             });
+          } else if (stars) {
+            text('하루지도',120,87,30,'#192f29',730);
+            text('옛 별자리 스물일곱,',62,258,60,'#192f29',760);
+            text('당신은 어느 별에',62,342,60,'#174d3d',760);
+            text('태어났을까?',62,420,60,'#174d3d',760);
+            c.fillStyle='#a6422d'; c.fillRect(66,478,56,4);
+            text('생일로 찾는 숙요경의 별자리',66,542,31,'#53675c',560);
+            c.beginPath(); c.roundRect(650,64,486,502,20); c.fillStyle='#17241d'; c.fill();
+            const at=([x,y]) => [893+2*x, 315+2*y];
+            c.strokeStyle='#7f9c8b'; c.lineWidth=3; c.lineCap='round';
+            for (const line of stars.lines) {
+              c.beginPath(); line.forEach((star, i) => c[i ? 'lineTo' : 'moveTo'](...at(stars.stars[star]))); c.stroke();
+            }
+            c.fillStyle='#f0c77d';
+            for (const star of stars.stars) {
+              c.beginPath(); c.arc(...at(star),Math.max(4.5,13.5-1.7*star[2]),0,2*Math.PI); c.fill();
+            }
           } else {
             text('하루지도',120,87,30,'#192f29',730);
             text('결정 전 시기를 살피는',62,272,66,'#192f29',500,'Banner1',-.04);
@@ -150,9 +171,9 @@ def main():
             c.beginPath(); c.arc(x-.539*r,y-.539*r,23,0,2*Math.PI); c.fillStyle='#ffb38a'; c.fill();
           }
           return [canvas.toDataURL('image/png').split(',')[1], printed.join(' ')];
-        }""", [fonts, args.new_year, args.sundial, args.yut, compass, chart])
+        }""", [fonts, args.new_year, args.sundial, args.yut, stars, compass, chart])
         browser.close()
-    name = "new-year-2027" if args.new_year else "sundial" if args.sundial else "yut" if args.yut else "harujido-og"
+    name = "new-year-2027" if args.new_year else "sundial" if args.sundial else "yut" if args.yut else "stars" if args.stars else "harujido-og"
     target = static / "share" / f"{name}.png"
     target.parent.mkdir(exist_ok=True)
     # The printed words stay in the file, so a test can compare the drawing with the page.

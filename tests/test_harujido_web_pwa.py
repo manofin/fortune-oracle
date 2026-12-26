@@ -13,7 +13,7 @@ from _harujido_paths import repo_path
 from test_harujido_web import app  # noqa: F401  (pytest fixture)
 
 STATIC = Path(repo_path("web/harujido_web/static"))
-PAGES = ("/", "/sundial", "/yut", "/2027", "/samples", "/invite/", "/terms", "/privacy", "/preview/concern")
+PAGES = ("/", "/sundial", "/yut", "/stars", "/2027", "/samples", "/invite/", "/terms", "/privacy", "/preview/concern")
 
 
 class Head(HTMLParser):
@@ -137,7 +137,7 @@ def test_manifest_holds_no_origin_or_personal_fields():
 
 @pytest.mark.parametrize("page", PAGES)
 def test_public_pages_link_manifest_and_icons(app, page):
-    app.config["CONCERN_PREVIEW_ENABLED"] = True
+    app.config.update(CONCERN_PREVIEW_ENABLED=True, STARS_ENABLED=True)
     response = app.test_client().get(page)
     assert response.status_code == 200
     head = links(response.text)
@@ -156,7 +156,7 @@ def test_public_pages_link_manifest_and_icons(app, page):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_public_pages_offer_one_theme_toggle_and_keep_the_system_fallback(app, page):
-    app.config["CONCERN_PREVIEW_ENABLED"] = True
+    app.config.update(CONCERN_PREVIEW_ENABLED=True, STARS_ENABLED=True)
     html = app.test_client().get(page).text
     head, body = html.split("</head>", 1)
     assert head.count('<script src="/assets/theme.js"></script>') == 1

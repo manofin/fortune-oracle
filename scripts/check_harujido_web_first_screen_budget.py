@@ -8,7 +8,7 @@ on-demand nickname fonts, run
 ``scripts/check_harujido_web_font_budget_browser.py``.
 
 Usage (with web/requirements.txt installed):
-    python3 scripts/check_harujido_web_first_screen_budget.py [--json]
+    python3 scripts/check_harujido_web_first_screen_budget.py [--stars] [--json]
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ TEXT_BUDGET_BYTES = 128 * 1024  # 131,072 B of compressed text assets
 FONT_BUDGET_BYTES = 140 * 1024  # 143,360 B for pretendard-core.woff2 and harujido-serif.woff2
 
 
-def home_sizes() -> tuple[int, int]:
+def home_sizes(stars: bool = False) -> tuple[int, int]:
     """Render the anonymous page in-process, without a network or a real store."""
     for folder in ("web", "plugins"):
         sys.path.insert(0, str(REPO / folder))
@@ -51,23 +51,23 @@ def home_sizes() -> tuple[int, int]:
         app = create_app({"TESTING": True, "SECRET_KEY": secrets.token_hex(32),
                           "WEB_STORE": str(Path(tmp) / "budget.sqlite3"), "START_CLEANUP": False,
                           "PUBLIC_ORIGIN": "", "MAIL_ORDER_NUMBER": "", "SUPPORT_PHONE": "",
-                          "INTEGRATED_ENABLED": True, "BIRTH_LOCATION_ENABLED": True})
+                          "INTEGRATED_ENABLED": True, "BIRTH_LOCATION_ENABLED": True, "STARS_ENABLED": stars})
         response = app.test_client().get("/", headers={"Accept-Encoding": "gzip"})
         if response.status_code != 200 or response.headers.get("Content-Encoding") != "gzip":
             raise RuntimeError("Expected a gzipped home page")
         return len(gzip.decompress(response.data)), len(response.data)
 
 
-def asset_sizes(path: Path) -> tuple[int, int]:
+def asset_sizes(path: Path, stars: bool = False) -> tuple[int, int]:
     if path.name == "index.html":
-        return home_sizes()
+        return home_sizes(stars)
     raw = path.stat().st_size
     if path.suffix in (".woff2", ".webp"):
         return raw, raw
     return raw, len(gzip.compress(path.read_bytes(), compresslevel=9, mtime=0))
 
 
-def measure() -> dict:
+def measure(stars: bool = False) -> dict:
     rows, missing = [], []
     kinds = dict.fromkeys(TEXT_ASSETS, "text") | dict.fromkeys(FONT_ASSETS, "font") | dict.fromkeys(IMAGE_ASSETS, "image")
     for name, kind in kinds.items():
@@ -75,7 +75,7 @@ def measure() -> dict:
         if not path.exists():
             missing.append(name)
             continue
-        raw, transfer = asset_sizes(path)
+        raw, transfer = asset_sizes(path, stars)
         rows.append({"path": name, "raw": raw, "transfer": transfer, "kind": kind})
     text, fonts, images = (sum(row["transfer"] for row in rows if row["kind"] == kind)
                            for kind in ("text", "font", "image"))
@@ -89,8 +89,9 @@ def measure() -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="print the measurement as JSON")
+    parser.add_argument("--stars", action="store_true", help="measure the home page with the /stars link")
     args = parser.parse_args()
-    result = measure()
+    result = measure(args.stars)
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     else:
