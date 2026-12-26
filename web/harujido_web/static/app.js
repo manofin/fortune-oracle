@@ -1064,7 +1064,8 @@ function showChartPage(id, turn = false) {
   $("chart-section").scrollIntoView({block:"start", behavior:smoothScroll()});
   $("chart-page-" + id).focus({preventScroll:true});
 }
-function resetChartDeck() { chartPage = "origin"; chartDeckAll = false; syncChartDeck(); }
+let copyChart = null;
+function resetChartDeck() { copyChart = null; $("chart-copy")?.remove(); chartPage = "origin"; chartDeckAll = false; syncChartDeck(); }
 const VIEW_PAGES = ["integrated", "today", "tomorrow", "month"];
 const VIEW_TITLES = {today:"오늘", tomorrow:"내일", month:"이번 달 흐름", integrated:"통합 성향"};
 const VIEW_NEXT_LABELS = {today:"오늘 보기", tomorrow:"내일 보기", month:"이번 달 흐름", integrated:"통합 성향"};
@@ -2103,6 +2104,9 @@ function drawChart(result, {visible = true} = {}) {
     warning.append(" ", edit);
   }
   $("chart-section").hidden = !visible;
+  copyChart = result;
+  if (visible) import("/assets/chart-copy.js").then(m =>
+    m.mount($("chart-page-origin"), () => copyChart, profile?.birth_time_precision, pillarGlyphs), () => {});
   const renderedSections = [
     drawNatalMarkers(result.natal_markers, result.natal_marker_reading),
     drawDayun(result.dayun), drawSeun(result.seun), drawZiwei(result.ziwei),
