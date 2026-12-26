@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 from _harujido_paths import repo_path
 from test_harujido_web import app
 
@@ -15,21 +17,26 @@ SCRIPT = Path(repo_path("scripts/check_harujido_web_first_screen_budget.py"))
 STATIC = Path(repo_path("web/harujido_web/static"))
 
 
-def run_budget():
-    result = subprocess.run([sys.executable, str(SCRIPT), "--json"], capture_output=True, text=True, timeout=60)
+def run_budget(stars):
+    options = ["--stars"] if stars else []
+    result = subprocess.run([sys.executable, str(SCRIPT), "--json", *options], capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     return json.loads(result.stdout)
 
 
-def test_first_screen_is_within_the_issue_budget():
-    data = run_budget()
+@pytest.mark.parametrize("stars", [False, True])
+def test_first_screen_is_within_the_issue_budget(stars):
+    data = run_budget(stars)
     assert data["ok"], data
     assert not data["missing"]
     assert data["total_bytes"] <= 314_880
     assert {row["path"] for row in data["rows"]} == {
-        "index.html", "fonts.css", "style.css", "theme.css", "theme-dark.css", "theme.js",
-        "icons/compass-full-dark.svg", "birth-cities.js", "birth-calendar.js", "app.js", "share-card.js", "integrated-card.js",
-        "reading-flow.js", "fonts/pretendard-core.woff2"}
+        "index.html", "fonts.css", "style.css", "home.css", "theme.css", "theme-dark.css", "theme.js",
+        "icons/compass-full-dark.svg", "icons/star-chart.svg", "birth-cities.js", "birth-calendar.js", "app.js",
+        "share-card.js", "integrated-card.js", "reading-flow.js",
+        "fonts/pretendard-core.woff2", "fonts/harujido-serif.woff2", "2027/thumb-11.webp"}
+    assert data["total_bytes"] == data["text_bytes"] + data["font_bytes"] + data["image_bytes"]
+    assert data["image_bytes"] == (STATIC / "2027/thumb-11.webp").stat().st_size
 
 
 def test_browser_budget_and_returning_warning(monkeypatch):
@@ -49,9 +56,10 @@ def test_browser_budget_and_returning_warning(monkeypatch):
     assert isinstance(warning, str) and warning
 
 
-def test_text_path_is_small_and_gzip_measured(app):
-    data = run_budget()
-    app.config.update(INTEGRATED_ENABLED=True, BIRTH_LOCATION_ENABLED=True)
+@pytest.mark.parametrize("stars", [False, True])
+def test_text_path_is_small_and_gzip_measured(app, stars):
+    data = run_budget(stars)
+    app.config.update(INTEGRATED_ENABLED=True, BIRTH_LOCATION_ENABLED=True, STARS_ENABLED=stars)
     html = app.test_client().get("/", headers={"Accept-Encoding": "gzip"})
     assert html.status_code == 200 and html.headers["Content-Encoding"] == "gzip"
     rendered = gzip.decompress(html.data)
@@ -69,7 +77,7 @@ def test_text_path_is_small_and_gzip_measured(app):
 
 
 def test_images_are_lazy_and_sized_when_they_exist():
-    """Today the pages draw pictures on canvas; any future <img> must be lazy and sized."""
+    """Report previews load near the screen and keep their place while they do."""
     from html.parser import HTMLParser
 
     class Images(HTMLParser):
@@ -88,4 +96,4 @@ def test_images_are_lazy_and_sized_when_they_exist():
             seen += 1
             assert image.get("loading") == "lazy", (page.name, image)
             assert image.get("width") and image.get("height"), (page.name, image)
-    assert seen >= 0
+    assert seen

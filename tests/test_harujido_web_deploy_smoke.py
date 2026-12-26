@@ -61,7 +61,7 @@ def test_all_five_ready_and_profile_deleted(deployment):
     assert calls == [
         ("GET", "/healthz", 200), ("GET", "/", 200), ("GET", "/samples", 200),
         ("GET", "/privacy", 200), ("GET", "/assets/manifest.webmanifest", 200),
-        ("GET", "/api/qimen", 404), ("GET", "/api/session", 200),
+        ("GET", "/assets/fonts.css", 200), ("GET", "/api/qimen", 404), ("GET", "/api/session", 200),
         ("PUT", "/api/profile", 200), ("GET", "/api/readings/integrated", 200),
         ("GET", "/api/readings/today", 200), ("GET", "/api/chart", 200),
         ("DELETE", "/api/profile", 200),
@@ -85,6 +85,15 @@ def test_one_bad_system_is_named_and_profile_deleted(deployment, condition):
         western["used_in_reading"] = False
     result = run()
     assert result.returncode != 0 and "western" in result.stderr
+    assert calls[-1] == ("DELETE", "/api/profile", 200)
+
+
+def test_footer_character_outside_the_core_font_is_named_after_the_other_checks(deployment):
+    run, app, _, calls = deployment
+    app.config.update(OPERATOR_BUSINESS_INFO="가상상점 뷁뷁", MAIL_ORDER_NUMBER="2099-가상구-0001")
+    result = run()
+    assert result.returncode != 0 and "pretendard-core.woff2: 뷁\n" in result.stderr
+    assert "가상상점" not in result.stderr
     assert calls[-1] == ("DELETE", "/api/profile", 200)
 
 

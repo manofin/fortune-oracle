@@ -159,9 +159,11 @@ def main():
         expect(page.locator("#chapter-limits")).to_be_visible()
         expect(page.locator("#read-cta-primary")).to_have_text("2027 신년 리포트 보기")
         expect(page.locator('.topnav a[href="/2027"]')).to_have_count(1)
-        page_html = page.content()
+        page_html, visible = page.content(), page.locator("body").inner_text()
         for retired in RETIRED_COPY:
-            assert retired not in page_html, retired
+            assert retired not in visible, retired
+            # The hidden home introduction names the /2027 price.
+            assert retired == "14,900" or retired not in page_html, retired
         for forbidden in ("반드시", "100%", "★", "☆", "별점", "카운트다운", "남은 시간", "마감까지",
                           "조심", "위험", "흉", "액운", "불길", "손해", "경고"):
             assert forbidden not in page.locator("#integrated-result").inner_text(), forbidden

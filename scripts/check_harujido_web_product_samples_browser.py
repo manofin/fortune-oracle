@@ -13,6 +13,7 @@ from playwright.sync_api import Error, expect, sync_playwright
 from check_harujido_web_first_screen_budget import FONT_BUDGET_BYTES
 from check_harujido_web_font_budget_browser import visible_chunks
 from check_harujido_web_integrated_browser import CONTRAST
+from harujido_web_browser_forms import settle
 
 
 PRECISE = "precise_topic_v1"
@@ -24,12 +25,12 @@ CONTENT_NOTICE = "풀이 내용에 대한 관심만 기록해요."
 
 
 def check_fonts(page, path):
-    """Home needs only core. The comparison also uses report, Hangul and Hanja faces."""
+    """Home needs core and its heading face. The comparison also uses report, Hangul and Hanja faces."""
     fonts = page.evaluate("""() => Object.fromEntries(performance.getEntriesByType('resource')
         .filter(r => r.name.endsWith('.woff2')).map(r => [r.name.split('/').pop(), r.encodedBodySize]))""")
     core = "pretendard-core.woff2"
     assert 0 < fonts[core] <= FONT_BUDGET_BYTES, (path, fonts)
-    expected = {core} if path == "/" else visible_chunks(page)
+    expected = {core, "harujido-serif.woff2"} if path == "/" else visible_chunks(page)
     assert set(fonts) == expected, (path, fonts, expected)
     assert page.evaluate("""async () => {
         const shared = [...document.querySelectorAll('.brand, .topnav a, .edition')];
@@ -46,6 +47,7 @@ def check_fonts(page, path):
 def check_text_contrast(page):
     # These pages use opaque text and solid surfaces. Resolve transparent ancestors
     # so that nested cards and disabled controls are checked against their own paper.
+    settle(page)
     failures = page.locator("body *:visible").evaluate_all(f"""nodes => {{
         const contrast = {CONTRAST};
         const css = getComputedStyle;
@@ -115,7 +117,8 @@ def check_mobile_design(page, base, output):
                     page.screenshot(path=str(output / f"samples-{scheme}-{width}.png"))
         if path == "/samples":
             page.locator('.topnav a[href="/#birth-form"]').click()
-            expect(page.locator("#entry-wizard")).to_be_visible()
+            expect(page.locator("#wizard-year")).to_be_focused()
+            expect(page.locator("#wizard-year")).to_be_in_viewport()
     return fonts
 
 

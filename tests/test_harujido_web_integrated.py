@@ -193,8 +193,13 @@ def test_same_day_pillar_uses_confirmed_month_to_distinguish_offline_readings(ap
         report = response.json
         chart = client.get("/api/chart").json
         assert report["used_count"] == 1
+        assert len(report["chapters"]) == 6
+        assert [c["number"] for c in report["chapters"]] == [1, 2, 3, 4, 5, 6]
+        assert [c["id"] for c in report["chapters"] if c["group"] == "themes"] == ["temperament", "relationships", "work"]
         assert [c["paragraph_blocks"][0]["headline"] for c in report["chapters"]
-                if c["group"] == "themes"] == ["꾸준함"] * 3 + ["계산 근거 없음"]
+                if c["group"] == "themes"] == ["꾸준함"] * 3
+        assert report["chapters"][0]["paragraphs"][0].startswith("세 장면에서 ")
+        assert "돈과 시간은 계산 근거가 없어 뺐어요." in report["lead"]["analogy"]
         assert chart["pillars"]["day"] == "己未" and chart["pillars"]["month"] == month
         lead = report["lead"]
         fact = lead["personal_fact"]

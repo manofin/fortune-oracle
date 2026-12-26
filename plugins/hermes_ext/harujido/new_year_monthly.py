@@ -67,16 +67,54 @@ class Contact:
     kind: str
     label: str
     action: str
+    more: tuple[str, ...] = ()
+
+    @property
+    def lines(self):
+        return (self.action, *(self.more or MORE_ACTIONS.get(self.kind, ())))
 
 
 CONTACT_PRIORITY = ("일지 충", "대운 충", "일지 합", "대운 합", "대운 중첩", "일지 동지", "삼합", "보완", "주의")
+# Element -> (helpful, caution). A later month takes the next unused line.
 ELEMENT_ACTIONS = {
-    "목": ("작은 초안을 시작해 보세요.", "새로 펼칠 일은 하나만 남겨 보세요."),
-    "화": ("생각 한 가지를 직접 전해 보세요.", "답을 보내기 전에 속도를 늦춰 보세요."),
-    "토": ("미룬 일 하나에 날짜를 붙이세요.", "더 붙들고 있을 일인지 점검해 보세요."),
-    "금": ("덜 중요한 항목 하나를 덜어 보세요.", "기준이 너무 촘촘한지 살펴보세요."),
-    "수": ("답하기 전에 질문 하나를 적으세요.", "생각을 멈추고 실행할 시각을 정하세요."),
+    "목": (("작은 초안을 시작해 보세요.", "배우고 싶던 것 하나를 첫 장만 펼쳐 보세요.",
+           "키워 볼 생각을 세 줄로 적어 보세요.", "먼저 안부를 묻고 싶던 사람에게 연락해 보세요."),
+          ("새로 펼칠 일은 하나만 남겨 보세요.", "지금 벌여 놓은 일이 몇 개인지 세어 보세요.",
+           "계획을 더하기 전에 지난 계획 하나를 지워 보세요.", "급히 키우던 일은 속도를 한 단계 낮춰 보세요.")),
+    "화": (("생각 한 가지를 직접 전해 보세요.", "고마웠던 일을 그 사람에게 바로 말해 보세요.",
+           "하고 있는 일을 한 문장으로 소개해 보세요.", "완성 전이라도 한 사람에게 보여 주세요.",
+           "잘된 일 하나를 주변에 알려 보세요."),
+          ("답을 보내기 전에 속도를 늦춰 보세요.", "말하기 전에 상대의 말을 한 번 되짚어 보세요.",
+           "저녁 일정 하나를 비우고 쉬어 보세요.", "꼭 필요하지 않은 알림을 꺼 두세요.")),
+    "토": (("미룬 일 하나에 날짜를 붙이세요.", "자주 찾는 물건과 파일의 자리를 정해 보세요.",
+           "맡은 일이 얼마나 남았는지 숫자로 적어 보세요.", "내일 가장 먼저 할 일을 전날 밤에 정해 두세요.",
+           "약속한 일을 어디까지 지켰는지 표시해 보세요."),
+          ("더 붙들고 있을 일인지 점검해 보세요.", "혼자 떠맡은 일 하나를 나눠 보세요.",
+           "굳어진 순서 하나를 바꿔 보세요.", "걱정거리를 할 수 있는 일과 없는 일로 갈라 보세요.")),
+    "금": (("덜 중요한 항목 하나를 덜어 보세요.", "쓰지 않는 물건 세 개를 정리해 보세요.",
+           "어디까지 하면 끝인지 한 줄로 적어 보세요.", "거절할 일 하나에 짧게 답해 보세요."),
+          ("기준이 너무 촘촘한지 살펴보세요.", "고칠 점보다 잘된 점을 먼저 적어 보세요.",
+           "80점이면 넘길 일을 하나 정해 보세요.", "남에게 건넬 지적은 한 가지만 고르세요.")),
+    "수": (("답하기 전에 질문 하나를 적으세요.", "하루 10분은 화면 없이 쉬어 보세요.",
+           "모르는 것 하나를 아는 사람에게 물어보세요.", "자기 전에 오늘 떠오른 생각을 한 줄 남겨 보세요."),
+          ("생각을 멈추고 실행할 시각을 정하세요.", "자료를 찾는 시간을 30분으로 묶어 보세요.",
+           "작은 고민 하나는 오늘 안에 매듭지어 보세요.", "맴도는 걱정을 종이에 옮겨 적어 보세요.")),
 }
+# Further lines for contacts that can lead more than one month a year.
+MORE_ACTIONS = {
+    "대운 합": ("오래 알고 지낸 사람과 앞으로의 계획을 이야기해 보세요.",
+             "몇 년째 이어 온 일에서 나와 잘 맞은 점을 적어 보세요."),
+    "대운 중첩": ("익숙한 일에 새 방법 하나를 섞어 보세요.",
+              "예전에 통한 방법이 지금도 맞는지 작은 일로 시험해 보세요."),
+    "삼합": ("서로 모르는 두 사람을 이어 줄 일이 있는지 떠올려 보세요.",),
+}
+# Months without a contact start here, and so does any month whose own lines are used up.
+QUIET_ACTIONS = (
+    "평소 방식으로 해 본 결과를 적으세요.", "지금 속도가 편한지 스스로 물어보세요.",
+    "지난달과 달라진 점 하나를 적어 보세요.", "걷는 길이나 쉬는 자리를 한 번 바꿔 보세요.",
+    "이번 달에 고마웠던 순간을 한 줄로 남기세요.", "고장 난 채로 쓰는 물건이 있는지 둘러보세요.",
+    "다음 달로 넘길 일을 두 개까지만 고르세요.", "즐겁게 한 일 하나를 다시 해 볼 날을 잡으세요.",
+)
 FOCUS_QUESTIONS = {
     "일지 충": "익숙한 반응을 잠시 멈추고 무엇을 다르게 해 볼까요?",
     "대운 충": "장기 계획을 이어 가려면 무엇을 먼저 조정할까요?",
@@ -111,7 +149,7 @@ def _natal_contacts(month, day_branch, natal_branches):
     if harmony:
         contacts.append(Contact("일지 합", "일지 합", "함께 할 일의 역할을 먼저 정해 보세요."))
     if day_branch == branch:
-        contacts.append(Contact("일지 동지", "일지 동지", "되풀이한 습관 한 가지를 기록해 보세요."))
+        contacts.append(Contact("일지 동지", "일지 겹침", "되풀이한 습관 한 가지를 기록해 보세요."))
     for group, element in BRANCH_THREE_HARMONIES.items():
         if day_branch != branch and {day_branch, branch} <= set(group):
             completes = branch not in natal_branches and set(group) - {branch} <= natal_branches
@@ -151,6 +189,14 @@ def _rank(contact):
     return CONTACT_PRIORITY.index(contact.kind)
 
 
+def _action(contacts, used):
+    """Advice for the leading contact, skipping lines an earlier month already gave."""
+    lines = [*(line for contact in contacts for line in contact.lines), *QUIET_ACTIONS]
+    line = next((line for line in lines if line not in used), lines[0])
+    used.add(line)
+    return line
+
+
 def _temperament(chapters, kind):
     preferred = ("relationships" if kind.startswith("일지") else "work" if kind.startswith("대운")
                  else "resources" if kind in ("보완", "주의") else "temperament")
@@ -168,16 +214,18 @@ def build_monthly_reflection(seun, eight_char, dayun, yongshen, chapters):
     natal_branches = {pillar[1] for pillar in eight_char.values()}
     cycle = next((cycle for cycle in dayun.get("cycles", []) if cycle["is_current"]), None)
     favorable, caution = yongshen.favorable_elements, yongshen.caution_elements
-    months = []
+    months, used = [], set()
     for month in seun["months"]:
         contacts = _natal_contacts(month, day_branch, natal_branches) + _dayun_contacts(month, cycle)
         elements = {month["stem_element"], month["branch_element"]}
         for kind, preferred, action_index in (("보완", favorable, 0), ("주의", caution, 1)):
             matched = [element for element in preferred if element in elements]
             if matched:
-                contacts.append(Contact(kind, f"{kind} {'·'.join(matched)}", ELEMENT_ACTIONS[matched[0]][action_index]))
+                first, *more = (line for element in matched for line in ELEMENT_ACTIONS[element][action_index])
+                contacts.append(Contact(kind, f"{kind} {'·'.join(matched)}", first, tuple(more)))
         contacts.sort(key=_rank)
-        months.append({**month, "contacts": contacts, "calendar_month": int(month["start_date"][5:7])})
+        months.append({**month, "contacts": contacts, "action": _action(contacts, used),
+                       "calendar_month": int(month["start_date"][5:7])})
 
     summary = []
     if cycle:
@@ -204,7 +252,7 @@ def build_monthly_reflection(seun, eight_char, dayun, yongshen, chapters):
             context.append(f"대운 {cycle['pillar']} {cycle['ten_god']}")
         if favorable:
             context.append(f"보완 오행 {'·'.join(favorable)}")
-        point = contact.action if contact else "기록한 행동 중 다음 달에도 할 일을 하나 고르세요."
+        point = focus["action"] if contact else "기록한 행동 중 다음 달에도 할 일을 하나 고르세요."
         quarters.append({
             "focus": focus, "start_date": period[0]["start_date"], "end_date": period[-1]["end_date"],
             "context": " · ".join(context),

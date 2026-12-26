@@ -794,8 +794,8 @@ def _theme_context(themes) -> str:
     return CONTRAST_CONTEXT[themes[0]] if len(themes) == 1 else f"{_summary_titles(themes)}에서는"
 
 
-def build_lead(chapters, reader_name=None) -> dict:
-    """At least three outright wins across chapters 02–05 earn an overall pole."""
+def build_lead(chapters, reader_name=None, *, missing_themes=()) -> dict:
+    """At least three outright wins across the theme chapters earn an overall pole."""
     theme_chapters = [chapter for chapter in chapters if chapter["id"] in CHAPTERS]
     sys_labels = {**METHOD_LABELS, "saju": METHOD_LABELS["bazi"]}
     used_systems = []
@@ -809,6 +809,7 @@ def build_lead(chapters, reader_name=None) -> dict:
 
     wins, divided, splits, missing = {}, [], [], []
     counts_by_theme = {}
+    present = {chapter["id"] for chapter in theme_chapters}
     for chapter in theme_chapters:
         theme = chapter["id"]
         summary = chapter["paragraph_blocks"][0]
@@ -825,6 +826,9 @@ def build_lead(chapters, reader_name=None) -> dict:
         elif summary["mode"] == "split":
             splits.append(theme)
         else:
+            missing.append(theme)
+    for theme in missing_themes:
+        if theme in CHAPTERS and theme not in present and theme not in missing:
             missing.append(theme)
 
     pole = next((p for p in wins if len(wins[p]) >= 3), None)
@@ -1818,6 +1822,8 @@ def build_theme_chapters(themes, evidence, labels, scopes=None) -> list:
     for theme in themes:
         copy = CHAPTERS.get(theme["id"], {})
         claims = theme.get("claims", [])
+        if not claims or not any(_method_poles(claims, m) for m in SYSTEM_IDS):
+            continue
         facts = _evidence_for(theme, evidence_by_id)
         basis = _basis_sentence(facts, labels, scopes)
         blocks = _theme_blocks(theme, claims, labels, facts=facts, caveat_shown=caveat_shown)
@@ -1877,10 +1883,13 @@ def _instrument_particle(word: str) -> str:
     return "로"
 
 
-def build_intro_chapter(used_methods, excluded_methods, reader_name=None) -> dict:
+def build_intro_chapter(used_methods, excluded_methods, reader_name=None, *, theme_count=len(CHAPTERS)) -> dict:
     if used_methods:
-        who = f"{reader_name}님이 " if reader_name else ""
-        paragraph_text = f"네 장면에서 {who}어떻게 움직이는지 {count_word(len(used_methods))} 체계로 봤어요."
+        if theme_count > 0:
+            who = f"{reader_name}님이 " if reader_name else ""
+            paragraph_text = f"{count_word(theme_count)} 장면에서 {who}어떻게 움직이는지 {count_word(len(used_methods))} 체계로 봤어요."
+        else:
+            paragraph_text = "성향을 비교할 수 있는 장면의 계산 근거가 없어요."
         if excluded_methods:
             names = _list_names(excluded_methods)
             paragraph_text += f" {names}{_topic_particle(names)} 계산에서 빠져서 결론에 넣지 않았어요."
@@ -1931,11 +1940,11 @@ def build_chapters(themes, methods, evidence, limitations, labels, scopes=None, 
                    reader_name=None) -> list:
     used = [method["label"] for method in methods if method["used_in_reading"]]
     excluded = [method["label"] for method in methods if not method["used_in_reading"]]
-    intro = build_intro_chapter(used, excluded, reader_name)
+    theme_chapters = build_theme_chapters(themes, evidence, labels, scopes)
+    intro = build_intro_chapter(used, excluded, reader_name, theme_count=len(theme_chapters))
     used_ids = [method["method"] for method in methods if method["used_in_reading"]]
     intro["paragraph_blocks"] = [system_block(text, used_ids) for text in intro["paragraphs"]]
-    chapters = [intro]
-    chapters.extend(build_theme_chapters(themes, evidence, labels, scopes))
+    chapters = [intro, *theme_chapters]
     basis = build_basis_chapter(methods, len(chapters) + 1)
     # One paragraph per method, in the same order build_basis_chapter writes them.
     basis["paragraph_blocks"] = [system_block(text, [method["method"]])

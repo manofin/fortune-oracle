@@ -103,8 +103,11 @@ def check_case(page, base, case, output):
     for copy in (page.locator("#integrated-result").text_content(), page.locator("#premium-interest").text_content()):
         assert not any(word in copy for word in ("조심", "위험", "흉", "액운", "불길", "손해", "경고"))
     theme_blocks = [ch["paragraph_blocks"][0] for ch in report["chapters"] if ch["group"] == "themes"]
+    # A theme without evidence has no chapter, as with a birth date that has no time.
+    themes = [theme for theme in report["themes"] if theme["claims"]]
+    assert [ch["id"] for ch in report["chapters"] if ch["group"] == "themes"] == [theme["id"] for theme in themes]
     poles = []
-    for block, theme in zip(theme_blocks, report["themes"], strict=True):
+    for block, theme in zip(theme_blocks, themes, strict=True):
         by_method = {}
         for claim in theme["claims"]:
             by_method.setdefault(claim["method"], set()).add(claim["pole"])

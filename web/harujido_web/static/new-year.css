@@ -111,7 +111,7 @@
 .report-comparison {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: .45rem .75rem;
+  gap: .45rem clamp(.5rem, 2.5vw, .75rem);
   margin: 1rem 0 0;
   padding-top: 1rem;
   border-top: 1px solid var(--line);
@@ -149,22 +149,27 @@
 .sheet .badge { margin-right: .5em; font-size: .875rem; color: var(--muted); }
 .sheet table { border-collapse: collapse; width: 100%; margin: 1rem 0; text-align: center; }
 .sheet th, .sheet td { border-bottom: 1px solid var(--line); padding: .5rem 0; }
-.sheet .month-table, .sheet .month-table tbody, .sheet .month-table tr, .sheet .month-table td { display: block; text-align: left; }
-.month-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-.sheet .month-table td { padding: 0; border: 0; }
-.month-table tr { padding-block: 1rem; border-top: 1px solid var(--line); }
-.month-table td:first-child { color: var(--green); font-weight: 650; }
-.month-table td:nth-child(2), .month-table td:nth-child(3) { color: var(--muted); font-size: .875rem; }
-.month-table td:first-child br { display: none; }
-.month-table td:first-child .dates { margin-left: .4em; }
-.month-table .dates, .month-table td:nth-child(3) strong { margin-right: .25em; }
-.month-table td:last-child { margin-top: .5rem; }
+.strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr)); gap: .4rem; margin: 1rem 0; padding: 0; list-style: none; }
+.strip li { border-top: 3px solid var(--line); padding-top: .25rem; font-size: .875rem; color: var(--muted); }
+.strip small { display: block; min-height: 1.75em; font-size: .875rem; }
+.strip .on-gather { border-color: var(--green); color: var(--green); font-weight: 650; }
+.strip .on-check { border-color: var(--danger); color: var(--danger); font-weight: 650; }
+.period-card { padding-block: .9rem; border-bottom: 1px solid var(--line); }
+.period-card p { margin: 0; }
+.period-card .when { font-weight: 700; }
+.period-card .basis, .timing-notes { color: var(--muted); font-size: .875rem; }
+.period-card dl { display: grid; grid-template-columns: 4rem minmax(0,1fr); gap: .25rem .5rem; margin: .5rem 0 0; }
+.period-card dt { color: var(--muted); }
+.period-card dd { margin: 0; }
+.timing-notes { margin-top: 1rem; }
 .year-offer { padding-top: 2.5rem; }
 .year-offer h2 { letter-spacing: -.045em; margin-bottom: .8rem; font-size: 1.55rem; }
 .year-offer > p { line-height: 1.65; }
 .offer-scope, .offer-status, #offer-note { font-size: .875rem; color: var(--muted); }
 .offer-price { border-top: 1px solid var(--line); padding-top: 1.25rem; margin-bottom: .25rem; display: flex; align-items: baseline; justify-content: space-between; font-weight: 600; }
 .offer-price strong { font-size: 1.6rem; color: var(--green); letter-spacing: -.04em; }
+.offer-status { margin-top: 0; }
+.offer-status strong { font-size: 1.25rem; color: var(--green); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .year-offer button { width: 100%; margin: .6rem 0; }
 .year-offer .sample-interest-button:not(:disabled) { color: var(--on-green); background: var(--green); }
 #year-share {

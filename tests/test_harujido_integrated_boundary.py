@@ -442,7 +442,8 @@ def test_visible_anchors_follow_the_claims_including_borrowed_stars_and_partial_
         line = chapter["paragraph_blocks"][0]["basis_detail"]
         assert f"사주 {anchor} 기준" in line
         assert not any(name in line for name in ("자미", "서양", "베딕", "기문"))
-    assert limited["chapters"][4]["paragraph_blocks"][0]["mode"] is None
+    assert [c["id"] for c in limited["chapters"]] == ["intro", "temperament", "relationships", "work", "basis", "limits"]
+    assert "돈과 시간은 계산 근거가 없어 뺐어요." in limited["lead"]["analogy"]
 
 
 def test_cross_summary_keeps_temperament_when_more_systems_cover_work(monkeypatch):

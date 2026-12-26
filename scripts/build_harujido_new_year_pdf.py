@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from html import escape, unescape
 from html.parser import HTMLParser
 import json
@@ -23,6 +24,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import RLock
 from urllib.parse import urlsplit
+from uuid import uuid4
 import zlib
 
 REPO = Path(__file__).resolve().parents[1]
@@ -44,6 +46,9 @@ from hermes_ext.harujido.ziwei_board_html import render_ziwei_board_css, render_
 from hermes_ext.harujido.bazi_runtime import reuse_runtime  # noqa: E402
 from hermes_ext.harujido.integrated_report import build_integrated_report  # noqa: E402
 from hermes_ext.harujido.new_year_monthly import build_monthly_reflection, localize_seun  # noqa: E402
+from hermes_ext.harujido.new_year_timing import (  # noqa: E402
+    CHECK, COPY, GATHER, NOTICE, build_calendar, pick_periods,
+)
 from hermes_ext.harujido.reading_narrative import SUPPORTING_METHODS, SUPPORTING_TITLE  # noqa: E402
 from hermes_ext.harujido.seun_report import ELEMENT_LABELS, MONTH_PRACTICE  # noqa: E402
 from hermes_ext.harujido.ziwei_extras import build_ziwei_period_overlay, build_ziwei_palace_extras
@@ -165,10 +170,11 @@ def assemble_new_year_report(profile, *, year=2027, ephemeris=None, integrated_r
     yongshen = calculate_yongshen(confirmed)
     summary = build_natal_summary(confirmed, natal, markers, yongshen)
     monthly = build_monthly_reflection(seun, confirmed, dayun, yongshen, integrated["chapters"])
+    timing = pick_periods(monthly["months"], confirmed, dayun)
     return dict(profile=profile, year=year, reference_date=ref_date, eight_char=eight_char,
                 elements=bazi.elements, natal_profile=natal, natal_markers=markers,
                 natal_marker_reading=build_natal_marker_reading(markers), natal_summary=summary,
-                dayun=dayun, seun=seun, ziwei=ziwei, integrated=integrated, monthly=monthly)
+                dayun=dayun, seun=seun, ziwei=ziwei, integrated=integrated, monthly=monthly, timing=timing)
 
 
 def _print_css():
@@ -282,6 +288,27 @@ tr.current { background:#dcebe1; font-weight:700; }
 .worksheet p { margin-bottom:1.5mm; }
 .worksheet .kicker { font-size:9pt; }
 .write-line { margin:2mm 0 1mm; border-bottom:1px solid var(--line); min-height:10mm; }
+#timing h2 { margin-bottom:3mm; }
+#timing .lead { margin-bottom:5mm; max-width:160mm; }
+.strip { display:grid; grid-template-columns:repeat(12,1fr); gap:1mm; margin:0 0 6mm; padding:0; list-style:none; }
+.strip li { margin:0; padding:1.6mm 0 1.4mm; text-align:center; font-size:9pt; line-height:1.3;
+  border-top:1.2mm solid var(--line); color:var(--muted); }
+.strip small { display:block; min-height:1.3em; font-size:8pt; }
+.strip .on-gather { border-color:var(--green); color:var(--green); font-weight:720; }
+.strip .on-check { border-color:var(--accent); color:var(--accent); font-weight:720; }
+.sides { display:grid; grid-template-columns:1fr 1fr; column-gap:9mm; }
+.sides h3 { font-size:16pt; margin:0 0 1mm; padding-bottom:2mm; border-bottom:.6mm solid currentColor; }
+.sides .on-check h3,.sides .on-check .why { color:var(--accent); }
+.period-card { padding:3.4mm 0 3.6mm; border-bottom:1px solid var(--line); break-inside:avoid; }
+.period-card:last-child { border-bottom:0; }
+.period-card .when { font-size:13pt; font-weight:740; margin:0; font-variant-numeric:tabular-nums; }
+.period-card .why { margin:.6mm 0 0; font-weight:680; color:var(--green); }
+.period-card .basis { margin:.2mm 0 2mm; font-size:9pt; color:var(--muted); }
+.period-card dl { margin:0; display:grid; grid-template-columns:14mm 1fr; row-gap:1.3mm; font-size:10pt; line-height:1.45; }
+.period-card dt { color:var(--muted); font-weight:650; font-size:9.5pt; }
+.period-card dd { margin:0; }
+.timing-notes { margin-top:3mm; padding-top:2.5mm; border-top:1px solid var(--line); font-size:9pt; color:var(--muted); }
+.timing-notes p { margin:0 0 1mm; }
 @media screen {
   .sheet { width:210mm; min-height:297mm; margin:6mm auto; padding:16mm 15mm 18mm; }
 }
@@ -363,6 +390,11 @@ def _birth_date_label(profile):
     return f"음력 {lunar}({solar})"
 
 
+def _theme_chapters(integrated):
+    return [chapter for chapter in integrated["chapters"]
+            if chapter["group"] == "themes" and chapter.get("claim_ids") != []]
+
+
 def _cover(bundle, include_raw_birth, *, include_birth_date=False):
     year, profile = bundle["year"], bundle["profile"]
     annual = bundle["seun"]["seun"]
@@ -377,7 +409,7 @@ def _cover(bundle, include_raw_birth, *, include_birth_date=False):
         raw = _paragraph(_birth_date_label(profile), "입력한 생일")
     methods = bundle["integrated"]["methods"]
     theme_items = "".join(f'<li>{escape(chapter["title"])}</li>'
-                          for chapter in bundle["integrated"]["chapters"] if chapter["group"] == "themes")
+                          for chapter in _theme_chapters(bundle["integrated"]))
     used = [m["method"] for m in methods if m["used_in_reading"]]
     omitted = {}
     unknown_time = not profile["birth_time"]
@@ -439,7 +471,7 @@ def _cover(bundle, include_raw_birth, *, include_birth_date=False):
             <li>한눈에 보기</li><li>원국 요약</li>{"<li>자미두수 12궁 명반</li><li>자미두수 유년과 격국</li>" if bundle["ziwei"].get("period") else ""}{theme_items}
           </ul></div>
           <div><h4>2부 시기</h4><ul>
-            <li>{toc_dayun}</li><li>{year}년 12개월 흐름</li>
+            <li>{toc_dayun}</li><li>힘을 모을 때와 점검할 때</li><li>{year}년 12개월 흐름</li>
             <li>분기별 실천 메모</li><li>계산 근거</li><li>용어와 한계</li>
           </ul></div>
         </div>
@@ -603,6 +635,46 @@ def _dayun(bundle):
     return _sheet("dayun", title, html, "사주 대운")
 
 
+def _timing(bundle):
+    year, periods = bundle["year"], bundle["timing"]
+    has_cycle = bundle["dayun"]["current_index"] is not None
+    marked = {period.start.isoformat(): period.side for period in periods}
+    strip = []
+    for month in bundle["monthly"]["months"]:
+        side = marked.get(month["start_date"])
+        css = {GATHER: ' class="on-gather"', CHECK: ' class="on-check"'}.get(side, "")
+        word = {GATHER: "모으기", CHECK: "점검"}.get(side, "")
+        # The solar year ends in January of the next calendar year.
+        label = f'{"" if month["start_date"][:4] == str(year) else f"’{(year + 1) % 100:02} "}{month["calendar_month"]}월'
+        strip.append(f"<li{css}>{label}<small>{word}</small></li>")
+    sides = []
+    for side, css in ((GATHER, "on-gather"), (CHECK, "on-check")):
+        cards = []
+        for period in (period for period in periods if period.side == side):
+            copy, start, end = period.copy, period.start, period.end
+            when = (f'{"" if start.year == year else f"{start.year}년 "}{start.month}월 {start.day}일'
+                    f' ~ {end.month}월 {end.day}일')
+            cards.append(f"""<article class="period-card"><p class="when">{when}</p><p class="why">{escape(copy.meaning)}</p>
+              <p class="basis">{escape(" · ".join((copy.label, *period.also)))} / {escape(period.evidence)}</p>
+              <dl><dt>할 일</dt><dd>{escape(copy.do)}</dd><dt>미룰 일</dt><dd>{escape(copy.defer)}</dd>
+              <dt>질문</dt><dd>{escape(copy.question)}</dd></dl></article>""")
+        moved = any(COPY[kind].side == side for period in periods for kind in period.others)
+        empty = ("해당하는 달이 모두 점검할 때와 겹쳐, 근거를 그쪽에 함께 적었어요." if moved
+                 else "올해는 규칙에 걸린 달이 없어요.")
+        body = "".join(cards) or f'<p class="period-card">{empty}</p>'
+        sides.append(f'<div class="{css}"><h3>{side}</h3>{body}</div>')
+    mine = "내 사주나 지금의 10년 흐름(대운)과" if has_cycle else "내 사주와"
+    branches = "태어난 날과 대운" if has_cycle else "태어난 날"
+    return _sheet("timing", f"{year}년, 힘을 모을 때와 점검할 때", f"""
+      <p class="lead">열두 달 가운데 {mine} 글자가 맞닿는 달만 골랐어요.
+      큰 결정을 앞두고 언제 한 번 더 살펴볼지 정할 때 쓰세요.</p>
+      <ol class="strip">{"".join(strip)}</ol>
+      <div class="sides">{"".join(sides)}</div>
+      <div class="timing-notes"><p>고른 규칙: {branches}의 아래 글자가 이달과 육합·충을 이룰 때, 태어난 날과 이달이 같은 글자로 겹칠 때,
+      태어난 날의 글자가 든 삼합을 이달 글자가 완성할 때예요. 한 달에 여럿이 걸리면 점검을 먼저 적어요.</p>
+      <p>{NOTICE} 투자·의료·법률 문제는 전문가와 상의하세요.</p></div>""")
+
+
 def _months(bundle):
     seun, year = bundle["seun"], bundle["year"]
     zone = "KST" if seun["standard_time"] else "한국 시간"
@@ -618,9 +690,8 @@ def _months(bundle):
             practice = month["practice"]
         contacts = month["contacts"]
         labels = " · ".join(contact.label for contact in contacts) or "주요 접점 없음"
-        action = contacts[0].action if contacts else "평소 방식으로 해 본 결과를 적으세요."
         personal = (f'<br><span class="month-contact">[{escape(labels)}]</span> '
-                    f'{month["calendar_month"]}월에는 {escape(action)}')
+                    f'{month["calendar_month"]}월에는 {escape(month["action"])}')
         date, clock = month["start_kst"][5:].split()
         hour, minute = clock.split(":")
         stamp = f"{date} {hour}시 {minute}분"
@@ -737,10 +808,10 @@ def _limits(integrated):
 def render_new_year_html(bundle, *, include_raw_birth=False, include_birth_date=False):
     """Render a standalone local print document and check its contents."""
     integrated = bundle["integrated"]
-    chapters = [c for c in integrated["chapters"] if c["group"] == "themes"]
+    chapters = _theme_chapters(integrated)
     sections = (_cover(bundle, include_raw_birth, include_birth_date=include_birth_date),
                 _overview(bundle), _natal(bundle), _ziwei_board(bundle), _ziwei_year(bundle),
-                *map(_chapter, chapters), _dayun(bundle), _months(bundle),
+                *map(_chapter, chapters), _dayun(bundle), _timing(bundle), _months(bundle),
                 _worksheet(bundle), _basis(bundle), _limits(integrated))
     html = (f'<!doctype html><html lang="ko"><head><meta charset="utf-8">'
             f'<title>{bundle["year"]} 하루지도</title><style>{_print_css()}{render_ziwei_board_css()}</style></head>'
@@ -1225,7 +1296,13 @@ def _write_text(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=None, include_birth_date=False):
+def _expected_page_count(bundle):
+    ziwei_pages = 2 if bundle["ziwei"].get("period") else 0
+    return 9 + ziwei_pages + len(_theme_chapters(bundle["integrated"]))
+
+
+def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=None, include_birth_date=False,
+                  calendar_out=None):
     html = render_new_year_html(bundle, include_birth_date=include_birth_date)
     html_qa = validate_html_report(html, bundle["profile"], birth_date_allowed=include_birth_date)
     with TemporaryDirectory(prefix="harujido-pdf-qa-") as tmp:
@@ -1233,7 +1310,7 @@ def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=No
         previews = Path(tmp) / "previews" if preview_dir is not None else None
         browser_qa = render_pdf_from_html(html, candidate, preview_dir=previews)
         pdf = candidate.read_bytes()
-        expected_pages = 14 if bundle["ziwei"].get("period") else 12
+        expected_pages = _expected_page_count(bundle)
         pdf_qa = validate_pdf_bytes(pdf, bundle["profile"], min_pages=expected_pages, max_pages=expected_pages,
                                     birth_date_allowed=include_birth_date)
         if previews is not None:
@@ -1250,6 +1327,10 @@ def _report_files(bundle, output, *, html_out=None, qa_json=None, preview_dir=No
     output.write_bytes(pdf)
     if html_out:
         _write_text(html_out, html)
+    if calendar_out:
+        calendar = build_calendar(bundle["timing"], report_id=uuid4().hex, stamp=datetime.now(timezone.utc))
+        Path(calendar_out).parent.mkdir(parents=True, exist_ok=True)
+        Path(calendar_out).write_bytes(calendar.encode())
     methods = [method["method"] for method in bundle["integrated"]["methods"] if method["used_in_reading"]]
     qa = {"pdf": output.name, "systems": methods, "html": html_qa, "browser": browser_qa,
           **pdf_qa, "birth_date_included": include_birth_date, "passed": True}
@@ -1292,12 +1373,14 @@ def main(argv=None):
     parser.add_argument("--html-out", type=Path)
     parser.add_argument("--qa-json", type=Path)
     parser.add_argument("--preview-dir", type=Path)
+    parser.add_argument("--calendar-out", type=Path, help="힘을 모을 때·점검할 때의 시작일을 담은 .ics 파일")
     parser.add_argument("--samples-dir", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.samples_dir:
             if any((args.birth_date, args.birth_time, args.unknown_time, args.output,
-                    args.html_out, args.qa_json, args.preview_dir, args.allow_partial, args.include_birth_date)):
+                    args.html_out, args.qa_json, args.preview_dir, args.calendar_out,
+                    args.allow_partial, args.include_birth_date)):
                 parser.error("--samples-dir에는 단일 리포트 입력과 출력 옵션을 함께 지정할 수 없습니다.")
             qa = generate_samples(args.samples_dir, ephemeris=args.ephemeris)
         else:
@@ -1305,6 +1388,9 @@ def main(argv=None):
                 parser.error("단일 리포트에는 --birth-date와 --output이 필요합니다.")
             if not args.unknown_time and not (args.birth_time or "").strip():
                 parser.error("단일 리포트에는 --birth-time 또는 --unknown-time을 명시해야 합니다.")
+            outputs = [Path(path).resolve() for path in (args.output, args.html_out, args.qa_json, args.calendar_out) if path]
+            if len(set(outputs)) != len(outputs):
+                parser.error("출력 파일은 서로 다른 경로여야 합니다.")
             fields = ("birth_date", "birth_time_precision", "unknown_time", "gender", "timezone",
                       "display_name", "birth_calendar", "birth_leap_month")
             profile = {field: getattr(args, field) for field in fields}
@@ -1312,7 +1398,8 @@ def main(argv=None):
             bundle = assemble_new_year_report(profile, year=args.year, ephemeris=args.ephemeris,
                                               allow_partial=args.allow_partial)
             qa = _report_files(bundle, args.output, html_out=args.html_out, qa_json=args.qa_json,
-                               preview_dir=args.preview_dir, include_birth_date=args.include_birth_date)
+                               preview_dir=args.preview_dir, include_birth_date=args.include_birth_date,
+                               calendar_out=args.calendar_out)
     except ValueError as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(qa, ensure_ascii=False, indent=2))

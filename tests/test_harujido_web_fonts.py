@@ -12,12 +12,14 @@ from fontTools.ttLib import TTFont
 from _harujido_paths import repo_path
 from hermes_ext.harujido import integrated_report as report, reading_narrative as story
 from test_harujido_integrated_boundary import qimen_card
+from test_harujido_web import app  # noqa: F401  (pytest fixture)
 
 STATIC = Path(repo_path("web/harujido_web/static"))
 FONTS = STATIC / "fonts"
 PLUGIN = Path(repo_path("plugins/hermes_ext/harujido"))
 BUILD = Path(repo_path("scripts/build_harujido_web_font.py"))
 DEDICATED_FACES = {"harujido-keyword-hanja.woff2": ("Harujido Keyword Hanja", "new-year.css"),
+                   "harujido-serif.woff2": ("Harujido Serif", "home.css"),
                    "harujido-yut.woff2": ("Harujido Yut", "yut.css"),
                    "harujido-stars.woff2": ("Harujido Stars", "stars.css")}
 PROFILE = {"birth_date": "1992-08-14", "birth_time": "10:30", "timezone": "Asia/Seoul", "gender": "male"}
@@ -49,8 +51,9 @@ def test_tracked_fonts_declare_harujido_family_and_keep_ofl_notices():
         with TTFont(root / path) as font:
             names = font["name"].names
             records = [(record.nameID, record.toUnicode()) for record in names]
+            family = "Harujido Serif" if path.endswith("/harujido-serif.woff2") else "Harujido Sans"
             for name_id in (1, 4, 16):
-                assert {value for key, value in records if key == name_id} == {"Harujido Sans"}, (path, name_id)
+                assert {value for key, value in records if key == name_id} == {family}, (path, name_id)
             assert all(not re.search(r"fortune\s*sans", value, re.I) for _, value in records), path
             assert any(key == 0 and value.strip() for key, value in records), path
             assert any(key == 13 and "sil open font license" in value.casefold()
@@ -117,6 +120,16 @@ def test_keyword_hanja_face_is_isolated_to_new_year_and_covers_year_keywords(cma
     assert name not in (STATIC / "fonts.css").read_text(encoding="utf-8")
 
 
+def test_heading_serif_holds_exactly_the_marked_home_text(cmaps):
+    """The face carries the .serif headings only, so changing one needs a font build."""
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    marked = re.findall(r'<(\w+)[^>]*class="serif(?: old)?"[^>]*>(.*?)</\1>', html)
+    assert len(marked) == html.count('class="serif')
+    text = {ord(char) for _, markup in marked for char in re.sub(r"<[^>]+>", "", markup)}
+    assert cmaps["harujido-serif.woff2"] - text <= {0x20, 0xA0} and text <= cmaps["harujido-serif.woff2"]
+    assert (FONTS / "harujido-serif.woff2").stat().st_size <= 20 * 1024
+
+
 def test_public_pages_load_the_shared_font_stylesheet():
     for template in STATIC.glob("*.html"):
         html = template.read_text(encoding="utf-8")
@@ -155,6 +168,22 @@ def test_core_and_on_demand_tiers_cover_every_hangul_syllable_and_jamo(cmaps):
 
 def is_hanja(char):
     return unicodedata.name(char, "").startswith(("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"))
+
+
+@pytest.mark.parametrize("stars", [False, True])
+def test_home_with_an_everyday_address_needs_only_the_core_face(cmaps, app, stars):
+    """One syllable outside the core face costs each new visitor a 120-150 KB file.
+
+    The footer shows the operator's details, which live on the server only. Test everyday words
+    here, never the real address; the deploy check compares that one.
+    """
+    address = ("서울 부산 대구 인천 광주 대전 울산 세종 경기 강원 충북 충남 전북 전남 경북 경남 제주 특별자치도 광역시 "
+               "시군구 읍면동리 대로 번길 번지 지하 층 호 빌딩 타워 센터 상가 플라자 스퀘어 오피스텔 아파트 중앙")
+    app.config.update(STARS_ENABLED=stars, OPERATOR_BUSINESS_INFO=address, MAIL_ORDER_NUMBER="2099-가상구-0001", SUPPORT_PHONE="02-0000-0000")
+    home = app.test_client().get("/").text
+    assert f'<p class="footer-business">{address} · 통신판매업 신고번호' in home
+    extra = {char for char in home if char >= " " and ord(char) not in cmaps["pretendard-core.woff2"]}
+    assert not extra, "".join(sorted(extra))
 
 
 def test_ui_reading_copy_and_hanja_are_covered(cmaps):

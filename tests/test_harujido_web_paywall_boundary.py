@@ -91,7 +91,9 @@ def test_free_report_outline_has_no_locked_label_and_says_it_is_all_free():
     assert note and "전 장 무료" in note.group(1)
     assert "정밀 풀이" not in note.group(1)
     assert "가설 가격" not in report
-    assert 'if (note) note.hidden = false' in flow
+    assert 'const note = $("reading-toc-note");' in flow
+    assert 'note.hidden = false;' in flow
+    assert '지금 리포트 · 전 장 무료' in flow
 
 
 def test_chips_match_the_labels_the_client_and_server_accept():
@@ -242,6 +244,7 @@ def test_public_notice_page_states_every_required_item_without_guessing():
     assert "판매 개시 전에 이 페이지와 결제 화면에 게시합니다" not in html
     # Nothing is being sold yet, so no amount is charged and no business number is invented.
     assert "결제 기능이 없어 어떤 금액도 청구되지 않습니다" in html
+    assert "가설 가격" not in html and "14,900" not in html
     assert "판매가 시작되면" in html
     assert not re.search(r"사업자등록번호\s*[:：]?\s*\d", html)
     assert not re.search(r"통신판매업\s*신고\s*(?:번호)?\s*[:：]?\s*제?\s*\d", html)

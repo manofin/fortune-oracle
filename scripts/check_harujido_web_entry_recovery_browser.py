@@ -35,6 +35,9 @@ def page(preview, request):
         errors = []
         context.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin + "/") else r.abort())
         tab = context.new_page()
+        # When the last `times=1` route expires, Playwright lets every pending request go, even one a test
+        # is holding or aborting. A route that matches nothing keeps that from happening.
+        tab.route("**/unused", lambda route: route.abort())
         tab.on("pageerror", lambda error: errors.append(str(error)))
         yield tab
         assert not errors

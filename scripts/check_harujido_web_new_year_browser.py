@@ -59,7 +59,7 @@ def check(context, base, out, width, scheme):
     capture("landing")
     comparison = page.locator(".report-comparison")
     expect(comparison).to_be_visible()
-    expect(comparison.locator("dt")).to_have_text(["무료 키워드", "무료 예시", "유료 PDF"])
+    expect(comparison.locator("dt")).to_have_text(["무료 키워드", "무료 예시", "유료 PDF", "달력 파일"])
     expect(comparison).to_contain_text("가상 인물 서준 님의 11·1·2쪽")
     assert page.locator(".book-art").evaluate("""art => {
         const box = art.getBoundingClientRect();
@@ -68,7 +68,7 @@ def check(context, base, out, width, scheme):
     }""")
     lines = comparison.locator("dd").evaluate_all("""rows => rows.map(row =>
         Math.round(row.getBoundingClientRect().height / parseFloat(getComputedStyle(row).lineHeight)))""")
-    assert lines == [1, 1, 2], (width, scheme, lines)
+    assert lines == [1, 1, 2, 1], (width, scheme, lines)
     comparison.evaluate("el => el.scrollIntoView({block: 'center'})")
     capture("comparison")
     assert not apis and not context.cookies()
@@ -122,7 +122,7 @@ def check(context, base, out, width, scheme):
     opener.press("Enter")
     expect(page.locator(".year-preview > summary")).to_be_focused()
     expect(page.locator("[data-sample-status]")).to_contain_text("조회를 기록했어요")
-    expect(page.locator(".page-picker label")).to_have_text(["11쪽 12개월 흐름", "1쪽 표지", "2쪽 한 해 요약"])
+    expect(page.locator(".page-picker label")).to_have_text(["11쪽 주요 시기", "1쪽 표지", "2쪽 한 해 요약"])
     expect(page.locator("#pick-11")).to_be_checked()
     expect(page.locator(".print-sheet:visible")).to_have_id("sheet-11")
     intro = page.locator("#sheet-11 .month-intro")
@@ -150,7 +150,7 @@ def check(context, base, out, width, scheme):
         page.locator(".year-preview").evaluate("el => el.scrollIntoView()")
         capture(f"page-{n}")
     page.locator("#sheet-11 summary").click()
-    expect(page.locator(".month-table tbody tr")).to_have_count(12)
+    expect(page.locator("#sheet-11 .period-card")).to_have_count(6)
     page.locator("#sheet-11 .transcript").evaluate("el => el.scrollIntoView()")
     capture("text")
     page.locator("#sheet-11 summary").click()

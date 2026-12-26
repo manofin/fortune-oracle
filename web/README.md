@@ -84,6 +84,21 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 
 `python -B scripts/build_harujido_web_og_image.py --new-year`로 신년 전용 1200×630 배너를 오프라인에서 다시 만든다. 배포 후 [카카오톡 URL 메타정보 관리](https://developers.kakao.com/tool/debugger/sharing)에서 공유 주소를 입력하고 **메타 정보 조회**를 누른다. **URL 정보**와 **공유 미리보기**에서 제목, 설명, `/assets/share/new-year-2027.png`를 확인한다. [카카오 도구 안내](https://developers.kakao.com/docs/ko/tool/common)에 캐시 초기화 절차가 있다.
 
+### 홈 소개
+
+홈(`/`)은 처음 온 사람에게 서비스 소개, 무료 입력과 도구, 신년 리포트, 기록과 계산의 출처를 보여 준다. 저장된 풀이가 있으면 소개를 건너뛴다. 공개하지 않은 도구는 `준비 중`으로만 표시하고 주소를 적지 않는다. 열두 달 띠와 예시 문구는 `/2027`의 11쪽 예시와 같아야 하며 테스트가 대조한다.
+
+링크를 공유할 때 나오는 제목과 설명은 첫 화면의 문구를 따르며 테스트가 대조한다. 이미지 `share/harujido-og.png`는 예시·궁합 초대·약관·개인정보 페이지와 함께 쓰므로 상품 이름·가격·연도를 넣지 않는다. 홈 제목이나 별 그림을 바꾸면 `python -B scripts/build_harujido_web_og_image.py`로 다시 만든다. 같은 주소로 저장된 옛 썸네일이 남지 않도록 다섯 페이지의 이미지 주소 끝 `?v=` 값도 함께 바뀐다. 문구나 이미지를 바꿔 배포한 뒤에는 신년 페이지처럼 카카오톡의 URL 메타정보 캐시를 초기화한다. `/`, `/samples`, `/invite/`, `/terms`, `/privacy`를 각각 입력한다.
+
+제목(`.serif`)을 바꾸면 명조 글꼴을, 본문에 새 글자를 쓰면 기본 글꼴을 다시 만든다. 별 그림은 [별 목록](https://github.com/brettonw/YaleBrightStarCatalog)의 `bsc5-short.json`으로 다시 만든다. 화면은 마지막 명령으로 검사한다.
+
+```bash
+.venv/bin/python -B scripts/build_harujido_web_font.py --serif-only
+.venv/bin/python -B scripts/build_harujido_web_font.py --pretendard /path/to/PretendardVariable.ttf
+.venv/bin/python -B scripts/build_harujido_star_chart.py --catalogue /path/to/bsc5-short.json
+.venv/bin/python -B scripts/check_harujido_web_home_browser.py --output /tmp/harujido-home
+```
+
 ### 해시계 페이지와 카드
 
 `/sundial`은 생년월일, 정확한 시각, 도시로 시계 시각과 해시계 시각(진태양시)의 시진·시주·일주를 비교한다. `POST /api/sundial`은 같은 출처에서 CSRF 검증을 거친 `birth_date`, `birth_time`, `timezone`, `solar_longitude`와 선택적인 `birth_calendar`, `birth_leap_month`만 받는다. 도시 이름은 보내지 않는다. 입력과 결과를 저장하지 않으며 기존 프로필을 읽거나 바꾸지 않는다. 도시 목록은 홈과 함께 `birth-cities.js`를 쓴다.
@@ -114,6 +129,8 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 
 ### 별자리 페이지와 카드
 
+`HARUJIDO_WEB_STARS_ENABLED`가 정확히 `1`일 때만 공개한다. 기본값은 꺼짐이다. 꺼져 있으면 `/stars`는 404이고 사이트맵에 없으며, 홈 카드는 링크 없이 `준비 중`으로 남고 개인정보 처리방침에도 나오지 않는다. 켜면 네 곳이 함께 바뀐다. 전용 CSS·스크립트·글꼴·배너 파일(`/assets/`)은 플래그와 무관하게 주소를 알면 열린다.
+
 `/stars`는 양력이나 한국 음력 생일로 『숙요경』의 27수 가운데 하나를 찾는다. 계산은 `stars.js`가 브라우저에서만 하며 날짜와 결과를 서버로 보내거나 저장하지 않는다. 그냥 열거나 별자리를 찾을 때는 `GET /api/session`을 호출하지 않는다. 공유 링크(`?ref=share`)로 열었을 때, 채널 링크(`?c=`)로 들어와 별자리를 찾았을 때, 카드를 저장·공유하거나 링크를 복사할 때만 집계용 세션을 만든다. 음력 표와 날짜 검사는 `birth-calendar.js`를 함께 쓴다. 양력은 1900년 1월 31일(음력 1900년 1월 1일)부터 찾을 수 있다.
 
 풀이와 별 그림은 `star_mansions.json`에 두고 서버가 HTML에 싣는다. 자바스크립트가 꺼져 있어도 풀이 27개를 읽을 수 있다. 계산 규칙, 윤달 기준, 원문, 간략하게 그린 별은 [출처 기록](../docs/STAR_SOURCES.md)에 있다. 풀이나 그림을 고치면 함께 고친다.
@@ -129,7 +146,7 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 
 ### 검색 엔진 안내
 
-`/robots.txt`는 `/api/`를 제외하고 `/sitemap.xml`을 알린다. 사이트맵에는 공개 페이지(`/`, `/sundial`, `/2027`, `/yut`, `/stars`, `/samples`, `/terms`, `/privacy`)만 둔다. 초대와 고민 프리뷰는 넣지 않으며 기존 `noindex`를 유지한다. 주소는 `HARUJIDO_WEB_PUBLIC_ORIGIN`을 기준으로 만든다.
+`/robots.txt`는 `/api/`를 제외하고 `/sitemap.xml`을 알린다. 사이트맵에는 공개 페이지(`/`, `/sundial`, `/2027`, `/yut`, `/samples`, `/terms`, `/privacy`)만 둔다. `/stars`는 `HARUJIDO_WEB_STARS_ENABLED=1`일 때만 넣는다. 초대와 고민 프리뷰는 넣지 않으며 기존 `noindex`를 유지한다. 주소는 `HARUJIDO_WEB_PUBLIC_ORIGIN`을 기준으로 만든다.
 
 ## 계측 계약
 
@@ -234,7 +251,7 @@ D7 재방문율은 세션 기록이 있는 사본에서 `python web/retention_re
 
 | 버전 라벨 | 상품 | 관심 표시 대상 |
 | --- | --- | --- |
-| `new_year_2027_v1` | 2027 신년 리포트 14쪽 PDF | 14,900원에 대한 관심 |
+| `new_year_2027_v1` | 2027 신년 리포트 15쪽 PDF | 14,900원에 대한 관심 |
 | `precise_topic_v1` | 종합 정밀 풀이 | 샘플 내용 |
 | `single_question_v1` | 한 주제 정밀 풀이 (5종) | 샘플 내용 |
 
@@ -285,8 +302,9 @@ SQLite 스키마 버전 2에서 `campaign_feedback`에 한국 날짜, 캠페인 
 | --- | --- |
 | `HARUJIDO_WEB_INTEGRATED_ENABLED` | 통합 탭·결과 이미지·`GET /api/readings/integrated` |
 | `HARUJIDO_WEB_BIRTH_LOCATION_ENABLED` | 위치 기반 점성술 풀이에 쓰는 출생 도시·위도·경도 쌍 입력·저장 |
+| `HARUJIDO_WEB_STARS_ENABLED` | [별자리 페이지](#별자리-페이지와-카드) `/stars`와 홈 카드 링크, 사이트맵 항목 |
 
-설정은 앱 생성 시 읽고 서로 독립적이다. 빈 값·`0`·`false`는 활성화하지 않는다. Python 앱 설정 주입 시 각각 `INTEGRATED_ENABLED=True`, `BIRTH_LOCATION_ENABLED=True`를 명시한다. 켜면 해당 앱의 등록 사용자에게 제공되며 결제·유료 권한 검사가 아니다.
+설정은 앱 생성 시 읽고 서로 독립적이다. 빈 값·`0`·`false`는 활성화하지 않는다. Python 앱 설정 주입 시 각각 `INTEGRATED_ENABLED=True`, `BIRTH_LOCATION_ENABLED=True`를 명시한다. 별자리 페이지는 `STARS_ENABLED=True`이며 켜면 누구나 볼 수 있다. 나머지 둘은 켜면 해당 앱의 등록 사용자에게 제공되며 결제·유료 권한 검사가 아니다.
 
 통합 비활성 시 세션 유무와 관계없이 API는 404이고 엔진을 호출하지 않는다. 비활성 화면 계측도 거절한다. 위치 비활성 시 `birthplace_text`, `latitude`, `longitude`를 포함한 저장은 빈 문자열·null도 거절한다. 기존 위치를 조회·일반 수정으로 자동 삭제하지는 않으며 명시적 정보 삭제는 위치와 세션 연결 기록까지 제거한다. 사주의 진태양시 옵션은 이 플래그와 독립적이다. 시각 미상인 기존 프로필을 수정할 때도 저장된 보정 선택과 경도를 유지한다. 정확한 시각을 입력하면 해당 설정으로 풀이한다. 보정을 켰을 때만 프로필에 `solar_longitude`를 저장한다. 위치 저장이 꺼져 있으면 비교에 쓸 도시 선택은 현재 페이지에서만 유지한다. 시계 시각 기준으로 저장한 프로필을 다시 열 때 시간대에서 도시나 경도를 추정하지 않는다.
 
@@ -333,7 +351,7 @@ HARUJIDO_EPHEMERIS_PATH=/path/to/de440s.bsp \
   .venv/bin/python -B scripts/check_harujido_web_money04_browser.py --output /tmp/harujido-money04
 ```
 
-웹 글꼴은 Pretendard Variable과 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. 재생성에 필요한 원본과 fonttools·brotli 버전은 `scripts/build_harujido_web_font.py`에서 확인한다. 첫 화면의 실제 전송량은 `python scripts/check_harujido_web_font_budget_browser.py`로 측정한다. 공통 OG 이미지 재생성은 `scripts/build_harujido_web_og_image.py`와 Playwright를 사용한다. 제3자 고지·출처를 유지한다. 프로젝트 자체 자료에는 루트 [LICENSE](../LICENSE)가 적용된다.
+웹 글꼴은 Pretendard Variable과 Noto Sans CJK KR의 OFL 고지를 함께 배포한다. 재생성에 필요한 원본과 fonttools·brotli 버전은 `scripts/build_harujido_web_font.py`에서 확인한다. 첫 화면의 실제 전송량은 `python scripts/check_harujido_web_font_budget_browser.py`로 측정한다. 공통 OG 이미지 재생성은 `scripts/build_harujido_web_og_image.py`와 Playwright·Pillow를 사용한다. 제3자 고지·출처를 유지한다. 프로젝트 자체 자료에는 루트 [LICENSE](../LICENSE)가 적용된다.
 
 ## 개인정보 처리방침과 운영자 정보
 
@@ -343,7 +361,7 @@ HARUJIDO_EPHEMERIS_PATH=/path/to/de440s.bsp \
 `HARUJIDO_WEB_PUBLIC_ORIGIN`을 설정하면 시작 시 아래 환경변수 6개에 모두 유효한 한 줄 값이 필요합니다. 빈 값, 항목명만 나열한 사업자 정보, 자리표시자, WHOIS 프라이버시 프록시 주소는 거부합니다. 공개 origin을 설정하지 않은 환경에서는 빈 값을 “미기재 — 운영 전 입력 예정”으로 표시합니다. 입력값은 HTML에서 이스케이프합니다.
 
 - `HARUJIDO_WEB_OPERATOR_NAME`: 운영자 이름
-- `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`: 상호·대표자·사업자등록번호·주소 (하나의 자유 형식 문자열)
+- `HARUJIDO_WEB_OPERATOR_BUSINESS_INFO`: 상호·대표자·사업자등록번호·주소 (하나의 자유 형식 문자열). 값을 바꾸면 [배포 점검](../docs/WEB_LAUNCH.md#6-공개-직후-확인)으로 기본 글꼴에 없는 글자가 있는지 확인합니다.
 - `HARUJIDO_WEB_PRIVACY_OFFICER`: 개인정보 보호책임자
 - `HARUJIDO_WEB_PRIVACY_CONTACT`: 권리 요청·문의 연락처
 - `HARUJIDO_WEB_HOSTING_INFO`: 호스팅·CDN 업체와 서버 국가

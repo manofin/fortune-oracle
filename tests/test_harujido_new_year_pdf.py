@@ -41,7 +41,7 @@ def test_synthetic_adult_samples(name, profile):
     assert "<h2>현재 대운과 인생의 위치</h2>" in sheet(output, "dayun")
     assert bundle["ziwei"]["status"] == "ready"
     assert len(bundle["ziwei"]["palaces"]) == 12
-    assert output.count('<section class="sheet') == 14
+    assert output.count('<section class="sheet') == 15
     board = sheet(output, "ziwei-board")
     assert board.count("data-branch=") == 12 and "<button" not in board
     assert "2027년 유년" in board and output.index(board) < output.index(sheet(output, "ziwei-year"))
@@ -92,6 +92,49 @@ def test_annual_span_and_actions(bundle):
         assert f"<td>{escape(expected)}<br>" in row
     assert [text.split("에 ", 1)[0] for text in followups] == ["2월", "3월"]
     assert set(pdf.MONTH_FOLLOWUP) == set(pdf.MONTH_PRACTICE)
+    actions = [re.search(r"</span> \d+월에는 ([^<]+)", row)[1] for row in rows]
+    assert len(set(actions)) == 12
+
+
+def test_timing_sheet_states_its_rule_and_the_year_of_january(bundle):
+    page = sheet(pdf.render_new_year_html(bundle), "timing")
+    assert page.count("<li") == 12 and page.count("’28 1월") == 1 and "<li>1월" not in page
+    assert page.count('class="period-card"') == len(bundle["timing"])
+    assert "태어난 날과 대운의 아래 글자가 이달과 육합·충을 이룰 때, 태어난 날과 이달이 같은 글자로 겹칠 때" in page
+    assert "태어난 날의 글자가 든 삼합을 이달 글자가 완성할 때예요." in page
+    assert "사건이나 결과를 예측하지 않아요." in page
+
+
+@pytest.mark.parametrize("birth_date,clock,gender,year,text", (
+    ("1990-02-17", "12:00", "male", 2027, "해당하는 달이 모두 점검할 때와 겹쳐, 근거를 그쪽에 함께 적었어요."),
+    ("2002-02-21", "02:00", "male", 2027, ""),
+    ("1980-09-16", "", "unknown", 2028, "내 사주와 글자가 맞닿는"),
+))
+def test_timing_and_actions_on_charts_found_in_review(birth_date, clock, gender, year, text):
+    profile = dict(birth_date=birth_date, birth_time=clock, unknown_time=not clock, gender=gender, timezone="Asia/Seoul")
+    bundle = pdf.assemble_new_year_report(profile, year=year, allow_partial=True)
+    assert text in sheet(pdf.render_new_year_html(bundle), "timing")
+    assert len({month["action"] for month in bundle["monthly"]["months"]}) == 12
+
+
+def test_output_files_must_not_overwrite_each_other(tmp_path, capsys):
+    path = str(tmp_path / "report.pdf")
+    with pytest.raises(SystemExit):
+        pdf.main(["--birth-date", "1990-06-15", "--unknown-time", "--output", path, "--calendar-out", path])
+    assert "서로 다른 경로" in capsys.readouterr().err and not list(tmp_path.iterdir())
+
+
+def test_calendar_option_writes_the_marked_months_only(tmp_path, monkeypatch, bundle):
+    monkeypatch.setattr(pdf, "render_pdf_from_html", lambda html, path, **_: path.write_bytes(b"pdf"))
+    monkeypatch.setattr(pdf, "validate_pdf_bytes", lambda *_, **__: {})
+    first, second = tmp_path / "a.ics", tmp_path / "b.ics"
+    for path in (first, second):
+        pdf._report_files(bundle, tmp_path / "report.pdf", calendar_out=path)
+    text = first.read_bytes().decode()
+    assert text.count("BEGIN:VEVENT") == len(bundle["timing"])
+    uids = [set(re.findall("UID:(.*)", path.read_bytes().decode())) for path in (first, second)]
+    assert not uids[0] & uids[1]
+    assert bundle["profile"]["birth_date"].replace("-", "") not in text
 
 
 def _assert_personal_pages_differ(left, right):
@@ -215,7 +258,7 @@ def test_cover_cross_summary_privacy_and_notices(bundle):
     assert "이 리포트의 구성" in toc and "1부 성향" in toc and "2부 시기" in toc
     assert re.findall(r"<li>(.*?)</li>", toc) == [
         "한눈에 보기", "원국 요약", "자미두수 12궁 명반", "자미두수 유년과 격국", "기질", "관계", "일과 공부", "돈과 시간",
-        "현재 대운", "2027년 12개월 흐름", "분기별 실천 메모", "계산 근거", "용어와 한계",
+        "현재 대운", "힘을 모을 때와 점검할 때", "2027년 12개월 흐름", "분기별 실천 메모", "계산 근거", "용어와 한계",
     ]
     assert re.findall(r'<section class="sheet chapter"[^>]*>.*?<h2>(.*?)</h2>', html, re.S) == [
         "기질", "관계", "일과 공부", "돈과 시간",
@@ -278,6 +321,10 @@ def test_unknown_clock_keeps_honest_limits():
     html = pdf.render_new_year_html(bundle)
     assert "<th scope=\"col\">시주</th>" not in html
     assert html.count('<section class="sheet') == 12
+    assert "<li>돈과 시간</li>" not in sheet(html, "cover")
+    assert 'id="resources"' not in html
+    assert "계산 근거 없음" not in html
+    assert "돈과 시간은 계산 근거가 없어 뺐어요." in sheet(html, "overview")
     assert "자미두수 12궁 명반" not in html
     assert bundle["ziwei"]["reason"] in html
     assert "13:37" not in html
@@ -330,10 +377,36 @@ def test_cover_discloses_missing_gender_and_ephemeris():
 def test_unknown_clock_on_solar_term_boundary_only_claims_confirmed_pillars():
     bundle = pdf.assemble_new_year_report({"birth_date": "1990-06-06", "unknown_time": True}, allow_partial=True)
     assert set(bundle["eight_char"]) == {"year", "day"}
-    cover = sheet(pdf.render_new_year_html(bundle), "cover")
+    html = pdf.render_new_year_html(bundle)
+    assert html.count('<section class="sheet') == 11
+    cover = sheet(html, "cover")
+    assert "<li>일과 공부</li>" not in cover and "<li>돈과 시간</li>" not in cover
+    assert 'id="work"' not in html and 'id="resources"' not in html
+    assert "일과 공부, 돈과 시간은 계산 근거가 없어 뺐어요." in sheet(html, "overview")
     assert "출생시각 미상으로 시주를 제외했습니다." in cover
     assert "절기 경계가 겹쳐 확인된 년주·일주만으로 계산했습니다." in cover
     assert "3주 기준" not in cover
+
+
+@pytest.mark.parametrize("profile,expected_pages", [
+    ({"birth_date": "1990-06-15", "unknown_time": True, "gender": "male"}, 12),
+    ({"birth_date": "1990-06-06", "unknown_time": True}, 11),
+])
+def test_report_files_validates_dynamic_partial_page_count(monkeypatch, tmp_path, profile, expected_pages):
+    bundle = pdf.assemble_new_year_report(profile, allow_partial=True)
+    rendered = {"pages": expected_pages}
+
+    def fake_render(_html, pdf_path, *, preview_dir=None):
+        pdf_path.write_bytes(_pdf_fixture(count=rendered["pages"], content=b"BT (ok) Tj ET"))
+        return {"external_requests": 0}
+
+    monkeypatch.setattr(pdf, "render_pdf_from_html", fake_render)
+    qa = pdf._report_files(bundle, tmp_path / "partial.pdf")
+    assert qa["passed"] is True and qa["pages"] == expected_pages
+
+    rendered["pages"] = 13
+    with pytest.raises(ValueError, match=f"{expected_pages}~{expected_pages}"):
+        pdf._report_files(bundle, tmp_path / "wrong.pdf")
 
 
 @pytest.mark.parametrize("date,leap,solar,label", [

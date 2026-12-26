@@ -95,6 +95,8 @@ curl -sS "$ORIGIN/privacy" | grep -c '미기재'                                
 
 스크립트는 가상 성인 프로필로 다섯 체계가 모두 통합 풀이에 쓰였는지, 오늘 풀이와 명식이 계산되는지 확인한다. 점검에 실패해도 프로필 삭제를 시도한다. 삭제까지 모두 성공해야 종료 코드 0을 반환한다. 질문 시각용 `/api/qimen`은 기본적으로 404를 기대한다. 이 API도 공개한 경우에만 `--expect-qimen`을 붙인다.
 
+마지막으로 운영 홈의 글자가 모두 기본 글꼴(`pretendard-core.woff2`)에 있는지 대조한다. 하단 사업자 정보는 서버 설정에만 있어 저장소의 검사로는 알 수 없고, 빠진 글자가 하나라도 있으면 처음 온 방문자가 120~150KB짜리 글꼴을 더 받는다. 빠진 글자가 나오면 그 글자가 든 일반 낱말을 `scripts/build_harujido_web_font.py`의 `ADDRESS_WORDS`에 더하고 글꼴을 다시 만든다. 실제 상호나 주소는 저장소에 적지 않는다. 사업자 정보를 바꾼 뒤에도 다시 점검한다.
+
 휴대폰에서 직접 확인한다.
 
 1. Android Chrome: 메뉴의 **홈 화면에 추가** 또는 **앱 설치**가 보이고, 설치 후 어두운 바탕(`#141B1E`)에 오방색 나침반이 있는 아이콘으로 주소창 없이 열린다.
@@ -104,14 +106,26 @@ curl -sS "$ORIGIN/privacy" | grep -c '미기재'                                
 
 ### 신년 미리보기 배포 기록
 
-`/2027`을 1쪽 우선(다온)에서 11쪽 우선(서준)으로 전환할 때 **실제 서비스 전환 시각(KST)과 전후 배포 SHA**를 운영 배포 기록과 해당 PR에 남긴다. 위 점검에서 `/healthz`의 버전이 일치하면 아래 명령으로 미리보기를 열지 않고 첫 쪽을 확인한다. 출력은 확인 시각이므로 나중에 재실행한 날짜나 PR 병합일로 전환일을 대신하지 않는다.
+`/2027` 미리보기의 첫 쪽을 12개월 흐름에서 주요 시기로 바꿀 때 **실제 서비스 전환 시각(KST)과 전후 배포 SHA**를 운영 배포 기록과 해당 PR에 남긴다. 위 점검에서 `/healthz`의 버전이 일치하면 아래 명령으로 미리보기를 열지 않고 첫 쪽을 확인한다. 출력은 확인 시각이므로 나중에 재실행한 날짜나 PR 병합일로 전환일을 대신하지 않는다.
 
 ```bash
-curl -fsS "$ORIGIN/2027" | grep -F 'id="pick-9" name="preview-page" checked' >/dev/null &&
-  printf '%s  %s  /2027  11쪽 우선 확인\n' "$(TZ=Asia/Seoul date -Iseconds)" "$COMMIT"
+page=$(curl -fsS "$ORIGIN/2027") &&
+  grep -qF 'id="pick-11" name="preview-page" checked' <<<"$page" &&
+  grep -qF '11쪽 <span>주요 시기</span>' <<<"$page" &&
+  printf '%s  %s  /2027  주요 시기 우선 확인\n' "$(TZ=Asia/Seoul date -Iseconds)" "$COMMIT"
 ```
 
-전환일과 원복 등으로 버전이 섞인 날을 제외하고 전후 각각 온전한 한국 날짜로 [클릭 시험 보고](../web/README.md#클릭-시험-보고)를 실행한다. `new_year_2027_v1`의 열람 수와 관심 수, 관심/열람 비율을 비교한다. 열람은 브라우저 세션당 하루 한 번이며 쪽별 조회는 세지 않는다. 예시 인물과 안내 문구도 함께 바뀌므로 결과를 순서만의 효과로 해석하지 않는다.
+전환일과 원복 등으로 버전이 섞인 날을 제외하고 전후 각각 온전한 한국 날짜로 [클릭 시험 보고](../web/README.md#클릭-시험-보고)를 실행한다. `new_year_2027_v1`의 열람 수와 관심 수, 관심/열람 비율을 비교한다. 열람은 브라우저 세션당 하루 한 번이며 쪽별 조회는 세지 않는다. 리포트 구성과 안내 문구도 함께 바뀌므로 결과를 첫 쪽만의 효과로 해석하지 않는다.
+
+### 별자리 페이지 공개
+
+`runtime.env`에 `HARUJIDO_WEB_STARS_ENABLED=1`을 넣고 `systemctl --user restart harujido-web`으로 다시 시작한다. 값을 지우고 다시 시작하면 비공개로 돌아간다. 처리방침에 별자리 페이지 항목이 함께 나타나므로 `HARUJIDO_WEB_PRIVACY_EFFECTIVE_DATE`도 확인한다. `/stars` 확인도 페이지 조회에 포함된다.
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' "$ORIGIN/stars"      # 공개 200, 비공개 404
+curl -sS "$ORIGIN/sitemap.xml" | grep -c "$ORIGIN/stars<"      # 공개 1, 비공개 0
+curl -sS "$ORIGIN/" | grep -c 'href="/stars"'                  # 공개 1, 비공개 0
+```
 
 ## 7. 운영 중
 

@@ -61,7 +61,7 @@ def test_common_og_html_uses_configured_origin_without_session_or_query(tmp_path
     data = Metadata(html)
     assert data.canonical == data.meta["og:url"] == "https://harujido.example/"
     assert data.meta["og:type"] == "website" and data.meta["og:locale"] == "ko_KR"
-    assert data.meta["og:image"] == "https://harujido.example/assets/share/harujido-og.png"
+    assert data.meta["og:image"].startswith("https://harujido.example/assets/share/harujido-og.png?v=")
     assert data.meta["og:site_name"] == "하루지도"
     assert data.meta["twitter:image"] == data.meta["og:image"]
     assert data.meta["og:image:width"] == "1200" and data.meta["og:image:height"] == "630"
@@ -87,7 +87,7 @@ def test_common_og_html_uses_configured_origin_without_session_or_query(tmp_path
         assert db.execute("SELECT count(*) FROM metric_receipts").fetchone()[0] == 0
         assert [tuple(r) for r in db.execute("SELECT event, view, count FROM metric_counts")] == [
             ("anonymous_page_view", "home", 1)]
-    image = client.get("/assets/share/harujido-og.png")
+    image = client.get(data.meta["og:image"].removeprefix("https://harujido.example"))
     assert image.status_code == 200 and image.mimetype == "image/png"
     assert image.data[:8] == b"\x89PNG\r\n\x1a\n"
     assert struct.unpack(">II", image.data[16:24]) == (1200, 630)

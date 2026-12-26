@@ -7,9 +7,10 @@ import subprocess
 
 from fontTools.ttLib import TTFont
 from korean_lunar_calendar import KoreanLunarCalendar
+import pytest
 
 from _harujido_paths import repo_path
-from test_harujido_web import app, session  # noqa: F401  (pytest fixture; also adds web/ to the path)
+from test_harujido_web import app as closed_app, session  # noqa: F401  (pytest fixture; also adds web/ to the path)
 from harujido_web import metrics, service, stars
 from metrics_report import read_counts
 
@@ -20,6 +21,12 @@ ORDER = "角亢氐房心尾箕斗女虛危室壁奎婁胃昴畢觜參井鬼柳�
 # Star counts given for the Chinese sky in the commentary of volume 1.
 COUNTS = dict(zip(ORDER, (2, 4, 4, 4, 3, 9, 4, 6, 4, 2, 3, 2, 2, 16, 3, 3, 7, 8, 3, 10, 8, 5, 8, 7, 6, 22, 4), strict=True))
 SIMPLIFIED = {"星": 6, "張": 6, "翼": 12}
+
+
+@pytest.fixture
+def app(closed_app):  # noqa: F811
+    closed_app.config["STARS_ENABLED"] = True
+    return closed_app
 
 
 def run_rule(expression, value):
@@ -83,6 +90,20 @@ def test_figures_have_the_recorded_stars_and_disclose_what_is_simplified():
     assert all(star[2] < 2.5 for star in belt)
 
 
+def test_page_stays_closed_until_the_operator_opens_it(closed_app):  # noqa: F811
+    assert closed_app.config["STARS_ENABLED"] is False
+    client = closed_app.test_client()
+    for path in ("/stars", "/stars/"):
+        response = client.get(path)
+        assert response.status_code == 404 and response.json["error"] == "feature_unavailable"
+    assert not read_counts(closed_app.config["WEB_STORE"])
+    assert "/stars" not in client.get("/sitemap.xml").text + client.get("/").text
+    assert "별자리 페이지" not in client.get("/privacy").text
+    headers = {**session(client), "Origin": "http://localhost"}
+    for event in ("shared_link_visit", "share_requested"):
+        assert client.post("/api/events", headers=headers, json={"event": event, "view": metrics.STARS}).status_code == 400
+
+
 def test_page_is_public_and_readable_without_a_session_or_script(app):
     client = app.test_client()
     for path in ("/stars", "/stars/"):
@@ -103,6 +124,7 @@ def test_page_is_public_and_readable_without_a_session_or_script(app):
     assert all(url.replace("&", "&amp;") in page for url in stars.SOURCES.values())
     assert client.get("/assets/share/stars.png").status_code == 200
     assert "http://localhost/stars</loc>" in client.get("/sitemap.xml").text
+    assert "별자리 페이지에 입력한 생년월일은 브라우저에서만" in client.get("/privacy").text
     assert {(r["view"], r["count"]) for r in read_counts(app.config["WEB_STORE"])} == {("stars_v1", 2)}
 
 

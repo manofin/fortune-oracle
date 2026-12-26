@@ -3,6 +3,36 @@
 from playwright.sync_api import expect
 
 
+def settle(page):
+    """Wait for fonts and finite transitions, so colours and positions are measured at rest."""
+    page.evaluate("""async () => {
+        await document.fonts.ready;
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const running = () => document.getAnimations().filter(animation => animation.playState === 'running'
+            && Number.isFinite(animation.effect.getComputedTiming().endTime));
+        while (running().length) await Promise.allSettled(running().map(animation => animation.finished));
+    }""")
+
+
+def wait_for_scroll_end(page):
+    """Wait until the page has kept its position for ten frames."""
+    page.evaluate("""() => new Promise(done => {
+      let last = scrollY, still = 0;
+      const frame = () => {
+        still = scrollY === last ? still + 1 : 0;
+        last = scrollY;
+        if (still < 10) requestAnimationFrame(frame); else done();
+      };
+      requestAnimationFrame(frame);
+    })""")
+
+
+def open_free_entry(page):
+    """Follow the introduction's second button to the inline birth form."""
+    page.locator('.hero-copy a[href="#free"]').click()
+    expect(page.locator("#free")).to_be_in_viewport()
+
+
 def open_birth_form(page):
     card = page.locator("#profile-card")
     if card.is_visible():

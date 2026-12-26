@@ -222,7 +222,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    with preview() as base, sync_playwright() as playwright:
+    with preview(STARS_ENABLED=True) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         for width, height, scheme in ((320, 640, "dark"), (390, 844, "light"), (1280, 900, "light")):
             with browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme,
