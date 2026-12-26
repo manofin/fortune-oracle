@@ -1302,3 +1302,201 @@ def test_systemd_units_and_env_template_contracts():
     assert unit_timeouts["check"] > lock + alert
     assert int(env_values["HARUJIDO_BACKUP_RETENTION_DAYS"]) <= 28
     assert int(env_values["HARUJIDO_BACKUP_MAX_RETENTION_DAYS"]) <= 29
+
+
+def test_unmapped_root_overflow_uid_and_userns_prefix_trust(tmp_path, monkeypatch):
+    import stat as stat_mod
+
+    orig_read_text = Path.read_text
+
+    def fake_read(mapping: str, overflow: str = "65534\n"):
+        def read_text(self, *args, **kwargs):
+            if str(self) == "/proc/self/uid_map":
+                return mapping
+            if str(self) == "/proc/sys/kernel/overflowuid":
+                return overflow
+            return orig_read_text(self, *args, **kwargs)
+        return read_text
+
+    # Only exact single-UID mapping (uid uid 1) for uid != overflowuid returns overflow.
+    for rejected_map in (
+        "         0          0 4294967295\n",
+        "         0     100000      65536\n",
+        "      1000       1000          1\n     65534      65534          1\n",
+        "         1          1      65534\n",
+        "     1_000       1000          1\n",
+        "4294967296       1000          1\n",
+        "      1000       1000          0\n",
+    ):
+        monkeypatch.setattr(Path, "read_text", fake_read(rejected_map))
+        assert pull_mod._unmapped_root_overflow_uid(1000) is None
+
+    monkeypatch.setattr(Path, "read_text", fake_read("      1000       1000          1\n"))
+    assert pull_mod._unmapped_root_overflow_uid(1000) == 65534
+
+    # High #2: uid == overflowuid must hard-fail path validation, not fall back to regular uid match.
+    orig_getuid = os.getuid
+    monkeypatch.setattr(Path, "read_text", fake_read("     65534      65534          1\n", "65534\n"))
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._unmapped_root_overflow_uid(65534)
+    monkeypatch.setattr(pull_mod.os, "getuid", lambda: 65534)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/home/nobody/backup"), require_owner_only_leaf=False)
+    monkeypatch.setattr(pull_mod.os, "getuid", orig_getuid)
+
+    # Medium: partial root map with uid == overflowuid or unreadable uid_map must fail closed.
+    monkeypatch.setattr(Path, "read_text", fake_read("         0          0          1\n     65534       1000          1\n", "65534\n"))
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._unmapped_root_overflow_uid(65534)
+    monkeypatch.setattr(pull_mod.os, "getuid", lambda: 65534)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/home/nobody/backup"), require_owner_only_leaf=False)
+    monkeypatch.setattr(pull_mod.os, "getuid", orig_getuid)
+
+    def unreadable_uid_map(self, *args, **kwargs):
+        if str(self) == "/proc/sys/kernel/overflowuid":
+            return "65534\n"
+        if str(self) == "/proc/self/uid_map":
+            raise PermissionError("synthetic unreadable uid_map")
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", unreadable_uid_map)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._unmapped_root_overflow_uid(1000)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/home/user/backup"), require_owner_only_leaf=False)
+
+    def missing_overflow_file(self, *args, **kwargs):
+        if str(self) == "/proc/sys/kernel/overflowuid":
+            raise FileNotFoundError("synthetic missing overflowuid")
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", missing_overflow_file)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._unmapped_root_overflow_uid(1000)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/home/user/backup"), require_owner_only_leaf=False)
+
+    def missing_uid_map_file(self, *args, **kwargs):
+        if str(self) == "/proc/sys/kernel/overflowuid":
+            return "65534\n"
+        if str(self) == "/proc/self/uid_map":
+            raise FileNotFoundError("synthetic missing uid_map")
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", missing_uid_map_file)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._unmapped_root_overflow_uid(1000)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/home/user/backup"), require_owner_only_leaf=False)
+
+    # Medium: root-unmapped userns with overflowuid=0 or unreadable overflowuid must fail closed.
+    monkeypatch.setattr(Path, "read_text", fake_read("      1000       1000          1\n", "0\n"))
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._unmapped_root_overflow_uid(1000)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/home/user/backup"), require_owner_only_leaf=False)
+
+    def unreadable_overflow(self, *args, **kwargs):
+        if str(self) == "/proc/self/uid_map":
+            return "      1000       1000          1\n"
+        if str(self) == "/proc/sys/kernel/overflowuid":
+            raise OSError("synthetic unreadable sysctl")
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", unreadable_overflow)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._unmapped_root_overflow_uid(1000)
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/home/user/backup"), require_owner_only_leaf=False)
+    monkeypatch.setattr(Path, "read_text", orig_read_text)
+
+    def stat_with(mode: int, uid: int, gid: int = 0) -> os.stat_result:
+        return os.stat_result((mode, 1, 1, 1, uid, gid, 4096, 0, 0, 0))
+
+    assert pull_mod._is_trusted_ancestor(stat_with(stat_mod.S_IFDIR | 0o755, 65534), 1000, overflow_uid=None) is False
+    assert pull_mod._is_trusted_ancestor(stat_with(stat_mod.S_IFDIR | 0o755, 65534), 1000, overflow_uid=65534) is True
+    assert pull_mod._is_trusted_ancestor(stat_with(stat_mod.S_IFDIR | 0o1777, 65534), 1000, overflow_uid=65534) is True
+    assert pull_mod._is_trusted_ancestor(stat_with(stat_mod.S_IFDIR | 0o777, 65534), 1000, overflow_uid=65534) is False
+
+    base = _make_private_dir(tmp_path / "userns")
+    leaf = _make_private_dir(base / "leaf")
+    monkeypatch.setattr(pull_mod, "_unmapped_root_overflow_uid", lambda _uid: 65534)
+    uid = os.getuid()
+    orig_fstat = os.fstat
+    orig_open = os.open
+    orig_close = os.close
+    fake_fds: dict[int, os.stat_result] = {}
+
+    def make_chain_scenario(owner_by_name: dict[str, tuple[int, int]]):
+        fake_fds.clear()
+        seq = iter(range(10000, 10030))
+
+        def fake_open(path, flags, *args, **kwargs):
+            name = str(path)
+            fd = next(seq)
+            mode, owner = owner_by_name.get(name, (stat_mod.S_IFDIR | 0o700, uid))
+            fake_fds[fd] = stat_with(mode, owner, os.getgid() if owner == uid else 65534)
+            return fd
+
+        def fake_fstat(fd):
+            if fd in fake_fds:
+                return fake_fds[fd]
+            return orig_fstat(fd)
+
+        def fake_close(fd):
+            if fd in fake_fds:
+                fake_fds.pop(fd, None)
+                return None
+            return orig_close(fd)
+
+        monkeypatch.setattr(pull_mod.os, "open", fake_open)
+        monkeypatch.setattr(pull_mod.os, "fstat", fake_fstat)
+        monkeypatch.setattr(pull_mod.os, "close", fake_close)
+
+    # Allowed: system prefix / and /home owned by 65534, user tree owned by uid.
+    make_chain_scenario({"/": (stat_mod.S_IFDIR | 0o755, 65534), "home": (stat_mod.S_IFDIR | 0o755, 65534)})
+    safe, fd = pull_mod._open_dir_chain_fd(Path("/home/user/sub/backup"), require_owner_only_leaf=True)
+    pull_mod.os.close(fd)
+    assert safe == Path("/home/user/sub/backup")
+
+    # Rejected (High #1): non-allowlisted /tmp/attacker owned by 65534.
+    make_chain_scenario({
+        "/": (stat_mod.S_IFDIR | 0o755, 65534),
+        "tmp": (stat_mod.S_IFDIR | 0o1777, 65534),
+        "attacker": (stat_mod.S_IFDIR | 0o755, 65534),
+    })
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/tmp/attacker/backup"), require_owner_only_leaf=True)
+
+    # Rejected (High #1): non-allowlisted /home/otheruser owned by 65534.
+    make_chain_scenario({
+        "/": (stat_mod.S_IFDIR | 0o755, 65534),
+        "home": (stat_mod.S_IFDIR | 0o755, 65534),
+        "otheruser": (stat_mod.S_IFDIR | 0o755, 65534),
+    })
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/home/otheruser/backup"), require_owner_only_leaf=True)
+
+    # Rejected: overflow directory nested below user-owned directory.
+    make_chain_scenario({
+        "/": (stat_mod.S_IFDIR | 0o755, 65534),
+        "home": (stat_mod.S_IFDIR | 0o755, 65534),
+        "sub": (stat_mod.S_IFDIR | 0o755, 65534),
+    })
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/home/user/sub/backup"), require_owner_only_leaf=True)
+
+    # Rejected: overflow-owned leaf directory even with mode 0o700.
+    make_chain_scenario({
+        "/": (stat_mod.S_IFDIR | 0o755, 65534),
+        "home": (stat_mod.S_IFDIR | 0o755, 65534),
+        "backup": (stat_mod.S_IFDIR | 0o700, 65534),
+    })
+    with pytest.raises(pull_mod.BackupError, match="unsafe_path"):
+        pull_mod._open_dir_chain_fd(Path("/home/backup"), require_owner_only_leaf=True)
+
+    monkeypatch.setattr(pull_mod.os, "open", orig_open)
+    monkeypatch.setattr(pull_mod.os, "fstat", orig_fstat)
+    monkeypatch.setattr(pull_mod.os, "close", orig_close)
+    assert leaf.is_dir()
