@@ -41,6 +41,13 @@ def test_one_price_three_printed_pages_and_no_customer_data(app):
     assert re.findall(r'data-sample-interest="([^"]+)"', page) == [REPORT]
     for anchor in ("refund", "terms", "business", "privacy"):
         assert f'href="/terms#{anchor}"' in page
+    # The answer names what the page and the PDF really give, and claims no accuracy over a chatbot.
+    question = re.search(r'<section class="year-question".*?</section>', page, flags=re.S).group(0)
+    for detail in ("챗GPT에 사주를 물어보는 것과 무엇이 다른가요?", "잘못 계산할 수 있어요", "정해진 규칙으로 계산한 간지",
+                   "힘을 모을 때와 점검할 때", "15쪽 PDF", "캘린더 파일"):
+        assert detail in question, detail
+    assert not re.search(r"정확|틀려|틀립|진태양시|천체력|용신", question)
+    assert "좋은 달, 나쁜 달로 나누지 않아요." in page
     assert DATE["birth_date"] not in page and "2002년 9월 14일" not in page
     assert re.findall(r'/assets/2027/thumb-(\d+)\.webp', page) == ["11", "1", "2"]
     assert re.findall(r'<img src="/assets/2027/page-(\d+)\.webp"', page) == ["11", "1", "2"]

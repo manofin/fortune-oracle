@@ -256,6 +256,24 @@ def build_keyword_hanja(noto, output):
     print(f"{target.name} ({glyph_count} glyphs, {size:,} bytes): {unicode_ranges(points)}")
 
 
+def build_new_year(pretendard, output):
+    """Build the /2027 face: the few syllables outside the core and report faces that page already loads."""
+    if sha256(pretendard.read_bytes()).hexdigest() != PRETENDARD_SHA256:
+        raise ValueError("expected the original PretendardVariable.ttf from the v1.3.9 release")
+    sheet, dest = output / "new-year.css", output / "fonts/harujido-new-year.woff2"
+    points = ((characters([STATIC / "new-year.html"]) & HANGUL)
+              - cmap(STATIC / "fonts/pretendard-core.woff2") - cmap(STATIC / "fonts/pretendard-report.woff2"))
+    write_font(subset_font(pretendard, points), dest)
+    if (actual := cmap(dest)) != points:
+        raise ValueError(f"{dest.name}: missing {unicode_ranges(points - actual)}, extra {unicode_ranges(actual - points)}")
+    css, count = re.subn(r"(harujido-new-year\.woff2[^}]*unicode-range:)[^;]+;",
+                         lambda match: f"{match[1]}{unicode_ranges(points)};", sheet.read_text(encoding="utf-8"))
+    if count != 1:
+        raise ValueError("expected one Harujido New Year face in new-year.css")
+    sheet.write_text(css, encoding="utf-8")
+    print(f"{dest.name}: {len(points)} codepoints, {dest.stat().st_size:,} bytes")
+
+
 def build_yut(pretendard, noto, output):
     """Build the /yut face: its Hanja and every syllable outside the home's core face."""
     if sha256(pretendard.read_bytes()).hexdigest() != PRETENDARD_SHA256:
@@ -336,6 +354,8 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=STATIC, help="static directory for fonts/ and fonts.css")
     parser.add_argument("--keyword-hanja-only", action="store_true",
                         help="build only fonts/harujido-keyword-hanja.woff2 without touching fonts.css")
+    parser.add_argument("--new-year-only", action="store_true",
+                        help="build only fonts/harujido-new-year.woff2 and its range in new-year.css (needs --pretendard)")
     parser.add_argument("--yut-only", action="store_true",
                         help="build only fonts/harujido-yut.woff2 and its range in yut.css (needs --pretendard)")
     parser.add_argument("--stars-only", action="store_true",
@@ -350,6 +370,8 @@ def main():
             build_keyword_hanja(args.noto, args.output_dir)
         elif args.serif_only:
             build_serif(args.noto_serif, args.output_dir)
+        elif args.new_year_only:
+            build_new_year(args.pretendard, args.output_dir)
         elif args.yut_only:
             build_yut(args.pretendard, args.noto, args.output_dir)
         elif args.stars_only:
