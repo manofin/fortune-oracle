@@ -21,6 +21,7 @@ from hermes_ext.harujido.yongshen import calculate_yongshen
 from hermes_ext.harujido.natal_profile import build_natal_profile
 from hermes_ext.harujido.natal_marker_narrative import build_natal_marker_reading
 from hermes_ext.harujido.natal_markers import evaluate_natal_markers
+from hermes_ext.harujido.natal_relations import evaluate_natal_relations
 from hermes_ext.harujido.qimen_report import build_qimen_now_report
 from hermes_ext.harujido.ziwei_bridge import calculate_ziwei_chart
 from hermes_ext.harujido.ziwei_solar import resolve_ziwei_birth_clock
@@ -28,7 +29,8 @@ from hermes_ext.harujido.ziwei_report import build_ziwei_report
 
 from .chart_boundary import (
     ZIWEI_SOLAR_BASIS, ziwei_clock_limits,
-    free_dayun, free_natal_marker_reading, free_natal_markers, free_natal_summary, free_premium_intro,
+    free_dayun, free_natal_marker_reading, free_natal_markers, free_natal_relations,
+    free_natal_summary, free_premium_intro,
     free_qimen_now, free_seun, free_solar_time_correction, free_time_frame, free_ziwei,
 )
 from .concern_preview import build_concern_preview
@@ -439,6 +441,7 @@ def chart(profile, now=None):
         warnings = [*warnings, boundary_notice]
     natal_profile = build_natal_profile(result.eight_char)
     natal_markers = evaluate_natal_markers(result.eight_char)
+    natal_relations = evaluate_natal_relations(result.eight_char)
     confirmed = {key: result.eight_char[key] for key in natal_markers["coverage"]["available_positions"]}
     summary = build_natal_summary(confirmed, natal_profile, natal_markers, calculate_yongshen(confirmed))
     return {"ok": True, "computed": True, "pillars": result.eight_char,
@@ -447,6 +450,7 @@ def chart(profile, now=None):
             "natal_summary": free_natal_summary(summary),
             "natal_profile": natal_profile,
             "natal_markers": free_natal_markers(natal_markers),
+            "natal_relations": free_natal_relations(natal_relations),
             "natal_marker_reading": free_natal_marker_reading(build_natal_marker_reading(natal_markers)),
             **free,
             "time_frame": free_time_frame(dayun, free["dayun"], annual_contacts(result.eight_char.get("day")),

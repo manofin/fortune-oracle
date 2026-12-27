@@ -171,6 +171,37 @@ def test_free_chart_natal_markers_http_boundary(app, monkeypatch, birth_time):
     assert "private-marker-" not in response.text
 
 
+@pytest.mark.parametrize("birth_time", [PROFILE["birth_time"], ""], ids=["with-time", "unknown-time"])
+def test_free_natal_relations_http_boundary_and_private_field_stripping(app, monkeypatch, birth_time):
+    from hermes_ext.harujido.natal_relations import evaluate_natal_relations
+
+    client = app.test_client()
+    headers = session(client)
+    assert client.put("/api/profile", headers=headers, json={**PROFILE, "birth_time": birth_time}).status_code == 200
+
+    response = client.get("/api/chart", headers=headers)
+    assert response.status_code == 200 and response.is_json
+    chart = response.get_json()
+    expected = evaluate_natal_relations(chart["pillars"])
+    assert expected["rule_version"] == "natal-relations-v1"
+    assert chart["natal_relations"] == expected
+
+    def evaluate_with_private_fields(pillars):
+        dirty = evaluate_natal_relations(pillars)
+        dirty["future_detail"] = "private-relation-top"
+        dirty["coverage"]["future_note"] = "private-relation-coverage"
+        for item in dirty["items"]:
+            item["future_reading"] = "private-relation-item"
+        return dirty
+
+    monkeypatch.setattr(service, "evaluate_natal_relations", evaluate_with_private_fields)
+    app.extensions["harujido_reading_cache"].clear()
+    response = client.get("/api/chart", headers=headers)
+    assert response.status_code == 200 and response.is_json
+    assert response.get_json()["natal_relations"] == expected
+    assert "private-relation-" not in response.text
+
+
 def test_natal_marker_reading_title_validation_and_projection():
     from harujido_web import app as web_app
 
@@ -243,7 +274,8 @@ def test_free_chart_http_boundary(app, monkeypatch, birth_date, birth_time, empt
     chart = response.get_json()
     encoded = json.dumps(chart, ensure_ascii=False)
     assert set(chart) == {"ok", "computed", "text", "warnings", "pillars", "elements",
-                          "natal_marker_reading", "natal_markers", "natal_profile", "natal_summary", "dayun", "seun", "ziwei",
+                          "natal_marker_reading", "natal_markers", "natal_profile", "natal_relations",
+                          "natal_summary", "dayun", "seun", "ziwei",
                           "premium_intro", "solar_time_correction", "time_frame"}
     correction = chart["solar_time_correction"]
     assert correction["reason"] == "disabled" and correction["applied"] is False

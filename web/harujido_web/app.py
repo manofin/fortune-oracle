@@ -23,6 +23,7 @@ from werkzeug.exceptions import HTTPException
 
 from . import feedback, metrics, service, stars, yut
 from .chart_boundary import cacheable_time_frame, valid_premium_intro
+from hermes_ext.harujido.natal_pillars import is_valid_pillar
 from .storage import WebStore
 from .rate_limit import FixedWindowLimiter
 from .reading_cache import SessionReadingCache, profile_fingerprint
@@ -135,6 +136,58 @@ def _valid_marker_rule(rule):
     return _records(evidence, valid_match)
 
 
+_RELATION_SPEC = {
+    "tiangan_he": ("stem", "harmony", (2,)),
+    "tiangan_chong": ("stem", "clash", (2,)),
+    "liu_he": ("branch", "harmony", (2,)),
+    "san_he": ("branch", "harmony", (3,)),
+    "fang_he": ("branch", "harmony", (3,)),
+    "liu_chong": ("branch", "clash", (2,)),
+    "xing": ("branch", "friction", (2, 3)),
+    "po": ("branch", "friction", (2,)),
+    "hai": ("branch", "friction", (2,)),
+}
+
+
+def _valid_natal_relations(section, pillars):
+    coverage = section.get("coverage")
+    positions = ("year", "month", "day", "time")
+    available = [pos for pos in positions if is_valid_pillar(pillars.get(pos))]
+    if (not _version_one(section) or section.get("rule_version") != "natal-relations-v1"
+            or not isinstance(coverage, dict)
+            or coverage.get("available_positions") != available
+            or coverage.get("complete") is not (len(available) == 4)):
+        return False
+
+    seen_ids = set()
+    available_set = set(available)
+
+    def valid_item(item):
+        if not all(_nonempty_text(item.get(key)) for key in (
+            "id", "row", "group", "kind", "label", "short_label", "summary"
+        )):
+            return False
+        if item["id"] in seen_ids:
+            return False
+        spec = _RELATION_SPEC.get(item["kind"])
+        if spec is None or (item["row"], item["group"]) != spec[:2]:
+            return False
+        pos, chars, korean = item.get("positions"), item.get("chars"), item.get("chars_korean")
+        if (not _strings(pos) or not _strings(chars) or not _strings(korean)
+                or len(pos) not in spec[2] or len(chars) != len(pos) or len(korean) != len(pos)
+                or any(not _nonempty_text(ch) for ch in chars)
+                or any(not _nonempty_text(ko) for ko in korean)
+                or len(set(pos)) != len(pos) or not set(pos) <= available_set):
+            return False
+        char_index = 0 if item["row"] == "stem" else 1
+        if any(pillars[p][char_index] != ch for p, ch in zip(pos, chars, strict=True)):
+            return False
+        seen_ids.add(item["id"])
+        return True
+
+    return _records(section.get("items"), valid_item)
+
+
 def _integer_fields(record, *keys):
     return all(type(record.get(key)) is int for key in keys)
 
@@ -245,6 +298,7 @@ def _cacheable_chart(result):
         "natal_markers": lambda section: isinstance(section.get("coverage"), dict)
         and _strings(section["coverage"].get("available_positions"))
         and _records(section.get("rules"), _valid_marker_rule),
+        "natal_relations": lambda section: _valid_natal_relations(section, result["pillars"]),
         "natal_marker_reading": _valid_marker_reading,
         "solar_time_correction": _valid_solar_correction,
     }
