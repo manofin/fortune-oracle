@@ -172,6 +172,8 @@ def check(context, base, out, width, scheme):
     other.goto(base + "/privacy")
     other.evaluate("() => { const c = new BroadcastChannel('harujido-browser-state'); c.postMessage('profile-invalidated'); }")
     expect(result).to_be_hidden()
+    expect(page.locator(".ring-title")).to_have_text("스물일곱 별자리")
+    expect(page.locator(".ring-note")).to_have_text("보름을 기준으로 하루에 하나씩")
     expect(date).to_have_value("")
 
     # A session reply that arrives after the deletion must not bring the old token back.

@@ -30,7 +30,7 @@
   <script src="/assets/stars.js" defer></script>
 </head>
 {% macro drawing(star) -%}
-<svg viewBox="-120 -120 240 240" aria-hidden="true">{% for x1, y1, x2, y2 in star.segments %}<line x1="{{ x1 }}" y1="{{ y1 }}" x2="{{ x2 }}" y2="{{ y2 }}"/>{% endfor %}{% for x, y, r in star.dots %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ r }}"/>{% endfor %}</svg>
+<svg viewBox="{{ star.view_box }}"{% if star.narrow %} data-narrow{% endif %} aria-hidden="true">{% for x1, y1, x2, y2 in star.segments %}<line x1="{{ x1 }}" y1="{{ y1 }}" x2="{{ x2 }}" y2="{{ y2 }}"/>{% endfor %}{% for x, y, r in star.dots %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ r }}"/>{% endfor %}</svg>
 {%- endmacro %}
 <body>
   <a class="skip" href="#star-date">생일 입력으로 이동</a>
@@ -62,7 +62,7 @@
       </section>
       <figure class="star-ring" aria-hidden="true">
         <svg viewBox="0 0 320 320">
-          {% for star in mansions %}<g data-cell="{{ star.hanja }}"><path d="{{ star.cell.path }}"/><text x="{{ star.cell.x }}" y="{{ star.cell.y }}">{{ star.reading }}</text></g>
+          {% for star in mansions %}<g data-cell="{{ star.hanja }}"><path d="{{ star.cell.path }}"/>{% if star.duplicate_reading %}<text class="ring-reading" x="{{ star.cell.reading_x }}" y="{{ star.cell.reading_y }}">{{ star.reading }}</text><text class="ring-hanja" x="{{ star.cell.hanja_x }}" y="{{ star.cell.hanja_y }}">{{ star.hanja }}</text>{% else %}<text x="{{ star.cell.x }}" y="{{ star.cell.y }}">{{ star.reading }}</text>{% endif %}</g>
           {% endfor %}<text class="ring-title" x="160" y="152">스물일곱 별자리</text><text class="ring-note" x="160" y="177">보름을 기준으로 하루에 하나씩</text>
         </svg>
       </figure>
