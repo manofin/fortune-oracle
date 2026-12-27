@@ -1,0 +1,306 @@
+@charset "UTF-8";
+/* Loaded lazily by natal-relations.js only when '나의 팔자' has relations to show. */
+#chart-page-origin.has-natal-rel {
+  position: relative;
+}
+
+.pillars.has-rel-stem > .pillar > strong {
+  margin-top: var(--rel-stem-h, 0px);
+}
+
+.pillars.has-rel-branch > .pillar > strong {
+  margin-bottom: var(--rel-branch-h, 0px);
+}
+
+.pillars.has-rel-branch > .pillar > strong.missing {
+  min-height: var(--rel-strong-h, 8rem);
+}
+
+.natal-rel-band {
+  position: absolute;
+  z-index: 1;
+  background: var(--paper);
+  pointer-events: none;
+}
+
+.natal-rel-svg {
+  display: block;
+  overflow: visible;
+}
+
+[data-rel-group="harmony"] { --rel-color: var(--green); }
+[data-rel-group="clash"] { --rel-color: var(--accent); }
+[data-rel-group="friction"] { --rel-color: var(--muted); }
+
+.natal-rel-arc {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity .15s ease;
+}
+
+.natal-rel-hit-rail {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  stroke-linecap: butt;
+  pointer-events: stroke;
+}
+
+.natal-rel-hit-leg {
+  fill: none;
+  stroke: transparent;
+  stroke-linecap: butt;
+  pointer-events: stroke;
+}
+
+.natal-rel-path {
+  fill: none;
+  stroke: var(--rel-color);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  transition: stroke-width .15s ease;
+}
+
+.natal-rel-arc[data-rel-group="clash"] .natal-rel-path {
+  stroke-dasharray: 6 3.5;
+}
+
+.natal-rel-arc[data-rel-group="friction"] .natal-rel-path {
+  stroke-dasharray: 2.2 3.2;
+  stroke-linecap: round;
+}
+
+.natal-rel-dot {
+  fill: var(--rel-color);
+  pointer-events: fill;
+}
+
+.natal-rel-pill-bg {
+  fill: var(--paper);
+  stroke: var(--rel-color);
+  stroke-width: 1.25;
+  pointer-events: all;
+}
+
+.natal-rel-pill-text {
+  fill: var(--rel-color);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+  pointer-events: none;
+}
+
+.natal-rel-arc.is-dimmed:not(:focus-visible) .natal-rel-path,
+.natal-rel-arc.is-dimmed:not(:focus-visible) .natal-rel-dot {
+  opacity: .22;
+}
+
+.natal-rel-arc.is-dimmed:not(:focus-visible) .natal-rel-pill-bg {
+  stroke-opacity: .45;
+}
+
+.natal-rel-arc.is-dimmed:not(:focus-visible) .natal-rel-pill-text {
+  fill: var(--muted);
+}
+
+.natal-rel-arc.is-active .natal-rel-path {
+  stroke-width: 2.6;
+}
+
+.natal-rel-arc.is-active .natal-rel-pill-bg {
+  fill: var(--rel-color);
+  stroke-width: 1.75;
+}
+
+.natal-rel-arc.is-active .natal-rel-pill-text {
+  fill: var(--on-green);
+}
+
+.natal-rel-arc:focus-visible {
+  outline: none;
+}
+
+.natal-rel-arc:focus-visible .natal-rel-pill-bg {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pillar.is-rel-dimmed {
+  opacity: .48;
+  transition: opacity .15s ease;
+}
+
+.pillar.is-rel-linked > span {
+  color: var(--rel-color);
+  font-weight: 700;
+}
+
+.pillar.is-rel-linked[data-rel-row="stem"] .ch:first-child,
+.pillar.is-rel-linked[data-rel-row="branch"] .ch:last-child {
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 4.5px var(--rel-color);
+}
+
+.natal-rel-panel {
+  margin-top: .85rem;
+  padding-top: .65rem;
+  border-top: 1px solid var(--line);
+}
+
+.natal-rel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem .75rem;
+  margin-bottom: .5rem;
+}
+
+.natal-rel-title {
+  font-size: var(--small);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.natal-rel-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .75rem;
+  font-size: .8125rem;
+  color: var(--muted);
+}
+
+.natal-rel-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+}
+
+.natal-rel-swatch {
+  display: inline-block;
+  width: 16px;
+  border-top: 2px solid var(--rel-color);
+  flex: none;
+}
+
+[data-rel-group="clash"] .natal-rel-swatch {
+  border-top-style: dashed;
+}
+
+[data-rel-group="friction"] .natal-rel-swatch {
+  border-top-style: dotted;
+  border-top-width: 2.5px;
+}
+
+.natal-rel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.natal-rel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1.5px solid var(--rel-color);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: var(--small);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  transition: background-color .12s ease, color .12s ease;
+}
+
+.natal-rel-chip.is-active:not([aria-pressed="true"]) {
+  background: var(--soft);
+  border-width: 2px;
+}
+
+.natal-rel-chip[aria-pressed="true"] {
+  background: var(--rel-color);
+  color: var(--on-green);
+}
+
+.natal-rel-chip[aria-pressed="true"] .natal-rel-swatch {
+  border-top-color: var(--on-green);
+}
+
+.natal-rel-chip:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.natal-rel-detail {
+  margin-top: .65rem;
+  padding: .7rem .85rem;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--rel-color, var(--control));
+  border-radius: .55rem;
+  background: var(--white);
+  color: var(--ink);
+  font-size: var(--small);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.natal-rel-detail.is-idle {
+  color: var(--muted);
+}
+
+.natal-rel-detail-chars {
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .natal-rel-chip:not(.is-active):not([aria-pressed="true"]):hover {
+    background: var(--soft);
+  }
+  .natal-rel-arc:not(.is-active):hover .natal-rel-path {
+    stroke-width: 2.3;
+  }
+}
+
+@media (max-width: 24rem) {
+  .natal-rel-chip {
+    padding: 6px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .natal-rel-arc,
+  .natal-rel-path,
+  .natal-rel-chip,
+  .pillar.is-rel-dimmed {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .natal-rel-path {
+    stroke: CanvasText;
+  }
+  .natal-rel-dot,
+  .natal-rel-arc.is-active .natal-rel-pill-bg {
+    fill: Highlight;
+  }
+  .natal-rel-pill-bg {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .natal-rel-pill-text {
+    fill: CanvasText;
+  }
+  .natal-rel-arc.is-active .natal-rel-pill-text {
+    fill: HighlightText;
+  }
+  .natal-rel-chip.is-active,
+  .natal-rel-chip[aria-pressed="true"] {
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+}

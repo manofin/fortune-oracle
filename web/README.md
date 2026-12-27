@@ -82,6 +82,10 @@ Caddy 한 대가 루프백(`127.0.0.1:8766`)의 앱으로 요청을 전달할 �
 
 코드는 `chart-copy.js`에 있고 ‘나의 팔자’를 그릴 때만 불러와 홈 첫 방문 용량에 포함되지 않는다. 화면 확인은 `python scripts/check_harujido_web_chart_copy_browser.py --output DIR`로 한다.
 
+### 원국 기둥 간 관계 호선
+
+‘나의 팔자’ 원국 표는 `/api/chart` 응답의 `natal_relations`(천간합·충, 지지 육합·삼합·방합·육충·형·파·해)만 그대로 시각화한다. 브라우저에서 관계를 다시 계산하거나 서버로 보내지 않는다. `natal-relations.js`와 `natal-relations.css`는 관계가 1건 이상이고 ‘나의 팔자’를 그릴 때만 지연 로드해 홈 첫 방문 용량을 늘리지 않는다. 화면 확인은 `python scripts/check_harujido_web_natal_relations_browser.py --output DIR`로 한다.
+
 ### 신년 리포트 친구 공유
 
 `/2027` 미리보기의 ‘친구에게 공유하기’는 성인 확인, 관심 표시, 의견 제출과 독립적으로 동작한다. 공유창에는 공개 제목과 고정 문구, `https://harujido.kr/2027?ref=share`만 전달한다. 현재 주소·쿼리·해시, 생년월일, 키워드, 의견, 세션 식별자는 공유하지 않는다. 기본 공유를 지원하지 않으면 같은 링크를 복사한다. 사용자가 공유창을 닫으면 복사하지 않는다. 공유창을 열 수 없거나 클립보드 권한이 없으면 직접 복사할 링크를 보여 준다.

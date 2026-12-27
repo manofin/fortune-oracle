@@ -26,6 +26,14 @@ _NATAL_MARKER_EVIDENCE = (
     "position", "positions", "branch", "branches", "stem", "stems", "reference_position",
     "reference_stem", "kind", "adjacent", "pillar",
 )
+_NATAL_RELATION_COVERAGE = (
+    "expected_positions", "available_positions", "missing_positions", "invalid_positions", "complete",
+)
+_NATAL_RELATION_ITEM = (
+    "id", "row", "group", "kind", "label", "short_label",
+    "positions", "chars", "chars_korean", "summary",
+)
+_NATAL_RELATION_LISTS = ("positions", "chars", "chars_korean")
 _PREVIEW_VERSION = "premium-intro-v2"
 _PREVIEW_TITLE = "대운 정밀 풀이 미리보기"
 _PREVIEW_UNAVAILABLE = "대운 미리보기에 사용할 계산 결과가 없습니다."
@@ -282,6 +290,24 @@ def free_natal_markers(markers):
         projected = _fields(rule, _NATAL_MARKER_RULE)
         projected["evidence"] = [_fields(item, _NATAL_MARKER_EVIDENCE) for item in rule["evidence"]]
         public["rules"].append(projected)
+    return public
+
+
+def free_natal_relations(relations):
+    public = _fields(relations, ("schema_version", "rule_version"))
+    coverage = relations["coverage"]
+    public["coverage"] = {
+        key: list(coverage[key]) if isinstance(coverage[key], list) else coverage[key]
+        for key in _NATAL_RELATION_COVERAGE if key in coverage
+    }
+    items = []
+    for item in relations["items"]:
+        projected = _fields(item, _NATAL_RELATION_ITEM)
+        for key in _NATAL_RELATION_LISTS:
+            if key in projected and isinstance(projected[key], list):
+                projected[key] = list(projected[key])
+        items.append(projected)
+    public["items"] = items
     return public
 
 
