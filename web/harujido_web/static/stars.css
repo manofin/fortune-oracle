@@ -39,24 +39,35 @@ body { font-family: "Harujido Stars", Pretendard, -apple-system, BlinkMacSystemF
 .star-ring svg { display: block; width: 100%; height: auto; }
 .star-ring path { fill: var(--soft); stroke: var(--paper); stroke-width: 2; }
 .star-ring text { fill: var(--ink); font-size: 14px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.star-ring .ring-reading { font-size: 13px; }
+.star-ring .ring-hanja { fill: var(--muted); font-size: 11px; font-weight: 600; }
 .star-ring .ring-title { font-size: 18px; font-weight: 700; }
 .star-ring .ring-note { fill: var(--muted); font-size: 12px; font-weight: 500; }
 .star-ring .is-mine path { fill: var(--green); }
-.star-ring .is-mine text { fill: var(--on-green); }
+.star-ring .is-mine text, .star-ring .is-mine .ring-hanja { fill: var(--on-green); }
+.has-result .star-layout { padding-block: clamp(1.25rem, 3vw, 2.25rem); }
+.has-result .star-ring { width: min(100%, 20.5rem); }
+.has-result .star-ring g:not(.is-mine) text { fill: var(--muted); }
+.has-result .star-ring .ring-title { fill: var(--green); }
 
 .star-result { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); align-items: start; gap: clamp(2rem, 6vw, 5rem); padding-block: 2rem 2.5rem; border-top: 1px solid var(--ink); }
+.result-card { position: sticky; top: 1.5rem; }
 .star-result h2 { scroll-margin-top: 1.5rem; font-size: clamp(1.6rem, 3.4vw, 2.3rem); line-height: 1.3; letter-spacing: -.045em; margin-bottom: 0; }
 .star-result h2:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 #result-name { color: var(--green); }
 .result-date { margin-bottom: .35rem; color: var(--muted); font-size: .938rem; }
 /* The night panel keeps its colors in both themes, like the share card. */
 .sky { margin: 0; border: 1px solid var(--line); border-radius: .6rem; background: #17241d; }
-.star-result .sky { margin-top: 1.1rem; }
+.star-result .sky { margin-top: 1.1rem; overflow: hidden; }
 .sky svg { display: block; width: 100%; height: auto; }
-.star-result .sky svg { max-height: 16rem; }
-.sky line { stroke: #7f9c8b; stroke-width: 1.6; }
+#result-sky { position: relative; display: grid; place-items: center; min-height: 15.25rem; padding: 1.25rem; }
+#result-sky::before { content: ""; position: absolute; width: min(72%, 13.75rem); aspect-ratio: 1; border: 1px solid #2b4136; border-radius: 50%; pointer-events: none; }
+#result-sky svg { position: relative; z-index: 1; width: min(100%, 23rem); max-height: 13.5rem; }
+#result-sky svg[data-narrow] { max-height: 11.75rem; }
+.sky line { stroke: #7f9c8b; stroke-width: 1.7; stroke-linecap: round; }
+.sky svg[data-narrow] line { stroke-width: 2.2; }
 .sky circle { fill: #f0c77d; }
-.sky figcaption { padding: 0 1rem .9rem; color: #d5dfd3; font-size: .875rem; }
+.star-result .sky figcaption { padding: .75rem 1.1rem .85rem; border-top: 1px solid #2b4136; color: #d5dfd3; font-size: .875rem; }
 .star-headline { margin: 1.25rem 0 .5rem; font-size: 1.2rem; font-weight: 680; line-height: 1.5; letter-spacing: -.02em; }
 :is(.star-result, .star-book) dl { margin: 0; }
 :is(.star-result, .star-book) dt { color: var(--green); font-size: .875rem; font-weight: 720; }
@@ -65,7 +76,7 @@ body { font-family: "Harujido Stars", Pretendard, -apple-system, BlinkMacSystemF
 .result-leap { margin: 1rem 0 0; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--soft); font-size: .938rem; }
 .star-result details { border-bottom: 1px solid var(--line); }
 .star-result details p { margin: 0 0 .8rem; font-size: .938rem; }
-:is(.star-result, .star-book) summary { min-height: 44px; padding-block: .65rem; color: var(--green); font-weight: 660; cursor: pointer; }
+.star-result summary { min-height: 44px; padding-block: .65rem; color: var(--green); font-weight: 660; cursor: pointer; }
 .result-next { margin: 1.1rem 0 0; }
 .result-next a { display: inline-flex; align-items: center; min-height: 44px; }
 .result-next + .star-note { margin-top: 0; }
@@ -73,10 +84,17 @@ body { font-family: "Harujido Stars", Pretendard, -apple-system, BlinkMacSystemF
 .card-actions { display: grid; gap: .5rem; margin-top: 1rem; }
 #card-url { margin-top: .5rem; }
 
-.star-book { padding-block: 2rem; border-top: 1px solid var(--line); }
-.star-book > h2 { font-size: 1.3rem; letter-spacing: -.035em; margin-bottom: .25rem; }
+.star-book { padding-block: 1.5rem; border-top: 1px solid var(--line); }
+.star-book > h2 { font-size: 1.25rem; letter-spacing: -.035em; margin-bottom: .65rem; }
+.star-book summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; padding: .65rem 1rem; border: 1px solid var(--control); border-radius: 8px; background: var(--white); color: var(--green); font-weight: 660; cursor: pointer; }
+.star-book summary::-webkit-details-marker { display: none; }
+.star-book summary::after { content: "+"; font-size: 1.35rem; font-weight: 400; color: var(--muted); line-height: 1; flex: none; }
+.star-book details[open] > summary { margin-bottom: .5rem; }
+.star-book details[open] > summary::after { content: "−"; }
 .star-book article { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 1.25rem; max-width: 52rem; padding-block: 1.5rem; border-bottom: 1px solid var(--line); }
-.star-book .sky { align-self: start; }
+.star-book article:last-child { border-bottom: 0; padding-bottom: .25rem; }
+.star-book .sky { align-self: start; aspect-ratio: 1; display: grid; place-items: center; padding: .45rem; }
+.star-book .sky svg { max-width: 100%; max-height: 100%; }
 .star-book h3 { margin: 0; font-size: 1.15rem; letter-spacing: -.03em; }
 .star-book .star-note { margin-top: .25rem; }
 .star-book .star-headline { margin: .5rem 0 .25rem; font-size: 1.02rem; }
@@ -85,11 +103,23 @@ body { font-family: "Harujido Stars", Pretendard, -apple-system, BlinkMacSystemF
 .star-about { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(1.5rem, 4vw, 3.5rem); padding-block: 2.25rem; border-top: 1px solid var(--line); }
 .star-about h2 { font-size: 1.05rem; letter-spacing: -.03em; margin-bottom: .5rem; }
 .star-about p { margin: 0; font-size: .938rem; }
+@media (hover: hover) {
+  .star-book summary:hover { border-color: var(--green); }
+}
 @media (max-width: 52rem) {
   .star-layout, .star-result, .star-about { grid-template-columns: minmax(0, 1fr); }
+  .has-result .star-layout { padding-block: 1.25rem 1.5rem; }
   #star-form { max-width: none; margin-top: 1.1rem; }
   .star-ring { width: min(100%, 21rem); }
   .has-result .star-ring { display: none; }
+  .result-card { position: static; }
+  #result-sky { min-height: 13.5rem; padding: 1.05rem; }
+  #result-sky::before { width: min(74%, 12.25rem); }
+  #result-sky svg { max-height: 11.75rem; }
+  #result-sky svg[data-narrow] { max-height: 10.25rem; }
+}
+@media (max-height: 48rem) {
+  .result-card { position: static; }
 }
 @media (max-width: 35rem) {
   .star-book article { grid-template-columns: 5.5rem minmax(0, 1fr); gap: .9rem; }
@@ -97,5 +127,8 @@ body { font-family: "Harujido Stars", Pretendard, -apple-system, BlinkMacSystemF
 @media (forced-colors: active) {
   .calendar-choice label:has(:checked) { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   .star-ring .is-mine path { fill: Highlight; }
-  .star-ring .is-mine text { fill: HighlightText; }
+  .star-ring .is-mine text, .star-ring .is-mine .ring-hanja { fill: HighlightText; }
+  #result-sky::before { display: none; }
+  .sky circle { fill: CanvasText; }
+  .sky line { stroke: CanvasText; }
 }

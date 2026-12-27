@@ -93,6 +93,19 @@ def test_figures_have_the_recorded_stars_and_disclose_what_is_simplified():
     # A double star is drawn by its bright component: the belt of 參 (Orion) is evenly bright.
     belt = next(row for row in stars.MANSIONS if row["hanja"] == "參")["figure"]["stars"][:3]
     assert all(star[2] < 2.5 for star in belt)
+    assert {row["hanja"] for row in stars.MANSIONS if row["narrow"]} == set("室壁角房女亢")
+    for row in stars.MANSIONS:
+        x0, y0, width, height = map(int, row["view_box"].split())
+        assert width > 0 and height > 0
+        for x, y, r in row["dots"]:
+            assert x0 <= x - r and x + r <= x0 + width and y0 <= y - r and y + r <= y0 + height, (
+                row["hanja"], row["view_box"], x, y, r)
+
+
+def test_duplicate_readings_show_hanja_in_ring(app):
+    assert {row["hanja"] for row in stars.MANSIONS if row["duplicate_reading"]} == {"危", "胃"}
+    page = app.test_client().get("/stars").text
+    assert re.findall(r'class="ring-hanja"[^>]*>([^<]+)</text>', page) == ["危", "胃"]
 
 
 def test_page_stays_closed_until_the_operator_opens_it(closed_app):  # noqa: F811

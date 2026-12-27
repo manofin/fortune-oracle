@@ -32,6 +32,8 @@ function birthMansion(month, day, order, fullMoons) {
   const actions = [$("card-share"), $("card-save"), $("card-link")];
   const months = JSON.parse(document.querySelector("script[data-months]").dataset.months);
   const entries = new Map([...document.querySelectorAll("[data-star]")].map(entry => [entry.dataset.star, entry]));
+  const ringTitle = document.querySelector(".ring-title"), ringNote = document.querySelector(".ring-note");
+  const ringDefault = [ringTitle.textContent, ringNote.textContent];
   const order = [...entries.keys()], fullMoons = form.dataset.fullMoons;
   const calendar = {get value() { return form.elements.calendar.value; }};
   const SHARE = Object.freeze({
@@ -91,6 +93,7 @@ function birthMansion(month, day, order, fullMoons) {
     result.hidden = true;
     document.body.classList.remove("has-result");
     document.querySelector(".is-mine")?.classList.remove("is-mine");
+    [ringTitle.textContent, ringNote.textContent] = ringDefault;
     for (const id of ["result-date", "result-name", "result-keyword", "result-shape", "result-leap", "result-source",
       "result-softened", "result-method", "star-error", "card-status"]) $(id).textContent = "";
     $("result-sky").replaceChildren();
@@ -148,6 +151,8 @@ function birthMansion(month, day, order, fullMoons) {
       + (steps ? `거기서 ${Math.abs(steps)}일을 ${steps > 0 ? "앞으로" : "거꾸로"} 세면 ${nameOf(star)}예요.` : "보름에 태어나 그 별자리 그대로예요.")
       + " 날짜는 자정에 바뀌는 것으로 봤어요.";
     document.querySelector(`[data-cell="${star}"]`).classList.add("is-mine");
+    ringTitle.textContent = nameOf(star);
+    ringNote.textContent = keyword;
     result.hidden = false;
     document.body.classList.add("has-result");
     $("result-title").focus();
@@ -180,7 +185,7 @@ function birthMansion(month, day, order, fullMoons) {
     canvas.width = 1080; canvas.height = 1350;
     const ctx = canvas.getContext("2d");
     const colors = {paper: "#f6f2ea", ink: "#192f29", muted: "#53675c", green: "#174d3d", panel: "#17241d",
-      light: "#faf7f1", line: "#7f9c8b", star: "#f0c77d", rule: "#ddd5c5"};
+      ring: "#2b4136", light: "#faf7f1", line: "#7f9c8b", star: "#f0c77d", rule: "#ddd5c5"};
     const text = (value, x, y, size, color = colors.ink, weight = 400, align = "left") => {
       ctx.fillStyle = color; ctx.textAlign = align;
       do {
@@ -197,17 +202,32 @@ function birthMansion(month, day, order, fullMoons) {
     text(copy[2], 72, 224, 50, colors.ink, 700);
     text(copy[3], 72, 304, 66, colors.green, 740);
     ctx.fillStyle = colors.panel; ctx.beginPath(); ctx.roundRect(64, 356, 952, 720, 20); ctx.fill();
-    const at = (node, name, middle) => middle + 2.35 * Number(node.getAttribute(name));
-    ctx.strokeStyle = colors.line; ctx.lineWidth = 4; ctx.lineCap = "round";
+    ctx.strokeStyle = colors.ring; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(540, 648, 232, 0, 2 * Math.PI); ctx.stroke();
+    ctx.fillStyle = colors.ring; ctx.fillRect(112, 944, 856, 2);
+    const dots = [...sky.querySelectorAll("circle")].map(dot => ({
+      x: Number(dot.getAttribute("cx")), y: Number(dot.getAttribute("cy")), r: Number(dot.getAttribute("r")),
+    }));
+    const xs = dots.map(dot => dot.x), ys = dots.map(dot => dot.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const spanX = maxX - minX, spanY = maxY - minY;
+    const midX = (minX + maxX) / 2, midY = (minY + maxY) / 2;
+    const narrow = (spanX / Math.max(spanY, 1)) < 0.35;
+    const targetW = 640, targetH = narrow ? 340 : 388;
+    const scale = Math.min(targetW / Math.max(spanX, 1), targetH / Math.max(spanY, 1), 3.1);
+    const px = x => 540 + (x - midX) * scale;
+    const py = y => 648 + (y - midY) * scale;
+    const radiusScale = Math.min(scale, 2.75) * (narrow ? 1.25 : 1);
+    ctx.strokeStyle = colors.line; ctx.lineWidth = narrow ? 4.5 : 4; ctx.lineCap = "round";
     for (const line of sky.querySelectorAll("line")) {
-      ctx.beginPath(); ctx.moveTo(at(line, "x1", 540), at(line, "y1", 650));
-      ctx.lineTo(at(line, "x2", 540), at(line, "y2", 650)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px(Number(line.getAttribute("x1"))), py(Number(line.getAttribute("y1"))));
+      ctx.lineTo(px(Number(line.getAttribute("x2"))), py(Number(line.getAttribute("y2")))); ctx.stroke();
     }
     ctx.fillStyle = colors.star;
-    for (const dot of sky.querySelectorAll("circle")) {
-      ctx.beginPath(); ctx.arc(at(dot, "cx", 540), at(dot, "cy", 650), at(dot, "r", 0), 0, 2 * Math.PI); ctx.fill();
+    for (const dot of dots) {
+      ctx.beginPath(); ctx.arc(px(dot.x), py(dot.y), Math.max(narrow ? 6.5 : 5.5, dot.r * radiusScale), 0, 2 * Math.PI); ctx.fill();
     }
-    text(copy[4], 540, 1020, 56, colors.light, 700, "center");
+    text(copy[4], 540, 1028, 54, colors.light, 700, "center");
     text(copy[5], 72, 1160, 44, colors.ink, 700);
     text(copy[6], 72, 1212, 32, colors.muted, 500);
     ctx.fillStyle = colors.rule; ctx.fillRect(72, 1256, 936, 2);
