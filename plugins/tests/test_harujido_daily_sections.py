@@ -96,6 +96,10 @@ def test_reviewed_copy_preserves_legacy_calculation_evidence_and_web_contract():
     (32, "속도 조절", "Pace yourself"),
     (45.9, "속도 조절", "Pace yourself"),
     (46, "평온", "Steady"),
+    (61.9, "평온", "Steady"),
+    (62, "순풍", "Supportive"),
+    (77.9, "순풍", "Supportive"),
+    (78, "힘을 모으는 날", "Focus your energy"),
 ])
 def test_daily_pacing_grade_boundaries(score, korean, english):
     with patch.object(engine, "_score_for", return_value=score):
@@ -103,6 +107,38 @@ def test_daily_pacing_grade_boundaries(score, korean, english):
     for result, expected in ((reading, korean), (localize_daily(reading, "en"), english)):
         assert result["grade"] == expected
         assert result["lines"][0].endswith(f" — {expected}")
+
+
+def test_high_grade_uses_focus_copy_across_daily_kline_and_week():
+    from datetime import timedelta
+    from hermes_ext.harujido import daily_reading, kline
+
+    with patch.object(engine, "_score_for", return_value=78.0):
+        reading = engine._daily_from_chart(PROFILE, chart(), TARGET, "종합")
+    assert reading["grade"] == "힘을 모으는 날"
+    assert "아주 좋은 날" not in "\n".join(reading["lines"])
+    assert " · 78점 — 힘을 모으는 날" in engine.render_daily_channel_text(reading)
+
+    english = localize_daily(reading, "en")
+    assert english["grade"] == "Focus your energy"
+    assert english["lines"][0] == "Overall · 78/100 — Focus your energy"
+    assert "Strong momentum" not in "\n".join(english["lines"])
+
+    prev = {**reading, "date": (TARGET - timedelta(days=1)).isoformat(), "score": 70.0}
+    with patch("hermes_ext.harujido.daily_fortune_engine.build_personalized_series", return_value=[prev, reading]):
+        for lang, expected in (("ko", "힘을 모으는 날"), ("en", "Focus your energy")):
+            candle = kline.build_daily_candle({**PROFILE, "language": lang}, target_date=TARGET)
+            assert candle.label.endswith(f" · {expected}")
+            summary = kline.summarize_kline([candle], language=lang)
+            assert expected in summary
+            assert "아주 좋은 날" not in summary and "Strong momentum" not in summary
+
+    series = [{**reading, "date": (TARGET + timedelta(days=i)).isoformat()} for i in range(7)]
+    with patch("hermes_ext.harujido.daily_reading.build_personalized_series", return_value=series):
+        for lang, expected in (("ko", "힘을 모으는 날"), ("en", "Focus your energy")):
+            week = daily_reading.prepare_daily_reading({**PROFILE, "language": lang}, day="week", now=NOW)
+            assert f"{TARGET.isoformat()} · 78/100 · {expected}" in week["text"]
+            assert "아주 좋은 날" not in week["text"] and "Strong momentum" not in week["text"]
 
 
 def test_numeric_score_and_grade_cannot_select_daily_prose():
