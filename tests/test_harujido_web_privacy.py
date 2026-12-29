@@ -38,6 +38,8 @@ def test_public_page(tmp_path, monkeypatch, path):
     text = response.get_data(as_text=True)
     assert "한국 날짜와 페이지별로 조회 횟수만 합산" in text
     assert "IP 주소나 쿠키 등 식별자를 저장하지 않으며" in text
+    assert "알려진 검색 로봇은 제외" in text
+    assert "브라우저 정보(User-Agent)는 저장하지 않습니다" in text
     for heading in ("처리 목적", "처리 항목", "보유 기간", "파기", "제3자 제공",
                     "처리 위탁·국외 이전", "쿠키", "안전성 확보 조치", "정보주체 권리",
                     "자동화된 처리 안내", "이용 연령", "보호책임자·연락처", "권익침해 구제", "방침 변경"):

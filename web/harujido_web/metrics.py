@@ -1,6 +1,29 @@
 """Small, first-party funnel: fixed labels only, never reading or profile fields."""
 from datetime import datetime
+import re
 from zoneinfo import ZoneInfo
+
+# Match only explicit search crawler and link-preview tokens (never broad app
+# names like "kakao", "naver", "facebook", "twitter", "daum", or "line") so
+# in-app browsers such as KAKAOTALK keep counting as real visits.
+_KNOWN_CRAWLER_UA = re.compile(
+    r"(?:googlebot|adsbot-google|google-inspectiontool|googleother"
+    r"|\byeti\b|naverbot|\bblueno\b|daumoa|\bdaum/|\bdaum-preview\b"
+    r"|bingbot|bingpreview|msnbot|duckduckbot|applebot|yandexbot|baiduspider|\bslurp\b"
+    r"|petalbot|bytespider|ahrefsbot|semrushbot|mj12bot|dotbot"
+    r"|gptbot|oai-searchbot|claudebot|perplexitybot|amazonbot"
+    r"|kakaotalk-scrap|facebookexternalhit|facebookcatalog|meta-externalagent"
+    r"|twitterbot|slackbot|discordbot|telegrambot|linkedinbot|pinterestbot"
+    r"|line-poker|skypeuripreview)",
+    re.IGNORECASE,
+)
+
+
+def is_known_crawler(user_agent):
+    """Classify known crawlers/preview fetchers in memory; never store or log UA."""
+    if not isinstance(user_agent, str) or not user_agent:
+        return False
+    return _KNOWN_CRAWLER_UA.search(user_agent[:1024]) is not None
 
 
 READING_VIEWS = {"today", "tomorrow", "month", "dday", "compat", "integrated"}

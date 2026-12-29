@@ -881,7 +881,8 @@ def create_app(config=None):
         if public_origin or request.is_secure:
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         page = metrics.PAGE_VIEWS.get(request.endpoint)
-        if page and request.method == "GET" and response.status_code == 200 and response.mimetype == "text/html":
+        if (page and request.method == "GET" and response.status_code == 200 and response.mimetype == "text/html"
+                and not metrics.is_known_crawler(request.headers.get("User-Agent"))):
             try:
                 store.record_page_view(current_day(), page)
             except Exception:

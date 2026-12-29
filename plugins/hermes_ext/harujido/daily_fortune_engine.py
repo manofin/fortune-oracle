@@ -392,7 +392,7 @@ def _aspect_component(elements: Mapping[str, int], aspect: str) -> float:
 
 def _grade(score: float) -> str:
     if score >= 78:
-        return "아주 좋은 날"
+        return "힘을 모으는 날"
     if score >= 62:
         return "순풍"
     if score >= 46:

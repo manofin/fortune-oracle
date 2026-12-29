@@ -165,6 +165,70 @@ def test_page_counts_are_independent_of_session_visits_and_deletion(app):
     }
 
 
+@pytest.mark.parametrize("user_agent", [
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html) PRIVATE_UA",
+    "Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd) PRIVATE_UA",
+    "Mozilla/5.0 (compatible; Blueno/1.0; +https://help.naver.com/service/5626/contents/19008) PRIVATE_UA",
+    "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) PRIVATE_UA",
+    "kakaotalk-scrap/1.0 PRIVATE_UA",
+    "facebookexternalhit/1.1; kakaotalk-scrap/1.0; +https://devtalk.kakao.com/t/scrap/33984 PRIVATE_UA",
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php) PRIVATE_UA",
+    "Twitterbot/1.0 PRIVATE_UA",
+    "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots) PRIVATE_UA",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Applebot/0.1 PRIVATE_UA",
+    "Mozilla/5.0 (compatible; Daumoa/4.0; +http://cs.daum.net/faq/15/4118.html) PRIVATE_UA",
+    "Mozilla/5.0 (compatible; Daum-Preview/1.0; +https://cs.daum.net/faq/service/15/category/4118/detail/28961) PRIVATE_UA",
+    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.0 PRIVATE_UA",
+    "GOOGLEBOT/2.1 PRIVATE_UA",
+    "yeti/1.1 PRIVATE_UA",
+])
+def test_known_crawlers_and_link_previews_are_excluded_without_storing_user_agent(app, caplog, user_agent):
+    app.config["STARS_ENABLED"] = True
+    client = app.test_client()
+    for path in ("/", "/2027", "/sundial", "/yut", "/stars"):
+        response = client.get(path, headers={"User-Agent": user_agent})
+        assert response.status_code == 200 and "Set-Cookie" not in response.headers
+        assert "PRIVATE_UA" not in "".join(f"{k}: {v}" for k, v in response.headers.items())
+    assert not read_counts(app.config["WEB_STORE"])
+    assert "PRIVATE_UA" not in caplog.text
+    assert b"PRIVATE_UA" not in Path(app.config["WEB_STORE"]).read_bytes()
+
+
+@pytest.mark.parametrize("user_agent", [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 11.1.0 PRIVATE_UA",
+    "Mozilla/5.0 (Linux; Android 14; SM-S928N Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36;KAKAOTALK 2611100 PRIVATE_UA",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 NAVER(inapp; search; 2000; 12.10.1) PRIVATE_UA",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 [FBAN/FBIOS;FBAV/480.0.0.0] PRIVATE_UA",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Instagram 358.0.0.0.48 PRIVATE_UA",
+    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36 DaumApps/7.5.0 PRIVATE_UA",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 PRIVATE_UA",
+    "",
+    None,
+])
+def test_real_and_in_app_browsers_keep_counting_without_storing_user_agent(app, caplog, monkeypatch, user_agent):
+    app.config["STARS_ENABLED"] = True
+    client = app.test_client()
+    request_headers = {} if user_agent is None else {"User-Agent": user_agent}
+    for path in ("/", "/2027", "/sundial", "/yut", "/stars"):
+        response = client.get(path, headers=request_headers)
+        assert response.status_code == 200 and "Set-Cookie" not in response.headers
+        assert "PRIVATE_UA" not in "".join(f"{k}: {v}" for k, v in response.headers.items())
+    assert {row["view"]: row["count"] for row in read_counts(app.config["WEB_STORE"])} == {
+        "home": 1, "new_year_2027_v1": 1, "sundial_v1": 1, "yut_v1": 1, "stars_v1": 1,
+    }
+    assert "PRIVATE_UA" not in caplog.text
+    assert b"PRIVATE_UA" not in Path(app.config["WEB_STORE"]).read_bytes()
+
+    def unavailable(*args, **kwargs):
+        raise sqlite3.OperationalError("synthetic failure")
+
+    monkeypatch.setattr(app.extensions["harujido_store"], "_increment_count", unavailable)
+    response = client.get("/2027", headers=request_headers)
+    assert response.status_code == 200
+    assert "PRIVATE_UA" not in "".join(f"{k}: {v}" for k, v in response.headers.items())
+    assert "PRIVATE_UA" not in caplog.text
+
+
 def test_page_counter_increments_atomically_for_concurrent_requests(app):
     def view(_):
         return app.test_client().get("/2027").status_code
