@@ -11,6 +11,7 @@ from typing import Any, Optional
 
 from .ziwei_deep_critic import critique_draft, parse_critique
 from .deep_transport import deep_enabled, bounded_timeout, read_json_response
+from .ziwei_deep_prompt import to_kr_star
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ def call_llm(system_prompt, user_prompt, temperature=0.7, max_tokens=LLM_MAX_TOK
         return None
 
 GANZHI_STEM = {"甲": "갑", "乙": "을", "丙": "병", "丁": "정", "戊": "무", "己": "기", "庚": "경", "辛": "신", "壬": "임", "癸": "계"}
-GANZHI_BRANCH = {"子": "자", "丑": "축", "寅": "인", "卯": "묘", "辰": "진", "巳": "사", "午": "오", "未": "미", "신": "신", "酉": "유", "戌": "술", "亥": "해"}
+GANZHI_BRANCH = {"子": "자", "丑": "축", "寅": "인", "卯": "묘", "辰": "진", "巳": "사", "午": "오", "未": "미", "申": "신", "酉": "유", "戌": "술", "亥": "해"}
 
 def _convert_ganzhi_to_hangul(text):
     if not text: return text
@@ -90,39 +91,102 @@ COMPILED_DEF_PATTERNS = [re.compile(p) for p in DEFINITIVE_PATTERNS]
 STAR_KR_MAP = {"자미": "紫微", "천기": "天機", "태양": "太陽", "무곡": "武曲", "천동": "天同", "염정": "廉貞", "천부": "天府", "태음": "太陰", "탐랑": "貪狼", "거문": "巨門", "천상": "天相", "천량": "天梁", "칠살": "七殺", "파군": "破軍"}
 SIHUA_LABEL_MAP = {"禄": "록", "权": "권", "科": "과", "忌": "기"}
 _BRIGHTNESS_KR = ("묘", "왕", "득", "리", "평", "불", "함")
-_SIHUA_KR = ("화록", "화권", "화과", "화기")
 ZIWEI_HEADERS = ("▸명궁과 주성", "▸사화의 흐름", "▸삼방사정의 회조", "▸새겨둘 점")
 
-def _nearest_star(text, lo, hi, stars, window=14):
-    left, right = text[max(0, lo - window):lo], text[hi:hi + window]
-    best, best_d = None, window + 1
-    for s in stars:
-        if len(s) < 2: continue
-        li = left.rfind(s)
-        if li != -1 and (d := len(left) - li - len(s)) < best_d: best, best_d = s, d
-        ri = right.find(s)
-        if ri != -1 and ri < best_d: best, best_d = s, ri
-    return best
+# 사화가 붙는 별: 14주성 + 문창·문곡·좌보·우필.
+_SIHUA_STARS_KR = tuple(STAR_KR_MAP) + ("문창", "문곡", "좌보", "우필")
+_STAR_ALT = "|".join(_SIHUA_STARS_KR)
+# "변화과정"·"문화권"·"화기애애"처럼 일반 단어에 든 글자는 사화로 읽지 않는다.
+_SIHUA_RE = re.compile(rf"(?:(?<![가-힣])|(?<=생년)|(?<=대한)|(?<={')|(?<='.join(_SIHUA_STARS_KR)}))(화록|화권|화과|화기)(?!애애)")
+# 별-사화 연결은 아래의 명시적 구문만 인정한다. 오탐은 풀이 실패로 이어지므로 애매하면 판정하지 않는다.
+_SIHUA_ALT = "화록|화권|화과|화기"
+_LAYER_WORD = r"(?:(?:생년|대한|지금|현재|이번|다시|또|새로)(?:의|에는|에서는|에선|에|엔|은)? *){0,2}"
+_TO_STAR = r"에게는|에게도|에게|에는|에도|에|엔"
+# 사화 바로 앞: "탐랑에 화록", "탐랑의 화록", "탐랑이 화록", "탐랑 화록"
+_STAR_BEFORE_RE = re.compile(rf"({_STAR_ALT})({_TO_STAR}|의|이|가|은|는)? *{_LAYER_WORD}$")
+# "탐랑에 닿은 화록"
+_STAR_TOUCHED_RE = re.compile(rf"({_STAR_ALT})(?:{_TO_STAR}) +(?:닿은|닿는|붙은|놓인|걸린|더해진|(?:닿아|붙어|놓여|걸려) 있(?:는|던)) +{_LAYER_WORD}$")
+# "탐랑이 화록에서 (대한) 화기로"
+_STAR_TRANSITION_RE = re.compile(rf"({_STAR_ALT})(?:{_TO_STAR}|의|이|가|은|는)? *{_LAYER_WORD}(?:{_SIHUA_ALT})에서 *{_LAYER_WORD}$")
+# "탐랑에 화록과 화권이": 별이 하나일 때만 뒤 사화에도 이어진다.
+_STAR_SHARED_RE = re.compile(rf"({_STAR_ALT})(?:{_TO_STAR}) *{_LAYER_WORD}(?:{_SIHUA_ALT})(?:과|와|·|,| 및) *$")
+_STAR_AFTER_RES = (
+    re.compile(rf"[을를이가]? *(?:받은|받는|얻은|닿은|닿는|붙은|지닌|품은|이었던|였던|이던) +(?:별은 +)?({_STAR_ALT})(?!두수)"),
+    re.compile(rf"[은는] *({_STAR_ALT})(?:이에요|예요|입니다|이고|이며|,|$)"),
+    # "화록은 태음에 닿은 화권과"처럼 뒤를 꾸미는 말이면 화록의 별이 아니다.
+    re.compile(
+        rf"[은는이가] *({_STAR_ALT})(?:에게|에)(?:,|$| *(?:닿|붙|놓|걸|더해|자리|있)[가-힣]*(?<![은는던인진린])(?=[ ,]|$)(?! 있[는던]))"
+    ),
+)
+# 쉼표 없이 이어진 나열("화록이 탐랑에 화권이 태음에")은 앞뒤 어느 별인지 정할 수 없다.
+_STAR_MAYBE_AFTER_RE = re.compile(rf"[은는이가] *({_STAR_ALT})(?:에게|에)")
+_SIHUA_LISTED_RE = re.compile(rf"(?:과|와|·|,| 및) *(?:{_SIHUA_ALT})")
+_STARS_LISTED_RE = re.compile(rf"(?:{_STAR_ALT})(?:과|와|·|,| 및) *(?:{_STAR_ALT})|각각")
+# "탐랑과 태음에 화록 기운과 화권 기운이": 별이 나란히 놓이면 누구의 사화인지 정하지 않는다.
+_AFTER_STAR_LIST_RE = re.compile(rf"(?:{_STAR_ALT})(?:과|와|·|,| 및) *$")
+_BEFORE_STAR_LIST_RE = re.compile(rf"(?:과|와|·| 및) *(?:{_STAR_ALT})")
+_NEGATED_RE = re.compile(r"대신|말고|않|없(?!이)|아니|아닌|못|다면|라면")
+# 여기서 사화 서술이 끝난다: "화권이 닿아 / 흔들리지 않아요"는 배정의 부정이 아니다.
+_ASSIGNED_RE = re.compile(r"(?:닿아|닿고|닿으며|더해져|더해지고|더해지며|받아|받고|받으며|얻어|얻고|얻으며)(?! *있)(?= )")
+_ANY_STAR_RE = re.compile(rf"([가-힣]) +({_STAR_ALT})(?!두수)")
+# "자미에 화록의 기운이 번져요": 다른 별의 사화가 미친 영향일 수 있어 배정으로 보지 않는다.
+_INDIRECT_RE = re.compile(r"(?:의)? *(?:기운|흐름|색|결|힘|빛|영향|여유|덕분)")
+# 주어 별("자미는 화록 …")과 "자미에도 화록 …"은 배정을 직접 말하는 서술어가 이어질 때만 인정한다.
+# "자미는 화록의 기운을 받아", "자미는 화록 덕분에"는 다른 별의 사화일 수 있다.
+_SUBJECT_CLAIM_RE = re.compile(
+    rf" *(?:,|$)|에서 *{_LAYER_WORD}(?:{_SIHUA_ALT})|에 *걸|이에요|예요|입니다|이고|이며|[을를] *(?:받|얻|맡|지니|지닌|품|띠|띤|갖|가지|가진)"
+    r"|(?:으로|로)(?:,|$| *(?:바뀌|변하|변해|자리|읽히|읽혀|풀리|풀려))"
+    r"|[이가] *(?:닿|붙|놓|걸|더해|되|돼)[가-힣]*(?<![은는던인진린])(?=[ ,]|$)(?! 있[는던])"
+)
+
+def _sihua_star(text, lo, hi):
+    """사화 표기 text[lo:hi]에 배정된 별. 명시적 구문이 아니거나 해석이 갈리면 None."""
+    # 구문이 짧으므로 앞뒤 일정 길이만 본다(긴 반복 입력에서도 선형 시간).
+    left = re.split(r"[.!?\n]", text[max(0, lo - 40):lo])[-1]
+    right = re.split(r"[.!?\n]", text[hi:hi + 40])[0]
+    clause = right.split(",")[0]
+    if _NEGATED_RE.search(_ASSIGNED_RE.split(clause)[0]):
+        return None
+    listed = _SIHUA_LISTED_RE.match(right) or re.search(rf"(?:{_SIHUA_ALT})(?:과|와|·|,| 및) *$", left)
+    if listed and _STARS_LISTED_RE.search(left):
+        return None
+    found = set()
+    subject = False
+    if m := _STAR_BEFORE_RE.search(left):
+        # "자미가 화록을 반겨요"는 배정이 아니다.
+        subject = m.group(2) in ("이", "가", "은", "는", "에도", "에게도")
+        indirect = m.group(2) in ("에", "에게", "에는", "에게는", "엔") and _INDIRECT_RE.match(right)
+        if _SUBJECT_CLAIM_RE.match(right) if subject else not indirect:
+            found.add(m.group(1))
+    elif m := (_STAR_TOUCHED_RE.search(left) or _STAR_TRANSITION_RE.search(left) or _STAR_SHARED_RE.search(left)):
+        found.add(m.group(1))
+    if m and _AFTER_STAR_LIST_RE.search(left[:m.start(1)]):
+        return None
+    for pattern in _STAR_AFTER_RES:
+        if m := pattern.match(right):
+            if _BEFORE_STAR_LIST_RE.match(right, m.end(1)):
+                return None
+            found.add(m.group(1))
+    if found and (m := _STAR_MAYBE_AFTER_RE.match(right)):
+        found.add(m.group(1))
+    # "자미는 화록이 더해진 파군을": 사화가 뒤의 별을 꾸밀 수 있으면 앞 별로 확정하지 않는다.
+    for m in _ANY_STAR_RE.finditer(re.split(r"바뀌(?:어|고|며) ", clause)[0]):
+        modifies = m.group(1) in "는던" or (ord(m.group(1)) - 0xAC00) % 28 == 4  # 받침 ㄴ
+        if found and (subject or modifies):
+            found.add(m.group(2))
+    return found.pop() if len(found) == 1 else None
 
 def validate_ziwei_prose(prose, facts):
-    star_brightness = {}
-    for entry in facts.get("ming_gong", {}).get("main_stars", []):
-        if isinstance(entry, dict): star_brightness[entry.get("star", "")] = entry.get("brightness", "")
-    for entry in facts.get("ming_gong", {}).get("borrowed_stars", []):
-        if isinstance(entry, dict): star_brightness[entry.get("star", "")] = entry.get("brightness", "")
-    sihua_raw = facts.get("sihua", {})
-    sihua_map = {}
-    for k, lbl in {"lu": "화록", "quan": "화권", "ke": "화과", "ji": "화기"}.items():
-        star = sihua_raw.get(k, {}).get("star", "")
-        if star: sihua_map[lbl] = star
-    valid_pairs = {(star, label) for label, star in sihua_map.items()}
-    # 대한사화(합집합) — 같은 별이 두 세트에서 다른 사화를 가질 수 있음 (예: 파군은 생년=화권, 대한=화록)
-    daxian_sihua_raw = facts.get("daxian_sihua", {})
-    for k, lbl in {"lu": "화록", "quan": "화권", "ke": "화과", "ji": "화기"}.items():
-        star_data = daxian_sihua_raw.get(k)
-        star = star_data.get("star", "") if isinstance(star_data, dict) else str(star_data) if star_data else ""
-        if star: valid_pairs.add((star, lbl))
-    stars = sorted(star_brightness.keys(), key=len, reverse=True)
+    # facts 의 별 이름은 한자·한글이 섞여 온다. 본문은 한글이므로 한글로 통일해 비교한다.
+    # 생년·대한 사화의 합집합 — 같은 별이 두 세트에서 다른 사화를 가질 수 있음 (예: 파군은 생년=화권, 대한=화록)
+    valid_pairs = set()
+    for layer in ("sihua", "daxian_sihua"):
+        raw = facts.get(layer)
+        if not isinstance(raw, dict): continue
+        for k, lbl in {"lu": "화록", "quan": "화권", "ke": "화과", "ji": "화기"}.items():
+            entry = raw.get(k)
+            star = entry.get("star") if isinstance(entry, dict) else entry
+            if star and isinstance(star, str): valid_pairs.add((to_kr_star(star), lbl))
     issues = []
     if "밝기" in prose: issues.append("본문에 '밝기' 등장")
     for m in re.finditer(r"\(\s*[" + "".join(_BRIGHTNESS_KR) + r"]\s*\)", prose):
@@ -131,11 +195,13 @@ def validate_ziwei_prose(prose, facts):
     if cjk: issues.append(f"한자 오염: {', '.join(cjk)}")
     for m in re.finditer(r"([가-힣]{1,4})\(([가-힣]{1,4})\)", prose):
         if m.group(1) == m.group(2): issues.append(f"중복 괄호 {m.group(0)}")
-    for label in _SIHUA_KR:
-        for m in re.finditer(re.escape(label), prose):
-            star = _nearest_star(prose, m.start(), m.end(), stars)
-            if star and (star, label) not in valid_pairs:
-                issues.append(f"사화 불일치: {star} {label}")
+    known_labels = {label for _, label in valid_pairs}
+    for m in _SIHUA_RE.finditer(prose):
+        if m.group(1) in known_labels:
+            star = _sihua_star(prose, m.start(), m.end())
+            issue = f"사화 불일치: {star} {m.group(1)}"
+            if star and (star, m.group(1)) not in valid_pairs and issue not in issues:
+                issues.append(issue)
     last = -1
     for h in ZIWEI_HEADERS:
         i = prose.find(h)
