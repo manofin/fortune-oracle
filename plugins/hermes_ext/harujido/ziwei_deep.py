@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any, Optional
 
 from .deep_transport import deep_enabled
 from .ziwei_bridge import calculate_ziwei_chart
-from .ziwei_deep_llm import LLM_MODEL, ZIWEI_HEADERS, generate_deep_narrative_with_critique
+from .ziwei_deep_llm import LLM_MODEL, generate_deep_narrative_with_critique
 
 PROVIDER_KIND = "local_openai_compatible"
 _GENERIC_NAME = "사용자"
+# 같은 줄의 "지혜님", "지혜 씨는"만 호칭으로 본다. "씨앗"·"씨름" 같은 일반 단어는 제외한다.
+_HONORIFIC = r"[ \t]*(?:님|씨(?!앗|름|줄|실|족|알|눈|방|암))"
 
 
 def _error_result(
@@ -37,7 +40,11 @@ def _contains_sensitive_profile_text(
     birth_date: str,
     birth_time: Any,
 ) -> bool:
-    """Return True if raw birth details or non-generic user names appear in generated prose."""
+    """Return True if raw birth details or an addressed user name appear in generated prose.
+
+    이름은 모델에 보내지 않으므로 본문의 같은 글자는 대개 일반 단어다("지혜", "마음").
+    "지혜님", "지혜 씨"처럼 호칭이 붙은 경우만 이름으로 본다.
+    """
     full_text_tokens: list[str] = []
     if birth_date:
         full_text_tokens.append(birth_date)
@@ -49,20 +56,16 @@ def _contains_sensitive_profile_text(
     if any(token in text for token in full_text_tokens):
         return True
 
-    name_tokens: list[str] = []
     for key in ("display_name", "name"):
         raw_name = profile.get(key)
-        if isinstance(raw_name, str):
-            cleaned = raw_name.strip()
-            if cleaned and cleaned != _GENERIC_NAME and len(cleaned) >= 2:
-                name_tokens.append(cleaned)
-    if not name_tokens:
-        return False
-
-    body_without_headers = "\n".join(
-        line for line in text.splitlines() if line.strip() not in ZIWEI_HEADERS
-    )
-    return any(token in body_without_headers for token in name_tokens)
+        name = raw_name.strip() if isinstance(raw_name, str) else ""
+        if len(name) < 2 or name == _GENERIC_NAME:
+            continue
+        # 이름이 "마음"이면 붙여 쓴 "마음씨"는 일반 단어다.
+        common_word = r"(?!마음씨)" if name == "마음" else ""
+        if re.search(rf"(?<![가-힣A-Za-z0-9]){common_word}{re.escape(name)}{_HONORIFIC}", text):
+            return True
+    return False
 
 
 def prepare_ziwei_deep_narrative(

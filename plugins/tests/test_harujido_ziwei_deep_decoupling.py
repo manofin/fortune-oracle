@@ -304,6 +304,46 @@ def test_prepare_ziwei_deep_narrative_blocks_sensitive_leak_in_success_text(monk
 
 
 @pytest.mark.parametrize("name_key", ["display_name", "name"])
+def test_prepare_ziwei_deep_narrative_blocks_only_addressed_name(monkeypatch, name_key):
+    def status(name, text):
+        monkeypatch.setattr(ziwei_deep, "deep_enabled", lambda: True)
+        monkeypatch.setattr(ziwei_deep, "calculate_ziwei_chart", lambda *a, **kw: {"ok": True})
+        monkeypatch.setattr(
+            ziwei_deep, "generate_deep_narrative_with_critique", lambda **kw: {"ok": True, "text": text}
+        )
+        profile = {"birth_date": "1990-01-01", "birth_time": "09:30", name_key: name}
+        return ziwei_deep.prepare_ziwei_deep_narrative(profile=profile)["status"]
+
+    # 이름과 같은 일반 단어는 정상 본문이다.
+    for name, text in (
+        ("지혜", "사용자님은 지혜를 나누는 사람이에요."),
+        ("마음", "사용자님의 마음이 깊어지고, 고운 마음씨가 드러나요."),
+        ("태양", "태양의 포용력이 강점이에요."),
+        ("주성", "▸명궁과 주성\n명궁의 주성은 자미예요."),
+        ("주성", "▸명궁과 주성\n씨앗처럼 가능성을 품고 있어요."),
+        ("지혜", "지혜 씨앗을 심는 시기예요."),
+        ("사용자", "사용자님의 명반이에요."),
+        ("a.c", "abc님이라는 표기예요."),
+    ):
+        assert status(name, text) == "ok", name
+
+    for name, text in (
+        ("지혜", "지혜님은 차분해요."),
+        ("지혜", "이 흐름은 지혜 님에게 어울려요."),
+        ("지혜", "지혜씨의 강점이에요."),
+        ("지혜", "이 글의 주인공은 지혜 씨."),
+        ("지혜", "오늘의 주인공은 지혜 씨입니다."),
+        ("지혜", "지혜 씨부터 시작해요."),
+        ("지혜", "지혜 씨보다 더 잘 아는 사람은 없어요."),
+        ("마음", "마음 씨의 강점이에요."),
+        ("마음", "마음님의 강점이에요."),
+        ("마음씨", "마음씨님은 차분해요."),
+        ("a.c", "a.c님의 강점이에요."),
+    ):
+        assert status(name, text) == "generation_failed", text
+
+
+@pytest.mark.parametrize("name_key", ["display_name", "name"])
 def test_prepare_ziwei_deep_narrative_ignores_exact_headers_for_name_check(monkeypatch, name_key):
     header_only_text = "▸명궁과 주성\n가\n▸사화의 흐름\n나\n▸삼방사정의 회조\n다\n▸새겨둘 점\n라"
     monkeypatch.setattr(ziwei_deep, "deep_enabled", lambda: True)
