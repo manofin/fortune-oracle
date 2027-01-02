@@ -455,3 +455,383 @@ def test_sambang_retry_receives_out_of_sambang_issue(monkeypatch):
     result = ziwei.generate_deep_narrative(json.loads(json.dumps(HARU_SAMBANG_FACTS)), max_retries=1)
     assert result["ok"] is True and result["retries"] == 1
     assert "삼방 외 별 언급: 거문" in prompts[1]
+
+
+@pytest.mark.parametrize("decorated_h1", [
+    "**▸명궁과 주성**",
+    "## ▸명궁과 주성",
+    "### **▸명궁과 주성:**",
+    "▸명궁과 주성:",
+    "**▸명궁과 주성**:",
+    "▸ **명궁과 주성**",
+    "▸ 명궁과 주성",
+])
+def test_normalize_ziwei_headers_accepts_decorated_official_headers(decorated_h1):
+    raw = (
+        f"{decorated_h1}\r\n"
+        "칠살의 기운이에요.\r\n"
+        "▸사화의 흐름\r\n"
+        "흐름을 살펴요.\r\n"
+        "▸삼방사정의 회조\r\n"
+        "칠살과 파군이 보여요.\r\n"
+        "▸새겨둘 점\r\n"
+        "차분히 살펴요."
+    )
+    normalized = ziwei.normalize_ziwei_prose(raw)
+    assert normalized.startswith("▸명궁과 주성\r\n")
+    assert "\r\n" in normalized
+    assert "**" not in normalized and "##" not in normalized and ":" not in normalized
+    assert ziwei.safety_check(normalized, HARU_SAMBANG_FACTS) == (True, [])
+
+
+@pytest.mark.parametrize("bad_h1", [
+    "**▸명궁과 주성",
+    "**▸명궁과 주성** 본문",
+    "▸삼방사정의 회조록",
+    "**▸다른 제목**",
+    "▸명궁과 주성::",
+])
+def test_normalize_ziwei_headers_keeps_invalid_or_unmatched_headers_rejected(bad_h1):
+    raw = f"{bad_h1}\n칠살이에요.\n▸사화의 흐름\n나\n▸삼방사정의 회조\n칠살\n▸새겨둘 점\n다"
+    normalized = ziwei.normalize_ziwei_prose(raw)
+    assert normalized.splitlines()[0] == bad_h1
+    ok, res = ziwei.safety_check(normalized, HARU_SAMBANG_FACTS)
+    assert ok is False and res
+
+
+def test_generate_deep_narrative_normalizes_and_appends_disclaimer(monkeypatch):
+    raw = (
+        "**▸명궁과 주성**\n칠살의 흐름이에요.\n\n"
+        "## ▸사화의 흐름\n흐름을 살펴요.\n\n"
+        "▸삼방사정의 회조:\n칠살과 파군이 함께해요.\n\n"
+        "### **▸새겨둘 점:**\n이 글은 참고용 흐름이에요."
+    )
+    monkeypatch.setattr(ziwei, "call_llm_with_backoff", lambda *a, **kw: raw)
+    result = ziwei.generate_deep_narrative(json.loads(json.dumps(HARU_SAMBANG_FACTS)), max_retries=0)
+    assert result["ok"] is True
+    text = result["text"]
+    assert "**" not in text and "##" not in text and ":" not in text
+    for hdr in ziwei.ZIWEI_HEADERS:
+        assert hdr in text
+    # 모델이 자체 고지를 써도 자동 삭제하거나 거부하지 않고, 고정 고지를 마지막에 1회 붙인다.
+    assert "이 글은 참고용 흐름이에요." in text
+    assert text.count(ziwei.ZIWEI_SAFETY_DISCLAIMER) == 1
+    assert text.endswith(ziwei.ZIWEI_SAFETY_DISCLAIMER)
+    assert ziwei.safety_check(text, HARU_SAMBANG_FACTS) == (True, [])
+
+
+@pytest.mark.parametrize("dup_hdr", [
+    "**▸삼방사정의 회조**",
+    "## ▸삼방사정의 회조",
+    "▸삼방사정의 회조:",
+])
+def test_generate_deep_narrative_rejects_decorated_duplicate_headers(monkeypatch, dup_hdr):
+    raw = (
+        "▸명궁과 주성\n칠살이에요.\n"
+        "▸사화의 흐름\n흐름을 살펴요.\n"
+        "▸삼방사정의 회조\n칠살이에요.\n"
+        "▸새겨둘 점\n다듬어요.\n"
+        f"{dup_hdr}\n무곡이 있어요."
+    )
+    monkeypatch.setattr(ziwei, "call_llm_with_backoff", lambda *a, **kw: raw)
+    result = ziwei.generate_deep_narrative(json.loads(json.dumps(HARU_SAMBANG_FACTS)), max_retries=0)
+    assert result["ok"] is False
+    assert "헤더 중복: ▸삼방사정의 회조" in result["issues"]
+    assert "삼방 외 별 언급: 무곡" in result["issues"]
+
+
+def test_direct_validate_scans_colon_sambang_header_and_stays_strict():
+    raw = (
+        "▸명궁과 주성\n칠살이에요.\n"
+        "▸사화의 흐름\n흐름을 살펴요.\n"
+        "▸삼방사정의 회조:\n무곡이 있어요.\n"
+        "▸새겨둘 점\n다듬어요."
+    )
+    issues_list = ziwei.validate_ziwei_prose(raw, HARU_SAMBANG_FACTS)
+    assert "허용되지 않은 헤더: ▸삼방사정의 회조:" in issues_list
+    assert "삼방 외 별 언급: 무곡" in issues_list
+
+
+def test_rewrite_path_normalizes_and_keeps_disclaimer_idempotent(monkeypatch):
+    draft = (
+        "▸명궁과 주성\n칠살이에요.\n"
+        "▸사화의 흐름\n흐름을 살펴요.\n"
+        "▸삼방사정의 회조\n칠살이에요.\n"
+        "▸새겨둘 점\n다듬어요."
+    )
+    rewrite = (
+        "**▸명궁과 주성**\n칠살이에요.\n"
+        "## ▸사화의 흐름\n흐름을 살펴요.\n"
+        "▸삼방사정의 회조:\n칠살과 파군이에요.\n"
+        "▸새겨둘 점\n다듬어요.\n\n"
+        f"{ziwei.ZIWEI_SAFETY_DISCLAIMER}"
+    )
+    calls = iter([draft, rewrite])
+    monkeypatch.setattr(ziwei, "call_llm_with_backoff", lambda *a, **kw: next(calls))
+    monkeypatch.setattr(ziwei, "critique_draft", lambda *a, **kw: {"ok": True, "critique": "좋아요."})
+    result = ziwei.generate_deep_narrative_with_critique(
+        json.loads(json.dumps(HARU_SAMBANG_FACTS)), max_retries=0, use_critic=True
+    )
+    assert result["ok"] is True and result["used_critique"] is True
+    assert "**" not in result["text"] and "##" not in result["text"] and ":" not in result["text"]
+    assert result["text"].count(ziwei.ZIWEI_SAFETY_DISCLAIMER) == 1
+    assert ziwei.append_safety_disclaimer(result["text"]) == result["text"]
+
+
+@pytest.mark.parametrize("simile_body", [
+    "태양처럼 밝은 마음으로 나아가요.",
+    "태양 같은 따뜻함이 전해져요.",
+    "태양같이 빛나요.",
+    "태양 같아요.",
+    "따뜻한 태양처럼 기운을 건네요.",
+    "관록궁의 흐름이 태양처럼 밝아져요.",
+])
+def test_sambang_allows_direct_simile_without_palace_modifier(simile_body):
+    assert ziwei.validate_ziwei_prose(sambang_prose(simile_body), HARU_SAMBANG_FACTS) == []
+
+
+@pytest.mark.parametrize("star_body", [
+    "천이궁의 태양처럼 빛나요.",
+    "천이궁 태양처럼 빛나요.",
+    "천이궁의 태양 같은 기운이에요.",
+    "천이궁의 태양같이 밝아요.",
+    "관록궁에 있는 태양처럼 빛나요.",
+    "재백궁에 자리한 태양 같은 흐름이에요.",
+    "대궁의 태양처럼 환해요.",
+    "삼방의 태양처럼 밝아요.",
+    "천이궁의 밝은 태양처럼 비춰요.",
+    "천이궁에는 태양처럼 자리해요.",
+    "주성 태양처럼 강렬해요.",
+    "화록을 받은 태양처럼 빛나요.",
+    "칠살과 태양처럼 함께 움직여요.",
+    "태양 같은 별이 있어요.",
+    "**태양**처럼 밝아요.",
+    "「태양」처럼 밝아요.",
+    "태양과 같은 방향을 바라봐요.",
+])
+def test_sambang_rejects_palace_or_astro_modified_simile(star_body):
+    res = ziwei.validate_ziwei_prose(sambang_prose(star_body), HARU_SAMBANG_FACTS)
+    assert "삼방 외 별 언급: 태양" in res, (star_body, res)
+
+
+def test_sambang_simile_repeated_input_stays_fast():
+    body = "태양처럼 천이궁의 태양처럼 " * 1500
+    started = time.perf_counter()
+    res = ziwei.validate_ziwei_prose(sambang_prose(body), HARU_SAMBANG_FACTS)
+    assert time.perf_counter() - started < 2
+    assert res == ["삼방 외 별 언급: 태양"]
+
+
+def test_sambang_simile_rejects_comma_star_list_across_all_28_stars():
+    empty_facts = {
+        "ming_gong": {"index": 0, "branch": "子", "is_empty": False, "main_stars": [], "borrowed_stars": []},
+        "stars": {"0": [], "4": [], "6": [], "8": []},
+        "aux_stars": {},
+        "sihua": {},
+    }
+    assert "삼방 외 별 언급: 태양" in ziwei.validate_ziwei_prose(
+        sambang_prose("칠살, 태양처럼 두 별이 함께 작용해요."), HARU_SAMBANG_FACTS
+    )
+    all_28 = tuple(ziwei.STAR_KR_MAP) + tuple(ziwei.AUX_STAR_KEYWORDS_KR)
+    assert len(all_28) == 28
+    for idx, star in enumerate(all_28):
+        other = all_28[(idx + 1) % len(all_28)]
+        res = ziwei.validate_ziwei_prose(sambang_prose(f"{other}, {star}처럼 함께 움직여요."), empty_facts)
+        assert f"삼방 외 별 언급: {star}" in res, (other, star, res)
+
+
+@pytest.mark.parametrize("star_body", [
+    "천이궁에 든 태양처럼 빛나요.",
+    "명궁에 뜬 태양처럼 빛나요.",
+    "천이궁에 자리 잡은 태양처럼 빛나요.",
+    "천이궁의\n태양처럼 빛나요.",
+    "태양 같은 별들이 있어요.",
+    "태양 같은 주성으로 보여요.",
+])
+def test_sambang_simile_rejects_extended_palace_and_plural_modifiers(star_body):
+    res = ziwei.validate_ziwei_prose(sambang_prose(star_body), HARU_SAMBANG_FACTS)
+    assert "삼방 외 별 언급: 태양" in res, (star_body, res)
+
+
+@pytest.mark.parametrize("simile_body", [
+    "관록궁의 흐름이 태양처럼 밝아져요.",
+    "관록궁의 흐름이 밝은 태양처럼 다가와요.",
+    "관록궁에 흐름이 있어요.\n태양처럼 밝아요.",
+])
+def test_sambang_simile_keeps_non_modifying_palace_sentences_allowed(simile_body):
+    assert ziwei.validate_ziwei_prose(sambang_prose(simile_body), HARU_SAMBANG_FACTS) == []
+
+
+def test_normalize_ziwei_headers_stays_linear_on_long_whitespace():
+    for sample in (
+        "## ▸명궁과" + " " * 16000 + "주성",
+        "## ▸" + " " * 16000 + "명궁과 주성",
+    ):
+        started = time.perf_counter()
+        out = ziwei.normalize_ziwei_headers(sample)
+        elapsed = time.perf_counter() - started
+        assert elapsed < 0.5, (len(sample), elapsed)
+        if "명궁과 주성" in sample:
+            assert out == "▸명궁과 주성"
+        else:
+            assert out == sample
+
+
+@pytest.mark.parametrize("extra_hdr,expect_sambang", [
+    ("+ **▸다른 제목**", False),
+    ("+ ▸삼방사정의 회조::", True),
+    ("+ **▸삼방사정의 회조** 본문", True),
+    ("1. **▸삼방사정의 회조**", True),
+    ("본문 **▸삼방사정의 회조**", True),
+])
+def test_extra_unofficial_list_and_inline_headers_rejected_after_valid_four(extra_hdr, expect_sambang):
+    raw = (
+        "▸명궁과 주성\n칠살이에요.\n"
+        "▸사화의 흐름\n흐름을 살펴요.\n"
+        "▸삼방사정의 회조\n칠살이에요.\n"
+        "▸새겨둘 점\n다듬어요.\n"
+        f"{extra_hdr}\n무곡이 있어요."
+    )
+    normalized = ziwei.normalize_ziwei_prose(raw)
+    res = ziwei.validate_ziwei_prose(normalized, HARU_SAMBANG_FACTS)
+    assert f"허용되지 않은 헤더: {extra_hdr}" in res, res
+    if expect_sambang:
+        assert "삼방 외 별 언급: 무곡" in res, res
+
+
+def test_sambang_simile_rejects_newline_and_decorated_star_lists_all_28():
+    empty_facts = {
+        "ming_gong": {"index": 0, "branch": "子", "is_empty": False, "main_stars": [], "borrowed_stars": []},
+        "stars": {"0": [], "4": [], "6": [], "8": []},
+        "aux_stars": {},
+        "sihua": {},
+    }
+    all_28 = tuple(ziwei.STAR_KR_MAP) + tuple(ziwei.AUX_STAR_KEYWORDS_KR)
+    templates = (
+        "{other},\n  {star}처럼 함께 작용해요.",
+        "{other},\r\n{star}처럼 함께 작용해요.",
+        "{other}과\r\n{star}처럼 함께 작용해요.",
+        "{other}·\r\n{star}처럼 함께 작용해요.",
+        "**{other}**, {star}처럼 함께 작용해요.",
+        "「{other}」, {star}처럼 함께 작용해요.",
+    )
+    for idx, star in enumerate(all_28):
+        other = all_28[(idx + 1) % len(all_28)]
+        for tpl in templates:
+            res = ziwei.validate_ziwei_prose(sambang_prose(tpl.format(other=other, star=star)), empty_facts)
+            assert f"삼방 외 별 언급: {star}" in res, (tpl, other, star, res)
+
+
+@pytest.mark.parametrize("star_body", [
+    "“천이궁의 태양처럼 밝아요.”",
+    "**천이궁의 태양처럼 밝아요.**",
+    "명궁·천이궁의 태양처럼 밝아요.",
+    "**화록**을 받은 태양처럼 빛나요.",
+    "태양 같은\n별들이 있어요.",
+    "태양 같은\r\n주성으로 보여요.",
+    "태양 같은 **별**이 있어요.",
+    "**태양**처럼 밝아요.",
+    "「태양」처럼 밝아요.",
+])
+def test_sambang_simile_rejects_decorated_and_newline_modifiers(star_body):
+    res = ziwei.validate_ziwei_prose(sambang_prose(star_body), HARU_SAMBANG_FACTS)
+    assert "삼방 외 별 언급: 태양" in res, (star_body, res)
+
+
+@pytest.mark.parametrize("simile_body", [
+    "관록궁의 흐름은 태양처럼 밝아져요.",
+    "명궁의 칠살은 태양처럼 밝아요.",
+    "관록궁의 흐름은 밝은 태양처럼 다가와요.",
+    "관록궁의 파군은 따뜻한 태양처럼 주변을 비춰요.",
+    "태양 같은 별빛이 느껴져요.",
+])
+def test_sambang_simile_allows_topic_subject_and_non_star_compounds(simile_body):
+    assert ziwei.validate_ziwei_prose(sambang_prose(simile_body), HARU_SAMBANG_FACTS) == []
+
+
+def test_inline_sambang_headers_merge_linearly_on_800_repeats():
+    extra = "본문 ▸삼방사정의 회조\n태양처럼 밝아요.\n" * 800
+    raw = (
+        "▸명궁과 주성\n칠살이에요.\n"
+        "▸사화의 흐름\n흐름을 살펴요.\n"
+        "▸삼방사정의 회조\n칠살이에요.\n"
+        "▸새겨둘 점\n다듬어요.\n"
+        f"{extra}"
+    )
+    started = time.perf_counter()
+    res = ziwei.validate_ziwei_prose(raw, HARU_SAMBANG_FACTS)
+    elapsed = time.perf_counter() - started
+    assert elapsed < 0.5, elapsed
+    assert "허용되지 않은 헤더: 본문 ▸삼방사정의 회조" in res
+    assert not any(i.startswith("삼방 외 별 언급:") for i in res)
+
+
+def test_normalize_ziwei_headers_stays_linear_on_nested_backticks():
+    sample = ("`" * 32000) + "▸명궁과 주성" + ("`" * 32000)
+    started = time.perf_counter()
+    out = ziwei.normalize_ziwei_headers(sample)
+    elapsed = time.perf_counter() - started
+    assert elapsed < 0.2, elapsed
+    assert out == "▸명궁과 주성"
+
+
+def test_sambang_simile_rejects_spaced_and_bold_star_list_separators_all_28():
+    all_28 = tuple(ziwei.STAR_KR_MAP) + tuple(ziwei.AUX_STAR_KEYWORDS_KR)
+    cn_map = {**ziwei.STAR_KR_MAP, **{kr: kr for kr in ziwei.AUX_STAR_KEYWORDS_KR}}
+    for idx, first in enumerate(all_28):
+        second = all_28[(idx + 1) % len(all_28)]
+        code = ord(first[-1])
+        has_jong = 0xAC00 <= code <= 0xD7A3 and (code - 0xAC00) % 28 != 0
+        conj = "과" if has_jong else "와"
+        if first in ziwei.STAR_KR_MAP:
+            facts = {
+                "ming_gong": {"index": 0, "branch": "子", "is_empty": False, "main_stars": [{"star": cn_map[first]}], "borrowed_stars": []},
+                "stars": {"0": [cn_map[first]], "4": [], "6": [], "8": []},
+                "aux_stars": {},
+                "sihua": {},
+            }
+        else:
+            facts = {
+                "ming_gong": {"index": 0, "branch": "子", "is_empty": False, "main_stars": [], "borrowed_stars": []},
+                "stars": {"0": [], "4": [], "6": [], "8": []},
+                "aux_stars": {first: "子"},
+                "sihua": {},
+            }
+        for sentence in (
+            f"{first} · {second}처럼 두 별이 함께 작용해요.",
+            f"{first} / {second}처럼 두 별이 함께 작용해요.",
+            f"**{first}{conj}** {second}처럼 두 별이 함께 작용해요.",
+            f"{first}, **{second}처럼 두 별이 함께 작용해요.**",
+            f"명궁의 주성({first}){conj} {second}처럼 두 별이 함께 작용해요.",
+            f"명궁의「{first}」{conj} {second}처럼 두 별이 함께 작용해요.",
+            f"명궁의 주성({first}), {second}처럼 두 별이 함께 작용해요.",
+        ):
+            res = ziwei.validate_ziwei_prose(sambang_prose(sentence), facts)
+            assert f"삼방 외 별 언급: {second}" in res, (sentence, res)
+            assert f"삼방 외 별 언급: {first}" not in res, (sentence, res)
+
+    for benign in (
+        "칠살이 태양처럼 밝아요.",
+        "칠살은 태양처럼 밝아요.",
+        "변화성과 태양처럼 밝아요.",
+        "**변화성**과 태양처럼 밝아요.",
+        "자미두수와 태양처럼 밝아요.",
+        "명궁의「칠살」은 태양처럼 밝아요.",
+    ):
+        assert ziwei.validate_ziwei_prose(sambang_prose(benign), HARU_SAMBANG_FACTS) == [], benign
+
+
+def test_distinct_inline_headers_dedup_stays_linear_on_8000_entries():
+    extra = "".join(f"본문{i} ▸임시헤더{i}\n" for i in range(8000))
+    raw = (
+        "▸명궁과 주성\n칠살이에요.\n"
+        "▸사화의 흐름\n흐름을 살펴요.\n"
+        "▸삼방사정의 회조\n칠살이에요.\n"
+        "▸새겨둘 점\n다듬어요.\n"
+        f"{extra}"
+    )
+    started = time.perf_counter()
+    res = ziwei.validate_ziwei_prose(raw, HARU_SAMBANG_FACTS)
+    elapsed = time.perf_counter() - started
+    assert elapsed < 0.5, elapsed
+    assert sum(1 for item in res if item.startswith("허용되지 않은 헤더:")) == 8000

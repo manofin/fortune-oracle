@@ -1,5 +1,6 @@
 # ZD-3 + ZD-5: ziwei deep LLM caller + safety + critique + backoff
 from __future__ import annotations
+from bisect import bisect_right
 import json
 import logging
 import os
@@ -92,6 +93,137 @@ STAR_KR_MAP = {"자미": "紫微", "천기": "天機", "태양": "太陽", "무�
 SIHUA_LABEL_MAP = {"禄": "록", "权": "권", "科": "과", "忌": "기"}
 _BRIGHTNESS_KR = ("묘", "왕", "득", "리", "평", "불", "함")
 ZIWEI_HEADERS = ("▸명궁과 주성", "▸사화의 흐름", "▸삼방사정의 회조", "▸새겨둘 점")
+ZIWEI_SAFETY_DISCLAIMER = "※ 이 풀이는 명반의 경향과 흐름을 살피는 자기성찰용 참고예요."
+_INLINE_WRAPPERS = ("***", "___", "**", "__", "*", "_", "`")
+_OFFICIAL_HEADER_TITLES = frozenset({"명궁과 주성", "사화의 흐름", "삼방사정의 회조", "새겨둘 점"})
+
+
+def append_safety_disclaimer(text: str) -> str:
+    """안전 고지를 본문 마지막에 고정 문구로 부착한다(끝부분이 이미 동일 문구면 멱등 유지; 중간 자체 고지는 보존)."""
+    if not text:
+        return text
+    stripped = text.rstrip()
+    if not stripped:
+        return stripped
+    if stripped.endswith(ZIWEI_SAFETY_DISCLAIMER):
+        return stripped
+    return f"{stripped}\n\n{ZIWEI_SAFETY_DISCLAIMER}"
+
+
+def _strip_leading_block_prefix(s: str) -> str:
+    """선행 인용(>), ATX 제목(#~######, 대응 후행 # 포함), 목록(-/*/+ ) 접두사를 선형 시간으로 제거한다."""
+    i = 0
+    end = len(s)
+    while i < end:
+        ch = s[i]
+        if ch == ">":
+            i += 1
+            while i < end and s[i] in (" ", "\t"):
+                i += 1
+            continue
+        if ch == "#":
+            n = 0
+            while i + n < end and n < 7 and s[i + n] == "#":
+                n += 1
+            if 1 <= n <= 6 and i + n < end and s[i + n] in (" ", "\t"):
+                j = i + n
+                while j < end and s[j] in (" ", "\t"):
+                    j += 1
+                k = end
+                while k > j and s[k - 1] in (" ", "\t"):
+                    k -= 1
+                if k > j and s[k - 1] == "#":
+                    end_n = 0
+                    while k - end_n > j and end_n < 7 and s[k - 1 - end_n] == "#":
+                        end_n += 1
+                    if 1 <= end_n <= 6 and k - end_n > j and s[k - end_n - 1] in (" ", "\t"):
+                        k -= end_n
+                        while k > j and s[k - 1] in (" ", "\t"):
+                            k -= 1
+                i, end = j, k
+                continue
+        if i + 1 < end and ch in ("-", "*", "+") and s[i + 1] in (" ", "\t"):
+            i += 2
+            while i < end and s[i] in (" ", "\t"):
+                i += 1
+            continue
+        break
+    return s[i:end]
+
+
+def _match_official_header_title(s: str) -> str | None:
+    if s.startswith("▸"):
+        title = s[1:].lstrip(" \t")
+        if title in _OFFICIAL_HEADER_TITLES:
+            return title
+    return None
+
+
+def _strip_header_wrappers_and_single_colon(value: str, colon_used: bool) -> tuple[str, bool]:
+    lo = 0
+    hi = len(value)
+    while lo < hi and value[lo].isspace():
+        lo += 1
+    while hi > lo and value[hi - 1].isspace():
+        hi -= 1
+    changed = True
+    while changed:
+        changed = False
+        for wrapper in _INLINE_WRAPPERS:
+            wlen = len(wrapper)
+            if hi - lo >= 2 * wlen + 1 and value.startswith(wrapper, lo, hi) and value.endswith(wrapper, lo, hi):
+                lo += wlen
+                hi -= wlen
+                while lo < hi and value[lo].isspace():
+                    lo += 1
+                while hi > lo and value[hi - 1].isspace():
+                    hi -= 1
+                changed = True
+                break
+        if not colon_used and hi - lo > 1 and value[hi - 1] in (":", "："):
+            hi -= 1
+            while hi > lo and value[hi - 1].isspace():
+                hi -= 1
+            colon_used = True
+            changed = True
+    return value[lo:hi], colon_used
+
+
+def normalize_ziwei_headers(text: str) -> str:
+    """공식 4개 헤더 행의 Markdown 장식과 단일 끝 콜론만 제거하고 줄바꿈을 보존한다."""
+    if not text:
+        return text
+    out: list[str] = []
+    for raw_line in text.splitlines(keepends=True):
+        if raw_line.endswith("\r\n"):
+            line_body, eol = raw_line[:-2], "\r\n"
+        elif raw_line.endswith(("\n", "\r")):
+            line_body, eol = raw_line[:-1], raw_line[-1]
+        else:
+            line_body, eol = raw_line, ""
+        s = _strip_leading_block_prefix(line_body.strip())
+        s, colon_used = _strip_header_wrappers_and_single_colon(s, False)
+        if title := _match_official_header_title(s):
+            out.append(f"▸{title}{eol}")
+            continue
+        if s.startswith("▸"):
+            rest_after = s[1:].lstrip(" \t")
+            if rest_after:
+                inner, _ = _strip_header_wrappers_and_single_colon(rest_after, colon_used)
+                if title := _match_official_header_title(f"▸{inner}"):
+                    out.append(f"▸{title}{eol}")
+                    continue
+        out.append(raw_line)
+    return "".join(out)
+
+
+def normalize_ziwei_prose(text: str) -> str:
+    """모델 응답에서 think 태그를 제거하고 간지 한글화 및 공식 헤더 장식 정규화를 적용한다."""
+    if not text:
+        return text
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE).strip()
+    cleaned = _convert_ganzhi_to_hangul(cleaned)
+    return normalize_ziwei_headers(cleaned)
 
 # 사화가 붙는 별: 14주성 + 문창·문곡·좌보·우필.
 _SIHUA_STARS_KR = tuple(STAR_KR_MAP) + ("문창", "문곡", "좌보", "우필")
@@ -159,14 +291,14 @@ _COPULA_FORMS = (
 )
 _OPEN_AFTER = (
     rf"(?=$|{_PUNCT_BOUNDARY}|"
-    rf"(?:는|가|를|의|에|와|도|만|로|나|랑|께|처럼|보다|부터|까지|마저|조차|밖에|뿐|하고|답|쪽|별|성|"
+    rf"(?:는|가|를|의|에|와|도|만|로|나|랑|께|처럼|같이|보다|부터|까지|마저|조차|밖에|뿐|하고|답|쪽|별|성|"
     rf"예요|이에요|였|이었|이던|이니|이고|이며|이자|이라|고|며|자|라|"
     rf"{_COPULA_FORMS}|"
     rf"화(?:록|권|과|기)))"
 )
 _CLOSED_AFTER = (
     rf"(?=$|{_PUNCT_BOUNDARY}|"
-    rf"(?:은|이|을|의|에|과|도|만|으로|이나|이랑|께|처럼|보다|부터|까지|마저|조차|밖에|뿐|하고|답|쪽|별|성|"
+    rf"(?:은|이|을|의|에|과|도|만|으로|이나|이랑|께|처럼|같이|보다|부터|까지|마저|조차|밖에|뿐|하고|답|쪽|별|성|"
     rf"{_COPULA_FORMS}|"
     rf"화(?:록|권|과|기)))"
 )
@@ -197,7 +329,140 @@ _SAMBANG_STAR_RE = re.compile(
     )
     + r")"
 )
-_MD_HEADER_DECOR_RE = re.compile(r"^(?:[#>*_`\-\s]+)?(▸.*)$")
+def _is_decorated_header_line(stripped: str) -> bool:
+    """행 시작에 Markdown 제목·인용·목록·강조 장식만 있고 그 뒤가 '▸'로 시작하면 True(선형 시간)."""
+    i = 0
+    n = len(stripped)
+    while i < n:
+        ch = stripped[i]
+        if ch == "▸":
+            return True
+        if ch in " \t>*_`~":
+            i += 1
+            continue
+        if ch == "#":
+            c = 0
+            while i + c < n and c < 7 and stripped[i + c] == "#":
+                c += 1
+            if 1 <= c <= 6 and i + c < n and stripped[i + c] in (" ", "\t"):
+                i += c + 1
+                continue
+            return False
+        if ch in "-+" and i + 1 < n and stripped[i + 1] in (" ", "\t"):
+            i += 2
+            continue
+        if ch.isdigit():
+            j = i
+            while j < n and stripped[j].isdigit():
+                j += 1
+            if j + 1 < n and stripped[j] in ".)" and stripped[j + 1] in (" ", "\t"):
+                i = j + 2
+                continue
+            return False
+        return False
+    return False
+
+
+_DECOR_CLOSE_CHARS = r"*_`~'\"‘’“”「」『』《》〈〉)）"
+_DECOR_STRIP_TABLE = str.maketrans("", "", "*_`~'\"‘’“”「」『』《》〈〉()[]（）")
+_SIMILE_AFTER_RE = re.compile(
+    r"(?:처럼(?=$|[\s,.;:!?…]|(?:은|도|만))|"
+    r"[ \t]*(?:같이|같은|같아(?:요|서|도)?|같고|같으며|같지만|같으니|같을|같았던|같았어요|같네요|같군요|같죠|같지요|같습니다)(?=$|[\s,.;:!?…]))"
+)
+_SIMILE_FOLLOWING_STAR_NOUN_RE = re.compile(
+    rf"^(?:[ \t]*\n)?[ \t]*[*_`~'\"‘’“”「」『』《》〈〉(（]*"
+    rf"(?:주성|보조성|길성|살성|차용성|사화|별)[{_DECOR_CLOSE_CHARS}]*들?[{_DECOR_CLOSE_CHARS}]*"
+    rf"(?=$|[\s,.;:!?…]|(?:은|는|이|가|을|를|의|에|과|와|도|만|으로|로|이나|나|이랑|랑|처럼|같이|부터|까지|뿐|이에요|예요|입니다|이고|이며|인|일))"
+)
+_SIMILE_LAST_STAR_RE = re.compile(rf"(?<![가-힣])(?:{'|'.join(_ALL_SAMBANG_STARS_KR)})")
+_SIMILE_STAR_LIST_SEP_RE = re.compile(r"^(?:(?:과|와)|[ \t]*(?:·|/|,)|[ \t]+및)\s*$")
+_SIMILE_TOKEN_SPLIT_RE = re.compile(r"[·/(\[（‘“「『《〈]")
+_PALACE_TOKEN_RE = re.compile(
+    r"^(?:(?:명|형제|부처|자녀|재백|질액|천이|노복|교우|관록|전택|복덕|부모|신|본|대|대조|공|삼방)궁|삼방사정|삼방)"
+    r"(?:의|에|에는|에서|에서는|에선|을|를|과|와|인)?$"
+)
+_ASTRO_TOKEN_RE = re.compile(
+    r"^(?:주성|보조성|길성|살성|차용성|사화|화록|화권|화과|화기|별)"
+    r"(?:인|의|에|이|가|은|는|을|를)?$"
+)
+_ADVERB_I_ENDINGS = frozenset({"같이", "많이", "깊이", "높이", "굳이", "이미", "특히", "오히려", "없이", "달리"})
+
+
+def _attach_topic_particle(noun: str) -> str:
+    code = ord(noun[-1])
+    has_jong = 0xAC00 <= code <= 0xD7A3 and (code - 0xAC00) % 28 != 0
+    return noun + ("은" if has_jong else "는")
+
+
+_TOPIC_SUBJECT_WORDS = frozenset(
+    _attach_topic_particle(n)
+    for n in (
+        _ALL_SAMBANG_STARS_KR
+        + (
+            "흐름", "기운", "마음", "에너지", "분위기", "태도", "성향", "경향", "기질", "성격",
+            "방향", "방식", "움직임", "변화", "리듬", "균형", "조화", "관계", "일", "재물",
+            "삶", "인생", "시기", "모습", "인상", "존재", "역할", "힘", "빛", "색", "결",
+            "온도", "속도", "감정", "감성", "생각", "판단", "선택", "행동", "실행", "도전",
+            "열정", "여백", "공간", "바탕", "중심", "기반", "배경", "환경", "상황", "사람",
+            "주변", "외부", "바깥", "내면", "내부", "길", "여정", "사용자님", "이곳", "여기",
+        )
+    )
+)
+
+
+def _is_korean_adnominal(word: str) -> bool:
+    if not word or word in _TOPIC_SUBJECT_WORDS:
+        return False
+    last = word[-1]
+    if last in ("는", "던", "의"):
+        return True
+    code = ord(last)
+    return 0xAC00 <= code <= 0xD7A3 and (code - 0xAC00) % 28 == 4
+
+
+def _is_subject_word(word: str) -> bool:
+    if word in _TOPIC_SUBJECT_WORDS:
+        return True
+    return bool(word) and len(word) >= 2 and word[-1] in ("이", "가") and word not in _ADVERB_I_ENDINGS
+
+
+def _is_sambang_simile_exemption(text: str, start: int, end: int) -> bool:
+    """별 이름 바로 뒤에 비유 표현이 올 때만 예외 허용(궁·점성 수식·다른 별 나열은 제외)."""
+    right = text[end:end + 35].replace("\r\n", "\n").replace("\r", "\n")
+    m_sim = _SIMILE_AFTER_RE.match(right)
+    if not m_sim:
+        return False
+    if _SIMILE_FOLLOWING_STAR_NOUN_RE.match(right[m_sim.end():]):
+        return False
+    raw_left_src = text[max(0, start - 35):start].replace("\r\n", "\n").replace("\r", "\n")
+    raw_left = re.split(r"[.!?]|\n[ \t]*\n|▸", raw_left_src)[-1]
+    last_star_match = None
+    for star_match in _SIMILE_LAST_STAR_RE.finditer(raw_left):
+        last_star_match = star_match
+    if last_star_match is not None:
+        sep_tail = raw_left[last_star_match.end():].translate(_DECOR_STRIP_TABLE)
+        if _SIMILE_STAR_LIST_SEP_RE.match(sep_tail):
+            return False
+    clause_left = raw_left.rsplit(",", 1)[-1]
+    norm_tokens: list[str] = []
+    for raw_tok in clause_left.split():
+        for part in _SIMILE_TOKEN_SPLIT_RE.split(raw_tok):
+            cleaned = part.translate(_DECOR_STRIP_TABLE)
+            if cleaned:
+                norm_tokens.append(cleaned)
+    window = norm_tokens[-4:]
+    last_anchor = -1
+    for idx, tok in enumerate(window):
+        if _PALACE_TOKEN_RE.match(tok) or _ASTRO_TOKEN_RE.match(tok):
+            last_anchor = idx
+    if last_anchor != -1:
+        tail = window[last_anchor + 1:]
+        if not tail:
+            return False
+        if 1 <= len(tail) <= 3 and _is_korean_adnominal(tail[-1]):
+            if not any(_is_subject_word(mid) for mid in tail[:-1]):
+                return False
+    return True
 
 def _sihua_star(text, lo, hi):
     """사화 표기 text[lo:hi]에 배정된 별. 명시적 구문이 아니거나 해석이 갈리면 None."""
@@ -253,6 +518,13 @@ def validate_ziwei_prose(prose, facts):
             star = entry.get("star") if isinstance(entry, dict) else entry
             if star and isinstance(star, str): valid_pairs.add((to_kr_star(star), lbl))
     issues = []
+    seen_issues: set[str] = set()
+
+    def _add_issue(msg: str) -> None:
+        if msg not in seen_issues:
+            seen_issues.add(msg)
+            issues.append(msg)
+
     if "밝기" in prose: issues.append("본문에 '밝기' 등장")
     for m in re.finditer(r"\(\s*[" + "".join(_BRIGHTNESS_KR) + r"]\s*\)", prose):
         issues.append(f"본문에 밝기 괄호 {m.group(0)}")
@@ -264,11 +536,11 @@ def validate_ziwei_prose(prose, facts):
     for m in _SIHUA_RE.finditer(prose):
         if m.group(1) in known_labels:
             star = _sihua_star(prose, m.start(), m.end())
-            issue = f"사화 불일치: {star} {m.group(1)}"
-            if star and (star, m.group(1)) not in valid_pairs and issue not in issues:
-                issues.append(issue)
-    # 독립된 헤더 행(Markdown 제목·강조 장식 포함)만 파싱해 누락·중복·순서 오류·비허용 헤더·빈 섹션을 검증한다.
+            if star and (star, m.group(1)) not in valid_pairs:
+                _add_issue(f"사화 불일치: {star} {m.group(1)}")
+    # 독립된 헤더 행(Markdown 제목·인용·목록·강조 장식 포함)과 인라인 '▸' 행을 검증한다.
     header_entries: list[tuple[int, int, str, str, bool]] = []
+    inline_sambang_starts: list[int] = []
     offset = 0
     for raw_line in prose.splitlines(keepends=True):
         line_start = offset
@@ -277,11 +549,15 @@ def validate_ziwei_prose(prose, facts):
         stripped = raw_line.strip()
         if stripped in ZIWEI_HEADERS:
             header_entries.append((line_start, line_end, stripped, stripped, True))
-        elif m_hdr := _MD_HEADER_DECOR_RE.match(stripped):
-            header_entries.append((line_start, line_end, stripped, m_hdr.group(1), False))
-            issue = f"허용되지 않은 헤더: {stripped}"
-            if issue not in issues:
-                issues.append(issue)
+        elif _is_decorated_header_line(stripped):
+            norm_hdr = stripped[stripped.index("▸"):]
+            header_entries.append((line_start, line_end, stripped, norm_hdr, False))
+            _add_issue(f"허용되지 않은 헤더: {stripped}")
+        elif "▸" in stripped:
+            _add_issue(f"허용되지 않은 헤더: {stripped}")
+            inline_hdr = stripped[stripped.index("▸"):]
+            if re.sub(r"[\s*_`#:：]+", "", inline_hdr).startswith("▸삼방사정"):
+                inline_sambang_starts.append(line_start)
     first_pos: dict[str, int] = {}
     dup_headers: set[str] = set()
     for start, _, hdr, _, is_official in header_entries:
@@ -307,23 +583,39 @@ def validate_ziwei_prose(prose, facts):
             continue
         body_end = header_entries[idx + 1][0] if idx + 1 < len(header_entries) else len(prose)
         if not prose[body_start:body_end].strip():
-            issue = f"빈 섹션: {hdr}"
-            if issue not in issues:
-                issues.append(issue)
+            _add_issue(f"빈 섹션: {hdr}")
     # 삼방사정 4궁(명궁·재백궁·관록궁·천이궁) 외 별 언급 검사 (축약 facts는 건너뛴다).
     allowed_pair = collect_sambang_allowed_stars(facts)
     if allowed_pair is not None:
         allowed_sambang = allowed_pair[0] | allowed_pair[1]
+        header_starts = [s for s, _, _, _, _ in header_entries]
+        scan_ranges: list[tuple[int, int]] = []
         for idx, (_, body_start, _, normalized_hdr, _) in enumerate(header_entries):
-            compact_hdr = re.sub(r"[\s*_`#]+", "", normalized_hdr)
+            compact_hdr = re.sub(r"[\s*_`#:：]+", "", normalized_hdr)
             if compact_hdr == "▸삼방사정의회조" or compact_hdr.startswith("▸삼방사정"):
-                body_end = header_entries[idx + 1][0] if idx + 1 < len(header_entries) else len(prose)
-                sb_body = prose[body_start:body_end]
+                body_end = header_starts[idx + 1] if idx + 1 < len(header_starts) else len(prose)
+                if body_start < body_end:
+                    scan_ranges.append((body_start, body_end))
+        for inl_start in inline_sambang_starts:
+            next_idx = bisect_right(header_starts, inl_start)
+            body_end = header_starts[next_idx] if next_idx < len(header_starts) else len(prose)
+            if inl_start < body_end:
+                scan_ranges.append((inl_start, body_end))
+        if scan_ranges:
+            scan_ranges.sort()
+            merged_ranges: list[tuple[int, int]] = [scan_ranges[0]]
+            for lo, hi in scan_ranges[1:]:
+                if lo <= merged_ranges[-1][1]:
+                    if hi > merged_ranges[-1][1]:
+                        merged_ranges[-1] = (merged_ranges[-1][0], hi)
+                else:
+                    merged_ranges.append((lo, hi))
+            for lo, hi in merged_ranges:
+                sb_body = prose[lo:hi]
                 for m in _SAMBANG_STAR_RE.finditer(sb_body):
                     star = m.group(1)
-                    issue = f"삼방 외 별 언급: {star}"
-                    if star not in allowed_sambang and issue not in issues:
-                        issues.append(issue)
+                    if star not in allowed_sambang and not _is_sambang_simile_exemption(sb_body, m.start(1), m.end(1)):
+                        _add_issue(f"삼방 외 별 언급: {star}")
     return issues
 
 def safety_check(text, chart_facts):
@@ -370,11 +662,10 @@ def generate_deep_narrative_with_critique(chart_facts, name="사용자", tempera
     rewrite_user = base_user + "\n\n[자허 비평가 피드백]\n" + critique_text + "\n\n규칙: 군더더기는 덜어내되, 자허 목소리·청월당급 문학성·정통 뉘앙스·안전 가드레일은 절대 건드리지 마세요. 4계층 헤더 그대로, 사실 토큰 변경 금지."
     rewrite_text = call_llm_with_backoff(system, rewrite_user, temperature=temperature)
     if rewrite_text:
-        rewrite_text = re.sub(r'<think>.*?</think>', '', rewrite_text, flags=re.DOTALL | re.IGNORECASE).strip()
-        rewrite_text = _convert_ganzhi_to_hangul(rewrite_text)
+        rewrite_text = normalize_ziwei_prose(rewrite_text)
         ok, issues = safety_check(rewrite_text, chart_facts)
         if ok:
-            return {"ok": True, "text": rewrite_text, "issues": [], "retries": draft_result.get("retries", 0), "temperature": temperature, "critique": critique_text, "used_critique": True}
+            return {"ok": True, "text": append_safety_disclaimer(rewrite_text), "issues": [], "retries": draft_result.get("retries", 0), "temperature": temperature, "critique": critique_text, "used_critique": True}
         draft_result["critique"] = critique_text
         draft_result["used_critique"] = False
         draft_result["fallback_reason"] = "rewrite_safety_fail"
@@ -395,13 +686,12 @@ def _generate_safe_draft(chart_facts, name="사용자", temperature=0.7, max_ret
     for attempt in range(1 + retries):
         text = call_llm_with_backoff(system, user, temperature=temperature, max_attempts=1)
         if text:
-            text = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL | re.IGNORECASE).strip()
-            text = _convert_ganzhi_to_hangul(text)
+            text = normalize_ziwei_prose(text)
         if text is None:
             return {"ok": False, "text": None, "issues": ["LLM 호출 실패"], "retries": attempt, "temperature": temperature}
         ok, issues = safety_check(text, chart_facts)
         if ok:
-            return {"ok": True, "text": text, "issues": [], "retries": attempt, "temperature": temperature}
+            return {"ok": True, "text": append_safety_disclaimer(text), "issues": [], "retries": attempt, "temperature": temperature}
         # Validation may quote a model response; scrub the known name again before a retry.
         note = _scrub_name("\n".join(str(issue) for issue in issues), name)
         user = base_user + "\n\n위반된 규칙 (피해야 할 항목):\n" + note

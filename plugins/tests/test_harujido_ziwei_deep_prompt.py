@@ -260,3 +260,29 @@ def test_live_chart_integration_matches_expected_sambang(birth_date, birth_time,
     assert "[A] 14정성 사전 (등장 별만 발췌):" in user_prompt
     for snippet in expected_lines:
         assert snippet in user_prompt
+
+
+def test_followup_style_disclaimer_and_borrowing_scope_instructions():
+    facts = _make_chart_facts(8, empty_ming=True, empty_other=True)
+    system_prompt, user_prompt = zp.build_ziwei_deep_prompt(facts)
+    combined = system_prompt + "\n" + user_prompt
+
+    for removed in (
+        '"~합니다", "~해요" 혼용 금지',
+        '"~와" 대신 "~과" 사용',
+        "안전 고지는 산문 마지막에 1회만",
+        "명반입니다.",
+        "너는 계산하지 않습니다. 서술만 합니다.",
+    ):
+        assert removed not in combined, f"Contradictory/old prompt text remained: {removed}"
+
+    for required in (
+        "~이에요/해요",
+        "~합니다/~입니다",
+        "자동으로 붙이므로",
+        "명궁에만 적용",
+        "천이궁",
+        "차용되어",
+        "차용되었다",
+    ):
+        assert required in combined, f"Required followup prompt text missing: {required}"
