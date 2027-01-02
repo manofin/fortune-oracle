@@ -1,19 +1,16 @@
 """Locale parity and current-location date boundaries, with real Bazi calls."""
 from copy import deepcopy
 from datetime import date, datetime, timezone
-import json
-import os
 import re
 import subprocess
-import sys
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from hermes_ext.harujido.localization import language_code, local_today, reading_zone
 from hermes_ext.harujido.daily_reading import prepare_daily_reading
 from hermes_ext.harujido.daily_fortune_engine import build_personalized_daily
-from hermes_ext.harujido.platforms.telegram import prepare_reading
+from hermes_ext.harujido.divination import build_tarot_reading
+from hermes_ext.harujido.reading_localization import localize_reading
 
 PROFILE = {'birth_date':'1990-05-15','birth_time':'07:30','gender':'male','timezone':'Asia/Seoul',
            'birth_place':'PRIVATE PLACE','name_hanja':'PRIVATE NAME'}
@@ -63,11 +60,12 @@ def test_english_preserves_scores_pillars_and_evidence_all_aspects():
             assert private not in text
 
 
-def test_today_and_tomorrow_use_current_zone_without_profile_mutation():
+@pytest.mark.parametrize('compact', [False, True])
+def test_today_and_tomorrow_use_current_zone_without_profile_mutation(compact):
     profile = {**PROFILE,'language':'en','reading_timezone':'America/Los_Angeles'}
     original = deepcopy(profile)
-    today = prepare_reading('/today',profile=profile,now=NOW)
-    tomorrow = prepare_reading('/tomorrow',profile=profile,now=NOW)
+    today = prepare_daily_reading(profile, day='today', now=NOW, compact=compact)
+    tomorrow = prepare_daily_reading(profile, day='tomorrow', now=NOW, compact=compact)
     assert today['date'] == '2025-12-31' and tomorrow['date'] == '2026-01-01'
     assert today['language'] == 'en' and tomorrow['language'] == 'en'
     assert profile == original
@@ -77,7 +75,7 @@ def test_today_and_tomorrow_use_current_zone_without_profile_mutation():
 def test_week_is_seven_actual_dates_and_one_node_call():
     from hermes_ext.harujido import bazi_bridge
     with patch.object(bazi_bridge.subprocess,'run',wraps=subprocess.run) as node:
-        result = prepare_reading('/week',profile=PROFILE,language='en',reading_timezone='America/Los_Angeles',now=NOW)
+        result = prepare_daily_reading(PROFILE, day='week', language='en', reading_timezone='America/Los_Angeles', now=NOW)
     assert result['ok'] and node.call_count == 1
     assert len(result['readings']) == 7
     assert result['readings'][0]['date'] == '2025-12-31'
@@ -87,11 +85,11 @@ def test_week_is_seven_actual_dates_and_one_node_call():
 
 
 def test_english_missing_profile_is_actionable_and_never_fabricates_reading():
-    result = prepare_reading('/today',language='en')
+    result = prepare_daily_reading(language='en', now=NOW)
     assert not result['ok'] and 'Birth information' in result['text']
     assert 'reading' not in result
-    assert prepare_reading('/today',language='zh')['error'] == 'unsupported_language'
-    tarot = prepare_reading('/tarot question | 0 8r 21',language='en')
+    assert prepare_daily_reading(language='zh', now=NOW)['error'] == 'unsupported_language'
+    tarot = localize_reading(build_tarot_reading('question', draws=[(0, False), (8, True), (21, False)]), 'en')
     assert tarot['ok'] and 'Three-card spread' in tarot['text']
 
 
@@ -107,32 +105,7 @@ def test_default_engine_and_kline_use_profile_calendar_date():
     assert month[0].date == date(2025,12,1) and month[-1].date == date(2025,12,31)
 
 
-def test_english_core_facade_and_cli_use_real_localized_reading(tmp_path):
+def test_english_core_facade_and_cli_use_real_localized_reading():
     from hermes_ext.harujido import core
     text = core.render_daily_fortune(profile={**PROFILE,'language':'en'})
     assert 'Overall' in text and not re.search('[가-힣]',text)
-    path = tmp_path/'profile.json'
-    path.write_text(json.dumps(PROFILE))
-    root = Path(__file__).resolve().parents[2]
-    result = subprocess.run([sys.executable,'-m','hermes_ext.harujido','today',
-        '--profile',str(path),'--lang','en','--reading-timezone','America/Los_Angeles','--json'],
-        env={**os.environ,'PYTHONPATH':str(root/'plugins')},cwd=root,capture_output=True,text=True)
-    assert result.returncode == 0 and not result.stderr
-    reading = json.loads(result.stdout)
-    assert reading['language'] == 'en' and reading['reading_timezone'] == 'America/Los_Angeles'
-    assert not re.search('[가-힣]',reading['text'])
-
-
-def test_english_voice_uses_localized_calculation_and_preserves_text_on_tts_failure(tmp_path):
-    calls = []
-    def failed_tts(**kwargs):
-        calls.append(kwargs)
-        return {'success':False}
-    result = prepare_reading('/voice_fortune',profile=PROFILE,language='en',
-        reading_timezone='America/Los_Angeles',now=NOW,tts=failed_tts,output_root=tmp_path)
-    assert not result['ok'] and result['error'] == 'tts_unavailable'
-    assert result['reading']['date'] == '2025-12-31'
-    assert len(calls) == 1 and calls[0]['text'] == result['text_fallback']
-    assert 'Overall' in calls[0]['text'] and not re.search('[가-힣]',calls[0]['text'])
-    assert '1990-05-15' not in calls[0]['text']
-    assert list(tmp_path.iterdir()) == []

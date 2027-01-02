@@ -245,8 +245,8 @@ console.log(y.getStartSolar().toYmdHms());'''
 
 
 def test_reading_evidence_has_clock_convention_without_birth_values():
-    from hermes_ext.harujido.platforms.telegram import prepare_reading
-    reading = prepare_reading('/deep_fortune', profile={**profile('2024-02-04T03:20','America/New_York'), 'language':'en'})
+    from hermes_ext.harujido.combined_reading import prepare_combined_reading
+    reading = prepare_combined_reading(profile={**profile('2024-02-04T03:20','America/New_York'), 'language':'en'}, detailed=True)
     assert reading['ok']
     assert "solar-term table's UTC+8" in reading['text'] and 'true solar time' in reading['text']
     assert '2024-02-04' not in reading['text'] and '03:20' not in reading['text']
@@ -314,10 +314,10 @@ def test_whole_date_skipped_is_blocked_even_without_birth_time():
 
 
 def test_combined_and_compatibility_publish_only_confirmed_pillars():
-    from hermes_ext.harujido.platforms.telegram import prepare_reading
+    from hermes_ext.harujido.combined_reading import prepare_combined_reading
     from hermes_ext.harujido.compatibility import build_compatibility
     unknown = {'birth_date':'2024-02-04','timezone':'America/New_York','language':'en'}
-    result = prepare_reading('/deep_fortune',profile=unknown)
+    result = prepare_combined_reading(profile=unknown, detailed=True)
     assert result['ok']
     assert 'Unresolved year/month' in result['text'] and 'Day pillar:' in result['text']
     assert 'Year pillar:' not in result['text'] and 'Hour pillar:' not in result['text']

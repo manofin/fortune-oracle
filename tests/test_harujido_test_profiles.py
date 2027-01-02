@@ -29,7 +29,6 @@ def isolated_checkout(tmp_path):
     plugin.mkdir(parents=True)
     (plugin.parent / "__init__.py").write_text("")
     (plugin / "__init__.py").write_text("")
-    (plugin / "speech.py").write_text("def _runtime_tts():\n    raise AssertionError('TTS must be disabled')\n")
     return checkout
 
 
@@ -41,7 +40,7 @@ def run(checkout, *args, env=None):
 
 
 def test_inventory_names_real_tests_and_leaves_offline_checks_in_core():
-    assert len(runner.ASTRONOMY_TESTS) == 30
+    assert len(runner.ASTRONOMY_TESTS) == 29
     for nodeid in runner.ASTRONOMY_TESTS:
         filename, *names = nodeid.split("::")
         body = ast.parse((REPO / filename).read_text()).body
@@ -113,7 +112,6 @@ def test_runner_removes_inherited_credentials_pytest_options_and_node_injection(
 import json
 import os
 from pathlib import Path
-from hermes_ext.harujido import speech
 
 def test_probe():
     for name in ("HARUJIDO_USER", "HERMES_SESSION_ID", "OPENAI_BASE_URL",
@@ -122,7 +120,6 @@ def test_probe():
         assert name not in os.environ
     assert os.environ["HARUJIDO_DEEP_ANALYSIS"] == "0"
     assert os.environ["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] == "1"
-    assert speech._runtime_tts() is None
     store = Path(os.environ["HARUJIDO_STORE"])
     home = Path(os.environ["HERMES_HOME"])
     home.mkdir()

@@ -11,8 +11,8 @@ from _harujido_paths import repo_path
 
 
 def test_library_comes_from_this_checkout():
-    from hermes_ext.harujido import store
-    assert Path(store.__file__).resolve().is_relative_to(Path(repo_path("plugins")))
+    from hermes_ext.harujido import bazi_bridge
+    assert Path(bazi_bridge.__file__).resolve().is_relative_to(Path(repo_path("plugins")))
 
 
 def test_runner_preserves_inherited_store_and_identity(tmp_path):
@@ -29,8 +29,8 @@ def test_runner_preserves_inherited_store_and_identity(tmp_path):
                HARUJIDO_USER="telegram:333333333333", HARUJIDO_DEEP_ANALYSIS="1")
     result = subprocess.run([
         sys.executable, repo_path("scripts/run_harujido_tests.py"),
-        "tests/test_harujido.py",
-        "-k", "test_line_allowlist_fail_closed_for_unknown_source",
+        "plugins/tests/test_harujido_ziwei_deep_decoupling.py",
+        "-k", "test_prepare_ziwei_deep_narrative_disabled",
     ], env=env, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "1 passed" in result.stdout

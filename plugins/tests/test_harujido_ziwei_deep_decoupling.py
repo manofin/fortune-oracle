@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import importlib.util
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
-from hermes_ext.harujido import deep_transport, ziwei_deep
-from hermes_ext.harujido.platforms import telegram
+from hermes_ext.harujido import ziwei_deep
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FORBIDDEN_BOT_MODULES = {
@@ -61,9 +61,32 @@ def test_non_bot_imports_do_not_load_legacy_bot_modules(target):
     assert loaded.isdisjoint(FORBIDDEN_BOT_MODULES), f"{target} loaded: {sorted(loaded & FORBIDDEN_BOT_MODULES)}"
 
 
-def test_oracle_module_remains_directly_importable():
-    loaded = set(_imported_harujido_modules("hermes_ext.harujido.oracle"))
-    assert "hermes_ext.harujido.oracle" in loaded
+def test_legacy_bot_modules_are_removed():
+    for module_name in (
+        "hermes_ext.harujido.__main__",
+        "hermes_ext.harujido.oracle",
+        "hermes_ext.harujido.platforms",
+        "hermes_ext.harujido.platforms.telegram",
+        "hermes_ext.harujido.platforms.line",
+        "hermes_ext.harujido.daily_delivery",
+        "hermes_ext.harujido.daily_short_fortune",
+        "hermes_ext.harujido.store",
+        "hermes_ext.harujido.session",
+        "hermes_ext.harujido.profile_key",
+        "hermes_ext.harujido.profile_management",
+        "hermes_ext.harujido.speech",
+        "hermes_ext.harujido.privacy",
+        "hermes_ext.harujido.privacy_audit",
+        "hermes_ext.harujido.birth_parser",
+    ):
+        try:
+            spec = importlib.util.find_spec(module_name)
+        except ModuleNotFoundError:
+            spec = None
+        if module_name == "hermes_ext.harujido.platforms":
+            assert spec is None or spec.origin is None, f"legacy bot package still has __init__.py: {module_name}"
+        else:
+            assert spec is None, f"legacy bot module still importable: {module_name}"
 
 
 def test_prepare_ziwei_deep_narrative_disabled(monkeypatch):
@@ -411,97 +434,3 @@ def test_prepare_ziwei_deep_narrative_unexpected_error_and_broken_mapping(monkey
         "source": None,
         "model": None,
     }
-
-
-@pytest.mark.parametrize("status,expected_text", [
-    ("disabled", "자미두수 심층 서사는 현재 비활성화되어 있습니다. 계산 요약은 /oracle 에서 확인해 주세요."),
-    ("missing_birth_date", "등록된 사주 정보가 없습니다.\n\n/register_birth 명령으로 먼저 등록해주세요."),
-    ("missing_birth_time", "계산 결과가 아님\n출생시각이 없어 자미두수 심층 풀이를 준비하지 않았습니다."),
-    ("chart_failed", "자미두수 차트 계산에 실패했습니다. 잠시 후 다시 시도해주세요."),
-    ("generation_failed", "지금 자허가 명반을 읽기 어려워요. 잠시 후 다시 시도해주세요."),
-    ("error", "지금 자허가 명반을 읽기 어려워요. 잠시 후 다시 시도해주세요."),
-    ("unknown_future_status", "지금 자허가 명반을 읽기 어려워요. 잠시 후 다시 시도해주세요."),
-])
-def test_telegram_prepare_ziwei_deep_maps_error_statuses(monkeypatch, status, expected_text):
-    monkeypatch.setattr(deep_transport, "deep_enabled", lambda: True)
-    monkeypatch.setattr(
-        ziwei_deep,
-        "prepare_ziwei_deep_narrative",
-        lambda **kw: {"ok": False, "status": status, "text": None, "error": status},
-    )
-    assert telegram.prepare_ziwei_deep(profile={}) == {"ok": False, "text": expected_text}
-
-
-def test_telegram_prepare_ziwei_deep_formats_and_truncates_boundary(monkeypatch):
-    monkeypatch.setattr(deep_transport, "deep_enabled", lambda: True)
-    prefix = "출처: 외부 모델 · local_openai_compatible:local-writer\n\n"
-    note = "\n\n... (메시지 길이 제한으로 일부 생략. /ziwei_deep 재호출 또는 자허 참고)"
-
-    monkeypatch.setattr(
-        ziwei_deep,
-        "prepare_ziwei_deep_narrative",
-        lambda **kw: {
-            "ok": True,
-            "status": "ok",
-            "text": "순수 본문입니다.  \n",
-            "source": "local_openai_compatible",
-            "model": "local-writer",
-        },
-    )
-    assert telegram.prepare_ziwei_deep(profile={"birth_date": "1990-01-01", "birth_time": "09:00"}) == {
-        "ok": True,
-        "text": prefix + "순수 본문입니다.",
-    }
-
-    exact_4000 = "가" * 4000
-    monkeypatch.setattr(
-        ziwei_deep,
-        "prepare_ziwei_deep_narrative",
-        lambda **kw: {"ok": True, "status": "ok", "text": exact_4000, "source": "local_openai_compatible", "model": "local-writer"},
-    )
-    res_4000 = telegram.prepare_ziwei_deep(profile={"birth_date": "1990-01-01", "birth_time": "09:00"})
-    assert res_4000 == {"ok": True, "text": prefix + exact_4000}
-
-    over_4001 = "나" * 4001
-    monkeypatch.setattr(
-        ziwei_deep,
-        "prepare_ziwei_deep_narrative",
-        lambda **kw: {"ok": True, "status": "ok", "text": over_4001, "source": "local_openai_compatible", "model": "local-writer"},
-    )
-    res_4001 = telegram.prepare_ziwei_deep(profile={"birth_date": "1990-01-01", "birth_time": "09:00"})
-    assert res_4001 == {"ok": True, "text": prefix + ("나" * 3900) + note}
-    assert len(res_4001["text"]) < 4096
-
-
-def test_telegram_prepare_ziwei_deep_fails_open_on_import_formatter_and_bad_payloads(monkeypatch):
-    fallback = {"ok": False, "text": "지금 자허가 명반을 읽기 어려워요. 잠시 후 다시 시도해주세요."}
-    disabled_msg = {"ok": False, "text": "자미두수 심층 서사는 현재 비활성화되어 있습니다. 계산 요약은 /oracle 에서 확인해 주세요."}
-
-    # Import failure while disabled still returns the disabled notice.
-    monkeypatch.setattr(deep_transport, "deep_enabled", lambda: False)
-    monkeypatch.setitem(sys.modules, "hermes_ext.harujido.ziwei_deep", None)
-    assert telegram.prepare_ziwei_deep(profile={"birth_date": "1990-01-01", "birth_time": "09:00"}) == disabled_msg
-
-    # Import failure while enabled fails open with safe fallback.
-    monkeypatch.setattr(deep_transport, "deep_enabled", lambda: True)
-    assert telegram.prepare_ziwei_deep(profile={"birth_date": "1990-01-01", "birth_time": "09:00"}) == fallback
-
-    # Restore ziwei_deep module for remaining cases.
-    monkeypatch.setitem(sys.modules, "hermes_ext.harujido.ziwei_deep", ziwei_deep)
-
-    for bad_payload in (
-        None,
-        {"ok": False, "status": []},
-        {"ok": True, "text": {"details": "1990-01-01"}},
-        {"ok": True, "text": "   "},
-    ):
-        monkeypatch.setattr(ziwei_deep, "prepare_ziwei_deep_narrative", lambda _p=bad_payload, **kw: _p)
-        assert telegram.prepare_ziwei_deep(profile={}) == fallback
-
-    monkeypatch.setattr(
-        ziwei_deep,
-        "prepare_ziwei_deep_narrative",
-        lambda **kw: {"ok": True, "status": "ok", "text": "정상 본문"},
-    )
-    monkeypatch.setattr(telegram, "to_telegram_text", lambda _t: (_ for _ in ()).throw(RuntimeError("fmt fail")))
-    assert telegram.prepare_ziwei_deep(profile={}) == fallback

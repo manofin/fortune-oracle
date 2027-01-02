@@ -1,17 +1,16 @@
 from copy import deepcopy
 from itertools import product
-import json
-import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 from unittest.mock import patch
 
 import pytest
+
+from hermes_ext.harujido.compatibility import build_compatibility
+from hermes_ext.harujido.daily_reading import prepare_kline_reading
 from hermes_ext.harujido.divination import build_tarot_reading, build_iching_reading
 from hermes_ext.harujido.reading_localization import localize_reading,TAROT_EN,HEXAGRAM_EN
-from hermes_ext.harujido.platforms.telegram import prepare_reading
 
 
 def english(text):
@@ -47,59 +46,26 @@ def test_every_hexagram_preserves_lines_numbers_and_changing_evidence():
         assert en['transformed']['number'] == ko['transformed']['number']
         assert en['transformed']['lines'] == ko['transformed']['lines']
         english(en['text'])
-    fixed = prepare_reading('/iching question | 7 8 7 8 7 8',language='en')
+    fixed = localize_reading(build_iching_reading('question', lines=[7,8,7,8,7,8]), 'en')
     assert fixed['hexagram']['name'] == 'After Completion'
     assert 'No changing lines' in fixed['text']
 
 
 def test_english_compatibility_preserves_two_real_charts_and_cross_evidence():
     from hermes_ext.harujido import bazi_bridge
-    command = '/compatibility 1990-05-15 07:30 | 1988-03-02 22:10'
+    a = {'birth_date':'1990-05-15','birth_time':'07:30'}
+    b = {'birth_date':'1988-03-02','birth_time':'22:10'}
     with patch.object(bazi_bridge.subprocess,'run',wraps=subprocess.run) as node:
-        ko = prepare_reading(command)
-        en = prepare_reading(command,language='en')
+        ko = build_compatibility(a, b)
+        en = localize_reading(build_compatibility(a, b), 'en')
     assert node.call_count == 4  # Two independent user requests, exactly two charts each.
     for key in ('charts','cross_relations','day_master_relation','evidence','status'):
         assert ko[key] == en[key]
     english(en['text'])
     assert 'success probability' in en['text']
     assert '1990-05-15' not in en['text'] and '07:30' not in en['text']
-    partial = prepare_reading('/compatibility 1990-05-15 | 1988-03-02',language='en')
+    partial = localize_reading(build_compatibility({'birth_date':'1990-05-15'}, {'birth_date':'1988-03-02'}), 'en')
     assert partial['status'] == 'partial' and 'hour pillar' in partial['text']
-
-
-@pytest.mark.parametrize('command', ['/tarot','/iching','/compatibility', '/unknown'])
-def test_english_input_errors_are_safe_and_do_not_claim_results(command):
-    result = prepare_reading(command,language='en')
-    assert not result['ok']
-    english(result['text'])
-    assert 'cards' not in result and 'charts' not in result
-
-
-def test_english_voice_routes_completed_draw_once(tmp_path):
-    calls = []
-    def tts(**kwargs):
-        calls.append(kwargs)
-        return {'success':False}
-    result = prepare_reading('/voice_fortune tarot question | 0 8r 21',language='en',tts=tts,output_root=tmp_path)
-    assert not result['ok'] and result['error'] == 'tts_unavailable'
-    assert result['reading']['language'] == 'en'
-    assert [c['id'] for c in result['reading']['cards']] == [0,8,21]
-    assert len(calls) == 1 and calls[0]['text'] == result['text_fallback']
-    english(calls[0]['text'])
-
-
-@pytest.mark.parametrize('command,input_text', [('tarot','question | 0 8r 21'),
-    ('iching','question | 7 8 7 8 7 8'),
-    ('compatibility','1990-05-15 07:30 | 1988-03-02 22:10')])
-def test_public_cli_english_readings(command,input_text):
-    root = Path(__file__).resolve().parents[2]
-    result = subprocess.run([sys.executable,'-m','hermes_ext.harujido',command,input_text,'--lang','en','--json'],
-        env={**os.environ,'PYTHONPATH':str(root/'plugins')},cwd=root,capture_output=True,text=True)
-    assert result.returncode == 0 and not result.stderr
-    reading = json.loads(result.stdout)
-    assert reading['ok'] and reading['language'] == 'en'
-    english(reading['text'])
 
 
 def test_english_kline_candles_keep_ohlc_and_localize_text():
@@ -146,26 +112,36 @@ def test_english_png_has_translated_labels_caption_and_verified_image(tmp_path):
     english(core.render_kline_card(profile={'language':'en'}))
 
 
-def test_english_help_and_voice_invalid_command_are_localized():
-    help_result = prepare_reading('/help',language='en')
-    assert help_result['ok'] and '/tarot question' in help_result['text']
-    english(help_result['text'])
-    failed = prepare_reading('/voice_fortune unknown',language='en')
-    assert not failed['ok']
-    english(failed['text_fallback'])
-
-
 def test_kline_command_route_honors_calendar_and_calls_chart_once():
     from datetime import datetime,timezone
     from hermes_ext.harujido import bazi_bridge
     profile = {'birth_date':'1990-05-15','birth_time':'07:30','gender':'male'}
     now = datetime(2026,1,1,1,tzinfo=timezone.utc)
     with patch.object(bazi_bridge.subprocess,'run',wraps=subprocess.run) as node:
-        result = prepare_reading('/month_kline',profile=profile,language='en',
-                                reading_timezone='America/Los_Angeles',now=now)
+        result = prepare_kline_reading(profile, command='month_kline', language='en',
+                                       reading_timezone='America/Los_Angeles', now=now)
     assert node.call_count == 1 and result['ok']
     assert result['candles'][0]['date'] == '2025-12-01'
     assert result['candles'][-1]['date'] == '2025-12-31'
     english(result['text'])
-    assert prepare_reading('/month_kline 2026-13',profile=profile,language='en')['ok'] is False
-    assert prepare_reading('/year_kline 2026',profile=profile,language='en')['ok'] is True
+    assert prepare_kline_reading(profile, command='month_kline', args='2026-13', language='en')['ok'] is False
+    assert prepare_kline_reading(profile, command='year_kline', args='2026', language='en')['ok'] is True
+
+
+@pytest.mark.parametrize('language', ['ko', 'en'])
+def test_iching_speech_text_describes_same_draw_in_words(language):
+    source = build_iching_reading('PUBLIC_TEST', lines=[7, 8, 9, 8, 7, 6])
+    reading = localize_reading(source, language) if language == 'en' else source
+    assert reading['lines'] == [7, 8, 9, 8, 7, 6]
+    assert reading['changing_lines'] == [3, 6]
+    assert reading['hexagram']['number'] == 63 and reading['transformed']['number'] == 42
+    assert '━' in reading['text'] and '━' not in reading['speech_text']
+    assert 'PUBLIC_TEST' not in reading['speech_text']
+    if language == 'en':
+        assert 'Line 6: old yin, changing.' in reading['speech_text']
+        assert 'Line 3: old yang, changing.' in reading['speech_text']
+        assert 'Line 2: young yin, unchanging.' in reading['speech_text']
+        assert 'Line 1: young yang, unchanging.' in reading['speech_text']
+    else:
+        assert '6효: 노음, 변화하는 음효.' in reading['speech_text']
+        assert '3효: 노양, 변화하는 양효.' in reading['speech_text']

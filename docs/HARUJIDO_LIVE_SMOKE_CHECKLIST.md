@@ -1,4 +1,6 @@
-# 하루지도 Live Smoke Checklist
+# 하루지도 Live Smoke Checklist (아카이브)
+
+> **폐기 안내:** Hermes/Telegram 봇 어댑터·일일 발송·로컬 봇 `store.py` 코드는 저장소에서 제거했습니다. 이 문서는 과거 봇 검증 절차의 아카이브 기록이며, 기존 운영 봇 이용자 데이터 삭제와 서비스 중지는 별도의 **explicit user approval** 대상입니다.
 
 먼저 [로컬 설치·검증](PUBLIC_SETUP.md)을 완료한다. 기본 검증은 임시 DB/store와 합성 프로필로 실행한다. 이 체크리스트는 특정 운영 서비스에 접속하거나 실사용자 자료를 읽으라는 지시가 아니다. LINE remains deferred.
 

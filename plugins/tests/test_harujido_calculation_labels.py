@@ -4,7 +4,8 @@ from datetime import datetime, timezone
 import pytest
 
 from hermes_ext.harujido import core, daily_reading, daily_fortune_engine
-from hermes_ext.harujido.platforms.telegram import prepare_reading
+
+DAY_MAP = {'today_fortune': 'today', 'tomorrow_fortune': 'tomorrow', 'week_fortune': 'week'}
 
 PROFILE = {'birth_date': '1990-05-15', 'birth_time': '07:30',
            'timezone': 'Asia/Seoul', 'gender': 'male', 'display_name': 'PRIVATE_NAME'}
@@ -19,7 +20,7 @@ def test_missing_birth_never_calls_engine(monkeypatch, command, language, notice
         pytest.fail('Missing birth information must not trigger a calculation')
     monkeypatch.setattr(daily_reading, 'build_personalized_daily', unexpected)
     monkeypatch.setattr(daily_reading, 'build_personalized_series', unexpected)
-    result = prepare_reading('/' + command, profile=profile, language=language, now=NOW)
+    result = daily_reading.prepare_daily_reading(profile, day=DAY_MAP[command], language=language, now=NOW)
     assert result['text'].splitlines()[0] == notice
     assert not result['ok'] and result['computed'] is False
     assert 'reading' not in result and 'readings' not in result
@@ -35,7 +36,7 @@ def test_registered_calculation_failure_does_not_invent_result(monkeypatch, comm
         return None
     monkeypatch.setattr(daily_reading, 'build_personalized_daily', fail)
     monkeypatch.setattr(daily_reading, 'build_personalized_series', fail)
-    result = prepare_reading('/' + command, profile=PROFILE, now=NOW)
+    result = daily_reading.prepare_daily_reading(PROFILE, day=DAY_MAP[command], now=NOW)
     assert result['text'].startswith('계산 결과가 아님\n개인화 계산 불가')
     assert result['computed'] is False and not result['ok']
     assert 'reading' not in result and 'readings' not in result
@@ -45,7 +46,7 @@ def test_registered_calculation_failure_does_not_invent_result(monkeypatch, comm
 @pytest.mark.parametrize('language', ['ko', 'en'])
 @pytest.mark.parametrize('command,date', [('today_fortune', '2026-10-06'), ('tomorrow_fortune', '2026-10-07')])
 def test_actual_calculation_uses_requested_date_and_labels_interpretation(command, date, language):
-    result = prepare_reading('/' + command, profile=PROFILE, language=language, now=NOW)
+    result = daily_reading.prepare_daily_reading(PROFILE, day=DAY_MAP[command], language=language, now=NOW, compact=True)
     assert result['ok'] and result['computed'] is True
     assert result['reading']['day_pillar']
     assert result['date'] == result['reading']['date'] == date
@@ -72,14 +73,14 @@ def test_legacy_general_copy_is_labeled_before_body(monkeypatch, profile, day):
 
 @pytest.mark.parametrize('kwargs', [{'language': 'unsupported'}, {'reading_timezone': 'Invalid/Zone'}])
 def test_invalid_request_is_not_presented_as_a_result(kwargs):
-    result = prepare_reading('/tomorrow_fortune', profile=PROFILE, now=NOW, **kwargs)
+    result = daily_reading.prepare_daily_reading(PROFILE, day='tomorrow', now=NOW, **kwargs)
     assert not result['ok'] and result['computed'] is False
     assert result['text'].startswith('계산 결과가 아님')
 
 
 @pytest.mark.parametrize('command', ['today_fortune', 'tomorrow_fortune'])
 def test_invalid_birth_date_never_becomes_a_calculated_result(command):
-    result = prepare_reading('/' + command, profile={**PROFILE, 'birth_date': 'invalid'}, now=NOW)
+    result = daily_reading.prepare_daily_reading({**PROFILE, 'birth_date': 'invalid'}, day=DAY_MAP[command], now=NOW)
     assert not result['ok'] and result['computed'] is False
     assert result['text'].startswith('계산 결과가 아님\n개인화 계산 불가')
     assert 'reading' not in result

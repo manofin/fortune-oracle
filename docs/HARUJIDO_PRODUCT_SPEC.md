@@ -1,6 +1,6 @@
 # 하루지도 제품·명령 계약
 
-모바일 웹과 Hermes 명령 어댑터의 소스 기능을 설명한다. 공개 후보본은 운영 배포·보안 인증·제품 검증 완료를 뜻하지 않는다. 재현 절차는 [설치 안내](PUBLIC_SETUP.md), 웹 API와 데이터 경계는 [웹 안내](../web/README.md)를 따른다. LINE is intentionally deferred.
+모바일 웹의 소스 기능을 설명한다. 이전 Hermes/Telegram 봇 어댑터·일일 발송·로컬 봇 store 모듈은 폐기되어 소스에서 제거했고, 자미두수 심층 서사(`ziwei_deep.py` 등)와 계산·해석 모듈은 플랫폼과 무관하게 남겨 두었다. 공개 후보본은 운영 배포·보안 인증·제품 검증 완료를 뜻하지 않는다. 재현 절차는 [설치 안내](PUBLIC_SETUP.md), 웹 API와 데이터 경계는 [웹 안내](../web/README.md)를 따른다. LINE is intentionally deferred.
 
 ## 웹 기능
 
@@ -60,22 +60,12 @@
 
 결제·정밀 풀이 화면에는 카운트다운 타이머, 검증되지 않은 후기 점수·별점, `반드시`·`100%` 같은 과장된 확신 문구를 넣지 않는다. 가격 설득은 근거·범위·환불 조건의 투명한 고지로만 한다. 이 규격은 `scripts/check_harujido_web_premium_interest_browser.py`, `scripts/check_harujido_web_product_samples_browser.py`, `tests/test_harujido_web_paywall_boundary.py`가 검사한다.
 
-## Hermes 명령 계약
+## 폐기된 Hermes/Telegram 봇 경계
 
-아래 목록은 웹의 메뉴 목록과 별개다. 설치된 gateway의 handler/context 계약과 실제 동작은 해당 환경에서 확인한다.
-
-- `/today_fortune`, `/tomorrow_fortune`: 등록 정보와 사용자 시간대의 날짜를 계산한다. 실패·미등록·일반 문구는 “계산 결과가 아님”으로 구분한다.
-- `/month_kline`, `/life_kline`: 월간·인생 흐름 텍스트. 계산값과 경험적 해석 지수를 구분한다.
-- `/kline_card`, `/kline_card year`: 월간·연간 PNG 카드. caption·파일명에 출생 원문을 넣지 않는다.
-- `/register_birth`: 한 줄 출생정보·표시 이름·선택 성별 등록. Multi-turn registration unsupported.
-- `/show_profile`: 등록 프로필 기반 요약. birth_date/birth_time/name_hanja 원문은 출력하지 않는다.
-- `/delete_profile`: 확인 안내. `/delete_profile 확인`으로 요청한 사용자 프로필을 삭제한다.
-- `/profile_status`: 등록 여부와 필드 presence/masked 값만 표시한다.
-- `/deep_fortune`, `/deep_fortune full`, `/deep_fortune qna`: opt-in 심층 풀이. 기본 비활성이면 외부 provider 없이 fallback한다.
-- `/ziwei_deep`: 기본 비활성. 켠 경우에만 프로필을 확인하고 계산 경로를 사용한다.
-- `/daily_on [HH:MM]`, `/daily_off`: Telegram 개인 대화의 명시적 일일 수신 동의·해제.
-- `/voice_fortune`: 지원 환경에서 TTS, 그 외 텍스트 fallback.
-- `/도움말`: 한국어 도움말.
+- Telegram/LINE 봇 어댑터(`platforms/telegram.py`, `platforms/line.py`), `oracle.py`, `__main__.py`, `daily_delivery.py`, `daily_short_fortune.py`, `store.py`, `session.py`, `profile_key.py`, `profile_management.py`, `speech.py`, `privacy.py`, `privacy_audit.py`, `birth_parser.py`는 소스에서 제거했다. Multi-turn registration unsupported.
+- `ziwei_deep.py`는 플랫폼 독립 모듈로 분리해 유지하며 기본 비활성이다. 기존 웹은 외부 모델을 호출하지 않는다.
+- 기존 운영 환경에 남아 있는 레거시 봇 이용자 프로필 데이터 정리와 서비스 중지는 되돌릴 수 없는 작업이므로 이 소스 정리와 분리해 별도의 명시적 승인(explicit user approval)으로 처리한다.
+- 과거 봇 계약과 이관 기록은 [명령 아카이브](HARUJIDO_COMMANDS_AND_FLAGS.md), [스모크 체크리스트](HARUJIDO_LIVE_SMOKE_CHECKLIST.md), [이관 계획](HARUJIDO_PROFILE_KEY_MIGRATION_PLAN.md)에 보존한다.
 
 
 ## 기본 비활성 기능
@@ -93,25 +83,20 @@
 
 - 시각 미상은 빈 문자열로 보존하고 임의의 자정으로 채우지 않는다. 명시한 `00:00`과 구분하며 잘못된 시간·분은 거절한다.
 - 원문 birth_date/birth_time/name_hanja는 deep prompt, caption, PNG 파일명, provider 출처, 로그에 넣지 않는다.
-- `/profile_status`는 masked/presence만, `/show_profile`은 허용된 요약만 출력한다. fallback에 dict/list/dataclass 원문 repr를 넣지 않는다.
+- fallback에 dict/list/dataclass 원문 repr를 넣지 않는다. (폐기된 `/profile_status`, `/show_profile` 계약은 [명령 아카이브](HARUJIDO_COMMANDS_AND_FLAGS.md)에 보관한다.)
 - 생활 맥락은 `occupation_context`, `creative_context`, `recent_context`, `project_context` 허용 목록만 쓴다.
-- 저장 키는 검증된 gateway platform/user_id의 `telegram:<user_id>`를 사용한다. 식별자가 없으면 다른 저장 프로필을 자동 선택하지 않는다.
-- legacy `telegram:default`의 이관은 [별도 계획](HARUJIDO_PROFILE_KEY_MIGRATION_PLAN.md)을 따른다. 실제 다중 계정 격리는 별도로 확인한다.
+- 저장 키 정책과 레거시 `telegram:default` 이관 주의 사항은 폐기된 봇 아카이브인 [이관 계획](HARUJIDO_PROFILE_KEY_MIGRATION_PLAN.md)을 따른다.
 
 위 항목은 검증해야 할 계약이며 모든 운영 로그·캐시·외부 호출이 검증되었다는 선언은 아니다.
 
-## 일일 발송 경계
+## 일일 발송 경계 (폐기 완료)
 
-수신 동의 시각과 다음 KST 날짜부터의 시작일을 저장한다. 아침 06:00–11:59(기본 08:00), 하루 최대 한 번이며 프로필이 없거나 동의 증거가 없으면 건너뛴다. 발송 직전 잠금 아래에서 동의·프로필·시각·중복 여부를 확인한다. 해제 성공 이후 새 발송을 시작하지 않지만 이미 전송 중인 메시지는 취소할 수 없다.
-
-Telegram 호출 전 시도 상태를 fsync해 저장한다. 도착 여부가 불명확해도 같은 날 재시도하지 않아 중복 방지를 우선하며 무손실 전달은 보장하지 않는다. 중복 방지 기록은 사용자 키의 해시·날짜·상태·시각·성공 시 message ID를 사용한다. 해시는 익명화 보장이 아니며 공개 보고서에 실제 해시를 싣지 않는다. 이름·출생정보·본문·토큰을 복제하지 않는다. 당일 기록은 삭제·해제 후에도 유지하고 다음 KST 발송 작업에서 이전 날짜 기록을 지운다.
-
-기본 실행은 dry-run이며 실제 발송은 `--send`와 `HARUJIDO_DAILY_ENABLED=1`을 함께 요구한다. `--at`은 dry-run 전용이다. 실제 발송 검증이나 서비스 재시작은 운영자의 승인 범위에서만 수행한다.
+일일 발송 코드(`daily_delivery.py`, `daily_short_fortune.py`)는 소스에서 제거했다. 기존 운영 호스트의 발송 서비스 중지 및 잔여 기록 정리는 별도의 명시적 승인으로만 수행한다.
 
 ## 한계와 검증
 
 자미두수 계산에서 조자시(00:00–00:59)는 입력일의 자시(`timeIdx=0`)로, 야자시(23:00–23:59)는 익일로 이월한 날짜(`effective_solar_date`)의 자시(`timeIdx=0`)로 계산합니다. 상세 입력에서 정확한 출생 시각으로 진태양시 보정을 켜면 먼저 날짜와 시각을 보정하고, 보정된 시각이 야자시일 때 이월합니다.
 
-multi-turn 등록은 지원하지 않습니다. 대운은 bazi_bridge의 절기 기반 정밀 계산(시작일·연도 구간)을 씁니다. 세운·월운도 같은 bridge에서 입춘 연도 간지와 12개 절기월 간지를 계산하며, 일간만 있으면 계산되므로 출생시각 미상·성별 미선택에서도 보입니다. 무료 웹에서는 현재 대운 한 구간, 올해 세운과 현재 절기월의 계산 요약만 제공하며, 통합 성향 리포트는 대운·세운을 쓰지 않는 계약(대운·세운은 이 성향 풀이에 쓰지 않았습니다)을 그대로 유지합니다. 자미두수는 `ziwei_bridge`(iztro)로 12궁을 계산하고 무료 웹에는 명궁 카드 한 장을 표시하며 출생시각·성별이 없으면 추측하지 않고 사유를 밝힙니다. 명궁이 공궁이면 주성이 없다는 사실과 기본 배치만 표시하고 외모·질병·공포형 단정 없이 생활 영역별 성찰 주제로만 제공합니다. 웹의 팔자·대운 화면은 정밀 결과만 표시하며, 정밀 결과가 없거나 출생시각·성별이 없으면 근사 시작 나이를 채우지 않고 계산하지 않은 이유를 보여 줍니다. Telegram 보조 표기에서만, 정밀 결과를 쓸 수 없을 때 Python 근사값(7세 자리표시자)을 근사값이라고 밝혀 씁니다. 웹의 일주·시주에는 기본으로 시계 시각을 쓰며 상세 입력에서 진태양시 보정을 선택할 수 있습니다. 용신은 규칙 기반의 낮음/중간 신뢰도 참고다. 점수·키워드는 경험적 해석이며 적중률·관계 성공 확률·의료·재무 판단을 제공하지 않는다.
+multi-turn 등록은 지원하지 않습니다. 대운은 bazi_bridge의 절기 기반 정밀 계산(시작일·연도 구간)을 씁니다. 세운·월운도 같은 bridge에서 입춘 연도 간지와 12개 절기월 간지를 계산하며, 일간만 있으면 계산되므로 출생시각 미상·성별 미선택에서도 보입니다. 무료 웹에서는 현재 대운 한 구간, 올해 세운과 현재 절기월의 계산 요약만 제공하며, 통합 성향 리포트는 대운·세운을 쓰지 않는 계약(대운·세운은 이 성향 풀이에 쓰지 않았습니다)을 그대로 유지합니다. 자미두수는 `ziwei_bridge`(iztro)로 12궁을 계산하고 무료 웹에는 명궁 카드 한 장을 표시하며 출생시각·성별이 없으면 추측하지 않고 사유를 밝힙니다. 명궁이 공궁이면 주성이 없다는 사실과 기본 배치만 표시하고 외모·질병·공포형 단정 없이 생활 영역별 성찰 주제로만 제공합니다. 웹의 팔자·대운 화면은 정밀 결과만 표시하며, 정밀 결과가 없거나 출생시각·성별이 없으면 근사 시작 나이를 채우지 않고 계산하지 않은 이유를 보여 줍니다. (과거 Telegram 보조 표기는 폐기·제거되었다.) 웹의 일주·시주에는 기본으로 시계 시각을 쓰며 상세 입력에서 진태양시 보정을 선택할 수 있습니다. 용신은 규칙 기반의 낮음/중간 신뢰도 참고다. 점수·키워드는 경험적 해석이며 적중률·관계 성공 확률·의료·재무 판단을 제공하지 않는다.
 
-로컬 fixture·HTTP·브라우저 검증과 실제 배포·실기기 공유·Telegram 수신 관찰은 구분한다. 오래된 Phase/PASS 숫자나 비공개 운영 보고서는 공개 후보본의 완료 증거로 인용하지 않는다. 검증 방법은 [smoke 체크리스트](HARUJIDO_LIVE_SMOKE_CHECKLIST.md)를 따른다.
+로컬 fixture·HTTP·브라우저 검증과 실제 배포·실기기 공유 관찰은 구분한다. 오래된 Phase/PASS 숫자나 비공개 운영 보고서는 공개 후보본의 완료 증거로 인용하지 않는다. 현재 검증 방법은 [로컬 설치·검증](PUBLIC_SETUP.md)을 따르며, 폐기된 봇 점검 기록은 [스모크 체크리스트(아카이브)](HARUJIDO_LIVE_SMOKE_CHECKLIST.md)에 보존한다.

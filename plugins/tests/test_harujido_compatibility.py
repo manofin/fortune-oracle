@@ -5,7 +5,7 @@ import subprocess
 import pytest
 from hermes_ext.harujido import compatibility as module
 from hermes_ext.harujido.bazi_bridge import BaziResult
-from hermes_ext.harujido.platforms.telegram import prepare_reading
+from hermes_ext.harujido.reading_localization import localize_reading
 
 A = {'birth_date':'1990-05-15','birth_time':'07:30','birth_place':'PRIVATE PLACE','name_hanja':'PRIVATE NAME'}
 B = {'birth_date':'1988-03-02','birth_time':'22:10'}
@@ -80,7 +80,10 @@ def test_second_chart_failure_never_returns_half_comparison_or_private_error():
 
 def test_real_two_chart_route_runs_node_once_per_person():
     with patch('hermes_ext.harujido.bazi_bridge.subprocess.run',wraps=subprocess.run) as node:
-        result = prepare_reading('/궁합 1990-05-15 07:30 | 1988-03-02 22:10')
+        result = module.build_compatibility(
+            {'birth_date': '1990-05-15', 'birth_time': '07:30'},
+            {'birth_date': '1988-03-02', 'birth_time': '22:10'},
+        )
     assert result['ok']
     assert node.call_count == 2
     assert all(c['backend'] == 'lunar-javascript' for c in result['charts'])
@@ -88,24 +91,21 @@ def test_real_two_chart_route_runs_node_once_per_person():
     assert '1990-05-15' not in str(result)
 
 
-def test_own_profile_plus_explicit_partner_no_user_lookup():
-    with patch.object(module,'calculate_bazi_from_profile',side_effect=[chart(CHART_A),chart(CHART_B)]):
-        result = prepare_reading('/compatibility 1988-03-02 22:10',profile=A)
-    assert result['ok']
-    assert prepare_reading('/compatibility @someone',profile=A)['ok'] is False
-    assert prepare_reading('/compatibility 1988-03-02 22:10')['ok'] is False
-    assert prepare_reading('/compatibility 1990-05-15 | 1988-03-02 | 1999-01-01')['ok'] is False
-
-
-@pytest.mark.parametrize('command,zones', [
-    ('/compatibility 1990-05-15 07:30 America/New_York | 1988-03-02 22:10 Asia/Seoul',
-     ['America/New_York', 'Asia/Seoul']),
-    ('/compatibility 1990-05-15 America/New_York | 1988-03-02 Asia/Seoul',
-     ['America/New_York', 'Asia/Seoul']),
+@pytest.mark.parametrize('a_profile,b_profile,zones', [
+    (
+        {'birth_date': '1990-05-15', 'birth_time': '07:30', 'timezone': 'America/New_York'},
+        {'birth_date': '1988-03-02', 'birth_time': '22:10', 'timezone': 'Asia/Seoul'},
+        ['America/New_York', 'Asia/Seoul'],
+    ),
+    (
+        {'birth_date': '1990-05-15', 'timezone': 'America/New_York'},
+        {'birth_date': '1988-03-02', 'timezone': 'Asia/Seoul'},
+        ['America/New_York', 'Asia/Seoul'],
+    ),
 ])
-def test_each_text_profile_preserves_its_birth_timezone(command, zones):
+def test_each_profile_preserves_its_explicit_birth_timezone(a_profile, b_profile, zones):
     with patch.object(module, 'calculate_bazi_from_profile', side_effect=[chart(CHART_A), chart(CHART_B)]) as calc:
-        result = prepare_reading(command, language='en', reading_timezone='Pacific/Honolulu')
+        result = localize_reading(module.build_compatibility(a_profile, b_profile), 'en')
     assert result['ok']
     assert [call.args[0]['timezone'] for call in calc.call_args_list] == zones
     assert [item['birth_timezone'] for item in result['charts']] == zones
@@ -125,54 +125,19 @@ def test_two_explicit_profiles_and_default_disclosure_do_not_mutate_inputs():
     a, b = deepcopy(A), {**B, 'timezone': 'America/Chicago'}
     originals = deepcopy((a, b))
     with patch.object(module, 'calculate_bazi_from_profile', side_effect=[chart(CHART_A), chart(CHART_B)]) as calc:
-        result = prepare_reading('/compatibility', profile=a, partner_profile=b, language='en')
+        result = localize_reading(module.build_compatibility(a, b), 'en')
     assert result['ok'] and calc.call_count == 2
     assert (a, b) == originals
     assert result['charts'][0]['timezone_source'] == 'default'
     assert 'Asia/Seoul (default; not supplied)' in result['text']
 
 
-@pytest.mark.parametrize('command', ['/compatibility 1988-03-02', '/tarot question', '/voice_fortune', '/voice_fortune tarot question'])
-def test_partner_profile_rejects_conflicting_or_unrelated_inputs(command):
-    with patch.object(module, 'calculate_bazi_from_profile') as calc:
-        result = prepare_reading(command, profile=A, partner_profile=B)
-    assert not result['ok']
-    calc.assert_not_called()
-
-
 def test_real_same_instant_in_two_birth_zones_has_same_solar_term_pillars():
-    result = prepare_reading('/compatibility 2024-02-04 03:20 America/New_York | 2024-02-04 17:20 Asia/Seoul')
+    result = module.build_compatibility(
+        {'birth_date': '2024-02-04', 'birth_time': '03:20', 'timezone': 'America/New_York'},
+        {'birth_date': '2024-02-04', 'birth_time': '17:20', 'timezone': 'Asia/Seoul'},
+    )
     assert result['ok']
     a, b = result['charts']
     assert a['pillars']['year'] == b['pillars']['year']
     assert a['pillars']['month'] == b['pillars']['month']
-
-
-def test_cli_two_profile_files(tmp_path):
-    import json
-    import os
-    import sys
-    files = [tmp_path / 'a.json', tmp_path / 'b.json']
-    for path, value in zip(files, ({**A, 'timezone': 'America/New_York'}, {**B, 'timezone': 'Asia/Seoul'})):
-        path.write_text(json.dumps(value))
-    command = [sys.executable, '-m', 'hermes_ext.harujido', 'compatibility',
-               '--profile', str(files[0]), '--partner-profile', str(files[1]), '--lang', 'en', '--json']
-    completed = subprocess.run(command, capture_output=True, text=True, env={**os.environ, 'PYTHONPATH': 'plugins'})
-    assert completed.returncode == 0, completed.stderr
-    result = json.loads(completed.stdout)
-    assert result['ok']
-    assert [c['birth_timezone'] for c in result['charts']] == ['America/New_York', 'Asia/Seoul']
-    assert A['birth_date'] not in completed.stdout
-    command[3] = 'today'
-    completed = subprocess.run(command, capture_output=True, text=True, env={**os.environ, 'PYTHONPATH': 'plugins'})
-    assert completed.returncode == 2
-
-
-def test_voice_compatibility_preserves_both_supplied_profiles_without_external_tts():
-    with patch.object(module, 'calculate_bazi_from_profile', side_effect=[chart(CHART_A), chart(CHART_B)]) as calc, \
-         patch('hermes_ext.harujido.speech.synthesize_reading', side_effect=lambda reading, **kwargs: reading) as speech:
-        result = prepare_reading('/voice_fortune compatibility', profile=A,
-                                 partner_profile={**B, 'timezone': 'America/Chicago'}, language='en')
-    assert result['ok'] and calc.call_count == 2
-    assert result['charts'][1]['birth_timezone'] == 'America/Chicago'
-    speech.assert_called_once()

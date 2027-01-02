@@ -1,6 +1,6 @@
-# 하루지도 Commands and Flags
+# 하루지도 Commands and Flags (아카이브)
 
-이 문서는 Hermes 명령 어댑터의 소스 계약이다. 기본 웹 실행에는 gateway가 필요하지 않다. 명령이 존재한다는 사실은 특정 봇에 배포되었다는 뜻이 아니다.
+> **폐기 안내:** Hermes/Telegram 봇 어댑터·일일 발송·로컬 봇 `store.py` 코드는 저장소에서 제거했습니다. 이 문서는 과거 명령 계약의 아카이브 기록이며, 기존 운영 봇 이용자 데이터 처리와 서비스 중지는 별도의 명시적 승인(explicit user approval) 대상입니다. 기본 웹 실행에는 gateway가 필요하지 않습니다.
 
 ## 명령
 
