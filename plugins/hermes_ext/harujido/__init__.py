@@ -1,7 +1,5 @@
-"""Hermes 하루지도 helpers for the native LINE platform plugin.
+"""Harujido calculation, narrative, and adapter package.
 
-This module intentionally stays under hermes_ext and does not register a new
-platform, edit Platform enums, or touch gateway runtime adapter factories.
+Submodules are imported directly so callers (such as web or standalone
+services) do not eagerly load legacy bot facades or platform adapters.
 """
-
-from .oracle import *  # noqa: F401,F403

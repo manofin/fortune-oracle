@@ -378,82 +378,67 @@ def prepare_oracle_short(
     }
 
 
+_ZIWEI_DEEP_FALLBACK_MESSAGE = "지금 자허가 명반을 읽기 어려워요. 잠시 후 다시 시도해주세요."
+_ZIWEI_DEEP_ERROR_MESSAGES = {
+    "disabled": "자미두수 심층 서사는 현재 비활성화되어 있습니다. 계산 요약은 /oracle 에서 확인해 주세요.",
+    "missing_birth_date": "등록된 사주 정보가 없습니다.\n\n/register_birth 명령으로 먼저 등록해주세요.",
+    "missing_birth_time": "계산 결과가 아님\n출생시각이 없어 자미두수 심층 풀이를 준비하지 않았습니다.",
+    "chart_failed": "자미두수 차트 계산에 실패했습니다. 잠시 후 다시 시도해주세요.",
+    "generation_failed": _ZIWEI_DEEP_FALLBACK_MESSAGE,
+    "error": _ZIWEI_DEEP_FALLBACK_MESSAGE,
+}
+
+
 def prepare_ziwei_deep(
     *,
     profile: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """1-pass stable path (use_critic=False default). Critic/rewrite code preserved behind flag for future experiments.
+    """Telegram adapter wrapping the platform-independent Ziwei deep narrative flow.
 
-    생산 경로: calculate_ziwei_chart → generate_deep_narrative_with_critique
-      - 첫 초안 안전 생성 (safety_check + retry)
-      - 자허 비평 에이전트: 삭제·정정·유지 후보 만 출력 (재작성 금지)
-      - 자허 본체 재작성: 비평 후보를 받아 밀도 ↑, 풍부함·정통성·목소리·안전 보호
-    1회 기본 패스 (비용 N배이므로 /ziwei_deep 프리미엄 전용).
-    fail-open: 모든 예외에서 안전 메시지 반환, 다른 기능 영향 없음.
     Telegram 4096자 제한 대응: 초과 시 truncate + 노트.
     선응답: "🔮 자허(紫虛)가 명반을 읽고 있어요... (약 3분 정도 걸려요)"
     """
-    from ..deep_transport import deep_enabled
-    if not deep_enabled():
-        return {"ok": False, "text": "자미두수 심층 서사는 현재 비활성화되어 있습니다. 계산 요약은 /oracle 에서 확인해 주세요."}
-    if not profile or not profile.get("birth_date"):
-        return {
-            "ok": False,
-            "text": "등록된 사주 정보가 없습니다.\n\n/register_birth 명령으로 먼저 등록해주세요.",
-        }
+    from collections.abc import Mapping
 
     try:
-        from ..ziwei_bridge import calculate_ziwei_chart
-        from ..ziwei_deep_llm import generate_deep_narrative_with_critique
+        from ..deep_transport import deep_enabled
 
-        birth_date = profile.get("birth_date", "")
-        birth_time = profile.get("birth_time") or ""
-        if not birth_time:
-            return {"ok": False, "text": "계산 결과가 아님\n출생시각이 없어 자미두수 심층 풀이를 준비하지 않았습니다."}
-        gender = profile.get("gender")
+        if not deep_enabled():
+            return {"ok": False, "text": _ZIWEI_DEEP_ERROR_MESSAGES["disabled"]}
 
-        # production path: returns facts with birth_sihua + current (daxian) sihua, brightness, etc.
-        chart_facts = calculate_ziwei_chart(
-            birth_date, birth_time, gender=gender,
-            calendar=profile.get("calendar", "solar"),
-            is_leap_month=profile.get("is_leap_month", False),
-        )
+        from ..ziwei_deep import prepare_ziwei_deep_narrative
 
-        if not chart_facts or chart_facts.get("ok") is False:
-            return {
-                "ok": False,
-                "text": "자미두수 차트 계산에 실패했습니다. 잠시 후 다시 시도해주세요.",
-            }
-
-        # All enrichment (ming_gong, sihua conversion, daxian + daxian_sihua) 
-        # is now done inside calculate_ziwei_chart for consistency across /oracle, adapters, deep etc.
-        name = profile.get("display_name", profile.get("name", "사용자"))
-
-        gen = generate_deep_narrative_with_critique(
-            chart_facts=chart_facts,
-            name=name,
+        result = prepare_ziwei_deep_narrative(
+            profile=profile,
             temperature=0.7,
             max_retries=1,
             use_critic=False,  # ZD-5 critic disabled by default; stable 1-pass only
         )
-
-        if gen.get("ok") and gen.get("text"):
-            text = gen["text"]
+        if (
+            isinstance(result, Mapping)
+            and result.get("ok") is True
+            and isinstance(result.get("text"), str)
+            and result["text"].strip()
+        ):
+            text = result["text"]
             # Telegram limit handling (4096 chars). Truncate with note for safety; full split can be done at send time.
             if len(text) > 4000:
                 text = text[:3900] + "\n\n... (메시지 길이 제한으로 일부 생략. /ziwei_deep 재호출 또는 자허 참고)"
+            raw_source = result.get("source")
+            raw_model = result.get("model")
+            source = raw_source if isinstance(raw_source, str) and raw_source else "local_openai_compatible"
+            model = raw_model if isinstance(raw_model, str) and raw_model else "local-writer"
             return {
                 "ok": True,
-                "text": to_telegram_text("출처: 외부 모델 · local_openai_compatible:local-writer\n\n" + text),
+                "text": to_telegram_text(f"출처: 외부 모델 · {source}:{model}\n\n" + text),
             }
-        else:
-            safe_msg = "지금 자허가 명반을 읽기 어려워요. 잠시 후 다시 시도해주세요."
-            return {
-                "ok": False,
-                "text": safe_msg,
-            }
+
+        status = result.get("status") if isinstance(result, Mapping) else None
+        message = (
+            _ZIWEI_DEEP_ERROR_MESSAGES.get(status, _ZIWEI_DEEP_FALLBACK_MESSAGE)
+            if isinstance(status, str)
+            else _ZIWEI_DEEP_FALLBACK_MESSAGE
+        )
+        return {"ok": False, "text": message}
     except Exception:
-        return {
-            "ok": False,
-            "text": "지금 자허가 명반을 읽기 어려워요. 잠시 후 다시 시도해주세요.",
-        }
+        return {"ok": False, "text": _ZIWEI_DEEP_FALLBACK_MESSAGE}
