@@ -11,7 +11,7 @@ from typing import Any, Optional
 
 from .ziwei_deep_critic import critique_draft, parse_critique
 from .deep_transport import deep_enabled, bounded_timeout, read_json_response
-from .ziwei_deep_prompt import to_kr_star
+from .ziwei_deep_prompt import AUX_STAR_KEYWORDS_KR, collect_sambang_allowed_stars, to_kr_star
 
 logger = logging.getLogger(__name__)
 
@@ -134,18 +134,80 @@ _INDIRECT_RE = re.compile(r"(?:의)? *(?:기운|흐름|색|결|힘|빛|영향|�
 # 주어 별("자미는 화록 …")과 "자미에도 화록 …"은 배정을 직접 말하는 서술어가 이어질 때만 인정한다.
 # "자미는 화록의 기운을 받아", "자미는 화록 덕분에"는 다른 별의 사화일 수 있다.
 _SUBJECT_CLAIM_RE = re.compile(
-    rf" *(?:,|$)|에서 *{_LAYER_WORD}(?:{_SIHUA_ALT})|에 *걸|이에요|예요|입니다|이고|이며|[을를] *(?:받|얻|맡|지니|지닌|품|띠|띤|갖|가지|가진)"
-    r"|(?:으로|로)(?:,|$| *(?:바뀌|변하|변해|자리|읽히|읽혀|풀리|풀려))"
+    rf" *(?:,|$)|에서 *{_LAYER_WORD}(?:{_SIHUA_ALT})|에 *걸|이에요|예요|입니다|이고|이며|이었|였|[을를] *(?:받|얻|맡|지니|지닌|품|띠|띤|갖|가지|가진)"
+    r"|(?:으로|로)(?:,|$| *(?:바뀌|바꼈|변하|변해|변했|자리|읽히|읽혀|읽혔|풀리|풀려|풀렸|작용하|작용해|작용했|나타나|나타났))"
     r"|[이가] *(?:닿|붙|놓|걸|더해|되|돼)[가-힣]*(?<![은는던인진린])(?=[ ,]|$)(?! 있[는던])"
 )
+# 연결절 경계: 뒤에 새 별 주어가 이어지는 독립 절만 부정 범위에서 분리하고,
+# "바뀌어/바뀌고/바뀌며"는 기존처럼 뒤 별과의 결합을 끊어 사화 오배정 미탐을 막는다.
+_CLAUSE_END_SUBJECT_RE = re.compile(
+    rf"(?:바뀌(?:어|고|며)|(?:이었|였|했|됐|났|혔|렸|꼈|닿았|받았|얻었|있었)(?:고|으며|지만|는데)|(?:이고|이며|이지만|인데|닿고|닿으며|받고|받으며|얻고|얻으며|있고|있으며)) +(?=(?:{_LAYER_WORD})?(?:{_STAR_ALT})(?:[은는이가의]|에|에게))"
+)
+_ANY_STAR_SPLIT_RE = re.compile(rf"(?:바뀌(?:어|고|며) +|{_CLAUSE_END_SUBJECT_RE.pattern})")
+# 관형절의 피수식어가 외부 영향·다른 별을 가리키는 명사인 경우(제한적 중간 수식어 포함) 배정 확정을 보류한다.
+_MODIFIER_WORD = r"(?:이|그|저|한|새|여러|어떤|모든|다른|좋은|큰|작은|[가-힣]+(?:는|던|은|된|진|린|닌|신|한|운|의))"
+_ADNOMINAL_OTHER_TARGET_RE = re.compile(
+    rf" *(?:(?:으로|로|[이가]) *)?(?:[가-힣]+(?:는|던|은|된|진|린|닌|신)) +(?:{_MODIFIER_WORD} +){{0,2}}(?:별|기운|힘|빛|영향|여유|기회|자리|덕분|에너지|환경|상황|사람|인연|상대)(?=$|[\s,.;:!?…]|(?:은|는|이|가|을|를|의|에|과|와|도|만|로|으|까|부|처|보))"
+)
+# 삼방사정 4궁 밖 별 언급 검사: 14주성 + 14보조성 (받침 유무별 조사·서술격·강조/인용·구두점 경계 및 일반어 제외).
+_OPEN_SYLLABLE_STARS_KR = frozenset({"자미", "천기", "천부", "타라", "천마", "천괴", "좌보"})
+_PUNCT_BOUNDARY = r"[\s,.;:!?…·/()\[\]'\"‘’“”「」『』《》〈〉<>`*_~\-]"
+_COPULA_FORMS = (
+    rf"인(?=$|{_PUNCT_BOUNDARY}|(?:지|가|데|듯|셈|격|지라|만큼))|"
+    rf"일(?=$|{_PUNCT_BOUNDARY}|(?:까|지|뿐|수록|텐데|런지|는지|지도|지라도|때))|"
+    r"입니다|입니까"
+)
+_OPEN_AFTER = (
+    rf"(?=$|{_PUNCT_BOUNDARY}|"
+    rf"(?:는|가|를|의|에|와|도|만|로|나|랑|께|처럼|보다|부터|까지|마저|조차|밖에|뿐|하고|답|쪽|별|성|"
+    rf"예요|이에요|였|이었|이던|이니|이고|이며|이자|이라|고|며|자|라|"
+    rf"{_COPULA_FORMS}|"
+    rf"화(?:록|권|과|기)))"
+)
+_CLOSED_AFTER = (
+    rf"(?=$|{_PUNCT_BOUNDARY}|"
+    rf"(?:은|이|을|의|에|과|도|만|으로|이나|이랑|께|처럼|보다|부터|까지|마저|조차|밖에|뿐|하고|답|쪽|별|성|"
+    rf"{_COPULA_FORMS}|"
+    rf"화(?:록|권|과|기)))"
+)
+_ALL_SAMBANG_STARS_KR = tuple(STAR_KR_MAP) + tuple(AUX_STAR_KEYWORDS_KR)
+_SAMBANG_STAR_PATTERNS = {
+    "자미": "자미(?!두수)",
+    "태양": "(?<!진)태양(?!시|력|광|열|계|풍|전)",
+    "태음": "태음(?!력)",
+    "천동": "천동(?!설)",
+    "천부": "천부(?!적)",
+    "거문": "거문(?!고)",
+    "화성": "화성(?!학|암|법)",
+    "타라": (
+        r"타라(?!(?:는\s*(?:(?:뜻|조언|권유|이야기|얘기|신호|메시지)(?=$|[\s,.;:!?…]|[이은는을를의로에])|"
+        r"말(?:이에요|예요|입니다|이지요|이죠)|의미(?:예요|이에요|입니다|지요|죠)|표현(?:이에요|예요|입니다))|"
+        r"(?:고|며|면|던)(?=$|[\s,.;:!?…])))"
+        r"(?:(?<![을를] 타라)|(?!$|[\s,.!?…]))"
+    ),
+    "천마": "천마(?!디)",
+    "경양": "경양(?!식)",
+    "영성": "영성(?!적)",
+}
+_SAMBANG_STAR_RE = re.compile(
+    r"(?<![가-힣])("
+    + "|".join(
+        f"(?:{_SAMBANG_STAR_PATTERNS.get(s, s)}{_OPEN_AFTER if s in _OPEN_SYLLABLE_STARS_KR else _CLOSED_AFTER})"
+        for s in _ALL_SAMBANG_STARS_KR
+    )
+    + r")"
+)
+_MD_HEADER_DECOR_RE = re.compile(r"^(?:[#>*_`\-\s]+)?(▸.*)$")
 
 def _sihua_star(text, lo, hi):
     """사화 표기 text[lo:hi]에 배정된 별. 명시적 구문이 아니거나 해석이 갈리면 None."""
     # 구문이 짧으므로 앞뒤 일정 길이만 본다(긴 반복 입력에서도 선형 시간).
     left = re.split(r"[.!?\n]", text[max(0, lo - 40):lo])[-1]
     right = re.split(r"[.!?\n]", text[hi:hi + 40])[0]
-    clause = right.split(",")[0]
-    if _NEGATED_RE.search(_ASSIGNED_RE.split(clause)[0]):
+    raw_clause = right.split(",")[0]
+    neg_clause = _CLAUSE_END_SUBJECT_RE.split(raw_clause)[0]
+    star_clause = _ANY_STAR_SPLIT_RE.split(raw_clause)[0]
+    if _NEGATED_RE.search(_ASSIGNED_RE.split(neg_clause)[0]):
         return None
     listed = _SIHUA_LISTED_RE.match(right) or re.search(rf"(?:{_SIHUA_ALT})(?:과|와|·|,| 및) *$", left)
     if listed and _STARS_LISTED_RE.search(left):
@@ -156,7 +218,10 @@ def _sihua_star(text, lo, hi):
         # "자미가 화록을 반겨요"는 배정이 아니다.
         subject = m.group(2) in ("이", "가", "은", "는", "에도", "에게도")
         indirect = m.group(2) in ("에", "에게", "에는", "에게는", "엔") and _INDIRECT_RE.match(right)
-        if _SUBJECT_CLAIM_RE.match(right) if subject else not indirect:
+        if subject:
+            if _SUBJECT_CLAIM_RE.match(right) and not _ADNOMINAL_OTHER_TARGET_RE.match(neg_clause):
+                found.add(m.group(1))
+        elif not indirect:
             found.add(m.group(1))
     elif m := (_STAR_TOUCHED_RE.search(left) or _STAR_TRANSITION_RE.search(left) or _STAR_SHARED_RE.search(left)):
         found.add(m.group(1))
@@ -170,7 +235,7 @@ def _sihua_star(text, lo, hi):
     if found and (m := _STAR_MAYBE_AFTER_RE.match(right)):
         found.add(m.group(1))
     # "자미는 화록이 더해진 파군을": 사화가 뒤의 별을 꾸밀 수 있으면 앞 별로 확정하지 않는다.
-    for m in _ANY_STAR_RE.finditer(re.split(r"바뀌(?:어|고|며) ", clause)[0]):
+    for m in _ANY_STAR_RE.finditer(star_clause):
         modifies = m.group(1) in "는던" or (ord(m.group(1)) - 0xAC00) % 28 == 4  # 받침 ㄴ
         if found and (subject or modifies):
             found.add(m.group(2))
@@ -202,12 +267,63 @@ def validate_ziwei_prose(prose, facts):
             issue = f"사화 불일치: {star} {m.group(1)}"
             if star and (star, m.group(1)) not in valid_pairs and issue not in issues:
                 issues.append(issue)
+    # 독립된 헤더 행(Markdown 제목·강조 장식 포함)만 파싱해 누락·중복·순서 오류·비허용 헤더·빈 섹션을 검증한다.
+    header_entries: list[tuple[int, int, str, str, bool]] = []
+    offset = 0
+    for raw_line in prose.splitlines(keepends=True):
+        line_start = offset
+        line_end = offset + len(raw_line)
+        offset = line_end
+        stripped = raw_line.strip()
+        if stripped in ZIWEI_HEADERS:
+            header_entries.append((line_start, line_end, stripped, stripped, True))
+        elif m_hdr := _MD_HEADER_DECOR_RE.match(stripped):
+            header_entries.append((line_start, line_end, stripped, m_hdr.group(1), False))
+            issue = f"허용되지 않은 헤더: {stripped}"
+            if issue not in issues:
+                issues.append(issue)
+    first_pos: dict[str, int] = {}
+    dup_headers: set[str] = set()
+    for start, _, hdr, _, is_official in header_entries:
+        if not is_official:
+            continue
+        if hdr in first_pos:
+            dup_headers.add(hdr)
+        else:
+            first_pos[hdr] = start
     last = -1
     for h in ZIWEI_HEADERS:
-        i = prose.find(h)
-        if i == -1: issues.append(f"헤더 누락: {h}")
-        elif i < last: issues.append(f"헤더 순서 오류: {h}")
-        else: last = i
+        if h not in first_pos:
+            issues.append(f"헤더 누락: {h}")
+        else:
+            if first_pos[h] < last:
+                issues.append(f"헤더 순서 오류: {h}")
+            else:
+                last = first_pos[h]
+            if h in dup_headers:
+                issues.append(f"헤더 중복: {h}")
+    for idx, (_, body_start, hdr, _, is_official) in enumerate(header_entries):
+        if not is_official:
+            continue
+        body_end = header_entries[idx + 1][0] if idx + 1 < len(header_entries) else len(prose)
+        if not prose[body_start:body_end].strip():
+            issue = f"빈 섹션: {hdr}"
+            if issue not in issues:
+                issues.append(issue)
+    # 삼방사정 4궁(명궁·재백궁·관록궁·천이궁) 외 별 언급 검사 (축약 facts는 건너뛴다).
+    allowed_pair = collect_sambang_allowed_stars(facts)
+    if allowed_pair is not None:
+        allowed_sambang = allowed_pair[0] | allowed_pair[1]
+        for idx, (_, body_start, _, normalized_hdr, _) in enumerate(header_entries):
+            compact_hdr = re.sub(r"[\s*_`#]+", "", normalized_hdr)
+            if compact_hdr == "▸삼방사정의회조" or compact_hdr.startswith("▸삼방사정"):
+                body_end = header_entries[idx + 1][0] if idx + 1 < len(header_entries) else len(prose)
+                sb_body = prose[body_start:body_end]
+                for m in _SAMBANG_STAR_RE.finditer(sb_body):
+                    star = m.group(1)
+                    issue = f"삼방 외 별 언급: {star}"
+                    if star not in allowed_sambang and issue not in issues:
+                        issues.append(issue)
     return issues
 
 def safety_check(text, chart_facts):

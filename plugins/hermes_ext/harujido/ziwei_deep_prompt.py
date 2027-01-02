@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 # ---------------------------------------------------------------------------
 # Hangul conversion maps (to prevent LLM hanja misreading)
@@ -28,6 +29,7 @@ STAR_CN_TO_KR: dict[str, str] = {
     "文昌": "문창", "文曲": "문곡", "左輔": "좌보", "右弼": "우필",
     "地空": "지공", "地劫": "지겁", "祿存": "녹존", "擎羊": "경양",
     "陀羅": "타라", "天魁": "천괴", "天鉞": "천월", "火星": "화성", "鈴星": "영성",
+    "天馬": "천마",
 }
 
 # Also include aux stars for completeness in future
@@ -35,7 +37,38 @@ AUX_CN_TO_KR: dict[str, str] = {
     "左輔": "좌보", "右弼": "우필", "文昌": "문창", "文曲": "문곡",
     "地空": "지공", "地劫": "지겁", "祿存": "녹존", "擎羊": "경양",
     "陀羅": "타라", "天魁": "천괴", "天鉞": "천월", "火星": "화성", "鈴星": "영성",
+    "天馬": "천마",
 }
+
+STAR_KR_TO_CN: dict[str, str] = {kr: cn for cn, kr in STAR_CN_TO_KR.items()}
+
+EARTHLY_BRANCHES: tuple[str, ...] = ("子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥")
+EARTHLY_BRANCHES_KR: tuple[str, ...] = ("자", "축", "인", "묘", "진", "사", "오", "미", "신", "유", "술", "해")
+
+# 보조성 14종 짧은 키워드 사전 (문장 복붙 방지를 위해 명사 키워드만 제공)
+AUX_STAR_KEYWORDS_KR: dict[str, str] = {
+    "좌보": "실무 지원·협력",
+    "우필": "조율·유연한 보좌",
+    "문창": "문서·논리·학습",
+    "문곡": "표현·감성·예술",
+    "천괴": "귀인·기회 연결",
+    "천월": "음덕·이면의 도움",
+    "녹존": "축적·안정·보수성",
+    "천마": "이동·변화·속도",
+    "경양": "결단·돌파·마찰 주의",
+    "타라": "지속·집요·지연 주의",
+    "화성": "순발력·열정·성급함 주의",
+    "영성": "은근한 끈기·내면 긴장",
+    "지공": "발상·비움·변동성 주의",
+    "지겁": "예외 변수·파격·손실 주의",
+}
+
+_SAMBANG_OFFSETS: tuple[tuple[str, int], ...] = (
+    ("명궁", 0),
+    ("재백궁", 8),
+    ("관록궁", 4),
+    ("천이궁", 6),
+)
 
 GANZHI_CN_TO_KR: dict[str, str] = {
     # stems
@@ -62,36 +95,166 @@ def convert_facts_to_kr_prompt(facts: dict) -> dict:
     """Return a copy of facts with all star names, ganzhi, and branches converted to Hangul for prompt."""
     f = json.loads(json.dumps(facts))  # deep copy
     # ming_gong
-    ming = f.get("ming_gong", {})
-    if "branch" in ming:
-        ming["branch"] = to_kr_ganzhi(ming["branch"])  # e.g. 未 -> 미
-    for key in ("main_stars", "borrowed_stars"):
-        for entry in ming.get(key, []):
-            if isinstance(entry, dict) and "star" in entry:
-                entry["star"] = to_kr_star(entry["star"])
+    ming = f.get("ming_gong")
+    if isinstance(ming, dict):
+        if "branch" in ming and isinstance(ming["branch"], str):
+            ming["branch"] = to_kr_ganzhi(ming["branch"])  # e.g. 未 -> 미
+        for key in ("main_stars", "borrowed_stars"):
+            entries = ming.get(key)
+            if isinstance(entries, list):
+                for entry in entries:
+                    if isinstance(entry, dict) and isinstance(entry.get("star"), str):
+                        entry["star"] = to_kr_star(entry["star"])
+    # stars (12궁 주성 배치)
+    stars = f.get("stars")
+    if isinstance(stars, dict):
+        f["stars"] = {
+            str(idx): [to_kr_star(s) if isinstance(s, str) else s for s in star_list]
+            if isinstance(star_list, list)
+            else star_list
+            for idx, star_list in stars.items()
+        }
+    # aux_stars (14보조성)
+    aux_stars = f.get("aux_stars")
+    if isinstance(aux_stars, dict):
+        f["aux_stars"] = {
+            (to_kr_star(k) if isinstance(k, str) else k): (to_kr_ganzhi(v) if isinstance(v, str) else v)
+            for k, v in aux_stars.items()
+        }
     # sihua
-    sihua = f.get("sihua", {})
-    for h in ("lu", "quan", "ke", "ji"):
-        if h in sihua and "star" in sihua[h]:
-            sihua[h]["star"] = to_kr_star(sihua[h]["star"])
+    sihua = f.get("sihua")
+    if isinstance(sihua, dict):
+        for h in ("lu", "quan", "ke", "ji"):
+            entry = sihua.get(h)
+            if isinstance(entry, dict) and isinstance(entry.get("star"), str):
+                entry["star"] = to_kr_star(entry["star"])
     # daxian_sihua (same pattern: may carry dict {star: "..."} or bare string)
-    daxian_sihua = f.get("daxian_sihua", {})
-    for h in ("lu", "quan", "ke", "ji"):
-        entry = daxian_sihua.get(h)
-        if isinstance(entry, dict) and "star" in entry:
-            entry["star"] = to_kr_star(entry["star"])
-        elif isinstance(entry, str) and entry:
-            daxian_sihua[h] = to_kr_star(entry)
+    daxian_sihua = f.get("daxian_sihua")
+    if isinstance(daxian_sihua, dict):
+        for h in ("lu", "quan", "ke", "ji"):
+            entry = daxian_sihua.get(h)
+            if isinstance(entry, dict) and isinstance(entry.get("star"), str):
+                entry["star"] = to_kr_star(entry["star"])
+            elif isinstance(entry, str) and entry:
+                daxian_sihua[h] = to_kr_star(entry)
     # sam bang
-    f["sam_bang_lucky"] = [to_kr_star(s) for s in f.get("sam_bang_lucky", [])]
-    f["sam_bang_kill"] = [to_kr_star(s) for s in f.get("sam_bang_kill", [])]
+    if isinstance(f.get("sam_bang_lucky"), list):
+        f["sam_bang_lucky"] = [to_kr_star(s) if isinstance(s, str) else s for s in f["sam_bang_lucky"]]
+    if isinstance(f.get("sam_bang_kill"), list):
+        f["sam_bang_kill"] = [to_kr_star(s) if isinstance(s, str) else s for s in f["sam_bang_kill"]]
     # current_daxian
-    dax = f.get("current_daxian", {})
-    if "stem_branch" in dax:
-        dax["stem_branch"] = to_kr_ganzhi(dax["stem_branch"])
-    if "ganzhi" in dax:
-        dax["ganzhi"] = to_kr_ganzhi(dax["ganzhi"])
+    dax = f.get("current_daxian")
+    if isinstance(dax, dict):
+        if isinstance(dax.get("stem_branch"), str):
+            dax["stem_branch"] = to_kr_ganzhi(dax["stem_branch"])
+        if isinstance(dax.get("ganzhi"), str):
+            dax["ganzhi"] = to_kr_ganzhi(dax["ganzhi"])
     return f
+
+
+def _branch_to_index(branch: Any) -> int | None:
+    if not isinstance(branch, str) or not branch:
+        return None
+    br_kr = to_kr_ganzhi(branch)
+    if br_kr in EARTHLY_BRANCHES_KR:
+        return EARTHLY_BRANCHES_KR.index(br_kr)
+    return None
+
+
+def _resolve_ming_index(ming: dict) -> int | None:
+    raw_idx = ming.get("index")
+    if isinstance(raw_idx, int) and not isinstance(raw_idx, bool) and 0 <= raw_idx < 12:
+        return raw_idx
+    return _branch_to_index(ming.get("branch"))
+
+
+def _iter_star_entries(raw: Any) -> list[dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    entries: list[dict[str, str]] = []
+    for item in raw:
+        if isinstance(item, dict):
+            star = item.get("star")
+            if isinstance(star, str) and star:
+                entries.append({
+                    "star": star,
+                    "branch": item.get("branch") if isinstance(item.get("branch"), str) else "",
+                    "brightness": item.get("brightness") if isinstance(item.get("brightness"), str) else "",
+                })
+        elif isinstance(item, str) and item:
+            entries.append({"star": item, "branch": "", "brightness": ""})
+    return entries
+
+
+def _lookup_brightness_kr(facts: dict, palace_idx: int, star: str) -> str:
+    br_map = facts.get("brightness")
+    if not isinstance(br_map, dict):
+        return ""
+    star_kr = to_kr_star(star)
+    star_cn = STAR_KR_TO_CN.get(star_kr, star)
+    br_cn = br_map.get(f"{palace_idx}_{star_cn}") or br_map.get(f"{palace_idx}_{star_kr}") or ""
+    if not isinstance(br_cn, str) or not br_cn:
+        return ""
+    return BRIGHT_CN_TO_KR.get(br_cn, br_cn)
+
+
+def extract_sambang_palaces(facts: dict) -> list[dict] | None:
+    """명궁·재백궁·관록궁·천이궁 4궁의 주성과 보조성을 결정론적으로 추출한다.
+
+    축약 facts(stars 비어 있거나 없음, aux_stars 없음, ming_gong 위치 미상)에서는 None을 반환해
+    삼방 검증과 신규 4궁 렌더링을 건너뛴다. 재백·관록·천이 공궁에는 차용성을 넣지 않는다.
+    """
+    if not isinstance(facts, dict):
+        return None
+    stars = facts.get("stars")
+    aux_stars = facts.get("aux_stars")
+    ming = facts.get("ming_gong")
+    if not (isinstance(stars, dict) and stars and isinstance(aux_stars, dict) and isinstance(ming, dict)):
+        return None
+    ming_idx = _resolve_ming_index(ming)
+    if ming_idx is None:
+        return None
+
+    aux_by_branch: dict[str, list[str]] = {}
+    for aux_name, branch in aux_stars.items():
+        if not (isinstance(aux_name, str) and aux_name and isinstance(branch, str) and branch):
+            continue
+        br_kr = to_kr_ganzhi(branch)
+        star_kr = to_kr_star(aux_name)
+        bucket = aux_by_branch.setdefault(br_kr, [])
+        if star_kr not in bucket:
+            bucket.append(star_kr)
+
+    palaces: list[dict] = []
+    for palace_name, offset in _SAMBANG_OFFSETS:
+        idx = (ming_idx + offset) % 12
+        branch_kr = EARTHLY_BRANCHES_KR[idx]
+        raw_list = stars.get(str(idx))
+        if raw_list is None:
+            raw_list = stars.get(idx)
+        main_entries: list[dict[str, str]] = []
+        seen_main: set[str] = set()
+        if isinstance(raw_list, list):
+            for entry in raw_list:
+                star_raw = entry.get("star") if isinstance(entry, dict) else entry
+                if not (isinstance(star_raw, str) and star_raw):
+                    continue
+                star_kr = to_kr_star(star_raw)
+                if star_kr in seen_main:
+                    continue
+                seen_main.add(star_kr)
+                br_kr = _lookup_brightness_kr(facts, idx, star_kr)
+                if not br_kr and isinstance(entry, dict) and isinstance(entry.get("brightness"), str):
+                    br_kr = BRIGHT_CN_TO_KR.get(entry["brightness"], entry["brightness"])
+                main_entries.append({"star": star_kr, "brightness": br_kr})
+        palaces.append({
+            "palace": palace_name,
+            "index": idx,
+            "branch": branch_kr,
+            "main_stars": main_entries,
+            "aux_stars": list(aux_by_branch.get(branch_kr, ())),
+        })
+    return palaces
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +280,7 @@ STAR_DICTIONARY: dict[str, dict[str, str]] = {
         "약점_다루기": "냉철함이 냉담해지기 쉬워요. 감정의 온도를 낮추지 않고도 결단할 수 있는 방법을 찾아야 해요.",
     },
     "天同": {
-        "캐릭터": "평화의 수호자. 조화와 안정을 추구하는 기운. 갈등을 피하고Everyone을 위한 해법을 찾는 별.",
+        "캐릭터": "평화의 수호자. 조화와 안정을 추구하는 기운. 갈등을 피하고 모두를 위한 해법을 찾는 별.",
         "약점_다루기": "안정 추구가 안주되는 경향이 있어요. 편안함을 떠나 새로운 도전을 선택하는 용기가 필요해요.",
     },
     "廉貞": {
@@ -126,7 +289,7 @@ STAR_DICTIONARY: dict[str, dict[str, str]] = {
     },
     "天府": {
         "캐릭터": "안정의 금고. 관리 능력과 안정감이 뛰어난 기운. 물건을 쌓아두고 지키는 별.",
-        "약점_다루기": "지키려는 마음이 변화에 대한 저항이 되기도 해요. 필요한 것을放手하는 지혜가 필요해요.",
+        "약점_다루기": "지키려는 마음이 변화에 대한 저항이 되기도 해요. 필요한 것을 내려놓는 지혜가 필요해요.",
     },
     "太陰": {
         "캐릭터": "내면의 달. 섬세하고 깊은 감성을 가진 기운. 겉으로 드러나지 않는 부분을 보는 별.",
@@ -207,15 +370,15 @@ FOUR_LAYER_RULES: str = """
 - 간지(대한 등)는 주어진 한글(경진, 병인 등)만 사용.
 - 밝기는 facts에 명시된 별에만 언급. facts에 밝기가 없는 별에 밝기를 붙이지 마라.
 - 4계층 헤더는 정확히 다음 4줄만 사용: "▸명궁과 주성", "▸사화의 흐름", "▸삼방사정의 회조", "▸새겨둘 점". "1계층 — 뼈대" 같은 다른 라벨 절대 사용 금지.
-- facts에 current_daxian이 있으면 ▸새겨둘 점에서 **반드시 구체적으로 명시**하세요. 예: "지금 33-42세 경진 대한을 지나고 계세요." "현재 대한의 흐름"처럼 막연하게 쓰지 마세요. 나이 범위(ages)와 **한글 간지** (경진, 庚辰 절대 금지)를 정확히 사용하세요.
-- facts에 daxian_sihua가 있으면 ▸사화의 흐름과 ▸새겨둘 점에서 **생년 사화와 대한 사화의 층위 브릿지**를 넣으세요. 구체적으로: "생년의 X 기운 위에, 지금 대한에선 Y" 식으로 두 층위를 연결하세요. 예: "생년의 화록 기운 위에, 지금 대한에선 화권이 더해져요." 같은 별이 두 사화에 다를 수 있습니다(예: 파군이 생년에는 화권, 대한에 화록). 같은 별이 겹칠 때는 이 차이 자체를 브릿지로 사용하세요 — "생년에는 ○로 읽혔던 파군이, 지금 대한에선 □로 바뀌어요."
-- 유년(流年) 사화: facts에 liunian_sihua가 있으면 자연스럽게 ▸새겨둘 점이나 사화 흐름에 녹이세요. (iztro horoscope(year) 안정성 확인 후 본격 지원 예정)
+- facts에 current_daxian이 있으면 ▸새겨둘 점에서 **반드시 구체적으로 명시**하세요. 예: "지금 {나이 범위} {한글 간지} 대한을 지나고 계세요." "현재 대한의 흐름"처럼 막연하게 쓰지 마세요. 나이 범위(ages)와 **한글 간지**(한자 간지 절대 금지)를 정확히 사용하세요.
+- facts에 daxian_sihua가 있으면 ▸사화의 흐름과 ▸새겨둘 점에서 **생년 사화와 대한 사화의 층위 브릿지**를 넣으세요. 같은 별이 생년과 대한에서 서로 다른 사화를 맡을 때는, 확정 사실에 적힌 그 차이만 정확히 연결해 서술하세요. 두 사화 배정을 절대 섞거나 바꾸지 마세요.
+- 유년(流年) 사화: facts에 liunian_sihua가 있으면 자연스럽게 ▸새겨둘 점이나 사화 흐름에 녹이세요.
 
 품질 지시:
 - 공궁일 때는 단순히 "차용하여 봅니다"가 아니라, 공궁의 철학(여백, 비어 있음이 가진 의미)을 풀어써요.
-- 계층 간 브릿지 문장: 1계층→2계층, 2계층→3계층 사이에 두 계층을 연결하는 문장을 하나 넣어요.
-- 사화를 나열하지 말고 통합해요. "천기가 화록이고 천량이 화권이고"가 아니라 "현실 감각 위에 기획 감각이 더해지니" 같은 통합 서술.
-- 충돌의 방향성 통합: 주성 간 충돌(예: 무곡의 냉철함 vs 탐랑의 욕망)을 단순히 나열하지 말고, 그 충돌이 만들어내는 방향성을 써요.
+- 계층 간 연결: 1계층→2계층은 자연스럽게 이어 쓰되, ▸삼방사정의 회조 문단에는 삼방사정 4궁(명궁·재백궁·관록궁·천이궁)의 별만 다루고 4궁 밖의 사화 별은 끌어오지 마세요.
+- 사화를 나열하지 말고 각 별의 사전 의미와 사화 성격을 바탕으로 통합 서술하세요.
+- 주성이 여럿일 때는 단순 나열하지 말고, 서로 다른 기질이 만들어내는 방향성을 함께 풀어 쓰세요.
 - 문체: 항상 "이에요/해요" 친근체. "~합니다", "~해요" 혼용 금지. 받침 조사 정확히 (무곡과, 탐랑의 등). "~와" 대신 "~과" 사용.
 """
 
@@ -268,66 +431,110 @@ def build_system_prompt() -> str:
 # 유저 프롬프트 조립 (chart_facts 기반)
 # ---------------------------------------------------------------------------
 
-def _filter_star_dict(chart_facts: dict) -> dict[str, dict[str, str]]:
-    """명반에 등장하는 별만 발췌 (토큰 절약)."""
-    relevant_stars = set()
-
-    # 명궁 주성 + 차용성
-    ming = chart_facts.get("ming_gong", {})
-    for key in ("main_stars", "borrowed_stars"):
-        for entry in ming.get(key, []):
-            if isinstance(entry, dict):
-                star = entry.get("star", "")
-                if star:
-                    relevant_stars.add(star)
-            elif isinstance(entry, str) and entry:
-                relevant_stars.add(entry)
-
-    # 사화 붙은 별
+def _collect_sihua_stars_kr(facts: dict, layer_name: str) -> set[str]:
+    layer = facts.get(layer_name)
+    if not isinstance(layer, dict):
+        return set()
+    stars: set[str] = set()
     for hua_key in ("lu", "quan", "ke", "ji"):
-        hua_data = chart_facts.get("sihua", {}).get(hua_key, {})
-        star = hua_data.get("star", "")
-        if star:
-            relevant_stars.add(star)
+        entry = layer.get(hua_key)
+        star = entry.get("star") if isinstance(entry, dict) else entry
+        if isinstance(star, str) and star:
+            stars.add(to_kr_star(star))
+    return stars
 
-    # 삼방 주요 별 (길성·살성)
-    for star in chart_facts.get("sam_bang_lucky", []):
-        relevant_stars.add(star)
-    for star in chart_facts.get("sam_bang_kill", []):
-        relevant_stars.add(star)
 
-    filtered = {}
-    for star in relevant_stars:
-        if star in STAR_DICTIONARY:
-            filtered[star] = STAR_DICTIONARY[star]
+def collect_sambang_allowed_stars(facts: dict) -> tuple[set[str], set[str]] | None:
+    """완전한 4궁 facts에서 (주성·공궁 차용성, 보조성) 허용 집합을 단일 기준으로 반환한다.
 
+    축약 facts에서는 None을 반환한다. 완전한 4궁 데이터가 있으면 레거시 sam_bang_* 키는 무시한다.
+    """
+    sambang = extract_sambang_palaces(facts)
+    if sambang is None:
+        return None
+    main_set: set[str] = set()
+    aux_set: set[str] = set()
+    ming_has_main = False
+    for pal in sambang:
+        if pal["palace"] == "명궁" and pal["main_stars"]:
+            ming_has_main = True
+        for entry in pal["main_stars"]:
+            main_set.add(to_kr_star(entry["star"]))
+        for aux_name in pal["aux_stars"]:
+            aux_set.add(to_kr_star(aux_name))
+    if not ming_has_main:
+        ming = facts.get("ming_gong") if isinstance(facts.get("ming_gong"), dict) else {}
+        for entry in _iter_star_entries(ming.get("borrowed_stars")):
+            main_set.add(to_kr_star(entry["star"]))
+    return main_set, aux_set
+
+
+def _collect_sambang_stars_kr(chart_facts: dict) -> tuple[set[str], set[str]]:
+    """4궁 주성·명궁 차용성 집합과 4궁 보조성 집합을 반환한다."""
+    allowed = collect_sambang_allowed_stars(chart_facts)
+    if allowed is not None:
+        return allowed
+
+    main_set: set[str] = set()
+    aux_set: set[str] = set()
+    ming = chart_facts.get("ming_gong") if isinstance(chart_facts.get("ming_gong"), dict) else {}
+    ming_main = _iter_star_entries(ming.get("main_stars"))
+    for entry in ming_main:
+        main_set.add(to_kr_star(entry["star"]))
+    if not ming_main:
+        for entry in _iter_star_entries(ming.get("borrowed_stars")):
+            main_set.add(to_kr_star(entry["star"]))
+    for key in ("sam_bang_lucky", "sam_bang_kill"):
+        raw = chart_facts.get(key)
+        if not isinstance(raw, list):
+            continue
+        for star in raw:
+            if isinstance(star, str) and star:
+                s_kr = to_kr_star(star)
+                if s_kr in AUX_STAR_KEYWORDS_KR:
+                    aux_set.add(s_kr)
+                else:
+                    main_set.add(s_kr)
+    return main_set, aux_set
+
+
+def _filter_star_dict(chart_facts: dict) -> dict[str, dict[str, str]]:
+    """명반 4궁 주성·차용성 및 생년/대한 사화 주성만 한글 키로 발췌 (토큰 절약)."""
+    main_set, _ = _collect_sambang_stars_kr(chart_facts)
+    relevant_stars = set(main_set)
+    relevant_stars.update(_collect_sihua_stars_kr(chart_facts, "sihua"))
+    relevant_stars.update(_collect_sihua_stars_kr(chart_facts, "daxian_sihua"))
+
+    filtered: dict[str, dict[str, str]] = {}
+    for star in sorted(relevant_stars):
+        if star in STAR_DICTIONARY_KR:
+            filtered[star] = STAR_DICTIONARY_KR[star]
     return filtered
 
+
+def _filter_aux_keywords(chart_facts: dict) -> dict[str, dict[str, str]]:
+    """삼방 4궁 보조성과 생년/대한 사화에 등장한 보조성 키워드를 발췌한다."""
+    _, sambang_aux = _collect_sambang_stars_kr(chart_facts)
+    sihua_aux = (
+        _collect_sihua_stars_kr(chart_facts, "sihua")
+        | _collect_sihua_stars_kr(chart_facts, "daxian_sihua")
+    )
+    filtered: dict[str, dict[str, str]] = {}
+    for star in sorted(sambang_aux | sihua_aux):
+        if star in AUX_STAR_KEYWORDS_KR:
+            role = "삼방 보조" if star in sambang_aux else "사화 언급용"
+            filtered[star] = {"role": role, "keywords": AUX_STAR_KEYWORDS_KR[star]}
+    return filtered
+
+
 def _classify_star_role(chart_facts: dict, star: str) -> str:
-    """별의 역할을 분류: [성격 뼈대] 또는 [사화 언급용].
-
-    성격 뼈대 = 명궁 주성/차용성/삼방 주요 별 (성격 서술에 끌어들이면 됨)
-    사화 언급용 = 삼방 밖 사화 붙은 별 (사화 흐름에만 언급, 성격 서술 금지)
-    """
-    ming = chart_facts.get("ming_gong", {})
-
-    # 명궁 주성/차용성 체크
-    for key in ("main_stars", "borrowed_stars"):
-        for entry in ming.get(key, []):
-            if isinstance(entry, dict) and entry.get("star") == star:
-                return "성격 뼈대"
-            elif isinstance(entry, str) and entry == star:
-                return "성격 뼈대"
-
-    # 삼방 주요 별 체크
-    for s in chart_facts.get("sam_bang_lucky", []):
-        if s == star:
-            return "성격 뼈대"
-    for s in chart_facts.get("sam_bang_kill", []):
-        if s == star:
-            return "성격 뼈대"
-
-    # 나머지 (사화로만 등장)
+    """별의 역할을 분류: [성격 뼈대] / [삼방 보조] / [사화 언급용]."""
+    star_kr = to_kr_star(star)
+    main_set, aux_set = _collect_sambang_stars_kr(chart_facts)
+    if star_kr in main_set:
+        return "성격 뼈대"
+    if star_kr in aux_set:
+        return "삼방 보조"
     return "사화 언급용"
 
 
@@ -349,87 +556,66 @@ BRIGHT_CN_TO_KR: dict[str, str] = {
 def _get_star_brightness_from_fixture(star: str, facts: dict) -> str:
     """Brightness from adapter facts['brightness'] — single source for ALL stars.
 
-    Input: star name (KR or CN) + facts containing brightness dict.
-    Output: Korean brightness string (e.g. "함", "묘") or "" if not found.
-
-    Looks up star in:
-    1. facts['sihua'] — sihua entries have palace_index → brightness key.
-    2. facts['stars'] — indexed by palace index → find star in list.
-    3. facts['ming_gong']['main_stars'] / ['borrowed_stars'] — may carry branch.
-    4. facts['aux_stars'] — 보좌성.
+    한자·한글 별 이름과 한자·한글 지지를 모두 정규화해 _lookup_brightness_kr로 조회한다.
     """
-    brightness = facts.get("brightness", {})
-    EARTHLY_BRANCHES = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"]
+    if not isinstance(star, str) or not star or not isinstance(facts, dict):
+        return ""
+    star_kr = to_kr_star(star)
 
-    cn_to_kr = STAR_CN_TO_KR
-    kr_to_cn = {v: k for k, v in cn_to_kr.items()}
-    star_cn = kr_to_cn.get(star, star)
+    # 1. facts['sihua'] — palace_index 기준 조회
+    sihua = facts.get("sihua")
+    if isinstance(sihua, dict):
+        for hua_key in ("lu", "quan", "ke", "ji"):
+            hua_data = sihua.get(hua_key)
+            if not isinstance(hua_data, dict):
+                continue
+            hua_star = hua_data.get("star")
+            if isinstance(hua_star, str) and to_kr_star(hua_star) == star_kr:
+                palace_idx = hua_data.get("palace_index")
+                if isinstance(palace_idx, int) and not isinstance(palace_idx, bool) and 0 <= palace_idx < 12:
+                    br_kr = _lookup_brightness_kr(facts, palace_idx, star_kr)
+                    if br_kr:
+                        return br_kr
 
-    # 1. Try facts['sihua'] — sihua entries have 'palace_index'
-    sihua = facts.get("sihua", {})
-    for hua_key in ("lu", "quan", "ke", "ji"):
-        hua_data = sihua.get(hua_key, {})
-        hua_star = hua_data.get("star", "")
-        hua_star_cn = kr_to_cn.get(hua_star, hua_star)
-        if hua_star_cn == star_cn:
-            palace_idx = hua_data.get("palace_index")
-            if palace_idx is not None:
-                bkey = f"{palace_idx}_{star_cn}"
-                b_cn = brightness.get(bkey)
-                if b_cn:
-                    return BRIGHT_CN_TO_KR.get(b_cn, b_cn)
-
-    # 2. Try facts['stars'] — indexed by palace index
-    stars_full = facts.get("stars") or {}
-    for idx_str, star_list in stars_full.items():
-        try:
-            idx = int(idx_str)
-        except (ValueError, TypeError):
-            continue
-        if isinstance(star_list, list):
-            for s in star_list:
-                s_cn = kr_to_cn.get(s, s)
-                if s_cn == star_cn:
-                    bkey = f"{idx}_{star_cn}"
-                    b_cn = brightness.get(bkey)
-                    if b_cn:
-                        return BRIGHT_CN_TO_KR.get(b_cn, b_cn)
-
-    # 3. Try facts['ming_gong']['main_stars'] or ['borrowed_stars'] — may have 'branch'
-    ming = facts.get("ming_gong", {})
-    for key in ("main_stars", "borrowed_stars"):
-        for entry in ming.get(key, []):
-            if isinstance(entry, dict):
-                entry_star = entry.get("star", "")
-                entry_star_cn = kr_to_cn.get(entry_star, entry_star)
-                if entry_star_cn == star_cn:
-                    branch = entry.get("branch", "")
-                    if branch:
-                        # Find idx from branch
-                        try:
-                            idx = EARTHLY_BRANCHES.index(branch)
-                            bkey = f"{idx}_{star_cn}"
-                            b_cn = brightness.get(bkey)
-                            if b_cn:
-                                return BRIGHT_CN_TO_KR.get(b_cn, b_cn)
-                        except ValueError:
-                            pass
-
-    # 4. Fallback: try aux_stars (보좌성)
-    aux_stars = facts.get("aux_stars", {})
-    for aux_star_name, branch in aux_stars.items():
-        aux_cn = kr_to_cn.get(aux_star_name, aux_star_name)
-        if aux_cn == star_cn and branch:
+    # 2. facts['stars'] — str·dict 원소 모두 안전 처리
+    stars_full = facts.get("stars")
+    if isinstance(stars_full, dict):
+        for idx_str, star_list in stars_full.items():
             try:
-                idx = EARTHLY_BRANCHES.index(branch)
-                bkey = f"{idx}_{star_cn}"
-                b_cn = brightness.get(bkey)
-                if b_cn:
-                    return BRIGHT_CN_TO_KR.get(b_cn, b_cn)
-            except ValueError:
-                pass
+                idx = int(idx_str)
+            except (ValueError, TypeError):
+                continue
+            if not (0 <= idx < 12):
+                continue
+            for entry in _iter_star_entries(star_list):
+                if to_kr_star(entry["star"]) == star_kr:
+                    br_kr = _lookup_brightness_kr(facts, idx, star_kr)
+                    if br_kr:
+                        return br_kr
 
-    # Not found
+    # 3. facts['ming_gong']['main_stars'] / ['borrowed_stars'] — 한자·한글 지지 모두 처리
+    ming = facts.get("ming_gong")
+    if isinstance(ming, dict):
+        for key in ("main_stars", "borrowed_stars"):
+            for entry in _iter_star_entries(ming.get(key)):
+                if to_kr_star(entry["star"]) == star_kr:
+                    idx = _branch_to_index(entry["branch"])
+                    if idx is not None:
+                        br_kr = _lookup_brightness_kr(facts, idx, star_kr)
+                        if br_kr:
+                            return br_kr
+
+    # 4. facts['aux_stars'] — 한자·한글 지지 모두 처리 (대한 사화 문창·문곡 밝기 보존)
+    aux_stars = facts.get("aux_stars")
+    if isinstance(aux_stars, dict):
+        for aux_star_name, branch in aux_stars.items():
+            if isinstance(aux_star_name, str) and to_kr_star(aux_star_name) == star_kr:
+                idx = _branch_to_index(branch)
+                if idx is not None:
+                    br_kr = _lookup_brightness_kr(facts, idx, star_kr)
+                    if br_kr:
+                        return br_kr
+
     return ""
 
 # ---------------------------------------------------------------------------
@@ -446,86 +632,102 @@ def build_ziwei_skeleton(facts: dict) -> str:
     Converts star names to Hangul via STAR_CN_TO_KR to prevent LLM hanja misreading.
     """
     facts = convert_facts_to_kr_prompt(facts)
-    ming = facts.get("ming_gong", {})
-    sihua = facts.get("sihua", {})
-    daxian = facts.get("current_daxian", {})
-    branch = ming.get("branch", "")
+    ming = facts.get("ming_gong") if isinstance(facts.get("ming_gong"), dict) else {}
+    sihua = facts.get("sihua") if isinstance(facts.get("sihua"), dict) else {}
+    daxian = facts.get("current_daxian") if isinstance(facts.get("current_daxian"), dict) else {}
+    branch = ming.get("branch", "") if isinstance(ming.get("branch"), str) else ""
+
+    ming_main = _iter_star_entries(ming.get("main_stars"))
+    ming_borrowed = _iter_star_entries(ming.get("borrowed_stars"))
+    ming_idx = _resolve_ming_index(ming)
+    opp_idx = (ming_idx + 6) % 12 if ming_idx is not None else None
+
+    def _format_entry(entry: dict[str, str], *, fallback_idx: int | None = None) -> str:
+        star = to_kr_star(entry["star"])
+        br = BRIGHT_CN_TO_KR.get(entry["brightness"], entry["brightness"]) if entry["brightness"] else ""
+        if not br and fallback_idx is not None:
+            br = _lookup_brightness_kr(facts, fallback_idx, star)
+        if not br and entry["branch"]:
+            br = _get_star_brightness_from_fixture(star, facts)
+        return f"{star}({br})" if br else star
 
     # Main / borrowed stars with brightness (KR names only)
     lines = []
-    if ming.get("is_empty"):
-        borrowed = ming.get("borrowed_stars", [])
-        if borrowed:
-            parts = []
-            for e in borrowed:
-                if isinstance(e, dict):
-                    star = e["star"]
-                    br = e.get("brightness", "")
-                    br = BRIGHT_CN_TO_KR.get(br, br)
-                    if not br and e.get("branch"):
-                        br = _get_star_brightness_from_fixture(star, facts)
-                    parts.append(f"{star}({br})" if br else star)
-            bstr = " · ".join(parts)
+    if ming.get("is_empty") or not ming_main:
+        if ming_borrowed:
+            bstr = " · ".join(_format_entry(e, fallback_idx=opp_idx) for e in ming_borrowed)
             lines.append(f"명궁 {branch} (공궁 — 대조궁 차용: {bstr})")
     else:
-        main = ming.get("main_stars", [])
-        if main:
-            parts = []
-            for e in main:
-                if isinstance(e, dict):
-                    star = e["star"]
-                    br = e.get("brightness", "")
-                    br = BRIGHT_CN_TO_KR.get(br, br)
-                    if not br and e.get("branch"):
-                        br = _get_star_brightness_from_fixture(star, facts)
-                    parts.append(f"{star}({br})" if br else star)
-            mstr = " · ".join(parts)
-            lines.append(f"명궁 {branch}, 주성: {mstr}")
+        mstr = " · ".join(_format_entry(e, fallback_idx=ming_idx) for e in ming_main)
+        lines.append(f"명궁 {branch}, 주성: {mstr}")
 
     # Sihua assignment (clean list, not prose) -- brightness from fixture 12궁 table
     sihua_lines = []
     for key, label in [("lu","화록"), ("quan","화권"), ("ke","화과"), ("ji","화기")]:
-        s = sihua.get(key, {})
-        star = s.get("star", "")
-        if star:
+        s = sihua.get(key)
+        star = s.get("star", "") if isinstance(s, dict) else (s if isinstance(s, str) else "")
+        if isinstance(star, str) and star:
             br = _get_star_brightness_from_fixture(star, facts)
-            sihua_lines.append(f"{label}={star}" + (f"({br})" if br else ""))
+            sihua_lines.append(f"{label}={to_kr_star(star)}" + (f"({br})" if br else ""))
     if sihua_lines:
         lines.append("사화 배정 (생년): " + " · ".join(sihua_lines))
 
     # Daxian sihua (if present) -- also from fixture brightness
     # daxian_sihua may carry dict values {"star": "..."} or bare string values
-    daxian_sihua = facts.get("daxian_sihua", {})
+    daxian_sihua = facts.get("daxian_sihua") if isinstance(facts.get("daxian_sihua"), dict) else {}
     if daxian_sihua:
         daxian_lines = []
         _dax_label_map = {"lu": "화록", "quan": "화권", "ke": "화과", "ji": "화기"}
         for key, star_data in daxian_sihua.items():
             label = _dax_label_map.get(key, key)
-            star = star_data.get("star", "") if isinstance(star_data, dict) else str(star_data) if star_data else ""
-            if star:
+            star = star_data.get("star", "") if isinstance(star_data, dict) else (star_data if isinstance(star_data, str) else "")
+            if isinstance(star, str) and star:
                 br = _get_star_brightness_from_fixture(star, facts)
-                daxian_lines.append(f"{label}={star}" + (f"({br})" if br else ""))
+                daxian_lines.append(f"{label}={to_kr_star(star)}" + (f"({br})" if br else ""))
         if daxian_lines:
             lines.append("사화 배정 (대한): " + " · ".join(daxian_lines))
 
-    # Sam-bang
-    lucky = facts.get("sam_bang_lucky", [])
-    kill = facts.get("sam_bang_kill", [])
-    if lucky or kill:
-        sb = []
-        if lucky: sb.append("길성:" + ",".join(lucky))
-        if kill: sb.append("살성:" + ",".join(kill))
-        lines.append("삼방: " + " ".join(sb))
+    # Sam-bang (4궁 결정론적 추출 우선, 축약 facts는 레거시 키 fallback)
+    sambang_palaces = extract_sambang_palaces(facts)
+    if sambang_palaces is not None:
+        borrowed_parts: list[str] = []
+        ming_has_main = any(pal["palace"] == "명궁" and pal["main_stars"] for pal in sambang_palaces)
+        if not ming_has_main:
+            borrowed_parts = [_format_entry(e, fallback_idx=opp_idx) for e in ming_borrowed]
+        lines.append("삼방사정 (4궁 — ▸삼방사정의 회조에서는 아래 4궁의 별만 다루세요):")
+        for pal in sambang_palaces:
+            if pal["main_stars"]:
+                star_desc = " · ".join(
+                    f"{e['star']}({e['brightness']})" if e.get("brightness") else e["star"]
+                    for e in pal["main_stars"]
+                )
+            elif pal["palace"] == "명궁" and borrowed_parts:
+                star_desc = f"주성 없음 (대조궁 차용: {' · '.join(borrowed_parts)})"
+            else:
+                star_desc = "주성 없음"
+            if pal["aux_stars"]:
+                star_desc += f" · 보조성: {', '.join(pal['aux_stars'])}"
+            lines.append(f"  {pal['palace']}({pal['branch']}): {star_desc}")
+    else:
+        lucky = facts.get("sam_bang_lucky") if isinstance(facts.get("sam_bang_lucky"), list) else []
+        kill = facts.get("sam_bang_kill") if isinstance(facts.get("sam_bang_kill"), list) else []
+        if lucky or kill:
+            sb = []
+            lucky_s = [s for s in lucky if isinstance(s, str) and s]
+            kill_s = [s for s in kill if isinstance(s, str) and s]
+            if lucky_s: sb.append("길성:" + ",".join(lucky_s))
+            if kill_s: sb.append("살성:" + ",".join(kill_s))
+            if sb:
+                lines.append("삼방: " + " ".join(sb))
 
-    # Liunian (유년) sihua placeholder — pending iztro horoscope(year) stability check
-    # When ready: facts["liunian_sihua"] = { "lu": "...", ... } for current year stem
-    liunian = facts.get("liunian_sihua", {})
+    # Liunian (유년) sihua — facts에 있을 때만 렌더
+    liunian = facts.get("liunian_sihua") if isinstance(facts.get("liunian_sihua"), dict) else {}
     if liunian:
         liu_lines = []
         for label, star in liunian.items():
-            if star:
+            if isinstance(star, str) and star:
                 br = _get_star_brightness_from_fixture(star, facts)
-                liu_lines.append(f"{label}={star}" + (f"({br})" if br else ""))
+                liu_lines.append(f"{label}={to_kr_star(star)}" + (f"({br})" if br else ""))
         if liu_lines:
             lines.append("사화 배정 (유년): " + " · ".join(liu_lines))
 
@@ -534,10 +736,6 @@ def build_ziwei_skeleton(facts: dict) -> str:
         gzh = daxian.get('ganzhi') or daxian.get('stem_branch', '')
         if rng or gzh:
             lines.append(f"현재 대한: {rng} {gzh}")
-
-    # 유년(流年) 사화 placeholder — iztro horoscope(year) 안정성 확인 후 본격 지원
-    # (현재는 주석으로만 포함, facts에 liunian_sihua 추가 시 자동 렌더)
-    lines.append("# 유년 사화: (추후 지원) 현재 연도 천간에 따른 사화 변화 추적 예정")
 
     skeleton = "\n".join(lines)
     return skeleton
@@ -570,65 +768,10 @@ def _generic_address(name: str | None) -> str:
 
 
 def build_user_prompt(chart_facts: dict, name: str = "사용자") -> str:
-    """확정 사실 + 발췌된 14정성 사전을 포함하는 유저 프롬프트.
+    """확정 사실 + 발췌된 14정성 사전·보조성 키워드를 포함하는 유저 프롬프트.
     Facts are converted to pure Hangul before formatting to prevent hanja misreading.
     """
     chart_facts = convert_facts_to_kr_prompt(chart_facts)
-    ming = chart_facts.get("ming_gong", {})
-    sihua = chart_facts.get("sihua", {})
-    current_daxian = chart_facts.get("current_daxian", {})
-
-    # 명궁 정보
-    branch = ming.get("branch", "알 수 없음")
-    main_stars = ming.get("main_stars", [])
-    borrowed_stars = ming.get("borrowed_stars", [])
-    is_empty = ming.get("is_empty", False)
-
-    # 밝기 매핑 (중국어 -> 한국어)
-    def _format_stars_with_brightness(stars_with_brightness: list[dict]) -> str:
-        parts = []
-        for entry in stars_with_brightness:
-            star = entry.get("star", "")
-            br = entry.get("brightness", "")
-            kr_br = BRIGHT_CN_TO_KR.get(br, br) if br else ""
-            if star:
-                parts.append(f"{star}({kr_br})" if kr_br else star)
-        return "·".join(parts) if parts else "없음"
-
-    # 명궁 서술
-    if is_empty and borrowed_stars:
-        ming_desc = f"명궁 {branch} (공궁, 대조궁 차용: {_format_stars_with_brightness(borrowed_stars)})"
-    elif main_stars:
-        ming_desc = f"명궁 {branch}, 주성: {_format_stars_with_brightness(main_stars)}"
-    else:
-        ming_desc = f"명궁 {branch}"
-
-    # 사화 서술
-    sihua_desc = ""
-    sihua_labels = {"lu": "화록", "quan": "화권", "ke": "화과", "ji": "화기"}
-    for hua_key, label in sihua_labels.items():
-        hua_data = sihua.get(hua_key, {})
-        star = hua_data.get("star", "")
-        br = hua_data.get("brightness", "")
-        kr_br = BRIGHT_CN_TO_KR.get(br, br) if br else ""
-        if star:
-            sihua_desc += f"  {label} = {star} ({kr_br})\\n" if kr_br else f"  {label} = {star}\\n"
-
-    # 삼방 서술
-    lucky = chart_facts.get("sam_bang_lucky", [])
-    kill = chart_facts.get("sam_bang_kill", [])
-    sam_bang_desc = ""
-    if lucky:
-        sam_bang_desc += f"  길성: {', '.join(lucky)}\n"
-    if kill:
-        sam_bang_desc += f"  살성: {', '.join(kill)}\n"
-
-    # 대한 서술
-    daxian_desc = ""
-    if current_daxian:
-        range_info = current_daxian.get("range", "")
-        stem_branch = current_daxian.get("stem_branch", "")
-        daxian_desc = f"  현재 대한: {range_info} {stem_branch}"
 
     # 발췌된 14정성 사전 (역할 라벨 포함)
     filtered_dict = _filter_star_dict(chart_facts)
@@ -640,11 +783,20 @@ def build_user_prompt(chart_facts: dict, name: str = "사용자") -> str:
             star_dict_desc += f"  {star} [{role}]: {info['캐릭터']}\n"
             star_dict_desc += f"    → {info['약점_다루기']}\n"
 
+    # 발췌된 보조성 키워드 사전 (문장 복붙 방지용 짧은 키워드)
+    filtered_aux = _filter_aux_keywords(chart_facts)
+    aux_dict_desc = ""
+    if filtered_aux:
+        aux_dict_desc = "\n[B] 보조성 키워드 (등장 별만 발췌 — 키워드를 그대로 옮겨 적지 말고 맥락에 맞게 풀어 쓰세요):\n"
+        for star, info in filtered_aux.items():
+            aux_dict_desc += f"  {star} [{info['role']}]: {info['keywords']}\n"
+
     # 역할 라벨 설명
     role_instructions = (
-        "\n[A] 사전의 역할 라벨:\n"
-        "  [성격 뼈대]: 명궁 주성/차용성/삼방 별 — 성격 서술(명궁과 주성/새겨둘 점)에 자유롭게 끌어들이세요.\n"
-        "  [사화 언급용]: 삼방 밖 사화 별 — 사화 흐름 한 문장에만 언급하세요. 성격 서술에 끌어들이지 마세요.\n"
+        "\n사전의 역할 라벨:\n"
+        "  [성격 뼈대]: 명궁·재백궁·관록궁·천이궁 4궁의 주성·명궁 차용성 — 성격 및 삼방사정 서술에 활용하세요.\n"
+        "  [삼방 보조]: 삼방사정 4궁의 보조성 — ▸삼방사정의 회조 서술에 활용하세요.\n"
+        "  [사화 언급용]: 4궁 밖의 생년·대한 사화 별 — ▸사화의 흐름에서만 짧게 언급하고 ▸삼방사정의 회조에는 끌어오지 마세요.\n"
     )
 
     # 자허 페르소나 (유저 프롬프트용)
@@ -656,23 +808,24 @@ def build_user_prompt(chart_facts: dict, name: str = "사용자") -> str:
     skeleton = build_ziwei_skeleton(chart_facts)
 
     prompt = (
-          f"{zaxu_user}\n\n"
-          f"[확정 사실 골격 — 이 아래의 별·밝기·사화 배정·헤더는 Python이 facts에서 결정론적으로 생성한 정본입니다. 절대 변경·추가·재해석하지 마세요.]\n\n"
-          f"{skeleton}\n\n"
-          f"{star_dict_desc}\n"
-          f"{role_instructions}\n"
-          f"출력 형식 (엄격 준수):\n"
-          f"아래 4개 헤더를 정확히 이 순서로 쓰고, 각 헤더 바로 아래에 **산문만** 작성하세요. 헤더 아래에 사실 토큰(별 이름, 밝기 값, 사화 배정, 새로운 헤더)을 절대 쓰지 마세요.\n\n"
-          f"▸명궁과 주성\n"
-          f"[이 섹션 산문만 — 주성의 기질과 밝기 수준을 자연스럽게 서술. 밝기 값(묘/왕/득 등)과 '밝기'라는 단어는 이 산문에 사용하지 마세요. 골격에 이미 있습니다.]\n\n"
-          f"▸사화의 흐름\n"
-          f"[이 섹션 산문만 — 골격에 주어진 사화 배정(화록=xxx 등)을 해석으로 풀어서. 사화 배정 자체를 다시 나열하거나 바꾸지 마세요.]\n\n"
-          f"▸삼방사정의 회조\n"
-          f"[이 섹션 산문만]\n\n"
-          f"▸새겨둘 점\n"
-          f"[이 섹션 산문만 — facts에 current_daxian이 있으면 자연스럽게 1문장 포함. 약점은 솔직히, 방향성은 건설적으로.]\n\n"
-          f"{name}님의 명반입니다. 위 골격의 모든 사실 토큰은 변경 불가. 한자·음독·새 사실 토큰·밝기 값 명명 금지. 안전 고지는 산문 마지막에 1회만.\n"
-      )
+        f"{zaxu_user}\n\n"
+        f"[확정 사실 골격 — 이 아래의 별·밝기·사화 배정·삼방사정 4궁은 Python이 facts에서 결정론적으로 생성한 정본입니다. 절대 변경·추가·재해석하지 마세요.]\n\n"
+        f"{skeleton}\n"
+        f"{star_dict_desc}"
+        f"{aux_dict_desc}"
+        f"{role_instructions}\n"
+        f"출력 형식 (엄격 준수):\n"
+        f"아래 4개 헤더를 정확히 이 순서로 쓰고, 각 헤더 바로 아래에는 산문만 작성하세요. 밝기 값(묘/왕/득/리/평/불/함)·'밝기' 단어·'화록=별' 같은 목록 표기·새로운 헤더는 쓰지 말고, 별 이름과 간지는 주어진 한글 표기만 정확히 사용하세요.\n\n"
+        f"▸명궁과 주성\n"
+        f"[이 섹션 산문만 — 명궁 주성(공궁이면 차용성)의 기질과 에너지를 자연스럽게 서술.]\n\n"
+        f"▸사화의 흐름\n"
+        f"[이 섹션 산문만 — 골격에 주어진 생년·대한 사화 배정을 해석으로 풀어서. 배정 자체를 목록으로 나열하거나 바꾸지 마세요.]\n\n"
+        f"▸삼방사정의 회조\n"
+        f"[이 섹션 산문만 — 삼방사정 4궁(명궁·재백궁·관록궁·천이궁)에 있는 주성·보조성만 다루세요. 주성 없는 궁은 보조성이나 여백 흐름만 다루고 없는 주성을 지어내지 마세요.]\n\n"
+        f"▸새겨둘 점\n"
+        f"[이 섹션 산문만 — facts에 current_daxian이 있으면 나이 범위와 한글 간지를 자연스럽게 1문장 포함. 약점은 솔직히, 방향성은 건설적으로.]\n\n"
+        f"{name}님의 명반입니다. 위 골격의 모든 사실은 변경 불가. 한자·음독·밝기 값 명명 금지. 안전 고지는 산문 마지막에 1회만.\n"
+    )
 
     return prompt
 
