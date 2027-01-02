@@ -1,19 +1,14 @@
-"""Draw integrity, known hexagrams, replay, privacy and actual public routes."""
+"""Draw integrity, known hexagrams, replay and privacy."""
 import itertools
 import json
-import os
 import random
-import subprocess
-import sys
 from collections import Counter
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from hermes_ext.harujido.divination import (
     TAROT_DECK, build_tarot_reading, build_iching_reading, hexagram_number,
 )
-from hermes_ext.harujido.platforms.telegram import prepare_divination, parse_command
 
 
 def test_complete_deck_and_draw_without_replacement():
@@ -112,62 +107,3 @@ def test_default_randomness_uses_system_source_and_explicit_replay_skips_it():
     with patch('hermes_ext.harujido.divination.SystemRandom', side_effect=AssertionError):
         assert build_tarot_reading('질문',draws=[(0,False),(1,False),(2,True)])['ok']
         assert build_iching_reading('질문',lines=[7]*6)['ok']
-
-
-def test_telegram_routes_question_to_draw_to_text_with_aliases_and_replay():
-    reading = prepare_divination('/타로@mybot\t중요한 선택 | 0 8r 21')
-    assert reading['ok'] and reading['kind'] == 'tarot'
-    assert reading['cards'][1]['reversed'] is True
-    assert '타로 · 3장' in reading['text']
-    cast = prepare_divination('/주역 중요한 선택 | 7 8 7 8 7 8')
-    assert cast['hexagram']['number'] == 63
-    assert cast['coins'] is None
-    assert '중요한 선택' not in cast['text']
-    assert parse_command('/iching 질문')['command'] == 'iching'
-
-
-@pytest.mark.parametrize('text', ['/tarot','/iching','/tarot 질문 | 1 1 2',
-    '/tarot 질문 | 78 0 1','/iching 질문 | 7 7 7','/iching 질문 | a b c d e f'])
-def test_route_invalid_input_does_not_draw_fake_result(text):
-    result = prepare_divination(text)
-    assert result['ok'] is False
-    assert result['error'] == 'invalid_input'
-    assert 'cards' not in result and 'hexagram' not in result
-
-
-@pytest.mark.parametrize('exception', [RuntimeError, ValueError])
-def test_draw_failure_does_not_leak_exception_or_question(exception):
-    class Broken:
-        def sample(self,*args):
-            raise exception('PRIVATE token')
-    result = prepare_divination('/tarot PRIVATE question',rng=Broken())
-    assert result['ok'] is False and result['error'] == 'draw_unavailable'
-    assert 'PRIVATE' not in json.dumps(result)
-
-
-@pytest.mark.parametrize('reading,input_text,expected_kind', [
-    ('iching','질문 | 7 8 7 8 7 8','iching'),
-    ('tarot','질문 | 0 8r 21','tarot'),
-    ('compatibility','1990-05-15 07:30 | 1988-03-02 22:10',None),
-])
-def test_cli_replay_is_a_real_public_execution_path(reading,input_text,expected_kind):
-    root = Path(__file__).resolve().parents[2]
-    env = {**os.environ,'PYTHONPATH':str(root/'plugins')}
-    command = [sys.executable,'-m','hermes_ext.harujido']
-    result = subprocess.run(command+[reading,input_text,'--json'],
-        cwd=root,env=env,capture_output=True,text=True)
-    assert result.returncode == 0
-    assert not result.stderr
-    data = json.loads(result.stdout)
-    assert data['ok'] is True
-    if expected_kind:
-        assert data['kind'] == expected_kind
-    if reading == 'iching':
-        assert data['hexagram']['number'] == 63
-    elif reading == 'tarot':
-        assert [c['id'] for c in data['cards']] == [0,8,21]
-    else:
-        assert len(data['charts']) == 2
-    failed = subprocess.run(command+['tarot'],cwd=root,env=env,capture_output=True,text=True)
-    assert failed.returncode == 1
-    assert '질문을' in failed.stdout

@@ -26,7 +26,6 @@ from hermes_ext.harujido.qimen_interpreter import (
     format_qimen_empty,
     format_qimen_result,
 )
-from hermes_ext.harujido.platforms import telegram
 
 
 # --- Sanitize guard tests ---
@@ -142,39 +141,6 @@ def test_format_empty():
     text = format_qimen_empty()
     assert "기문둔갑" in text
     assert "QimenChart(" not in text
-
-
-# --- Alias tests ---
-
-def test_telegram_qimen_alias():
-    parsed = telegram.parse_command("/qimen")
-    assert parsed is not None
-    assert parsed["command"] == "qimen"
-
-
-def test_telegram_korean_qimen_alias():
-    parsed = telegram.parse_command("/기문")
-    assert parsed is not None
-    assert parsed["command"] == "qimen"
-
-
-def test_telegram_qimen_with_args():
-    parsed = telegram.parse_command("/qimen 2026-05-28 21:30 이사 방향")
-    assert parsed is not None
-    assert parsed["command"] == "qimen"
-    assert "2026-05-28" in parsed["args"]
-    assert "이사 방향" in parsed["args"]
-
-
-def test_telegram_korean_qimen_with_args():
-    parsed = telegram.parse_command("/기문 지금 이 선택을 점검해줘")
-    assert parsed is not None
-    assert parsed["command"] == "qimen"
-    assert "지금 이 선택을 점검해줘" in parsed["args"]
-
-
-def test_telegram_qimen_in_canonical_commands():
-    assert "qimen" in telegram.bot_command_names()
 
 
 # --- Mapping collision tests (Fix 3) ---

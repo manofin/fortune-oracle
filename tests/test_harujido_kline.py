@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
 
-from hermes_ext.harujido import oracle
+from hermes_ext.harujido.core import get_daily_candle_score
 from hermes_ext.harujido.daily_reading import prepare_kline_reading
 from hermes_ext.harujido.kline import (
     FortuneCandle,
@@ -25,7 +25,6 @@ from hermes_ext.harujido.kline import (
     render_month_kline,
     kline_card_phase1_fallback,
 )
-from hermes_ext.harujido.platforms import telegram
 
 
 # ---------------------------------------------------------------------------
@@ -74,84 +73,7 @@ def test_candle_manual_invariant_enforcement():
 
 
 # ---------------------------------------------------------------------------
-# 3. daily fortune 5~8줄 정책 유지 테스트
-# ---------------------------------------------------------------------------
-
-def test_daily_reading_still_5_to_8_lines_after_kline_addition():
-    text = oracle.render_daily_fortune("today", profile={"display_name": "홍길동"})
-    lines = [line for line in text.splitlines() if line.strip()]
-    assert 5 <= len(lines) <= 8, f"line count={len(lines)}: {lines}"
-    assert "태허" in text
-    assert "오락" in text and "자기성찰" in text
-    assert "**" not in text and "#" not in text and "```" not in text
-
-
-# ---------------------------------------------------------------------------
-# 4. Telegram /life_kline, /인생K선 alias parser 테스트
-# ---------------------------------------------------------------------------
-
-def test_telegram_kline_alias_parser():
-    assert telegram.parse_command("/life_kline") == {
-        "command": "life_kline", "args": "", "raw": "/life_kline"
-    }
-    assert telegram.parse_command("인생K선") == {
-        "command": "life_kline", "args": "", "raw": "인생K선"
-    }
-    assert telegram.parse_command("/인생K선") == {
-        "command": "life_kline", "args": "", "raw": "/인생K선"
-    }
-    assert telegram.parse_command("/year_kline") == {
-        "command": "year_kline", "args": "", "raw": "/year_kline"
-    }
-    assert telegram.parse_command("/올해운세") == {
-        "command": "year_kline", "args": "", "raw": "/올해운세"
-    }
-    assert telegram.parse_command("/month_kline") == {
-        "command": "month_kline", "args": "", "raw": "/month_kline"
-    }
-    assert telegram.parse_command("/월간운세") == {
-        "command": "month_kline", "args": "", "raw": "/월간운세"
-    }
-    assert telegram.parse_command("/운세차트") == {
-        "command": "month_kline", "args": "", "raw": "/운세차트"
-    }
-    assert telegram.parse_command("/kline_card") == {
-        "command": "kline_card", "args": "", "raw": "/kline_card"
-    }
-
-
-def test_telegram_kline_canonical_commands_are_bot_safe():
-    expected_new = {"life_kline", "year_kline", "month_kline", "kline_card"}
-    cmds = set(telegram.bot_command_names())
-    assert expected_new.issubset(cmds)
-    assert telegram.validate_canonical_bot_commands() is True
-
-
-# ---------------------------------------------------------------------------
-# 5. LINE text fallback 테스트
-# ---------------------------------------------------------------------------
-
-def test_line_kline_text_fallback_without_public_url():
-    from hermes_ext.harujido.platforms.line import prepare_kline_text
-    kline_text = render_month_kline(platform="line")
-    result = prepare_kline_text(kline_text, public_url=None)
-    assert result["ok"] is True
-    assert result["image_fallback"] is True
-    assert "Phase 2" in result["note"]
-    # plain text — no markdown
-    assert "**" not in result["text"]
-
-
-def test_line_kline_text_no_fallback_with_public_url():
-    from hermes_ext.harujido.platforms.line import prepare_kline_text
-    kline_text = render_month_kline(platform="line")
-    result = prepare_kline_text(kline_text, public_url="https://example.com")
-    assert result["ok"] is True
-    assert result["image_fallback"] is False
-
-
-# ---------------------------------------------------------------------------
-# 6. group/room redaction 테스트 — kline 출력에도 적용
+# 3. group/room redaction 테스트 — kline 출력에도 적용
 # ---------------------------------------------------------------------------
 
 def test_kline_output_does_not_contain_raw_birth_fields():
@@ -222,38 +144,6 @@ def test_kline_card_phase1_returns_text_fallback():
         assert len(result) > 0
 
 
-# ---------------------------------------------------------------------------
-# 8. 기존 test_harujido.py 호환 — oracle facade로 kline 접근 가능
-# ---------------------------------------------------------------------------
-
-def test_oracle_exports_kline_symbols():
-    assert hasattr(oracle, "FortuneCandle")
-    assert hasattr(oracle, "build_daily_candle")
-    assert hasattr(oracle, "build_monthly_kline")
-    assert hasattr(oracle, "build_yearly_kline")
-    assert hasattr(oracle, "summarize_kline")
-    assert hasattr(oracle, "render_life_kline")
-    assert hasattr(oracle, "render_month_kline")
-    assert hasattr(oracle, "kline_card_phase1_fallback")
-    assert hasattr(oracle, "get_daily_candle_score")
-
-
 def test_get_daily_candle_score_in_range():
-    score = oracle.get_daily_candle_score(profile={"birth_date": "1990-05-15", "birth_time": "07:30", "gender": "male"})
+    score = get_daily_candle_score(profile={"birth_date": "1990-05-15", "birth_time": "07:30", "gender": "male"})
     assert 0.0 <= score <= 100.0
-
-
-# ---------------------------------------------------------------------------
-# 9-10. Hermes core runtime 미수정 확인 (기존과 동일)
-# ---------------------------------------------------------------------------
-
-def test_core_runtime_files_still_unmodified():
-    forbidden = [
-        Path("run_agent.py"),
-        Path("gateway/run.py"),
-        Path("gateway/config.py"),
-        Path("gateway/platforms/__init__.py"),
-        Path("hermes_cli/config.py"),
-    ]
-    changed = oracle.changed_core_runtime_files()
-    assert not changed.intersection(set(forbidden))

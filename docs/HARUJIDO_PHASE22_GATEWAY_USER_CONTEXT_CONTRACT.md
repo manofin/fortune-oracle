@@ -1,4 +1,6 @@
-# Gateway User Context Contract
+# Gateway User Context Contract (아카이브)
+
+> **폐기 안내:** Hermes/Telegram 봇 어댑터와 `profile_key.py`·`store.py`는 저장소에서 제거했습니다. 이 문서는 과거 설계 계약의 아카이브 기록입니다.
 
 이 문서는 어댑터가 신뢰할 사용자 context를 받는 경계와 호환 조건을 기록한다. 과거 설계 단계를 특정 gateway 버전의 구현 완료 증거로 사용하지 않는다. 이 소스에는 사용자별 프로필 키 해석이 있으나, 사용하는 Hermes gateway의 context 전달과 실제 다중 계정 격리는 별도로 검증해야 한다.
 

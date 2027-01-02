@@ -1,10 +1,8 @@
 """
 Tests for Telegram-specific location handling.
 
-Covers: raw numeric Telegram user_id/chat_id exclusion from keys,
-repr, reports, and display output. Verifies that the global
-resolve_profile_key() may still produce raw numeric keys, but
-build_location_profile_key() never does.
+Covers: raw numeric Telegram user_id/chat_id exclusion from location_settings
+keys, repr, reports, and display output.
 """
 
 from __future__ import annotations
@@ -66,40 +64,6 @@ def test_telegram_default_not_hashed():
     from hermes_ext.harujido.location_settings import sanitize_location_user_key
     result = sanitize_location_user_key("default")
     assert result == "default"
-
-
-# ---------------------------------------------------------------------------
-# Telegram user_id vs global resolve_profile_key
-# ---------------------------------------------------------------------------
-
-def test_global_resolve_profile_key_allows_raw_numeric():
-    """Global resolve_profile_key DOES allow raw numeric (known limitation)."""
-    from hermes_ext.harujido.profile_key import (
-        resolve_profile_key,
-        ProfileKeyContext,
-    )
-    ctx = ProfileKeyContext(user_id="222222222222", platform="telegram")
-    key = resolve_profile_key(ctx)
-    # This is the known issue — global key allows raw numeric
-    assert "222222222222" in key
-    # But location_settings should NOT use this for its own keys
-
-
-def test_location_key_is_stricter_than_global_key():
-    """build_location_profile_key must be stricter than resolve_profile_key."""
-    from hermes_ext.harujido.location_settings import build_location_profile_key
-    from hermes_ext.harujido.profile_key import (
-        resolve_profile_key,
-        ProfileKeyContext,
-    )
-    uid = "222222222222"
-    # Global key: allows raw numeric
-    global_key = resolve_profile_key(ProfileKeyContext(user_id=uid, platform="telegram"))
-    assert uid in global_key
-
-    # Location key: must NOT allow raw numeric
-    loc_key = build_location_profile_key("telegram", uid)
-    assert uid not in loc_key, f"Location key leaked raw ID: {loc_key}"
 
 
 # ---------------------------------------------------------------------------

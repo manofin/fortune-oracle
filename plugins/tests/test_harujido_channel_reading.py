@@ -1,18 +1,14 @@
-"""Short delivery contracts using synthetic charts, stores, and injected TTS."""
+"""Compact daily reading contracts using synthetic charts."""
 from copy import deepcopy
-from datetime import date, datetime, timedelta, timezone
-import re
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-from hermes_ext.harujido import daily_fortune_engine as engine, speech
-from hermes_ext.harujido.daily_delivery import run_delivery
+from hermes_ext.harujido import daily_fortune_engine as engine
 from hermes_ext.harujido.daily_reading import prepare_daily_reading
 from hermes_ext.harujido.localization import localize_daily
-from hermes_ext.harujido.platforms.telegram import prepare_reading
-from hermes_ext.harujido.store import HarujidoStore
 
 PROFILE = {"birth_date": "1990-01-01"}
 TARGET = date(2026, 10, 3)
@@ -100,14 +96,14 @@ def test_practice_overrides_cannot_be_partial_or_empty(action, caution):
     assert reading == original
 
 
-@pytest.mark.parametrize("command,day,expected", [
-    ("/today_fortune", "today", "2026-10-03"),
-    ("/tomorrow_fortune", "tomorrow", "2026-10-04"),
+@pytest.mark.parametrize("day,expected", [
+    ("today", "2026-10-03"),
+    ("tomorrow", "2026-10-04"),
 ])
-def test_telegram_daily_uses_short_text_and_preserves_detailed_reading(command, day, expected):
+def test_compact_daily_uses_short_text_and_preserves_detailed_reading(day, expected):
     with patch("hermes_ext.harujido.bazi_bridge.calculate_bazi_from_profile", return_value=chart()):
-        full = prepare_daily_reading(PROFILE, day=day, now=NOW)
-        delivered = prepare_reading(command, profile=PROFILE, now=NOW)
+        full = prepare_daily_reading(PROFILE, day=day, now=NOW, compact=False)
+        delivered = prepare_daily_reading(PROFILE, day=day, now=NOW, compact=True)
     assert delivered["reading"] == full["reading"]
     assert delivered["date"] == expected
     assert "같은 개수일 때는" in full["text"]
@@ -133,83 +129,3 @@ def test_channel_label_date_and_explicit_timezone_share_the_first_line(language)
     assert ("계산된" if language == "ko" else "calculated") in first
     assert ("경험적 해석" if language == "ko" else "heuristic") in first
     assert reading["date"] in first and first.endswith(" · Asia/Seoul")
-
-
-@pytest.mark.parametrize("command,language", [
-    ("/voice_fortune", "ko"),
-    ("/voice_fortune tomorrow_fortune", "ko"),
-    ("/voice_fortune tomorrow_fortune", "en"),
-])
-def test_dynamic_voice_narrates_same_short_delivery_text_once(command, language, tmp_path):
-    calls = []
-
-    def unavailable_tts(**kwargs):
-        calls.append(kwargs)
-        return {"success": False}
-
-    with patch("hermes_ext.harujido.bazi_bridge.calculate_bazi_from_profile", return_value=chart()):
-        result = prepare_reading(command, profile=PROFILE, language=language, now=NOW,
-                                 tts=unavailable_tts, output_root=tmp_path)
-    assert result["error"] == "tts_unavailable" and len(calls) == 1
-    assert calls[0]["text"] == result["text_fallback"] == result["reading"]["text"]
-    assert "같은 개수일 때는" not in calls[0]["text"]
-    if language == "en":
-        assert "English" in calls[0]["instructions"]
-        assert not re.search("[가-힣]", calls[0]["text"])
-    else:
-        assert "실천 제안:" in calls[0]["text"] and "주의할 점:" in calls[0]["text"]
-        assert "Korean" in calls[0]["instructions"]
-    assert result["reading"]["date"] in calls[0]["text"]
-    assert result["reading"]["reading_timezone"] in calls[0]["text"]
-    assert list(tmp_path.iterdir()) == []
-
-
-@pytest.mark.parametrize("language", ["ko", "en"])
-def test_direct_daily_voice_uses_compact_text_and_profile_language(language, tmp_path):
-    calls = []
-
-    def unavailable_tts(**kwargs):
-        calls.append(kwargs)
-        return {"success": False}
-
-    with patch("hermes_ext.harujido.bazi_bridge.calculate_bazi_from_profile", return_value=chart()):
-        result = speech.prepare_daily_voice({**PROFILE, "language": language}, target_date=TARGET,
-                                            tts=unavailable_tts, output_root=tmp_path)
-    assert len(calls) == 1 and result["error"] == "tts_unavailable"
-    assert calls[0]["text"] == result["text_fallback"]
-    assert result["reading"]["evidence"]["score"] == 59.2
-    assert result["reading"]["language"] == language
-    assert ("English" if language == "en" else "Korean") in calls[0]["instructions"]
-    assert "같은 개수일 때는" not in calls[0]["text"]
-    assert PROFILE["birth_date"] not in calls[0]["text"]
-
-
-def test_daily_delivery_default_sends_compact_reading_with_opt_out(tmp_path):
-    store = HarujidoStore(tmp_path / "store.json")
-    store.save_profile("telegram", "101", PROFILE)
-    store.set_daily_push("telegram", "101", "07:00", target="101", now=NOW - timedelta(days=1))
-    sent = []
-
-    def sender(target, text):
-        sent.append((target, text))
-        return 1
-
-    with patch("hermes_ext.harujido.bazi_bridge.calculate_bazi_from_profile", return_value=chart()):
-        result = run_delivery(store, send=True, sender=sender, now=NOW)
-    assert result["sent"] == 1 and len(sent) == 1
-    text = sent[0][1]
-    assert "실천 제안:" in text and "주의할 점:" in text
-    assert "같은 개수일 때는" not in text
-    assert "/daily_off" in text and "예측 확률이 아닙니다" in text
-
-
-def test_daily_delivery_accepts_existing_injected_renderer_signature(tmp_path):
-    store = HarujidoStore(tmp_path / "store.json")
-    store.save_profile("telegram", "101", PROFILE)
-    store.set_daily_push("telegram", "101", "07:00", target="101", now=NOW - timedelta(days=1))
-
-    def renderer(profile, *, day, reading_timezone, now):
-        return {"computed": False, "text": "계산 결과가 아님 — 계산 불가"}
-
-    result = run_delivery(store, renderer=renderer, now=NOW)
-    assert result["would_send"] == 1

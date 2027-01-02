@@ -1,7 +1,6 @@
 """tests/test_harujido_kline_card_telegram.py
 
-하루지도 K선 Phase 2B — Telegram /kline_card 전송 경로 테스트.
-MEDIA: 태그 기반 outbound delivery 구조를 검증한다.
+하루지도 K선 카드 렌더링(`render_kline_card`) 및 `MEDIA:` 태그·민감정보·fallback 테스트.
 """
 
 from __future__ import annotations
@@ -17,7 +16,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
 
 from hermes_ext.harujido.core import render_kline_card
-from hermes_ext.harujido.platforms.telegram import prepare_kline_card
 from hermes_ext.harujido.chart_renderer import render_available, MAX_FILE_BYTES
 
 # 가상 테스트 프로필: 실제 인물 정보가 아닙니다. K선은 출생정보 없이 계산하지 않습니다.
@@ -161,55 +159,6 @@ def test_render_kline_card_exception_returns_fallback(monkeypatch):
     result = _mock_render(period="month")
     # 예외 시 fallback이므로 MEDIA: 없어야 함
     assert not result.startswith("MEDIA:")
-
-
-# ---------------------------------------------------------------------------
-# prepare_kline_card — telegram adapter layer
-# ---------------------------------------------------------------------------
-
-@pytest.mark.skipif(not render_available(), reason="matplotlib not installed")
-def test_prepare_kline_card_ok_structure():
-    result = prepare_kline_card(profile={**_TEST_PROFILE, "display_name": "테스트"}, period="month")
-    assert result["ok"] is True
-    assert "media_response" in result
-    assert result["media_response"].startswith("MEDIA:")
-    assert "png_path" in result
-    assert "caption" in result
-    # 정리
-    p = Path(result["png_path"])
-    p.unlink(missing_ok=True)
-
-
-@pytest.mark.skipif(not render_available(), reason="matplotlib not installed")
-def test_prepare_kline_card_sensitive_not_in_caption():
-    profile = _sensitive_profile()
-    result = prepare_kline_card(profile=profile, period="month")
-    if result["ok"]:
-        _assert_no_sensitive(result["caption"])
-        _assert_no_sensitive(result["png_path"])
-        Path(result["png_path"]).unlink(missing_ok=True)
-    else:
-        _assert_no_sensitive(result.get("text_fallback", ""))
-
-
-def test_prepare_kline_card_fallback_when_unavailable():
-    """render_kline_card가 fallback 텍스트를 반환하면 ok=False 구조."""
-    with mock.patch(
-        "hermes_ext.harujido.core.render_kline_card",
-        return_value="K선 텍스트 fallback (renderer 없음)",
-    ):
-        result = prepare_kline_card(profile=_TEST_PROFILE, period="month")
-    assert result["ok"] is False
-    assert "text_fallback" in result
-    assert result["error"] == "renderer_unavailable"
-
-
-@pytest.mark.skipif(not render_available(), reason="matplotlib not installed")
-def test_prepare_kline_card_year_period():
-    result = prepare_kline_card(profile=_TEST_PROFILE, period="year", year=2026)
-    if result["ok"]:
-        assert "2026" in result["caption"]
-        Path(result["png_path"]).unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------------

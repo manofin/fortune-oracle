@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Harujido tests without the operator's store, identity, network or TTS.
+"""Run Harujido tests without the operator's store, identity or network.
 
 Use --profile core for the offline baseline, guard for source scanner tests,
 astronomy for astronomy regressions, or sweep for the real five-engine chart
@@ -48,7 +48,6 @@ ASTRONOMY_TESTS = frozenset({
     "plugins/tests/test_harujido_ephemeris.py::test_sample_comparison_uses_both_computed_mercury_positions",
     "plugins/tests/test_harujido_birth_clock.py::test_solar_term_table_cross_checked_against_jpl_longitude",
     "plugins/tests/test_harujido_combined_english.py::test_actual_english_four_method_calculation_and_provenance",
-    "plugins/tests/test_harujido_combined_english.py::test_cli_combined_english_has_real_evidence",
     "plugins/tests/test_harujido_ephemeris.py::test_nasa_horizons_independent_reference_two_epochs_five_bodies",
     "plugins/tests/test_harujido_ephemeris.py::test_input_time_zones_same_instant_and_dst_are_correct",
     "plugins/tests/test_harujido_ephemeris.py::test_no_legacy_formula_is_called",
@@ -161,11 +160,6 @@ process.stdout.write(JSON.stringify(versions));"""
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError) as error:
         raise ValueError("Node bridge dependencies are unavailable or differ from package-lock.json. "
                          "Run: npm ci --prefix plugins/hermes_ext/harujido/scripts") from error
-    if profile == "core":
-        missing_media = [tool for tool in ("ffmpeg", "ffprobe") if not shutil.which(tool)]
-        if missing_media:
-            raise ValueError("Missing audio test tools: " + ", ".join(missing_media)
-                             + ". Install ffmpeg (includes ffprobe); see docs/PUBLIC_SETUP.md")
     if profile in {"astronomy", "sweep"}:
         from hermes_ext.harujido import ephemeris
         if ephemeris_path is not None:
@@ -254,9 +248,6 @@ def main():
         socket.socket.connect = deny_network
         socket.socket.connect_ex = deny_network
         socket.create_connection = deny_network
-        # TTS may launch an external process; sockets alone are insufficient.
-        from hermes_ext.harujido import speech
-        speech._runtime_tts = lambda: None
         import hermes_ext.harujido as library
         assert Path(library.__file__).resolve().is_relative_to(REPO / "plugins")
         if args.profile:

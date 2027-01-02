@@ -1,4 +1,6 @@
-# Profile Key Migration Plan
+# Profile Key Migration Plan (아카이브)
+
+> **폐기 안내:** Hermes/Telegram 봇 어댑터와 `profile_key.py`·`store.py`는 저장소에서 제거했습니다. 이 문서는 기존 운영 환경의 legacy 자료 처리를 위한 아카이브 기록입니다. 실제 데이터 삭제·이관은 별도의 **explicit user approval** 대상입니다.
 
 상태: **PENDING**. 이는 legacy 자료가 있는 설치에 적용하는 이관 계획이며, 현재 소스의 사용자별 키 구현이나 운영 서비스 검증을 대신하지 않는다. 새 설치의 빈 store에는 이관할 자료가 없다.
 

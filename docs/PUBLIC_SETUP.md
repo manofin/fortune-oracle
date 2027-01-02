@@ -19,7 +19,7 @@ Python 의존성과 Node 의존성은 별개다. Python 설치만으로 `lunar-j
 
 ## 개발 검증
 
-기본 회귀 검사는 Python 3.14와 Node.js 22를 기준으로 한다. 새 venv에 고정된 테스트 의존성을 설치하고, 위의 `npm ci`도 실행한다. 음성 계약 검사는 로컬에서 만든 합성 음원을 `ffmpeg`/`ffprobe`로 확인하므로 두 도구도 필요하다. Ubuntu/Debian에서는 `sudo apt-get install ffmpeg`로 설치할 수 있다. 실제 음성 합성 서비스나 계정은 사용하지 않는다.
+기본 회귀 검사는 Python 3.14와 Node.js 22를 기준으로 한다. 새 venv에 고정된 테스트 의존성을 설치하고, 위의 `npm ci`도 실행한다. 이전 Hermes/Telegram 봇의 음성 합성 계약(`speech.py`)을 제거해 별도 오디오 도구(`ffmpeg`/`ffprobe`)는 필요하지 않다.
 
 ```bash
 .venv/bin/python -m pip install -r web/requirements-test.txt
@@ -40,7 +40,7 @@ Python 의존성과 Node 의존성은 별개다. Python 설치만으로 `lunar-j
   tests/test_harujido_web_metrics.py tests/test_harujido_web_situations.py
 ```
 
-runner는 임시 `HERMES_HOME`과 store를 만들고 종료 시 지운다. 상속된 하루지도 사용자·세션·API 비밀값·pytest 외부 플러그인 설정을 제거하고 checkout의 코드만 import한다. pytest 프로세스의 Python 소켓 연결과 runtime TTS를 차단하며, 코드가 연결 예외를 잡더라도 연결 시도 자체가 있으면 실패한다. 프로세스 재시작 회귀는 별도 자식 프로세스에서만 임시 `127.0.0.1` 서버에 연결한다. 이 HTTP 클라이언트는 고정 API 경로만 허용하고 리디렉션을 거부하므로, 실행 환경에 loopback 소켓 권한이 필요하다. 테스트에는 운영 비밀값이나 실사용자 자료를 준비하지 않는다. matplotlib/Pillow는 PNG 회귀용이며 기본 웹 의존성이 아니다.
+runner는 임시 `HERMES_HOME`과 store를 만들고 종료 시 지운다. 상속된 하루지도 사용자·세션·API 비밀값·pytest 외부 플러그인 설정을 제거하고 checkout의 코드만 import한다. pytest 프로세스의 Python 소켓 연결을 차단하며, 코드가 연결 예외를 잡더라도 연결 시도 자체가 있으면 실패한다. 프로세스 재시작 회귀는 별도 자식 프로세스에서만 임시 `127.0.0.1` 서버에 연결한다. 이 HTTP 클라이언트는 고정 API 경로만 허용하고 리디렉션을 거부하므로, 실행 환경에 loopback 소켓 권한이 필요하다. 테스트에는 운영 비밀값이나 실사용자 자료를 준비하지 않는다. matplotlib/Pillow는 PNG 회귀용이며 기본 웹 의존성이 아니다.
 
 브라우저 검사는 별도 추가 항목이다. Playwright/Chromium을 설치한 뒤 별도 터미널에서 실행 중인 로컬 임시 미리보기에만 연결한다.
 
